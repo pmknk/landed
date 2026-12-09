@@ -11,3 +11,5 @@
 @source '../../../packages/web/shell/src';
 @source '../../../packages/web/auth/src';
 @source '../../../packages/web/onboarding/src';
+@source '../../../packages/web/workers/src';
+@source '../../../packages/web/workspace/src';

@@ -2,9 +2,13 @@
 import { authMessages } from '@landed/web-auth';
 import { onboardingMessages } from '@landed/web-onboarding';
 import { commonMessages, type MessageBundle } from '@landed/web-shell';
+import { workersMessages } from '@landed/web-workers';
+import { workspaceMessages } from '@landed/web-workspace';
 
 export const APP_MESSAGES: readonly MessageBundle[] = [
     commonMessages,
     authMessages,
     onboardingMessages,
+    workspaceMessages,
+    workersMessages,
 ];

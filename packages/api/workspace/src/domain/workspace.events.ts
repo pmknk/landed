@@ -9,4 +9,14 @@ export class WorkspaceCreated implements DomainEvent {
     ) {}
 }
 
-export type WorkspaceEvent = WorkspaceCreated;
+/** An Owner or an Admin gave the workspace a new name. */
+export class WorkspaceRenamed implements DomainEvent {
+    constructor(
+        readonly workspaceId: string,
+        readonly name: string,
+        readonly renamedBy: string,
+        readonly occurredAt: Date,
+    ) {}
+}
+
+export type WorkspaceEvent = WorkspaceCreated | WorkspaceRenamed;

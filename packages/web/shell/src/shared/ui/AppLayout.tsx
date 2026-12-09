@@ -1,0 +1,327 @@
+import { Link, useRouterState } from '@tanstack/react-router';
+import { Button, Theme, ThemePreference, useTheme } from '@landed/design-system';
+import {
+    ChevronsUpDown,
+    FolderGit2,
+    House,
+    Menu,
+    Monitor,
+    Moon,
+    Search,
+    Settings,
+    Sun,
+    type LucideIcon,
+} from 'lucide-react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { WORKSPACE_PAGES, WorkspacePath } from '../config/workspace-pages';
+import { COMMON_NAMESPACE } from '../i18n/common-messages';
+import { AccountMenu } from './AccountMenu';
+import { CommandPalette, type CommandTarget } from './CommandPalette';
+import { MainLandmark } from './MainLandmark';
+import { navigationCurrent } from './navigation-current';
+import { NavigationLink, NavigationMark } from './NavigationLink';
+
+/** A level of the breadcrumb after the workspace: its label, linking to `to` unless it is the last. */
+export interface BreadcrumbLevel {
+    readonly label: string;
+    readonly to: string;
+}
+
+export interface AppLayoutProps {
+    /** The workspace shown, as plain text at the top of the workspace navigation. */
+    readonly workspaceName: string;
+    /** The user's role in it, already in the reader's language. */
+    readonly roleLabel: string;
+    /** The user's name; may be empty, when the account menu shows the email instead. */
+    readonly userName: string;
+    readonly userEmail: string;
+    /**
+     * Another domain's actions, the last items of the account menu (ADR 0017): design-system
+     * `DropdownMenuItem`s, such as web-auth's Sign out in its menu-item look.
+     */
+    readonly accountActions?: ReactNode;
+    /**
+     * The breadcrumb after the workspace, the last level the shown page. Without it, the
+     * workspace page by the current path.
+     */
+    readonly breadcrumb?: readonly BreadcrumbLevel[];
+    /** Extra controls at the end of the top bar, before the theme switch. */
+    readonly topBarActions?: ReactNode;
+    /** A card at the bottom of the navigation, above the account button. */
+    readonly navigationFooter?: ReactNode;
+    /** The page, drawn in the panel's `main`. */
+    readonly children: ReactNode;
+}
+
+/** The icon before each page's name in the "Workspace" group. */
+const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
+    [WorkspacePath.Home]: House,
+    [WorkspacePath.Projects]: FolderGit2,
+    [WorkspacePath.Workers]: Monitor,
+    [WorkspacePath.Settings]: Settings,
+};
+
+/** The workspace pages whose link is current only on the page itself, not on the pages below it. */
+const EXACT_PAGES: readonly WorkspacePath[] = [WorkspacePath.Home];
+
+/**
+ * A link of the workspace navigation, sized and coloured like Linear's sidebar: 32px, a 16px
+ * muted icon, a 13px medium label in a softer text colour, cut with an ellipsis when long. The
+ * current one sits on a `muted-bg` fill in the full text colour; in forced colours it keeps a
+ * 1px outline.
+ */
+const PAGE_LINK = [
+    'flex min-h-8 min-w-0 items-center gap-2.5 rounded-ctl px-2 py-1 text-body font-medium text-text-2 no-underline transition-[background-color,color] duration-150 hover:bg-muted-bg hover:text-foreground',
+    '[&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground [&>svg]:transition-colors hover:[&>svg]:text-foreground',
+    'aria-[current=page]:bg-muted-bg aria-[current=page]:text-foreground aria-[current=page]:[&>svg]:text-foreground',
+    'aria-[current=true]:bg-muted-bg aria-[current=true]:text-foreground aria-[current=true]:[&>svg]:text-foreground',
+    'forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:-outline-offset-1',
+].join(' ');
+
+/**
+ * A level of the breadcrumb before the shown page: muted text, the text colour on hover. The
+ * router would mark it current only on the page it leads to, which is never the shown one.
+ */
+const CRUMB_LINK =
+    'inline-flex min-h-6 min-w-0 items-center text-muted-foreground no-underline transition-colors hover:text-foreground';
+
+/** The first letter of the workspace's name, for its tile. */
+const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleUpperCase();
+
+/**
+ * The workspace frame, on the `surface` ground: the workspace navigation — the workspace's tile
+ * and name, "Search or jump to…" (⌘K / Ctrl+K), the "Workspace" group (Home, Projects, Workers,
+ * Settings, the shown one marked `aria-current="page"`, Projects, Workers and Settings also on
+ * the pages below them) and the account menu at the bottom —, a 48px top bar with the
+ * breadcrumb "<workspace> / <page>" (the page from `WORKSPACE_PAGES` by the current path, or the
+ * `breadcrumb` trail), every level but the last a link, and the theme switch; and the page in
+ * a bordered panel holding the page's only `main`, entering anew on each path. Below 820 CSS px
+ * the navigation is hidden behind "Menu", at the start of the top bar, and, opened, sits
+ * between the bar and the page. Presentational: the route passes what it shows and fills
+ * `accountActions` (ADR 0017). Its route sets `staticData.ownLandmarks`, so the root layout's
+ * skip link reaches this `main`.
+ */
+export function AppLayout({
+    workspaceName,
+    roleLabel,
+    userName,
+    userEmail,
+    accountActions,
+    breadcrumb,
+    topBarActions,
+    navigationFooter,
+    children,
+}: AppLayoutProps) {
+    const { t } = useTranslation(COMMON_NAMESPACE);
+    const navigationId = useId();
+    const [open, setOpen] = useState(false);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+    // ⌘K / Ctrl+K opens "Search or jump to…" from anywhere in the workspace.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                setSearchOpen((wasOpen) => !wasOpen);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
+    // A link followed in the narrow layout's open navigation closes it, so the page shows.
+    useEffect(() => setOpen(false), [pathname]);
+
+    const shownPath = pathname.replace(/\/+$/, '') || WorkspacePath.Home;
+    const page = WORKSPACE_PAGES.find(({ path }) => path === shownPath);
+    const trail: readonly BreadcrumbLevel[] =
+        breadcrumb ?? (page ? [{ label: t(page.label), to: page.path }] : []);
+
+    // Everything the navigation links to, for "Search or jump to…".
+    const commandTargets = useMemo<CommandTarget[]>(
+        () =>
+            WORKSPACE_PAGES.map(({ path, label }) => ({
+                label: t(label),
+                to: path,
+                icon: PAGE_ICON[path],
+                group: workspaceName,
+            })),
+        [t, workspaceName],
+    );
+
+    // One grid, in the reading order: "Menu", the navigation, the top bar, the page. Narrow:
+    // "Menu" and the top bar share the first row, the navigation and the page follow. Wide:
+    // the navigation fills the first column, the top bar and the page the second.
+    return (
+        <div className="grid min-h-dvh grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[15.5rem_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0">
+            <div className="col-start-1 row-start-1 flex min-h-12 items-center pe-2 min-[51.25rem]:hidden">
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={open}
+                    aria-controls={navigationId}
+                    onClick={() => setOpen((wasOpen) => !wasOpen)}
+                >
+                    <Menu aria-hidden="true" />
+                    {t('workspaceNav.menu')}
+                </Button>
+            </div>
+            <nav
+                id={navigationId}
+                aria-label={t('workspaceNav.label')}
+                className={`${open ? 'flex' : 'hidden'} col-span-2 row-start-2 min-w-0 flex-col gap-[1.125rem] pb-2 min-[51.25rem]:sticky min-[51.25rem]:top-0 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-1 min-[51.25rem]:row-span-2 min-[51.25rem]:row-start-1 min-[51.25rem]:flex min-[51.25rem]:h-dvh min-[51.25rem]:overflow-x-hidden min-[51.25rem]:overflow-y-auto min-[51.25rem]:pt-2.5 min-[51.25rem]:pe-2.5 min-[51.25rem]:pb-3 min-[51.25rem]:ps-3.5`}
+            >
+                <div className="grid gap-2">
+                    <div className="flex min-h-9 items-center gap-[0.5625rem] px-2">
+                        <span
+                            aria-hidden="true"
+                            className="inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-mono-sm leading-none font-bold text-primary-foreground"
+                        >
+                            {initialOf(workspaceName)}
+                        </span>
+                        <span
+                            className="min-w-0 flex-1 truncate text-body font-semibold"
+                            title={workspaceName}
+                        >
+                            {workspaceName}
+                        </span>
+                        <ChevronsUpDown
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                        />
+                    </div>
+                    <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-keyshortcuts="Meta+K Control+K"
+                        onClick={() => setSearchOpen(true)}
+                        className="flex h-[1.875rem] items-center gap-2 rounded-ctl border border-line bg-background px-2 text-start text-small text-muted-foreground transition-[border-color,color,box-shadow] duration-200 hover:border-line-3 hover:text-text-2 focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
+                    >
+                        <Search aria-hidden="true" className="size-3.5 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{t('workspaceNav.search')}</span>
+                        <kbd
+                            aria-hidden="true"
+                            className="rounded-[4px] border border-line-2 px-[0.3125rem] font-mono text-[0.625rem] leading-4 text-muted-foreground"
+                        >
+                            ⌘K
+                        </kbd>
+                    </button>
+                </div>
+                <div>
+                    <h2 className="sr-only">{t('workspaceNav.label')}</h2>
+                    <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                        {WORKSPACE_PAGES.map(({ path, label }) => {
+                            const Icon = PAGE_ICON[path];
+                            const exact = EXACT_PAGES.includes(path);
+                            const mark = navigationCurrent(pathname, path, { exact })
+                                ? navigationCurrent(pathname, path, { exact: true })
+                                    ? NavigationMark.Page
+                                    : NavigationMark.Within
+                                : undefined;
+                            return (
+                                <li key={path}>
+                                    <NavigationLink to={path} mark={mark} className={PAGE_LINK}>
+                                        <Icon aria-hidden="true" />
+                                        <span className="min-w-0 flex-1 truncate">{t(label)}</span>
+                                    </NavigationLink>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+                <div className="mt-auto grid gap-2.5">
+                    {navigationFooter}
+                    <AccountMenu
+                        userName={userName}
+                        userEmail={userEmail}
+                        roleLabel={roleLabel}
+                        accountActions={accountActions}
+                    />
+                </div>
+            </nav>
+            <div className="col-start-2 row-start-1 flex min-h-12 min-w-0 items-center gap-3 py-2 min-[51.25rem]:ps-2 min-[51.25rem]:pe-4">
+                <nav aria-label={t('breadcrumb')} className="min-w-0 flex-1">
+                    <ol className="flex flex-wrap items-center gap-x-2 text-body">
+                        <li className="min-w-0 [overflow-wrap:anywhere]">
+                            {trail.length > 0 && shownPath !== WorkspacePath.Home ? (
+                                <Link
+                                    to={WorkspacePath.Home}
+                                    activeOptions={{ exact: true }}
+                                    className={CRUMB_LINK}
+                                >
+                                    {workspaceName}
+                                </Link>
+                            ) : (
+                                <span className="font-medium text-foreground">{workspaceName}</span>
+                            )}
+                        </li>
+                        {trail.map(({ label, to }, index) => (
+                            <li key={to} className="flex min-w-0 gap-x-2 [overflow-wrap:anywhere]">
+                                <span aria-hidden="true" className="text-faint">
+                                    /
+                                </span>
+                                {index < trail.length - 1 ? (
+                                    <Link
+                                        to={to}
+                                        activeOptions={{ exact: true }}
+                                        className={CRUMB_LINK}
+                                    >
+                                        {label}
+                                    </Link>
+                                ) : (
+                                    <span aria-current="page" className="min-w-0 font-medium">
+                                        {label}
+                                    </span>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                </nav>
+                <div className="flex shrink-0 items-center gap-1.5">
+                    {topBarActions}
+                    <TopBarThemeSwitch />
+                </div>
+            </div>
+            <MainLandmark className="col-span-2 row-start-3 min-w-0 rounded-[0.875rem] border border-line bg-background p-4 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-2 min-[51.25rem]:row-start-2 min-[51.25rem]:mb-2 min-[51.25rem]:me-2 min-[51.25rem]:px-8 min-[51.25rem]:pt-7 min-[51.25rem]:pb-10">
+                {/* Keyed by the path, so each page arrives with its entrance (motion.css). */}
+                <div key={pathname} className="m-page">
+                    {children}
+                </div>
+            </MainLandmark>
+            <CommandPalette
+                open={searchOpen}
+                onOpenChange={setSearchOpen}
+                targets={commandTargets}
+            />
+        </div>
+    );
+}
+
+/**
+ * The top bar's theme switch: one press toggles dark and light (the account menu also offers
+ * System). The sun and the moon turn into each other.
+ */
+function TopBarThemeSwitch() {
+    const { t } = useTranslation(COMMON_NAMESPACE);
+    const { theme, setPreference } = useTheme();
+    const dark = theme === Theme.Dark;
+    return (
+        <button
+            type="button"
+            aria-label={t(dark ? 'theme.switchToLight' : 'theme.switchToDark')}
+            onClick={() => setPreference(dark ? ThemePreference.Light : ThemePreference.Dark)}
+            className="relative inline-flex size-8 items-center justify-center rounded-ctl text-text-2 transition-colors duration-150 hover:bg-muted-bg hover:text-foreground focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent [&>svg]:absolute [&>svg]:size-4 [&>svg]:transition-[transform,opacity] [&>svg]:duration-500 [&>svg]:ease-(--spring)"
+        >
+            <Sun
+                aria-hidden="true"
+                className={dark ? 'rotate-0 opacity-100' : '-rotate-90 scale-50 opacity-0'}
+            />
+            <Moon
+                aria-hidden="true"
+                className={dark ? 'rotate-90 scale-50 opacity-0' : 'rotate-0 opacity-100'}
+            />
+        </button>
+    );
+}

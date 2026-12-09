@@ -1,0 +1,64 @@
+{
+    "roles": {
+        "Owner": "Owner",
+        "Admin": "Admin",
+        "Member": "Member"
+    },
+    "home": {
+        "title": "{{name}} – Landed",
+        "heading": "Welcome to {{name}}",
+        "greeting": {
+            "morning": "Good morning, {{name}}",
+            "afternoon": "Good afternoon, {{name}}",
+            "evening": "Good evening, {{name}}"
+        },
+        "greetingWithoutName": {
+            "morning": "Good morning",
+            "afternoon": "Good afternoon",
+            "evening": "Good evening"
+        },
+        "lead": "Connect a worker, then add a project from one of its repositories.",
+        "projects": {
+            "heading": "Projects",
+            "all": "Go to Projects",
+            "empty": "No projects yet",
+            "text": "A project is a repository Landed works on. Add one from a connected worker."
+        }
+    },
+    "projects": {
+        "title": "Projects – Landed",
+        "heading": "Projects",
+        "subline": "The repositories Landed works on",
+        "add": "Add project",
+        "addUnavailable": "Coming in a later version",
+        "empty": {
+            "heading": "No projects yet",
+            "text": "A project is a repository Landed works on: connect a worker, then add a project from one of its repositories.",
+            "workers": "Go to Workers"
+        }
+    },
+    "settings": {
+        "title": "Workspace settings – Landed",
+        "heading": "Workspace settings",
+        "intro": "Settings for all of {{workspace}}.",
+        "general": "General",
+        "generalDescription": "How the workspace is named.",
+        "who": "Owner and Admin",
+        "formLabel": "Rename the workspace",
+        "name": "Workspace name",
+        "nameHint": "Shown in the sidebar and on the home page. Up to 100 characters.",
+        "readOnly": "Only an Owner or Admin can change the name.",
+        "save": "Save changes",
+        "saving": "Saving",
+        "saved": "Saved",
+        "renamed": "Workspace renamed",
+        "notSaved": "Couldn't save. Try again.",
+        "notAllowed": "Only an Owner or Admin can change the name."
+    },
+    "errors": {
+        "name": {
+            "too_small": "Enter a workspace name.",
+            "too_big": "Enter a workspace name of at most 100 characters."
+        }
+    }
+}

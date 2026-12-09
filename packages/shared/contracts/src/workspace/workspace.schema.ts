@@ -18,6 +18,13 @@ export const WorkspaceName = z.string().trim().min(1).max(MAX_WORKSPACE_NAME_LEN
 export const CreateWorkspaceInput = z.object({ name: WorkspaceName });
 export type CreateWorkspaceInput = z.infer<typeof CreateWorkspaceInput>;
 
+/**
+ * `PATCH /api/workspaces/:workspaceId`: the workspace's new name, by the rule a new workspace's
+ * name follows. Only an Owner or an Admin may rename.
+ */
+export const RenameWorkspaceInput = z.object({ name: WorkspaceName });
+export type RenameWorkspaceInput = z.infer<typeof RenameWorkspaceInput>;
+
 /** One membership: a workspace and the user's role in it (`CurrentSession.memberships`). */
 export const WorkspaceMembership = z.object({
     workspace: z.object({
@@ -32,6 +39,18 @@ export type WorkspaceMembership = z.infer<typeof WorkspaceMembership>;
 export const CreatedWorkspace = WorkspaceMembership;
 export type CreatedWorkspace = z.infer<typeof CreatedWorkspace>;
 
-/** The codes the workspace endpoints answer with besides the shared ones. */
-export const WorkspaceErrorCode = z.enum(['AlreadyInAWorkspace']);
+/** The `200` of `PATCH /api/workspaces/:workspaceId`: the renamed workspace and the caller's role. */
+export const RenamedWorkspace = WorkspaceMembership;
+export type RenamedWorkspace = z.infer<typeof RenamedWorkspace>;
+
+/**
+ * The codes the workspace endpoints answer with besides the shared ones: `WorkspaceNotFound`
+ * (404) for a workspace that does not exist or a caller who is not its member, one answer for
+ * both; `NotAllowedForRole` (403) for a member whose role may not do what was asked.
+ */
+export const WorkspaceErrorCode = z.enum([
+    'AlreadyInAWorkspace',
+    'WorkspaceNotFound',
+    'NotAllowedForRole',
+]);
 export type WorkspaceErrorCode = z.infer<typeof WorkspaceErrorCode>;

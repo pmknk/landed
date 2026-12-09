@@ -28,5 +28,26 @@
         "privacy": "Privacy",
         "security": "Security"
     },
-    "pageTitle": "{{page}} – {{workspace}} – Landed"
+    "pageTitle": "{{page}} – {{workspace}} – Landed",
+    "breadcrumb": "Breadcrumb",
+    "workspaceNav": {
+        "label": "Workspace",
+        "home": "Home",
+        "projects": "Projects",
+        "workers": "Workers",
+        "settings": "Settings",
+        "menu": "Menu",
+        "accountMenu": "Account menu",
+        "search": "Search or jump to…"
+    },
+    "commandPalette": {
+        "title": "Search or jump to",
+        "hint": "Type to filter pages, use the arrow keys to choose and Enter to open.",
+        "close": "Close",
+        "results": "Pages",
+        "noResults": "Nothing matches. Try another word.",
+        "count_one": "{{count}} result",
+        "count_other": "{{count}} results"
+    },
+    "appPageTitle": "{{page}} – Landed"
 }

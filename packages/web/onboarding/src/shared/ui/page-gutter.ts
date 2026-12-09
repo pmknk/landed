@@ -14,12 +14,6 @@ const CARD =
 /** A step's card: at most 560 px. */
 export const ONBOARDING_CARD = `${CARD} max-w-140`;
 
-/** A step's card with code to copy (connect a worker): at most 640 px, so a command fits. */
-export const ONBOARDING_WIDE_CARD = `${CARD} max-w-160`;
-
 /** The onboarding pages' `h1`: 24/30, semibold, tightly tracked, as drawn. */
 export const PAGE_HEADING =
     'text-[1.5rem] leading-[1.875rem] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]';
-
-/** A workspace page: header, `main` and footer in a column on the page colour. */
-export const WORKSPACE_PAGE = `flex min-h-dvh flex-col gap-8 bg-background py-6 ${PAGE_GUTTER}`;

@@ -26,7 +26,7 @@ From a checkout of the Landed repository: npm run landed -- worker …
 
 /** Where a person gets a worker token; every token error repeats it. */
 const WHERE_TO_GET_A_TOKEN =
-    'Create a worker in the Landed web app (Connect a worker) and copy its token.';
+    'Add a worker on the Workers page of the Landed web app and copy its token.';
 
 /** What `landed worker` runs with. */
 export interface WorkerConfig {

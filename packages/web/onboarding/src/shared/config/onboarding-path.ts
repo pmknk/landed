@@ -2,9 +2,10 @@
 export const OnboardingPath = {
     /** The create-workspace screen. */
     CreateWorkspace: '/onboarding/workspace',
-    /** The connect-a-worker step, right after a workspace is created; never forced. */
-    ConnectWorker: '/onboarding/worker',
-    /** The workspace home, where onboarding ends for a person with a workspace. */
+    /**
+     * The workspace home, where onboarding ends for a person with a workspace: a new workspace
+     * lands here, and connecting a worker starts from here.
+     */
     WorkspaceHome: '/',
 } as const;
 export type OnboardingPath = (typeof OnboardingPath)[keyof typeof OnboardingPath];

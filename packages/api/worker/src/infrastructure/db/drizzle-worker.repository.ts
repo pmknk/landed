@@ -54,7 +54,7 @@ export class DrizzleWorkerRepository implements WorkerRepository {
     async saveToken(worker: Worker): Promise<void> {
         await this.db
             .update(workers)
-            .set({ tokenHash: worker.tokenHash })
+            .set({ tokenHash: worker.tokenHash, lastSeenAt: worker.lastSeenAt })
             .where(eq(workers.id, worker.id));
     }
 

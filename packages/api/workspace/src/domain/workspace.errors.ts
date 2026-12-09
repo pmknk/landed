@@ -62,3 +62,24 @@ export class AlreadyInAWorkspace extends DomainError {
         super('The user already belongs to a workspace.');
     }
 }
+
+/**
+ * The workspace does not exist, or the caller is not its member: one answer for both, so a
+ * refusal does not tell that a workspace exists.
+ */
+export class WorkspaceNotFound extends DomainError {
+    override readonly name = 'WorkspaceNotFound';
+
+    constructor() {
+        super('The workspace was not found.');
+    }
+}
+
+/** Only an Owner or an Admin may rename a workspace; this member is neither. */
+export class NotAllowedToRenameWorkspace extends DomainError {
+    override readonly name = 'NotAllowedToRenameWorkspace';
+
+    constructor() {
+        super('Only an Owner or an Admin may rename the workspace.');
+    }
+}

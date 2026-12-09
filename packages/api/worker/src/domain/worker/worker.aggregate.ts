@@ -106,10 +106,14 @@ export class Worker {
         return workerStatusAt(this.lastSeenAt, now);
     }
 
-    /** A new token in place of the current one, returned here once; the old one stops working. */
+    /**
+     * A new token in place of the current one, returned here once; the old one stops working.
+     * The process that held it is cut off, so the worker waits for a hello with the new one.
+     */
     replaceToken(tokens: WorkerTokens): string {
         const token = tokens.issue();
         this._tokenHash = tokens.hash(token);
+        this.lastSeenAtMs = null;
         return token;
     }
 

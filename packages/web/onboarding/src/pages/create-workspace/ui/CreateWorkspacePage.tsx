@@ -12,7 +12,7 @@ import {
 import { UserPlus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CreateWorkspaceForm, CreateWorkspaceOutcome } from '../../../features/create-workspace';
+import { CreateWorkspaceForm } from '../../../features/create-workspace';
 import { ONBOARDING_NAMESPACE } from '../../../shared/i18n/onboarding-messages';
 import { OnboardingPath } from '../../../shared/config/onboarding-path';
 import { ONBOARDING_CARD, ONBOARDING_PAGE, PAGE_HEADING } from '../../../shared/ui/page-gutter';
@@ -27,10 +27,10 @@ export interface CreateWorkspacePageProps {
  * one `h1` "Create your workspace", its lead, the form and, under a rule, the line telling
  * people who should join an existing workspace to ask its admin (plain text: TRD Q16), in one
  * card of at most 560 px over a dot grid, and the page footer with the footer actions. The
- * title starts with "Error: " while the form shows its banner. Once the workspace is created
- * the app goes on to connect a worker (`/onboarding/worker`); when the user had one already, to
- * the workspace home (`/`); either replaces this page in the history. The route has loaded the session; its loading and error
- * states are the route's.
+ * title starts with "Error: " while the form shows its banner. Once the user has a workspace,
+ * created now or already there, the app goes on to the workspace home (`/`), which replaces
+ * this page in the history and offers to connect a worker. The route has loaded the session;
+ * its loading and error states are the route's.
  */
 export function CreateWorkspacePage({ footerActions }: CreateWorkspacePageProps) {
     const { t } = useTranslation(ONBOARDING_NAMESPACE);
@@ -41,15 +41,11 @@ export function CreateWorkspacePage({ footerActions }: CreateWorkspacePageProps)
     useDocumentTitle(failed ? t('errorTitle', { ns: COMMON_NAMESPACE, title }) : title);
 
     /**
-     * A new workspace goes on to connecting a worker, the next step; one created meanwhile (a
-     * `409`, another tab) to the workspace home, which offers the step too.
+     * A new workspace, or one created meanwhile (a `409`, another tab), opens on the workspace
+     * home, where connecting a worker starts.
      */
-    function goOn(outcome: CreateWorkspaceOutcome): void {
-        const href =
-            outcome === CreateWorkspaceOutcome.Created
-                ? OnboardingPath.ConnectWorker
-                : OnboardingPath.WorkspaceHome;
-        void router.navigate({ href, replace: true });
+    function goOn(): void {
+        void router.navigate({ href: OnboardingPath.WorkspaceHome, replace: true });
     }
 
     return (

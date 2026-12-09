@@ -58,6 +58,17 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.CONFLICT,
         code: WorkspaceErrorCode.enum.AlreadyInAWorkspace,
     },
+    // A workspace that does not exist, or a caller who is not its member: one answer, so it
+    // does not tell whether the workspace exists.
+    WorkspaceNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: WorkspaceErrorCode.enum.WorkspaceNotFound,
+    },
+    // A Member asked to rename the workspace: only an Owner or an Admin may.
+    NotAllowedToRenameWorkspace: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkspaceErrorCode.enum.NotAllowedForRole,
+    },
     // A worker that does not exist in the workspace, or a caller who is not its member: one
     // answer, so it does not tell whether the workspace exists.
     WorkerNotFound: { status: HttpStatus.NOT_FOUND, code: WorkerErrorCode.enum.WorkerNotFound },

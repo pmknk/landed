@@ -5,9 +5,10 @@ import {
     InvalidRole,
     InvalidUserId,
     InvalidWorkspaceName,
+    NotAllowedToRenameWorkspace,
     WorkspaceWithoutOwner,
 } from '../workspace.errors';
-import { WorkspaceCreated, type WorkspaceEvent } from '../workspace.events';
+import { WorkspaceCreated, WorkspaceRenamed, type WorkspaceEvent } from '../workspace.events';
 
 /** One user's place in a workspace. The user is known only by id. */
 export interface Membership {
@@ -33,6 +34,9 @@ export function assertUserId(userId: string): void {
         throw new InvalidUserId();
     }
 }
+
+/** The roles that may rename a workspace. */
+const RENAMING_ROLES: readonly Role[] = [Role.enum.Owner, Role.enum.Admin];
 
 function copyOf({ userId, role }: Membership): Membership {
     return { userId, role };
@@ -126,6 +130,23 @@ export class Workspace {
             throw new AlreadyAMember();
         }
         this._memberships.push({ userId, role });
+    }
+
+    /**
+     * Gives the workspace a new name, as `by` asks; records `WorkspaceRenamed` at the clock's
+     * time, unless the trimmed name is the one it has. Throws `NotAllowedToRenameWorkspace`
+     * unless `by` is an Owner or an Admin of it, then `InvalidWorkspaceName` unless the trimmed
+     * name has 1 to 100 characters.
+     */
+    rename(props: { name: string; by: string; clock: Clock }): void {
+        const role = this.roleOf(props.by);
+        if (role === undefined || !RENAMING_ROLES.includes(role)) {
+            throw new NotAllowedToRenameWorkspace();
+        }
+        const name = checkedName(props.name);
+        if (name === this._name) return;
+        this._name = name;
+        this.events.push(new WorkspaceRenamed(this.id, name, props.by, props.clock.now()));
     }
 
     /** The member's role, or undefined when the user is not a member. */

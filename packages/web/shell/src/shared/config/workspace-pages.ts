@@ -1,0 +1,19 @@
+// The workspace's own pages, the "Workspace" group of the workspace navigation, in the drawn
+// order: each page's path and the `common` message that names it.
+
+/** The paths of the workspace's pages. */
+export const WorkspacePath = {
+    Home: '/',
+    Projects: '/projects',
+    // The machines Landed reaches the code through.
+    Workers: '/workers',
+    Settings: '/settings',
+} as const;
+export type WorkspacePath = (typeof WorkspacePath)[keyof typeof WorkspacePath];
+
+export const WORKSPACE_PAGES = [
+    { path: WorkspacePath.Home, label: 'workspaceNav.home' },
+    { path: WorkspacePath.Projects, label: 'workspaceNav.projects' },
+    { path: WorkspacePath.Workers, label: 'workspaceNav.workers' },
+    { path: WorkspacePath.Settings, label: 'workspaceNav.settings' },
+] as const satisfies ReadonlyArray<{ path: WorkspacePath; label: `workspaceNav.${string}` }>;

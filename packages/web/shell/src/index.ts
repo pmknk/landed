@@ -1,6 +1,7 @@
 // @landed/web-shell: what the app and the web features may import from the shell around every
 // page — the API client, i18n, the root layout and its views, the brand, the page header and
-// footer, the empty page, the a11y hooks, and the page helpers every domain needs.
+// footer, the workspace frame (AppLayout) and its empty page, the a11y hooks, and the page
+// helpers every domain needs.
 export { useAnnounce, type Announce, type AnnounceOptions } from './shared/lib/a11y/useAnnounce';
 export { useArrivalAnnouncement } from './shared/lib/a11y/useArrivalAnnouncement';
 export { useDocumentTitle } from './shared/lib/a11y/useDocumentTitle';
@@ -19,7 +20,10 @@ export {
 } from './shared/api/api-client';
 export { createQueryClient } from './shared/api/query-client';
 export { useApiClient, type RouterContext } from './shared/api/router-context';
+export { AppLayout, type AppLayoutProps, type BreadcrumbLevel } from './shared/ui/AppLayout';
 export { Brand } from './shared/ui/Brand';
+export { WORKSPACE_PAGES, WorkspacePath } from './shared/config/workspace-pages';
+export { navigationCurrent, type NavigationCurrentOptions } from './shared/ui/navigation-current';
 export { EmptyCard } from './shared/ui/EmptyCard';
 export { EmptyPage, type EmptyPageProps } from './shared/ui/EmptyPage';
 export { LegalLinks, type LegalLinksProps } from './shared/ui/LegalLinks';

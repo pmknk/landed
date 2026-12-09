@@ -4,9 +4,6 @@ export {
     onboardingRedirect,
     type CreateWorkspacePageProps,
 } from './pages/create-workspace';
-export { ConnectWorkerPage, type ConnectWorkerPageProps } from './pages/connect-worker';
-export { WorkspaceHomePage } from './pages/workspace-home';
-export { WorkspaceFrame, type WorkspaceFrameProps } from './widgets/workspace-frame';
 export {
     shownWorkspace,
     useShownWorkspace,

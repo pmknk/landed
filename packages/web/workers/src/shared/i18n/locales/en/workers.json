@@ -1,0 +1,120 @@
+{
+    "title": "Workers – Landed",
+    "heading": "Workers",
+    "subline_one": "Where Landed reaches your code · {{online}} of {{count}} worker online",
+    "subline_other": "Where Landed reaches your code · {{online}} of {{count}} workers online",
+    "sublineShort": "Where Landed reaches your code",
+    "count_one": "{{count}} worker",
+    "count_other": "{{count}} workers",
+    "addButton": "Add worker",
+    "listLabel": "Your workers",
+    "empty": {
+        "heading": "No workers yet",
+        "text": "A worker runs on your machine or in CI and reaches your code there. Add one, then start it from a terminal."
+    },
+    "status": {
+        "waiting": "Waiting",
+        "online": "Online",
+        "offline": "Offline"
+    },
+    "seen": {
+        "online": "Online now",
+        "last": "Last seen {{time}}",
+        "never": "Never connected"
+    },
+    "meta": "{{hostname}} · {{os}} · {{version}}",
+    "metaUnknown": "Waiting for the first connection",
+    "menu": {
+        "label": "Actions for {{name}}",
+        "replaceToken": "Replace token",
+        "delete": "Delete worker"
+    },
+    "about": {
+        "label": "About workers",
+        "privacyTitle": "Your code stays on your machines",
+        "privacyText": "A worker connects out to Landed over HTTPS: there are no ports to open, and your repositories never leave the machine.",
+        "heading": "How to set up a worker",
+        "step1": "Add a worker here. Its token is shown once: keep it secret, like a password.",
+        "step2": "Run the command in a terminal, on the machine that has your code.",
+        "step3": "The worker shows up here as Online. It runs until you stop it with Ctrl+C."
+    },
+    "failed": "That didn't work. Try again.",
+    "add": {
+        "title": "Add worker",
+        "close": "Close",
+        "steps": "Steps",
+        "step": {
+            "name": "Name",
+            "command": "Command",
+            "connected": "Connected"
+        },
+        "nameLabel": "Name",
+        "nameHint": "Shown to your team, e.g. the machine's owner or purpose.",
+        "privacy": "Your code stays on this machine. The worker connects out to Landed; there are no ports to open.",
+        "cancel": "Cancel",
+        "create": "Create token",
+        "failed": "We couldn't create the worker. Try again.",
+        "run": "Run this in a terminal on <b>{{name}}</b>, the machine that has your code. The token is shown once.",
+        "waiting": "Waiting for your worker to connect…",
+        "waitingHint": "This updates by itself. Keep the terminal open.",
+        "later": "Finish later",
+        "connected": "Connected: {{details}}",
+        "online": "{{name}} is online",
+        "done": "Done"
+    },
+    "token": {
+        "label": "Token",
+        "copy": "Copy token",
+        "note": "Shown once. Keep it secret: it lets a worker act for this workspace."
+    },
+    "command": {
+        "label": "Command",
+        "copy": "Copy command",
+        "note": "Runs until you stop it with Ctrl+C."
+    },
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy",
+    "replace": {
+        "confirmTitle": "Replace the token of {{name}}?",
+        "confirmText": "The old token stops working at once, so a worker running with it stops. Start it again with the new token.",
+        "cancel": "Cancel",
+        "confirm": "Replace token",
+        "title": "New token for {{name}}",
+        "text": "Start {{name}} again with this command. The new token is shown once.",
+        "done": "Done",
+        "replaced": "Token of {{name}} replaced"
+    },
+    "delete": {
+        "title": "Delete {{name}}?",
+        "text": "Its token stops working at once, so a worker running with it stops. This can't be undone.",
+        "cancel": "Cancel",
+        "confirm": "Delete worker",
+        "deleted": "{{name}} deleted"
+    },
+    "home": {
+        "heading": "Workers",
+        "online_one": "{{online}} of {{count}} online",
+        "online_other": "{{online}} of {{count}} online",
+        "all": "All workers",
+        "none": "No workers yet. Add one to let Landed reach your code.",
+        "more_one": "and {{count}} more",
+        "more_other": "and {{count}} more",
+        "notConnected": {
+            "heading": "No worker connected",
+            "text": "Landed needs a worker to reach your code. Run one on your machine or in CI.",
+            "action": "Connect a worker"
+        }
+    },
+    "workerName": {
+        "mac": "My Mac",
+        "linux": "My Linux machine",
+        "windows": "My PC",
+        "fallback": "My worker"
+    },
+    "errors": {
+        "name": {
+            "too_small": "Give the worker a name.",
+            "too_big": "Use at most 60 characters."
+        }
+    }
+}
