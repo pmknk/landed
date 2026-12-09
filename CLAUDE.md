@@ -7,14 +7,15 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
 
 - `apps/api`: NestJS API. `src/main.ts` sets the global `/api` prefix; `GET /api/health`.
 - `apps/web`: React + Vite app. `src/main.tsx` mounts `src/app.tsx`.
-- `apps/worker`: plain Node process that connects to a workspace with `LANDED_TOKEN` (API at
-  `LANDED_API`, default `http://localhost:3000/api`), says hello, then sends heartbeats until
-  SIGINT/SIGTERM.
+- `apps/cli`: the `landed` command. `landed worker --token … --host …` (or `LANDED_TOKEN`,
+  `LANDED_HOST`, `LANDED_API`) connects this machine to a workspace: says hello, then sends
+  heartbeats until SIGINT/SIGTERM. Run it from a checkout with `npm run landed -- worker …`.
+- `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`), wired in
   `apps/api/src/modules`.
 - Root config: `nx.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.prettierrc`.
 
-Build, serve and lint targets are inferred by the Nx plugins in `nx.json` (webpack for api and
+Build, serve and lint targets are inferred by the Nx plugins in `nx.json` (webpack for api, cli and
 worker, vite for web, eslint); each `project.json` lists them and overrides `serve` where needed.
 
 ## Commands
@@ -23,7 +24,8 @@ worker, vite for web, eslint); each `project.json` lists them and overrides `ser
 - `npm run build` / `npm run lint` / `npm run typecheck` (all apps, via `nx run-many`)
 - `npm run format` (Prettier write), `npm run format:check`
 - `npm run dev:api` / `npm run dev:web` / `npm run dev:worker`
-- One project: `npx nx run <api|web|worker>:<target>`
+- `npm run landed -- worker --token <landed_wk_…>`: builds the CLI and connects a worker
+- One project: `npx nx run <api|web|cli|worker>:<target>`
 
 ## Conventions
 

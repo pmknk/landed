@@ -89,7 +89,7 @@ export class WorkerApiClient {
         if (response.status === 401) {
             throw new WorkerApiError(
                 WorkerApiFailure.Unauthorized,
-                'Landed refused the worker token: it is invalid or was replaced. Get a new one in the Landed web app (Workers).',
+                'Landed refused the worker token: it is invalid or was replaced. Get a new one in the Landed web app (Connect a worker).',
             );
         }
         if (response.status >= 500) {

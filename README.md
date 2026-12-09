@@ -6,11 +6,12 @@ an Nx monorepo with three apps and no product code yet.
 
 ## Apps
 
-| App           | What it is                                        | Dev URL / output                 |
-| ------------- | ------------------------------------------------- | -------------------------------- |
-| `apps/api`    | NestJS HTTP API with `GET /api/health`            | http://localhost:3000/api/health |
-| `apps/web`    | React + Vite single page that renders "Landed"    | http://localhost:4200            |
-| `apps/worker` | Plain Node TypeScript process for background work | logs `Landed worker started`     |
+| App           | What it is                                              | Dev URL / output                 |
+| ------------- | ------------------------------------------------------- | -------------------------------- |
+| `apps/api`    | NestJS HTTP API with `GET /api/health`                  | http://localhost:3000/api/health |
+| `apps/web`    | React + Vite single page that renders "Landed"          | http://localhost:4200            |
+| `apps/cli`    | The `landed` command: `landed worker` connects a worker | `dist/apps/cli/main.js`          |
+| `apps/worker` | Plain Node TypeScript process for background work       | logs `Landed worker started`     |
 
 ## Install
 
@@ -25,7 +26,13 @@ npm install
 ```sh
 npm run dev:api      # build and start the API on port 3000 (PORT overrides it)
 npm run dev:web      # start the Vite dev server on port 4200; /api is proxied to the API
-npm run dev:worker   # build and start the worker; stop it with Ctrl+C
+npm run dev:worker   # build and start the server's background worker; stop it with Ctrl+C
+```
+
+Connect this machine to a workspace (the token comes from the web app's "Connect a worker"):
+
+```sh
+npm run landed -- worker --token landed_wk_… --host http://localhost:4200
 ```
 
 ## Check

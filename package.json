@@ -15,6 +15,7 @@
         "dev:api": "nx run api:serve",
         "dev:web": "nx run web:serve",
         "dev:worker": "nx run worker:serve",
+        "landed": "nx run cli:build --output-style=static && node dist/apps/cli/main.js",
         "db:up": "docker compose -f compose.dev.yml up -d --wait",
         "db:down": "docker compose -f compose.dev.yml down",
         "db:reset": "docker compose -f compose.dev.yml down --volumes",

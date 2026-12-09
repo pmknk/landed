@@ -25,7 +25,7 @@ import {
     PAGE_HEADING,
 } from '../../../shared/ui/page-gutter';
 import { isConnected, watchedWorker } from '../lib/watched-worker';
-import { workerApiOrigin, workerCommand } from '../lib/worker-command';
+import { workerCommand } from '../lib/worker-command';
 
 /** How often the list is read while the step waits for the worker's first hello. */
 const POLL_INTERVAL_MS = 3_000;
@@ -88,7 +88,7 @@ function ConnectWorkerSteps({ workspaceId }: { readonly workspaceId: string }) {
     const connected = isConnected(workers, issued);
     const command = workerCommand({
         token: issued?.token ?? t('connectWorker.command.tokenPlaceholder'),
-        api: workerApiOrigin(window.location.origin),
+        host: window.location.origin,
     });
 
     function goHome(): void {
