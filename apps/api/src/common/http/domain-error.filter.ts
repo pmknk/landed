@@ -1,8 +1,10 @@
 import { Catch, HttpStatus, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import { AuthErrorCode, WorkspaceErrorCode } from '@landed/contracts';
+import { SignInThrottled } from '@landed/identity';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
+import { HttpHeader } from './http-header';
 
 /**
  * The codes the API answers outside `AuthErrorCode` and `WorkspaceErrorCode`: the web shows
@@ -38,6 +40,14 @@ export const DOMAIN_ERROR_ANSWERS = {
         code: AuthErrorCode.enum.InvalidCredentials,
     },
     SessionExpired: { status: HttpStatus.UNAUTHORIZED, code: AuthErrorCode.enum.SessionExpired },
+    // Too many failed sign-ins for the email or from the address; `Retry-After` says how long.
+    SignInThrottled: {
+        status: HttpStatus.TOO_MANY_REQUESTS,
+        code: AuthErrorCode.enum.SignInThrottled,
+    },
+    // Failed sign-ins cannot be counted, so none is let through. An empty body: the web
+    // shows its generic "couldn't reach Landed".
+    SignInUnavailable: { status: HttpStatus.SERVICE_UNAVAILABLE },
     // A sign-up with an email another user has.
     EmailAlreadyInUse: { status: HttpStatus.CONFLICT, code: AuthErrorCode.enum.EmailTaken },
     // A sign-up while the deployment allows no new accounts (`LANDED_SIGNUP=off`).
@@ -63,6 +73,9 @@ export class DomainErrorFilter extends BaseExceptionFilter {
             return;
         }
         const res = host.switchToHttp().getResponse<Response>().status(answer.status);
+        if (error instanceof SignInThrottled) {
+            res.set(HttpHeader.RetryAfter, String(error.waitSeconds));
+        }
         if (answer.code === undefined) {
             res.end();
             return;

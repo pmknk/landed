@@ -6,3 +6,4 @@ export const PASSWORD_HASHER = Symbol('identity.PasswordHasher');
 export const SESSION_TOKENS = Symbol('identity.SessionTokens');
 export const MEMBERSHIPS = Symbol('identity.Memberships');
 export const IDENTITY_TRANSACTION = Symbol('identity.IdentityTransaction');
+export const SIGN_IN_THROTTLE = Symbol('identity.SignInThrottle');

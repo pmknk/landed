@@ -2,6 +2,7 @@
 export const HttpHeader = {
     CacheControl: 'Cache-Control',
     ContentSecurityPolicy: 'Content-Security-Policy',
+    RetryAfter: 'Retry-After',
 } as const;
 export type HttpHeader = (typeof HttpHeader)[keyof typeof HttpHeader];
 

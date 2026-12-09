@@ -108,3 +108,21 @@ export class AccountDisabled extends DomainError {
         super('The user is disabled.');
     }
 }
+
+/** Too many failed sign-ins for this email or from this IP address: wait before trying again. */
+export class SignInThrottled extends DomainError {
+    override readonly name = 'SignInThrottled';
+
+    constructor(readonly waitSeconds: number) {
+        super(`Too many failed sign-ins; try again in ${waitSeconds} seconds.`);
+    }
+}
+
+/** Failed sign-ins cannot be counted right now, so no sign-in is let through. */
+export class SignInUnavailable extends DomainError {
+    override readonly name = 'SignInUnavailable';
+
+    constructor(options?: ErrorOptions) {
+        super('Sign-in is unavailable right now.', options);
+    }
+}

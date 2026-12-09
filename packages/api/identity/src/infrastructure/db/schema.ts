@@ -73,3 +73,21 @@ export const sessions = pgTable(
         index('sessions_revoked_at_idx').on(table.revokedAt),
     ],
 );
+
+/**
+ * Failed sign-ins, one row per email hash (`email:<sha-256>`) and per IP address
+ * (`ip:<address>`): never a raw email. A row is forgotten once `forget_at` passes: a window
+ * after its last failure or the end of its wait, whichever is later.
+ */
+export const signInThrottle = pgTable(
+    'sign_in_throttle',
+    {
+        key: text('key').primaryKey(),
+        failures: integer('failures').notNull(),
+        lastFailureAt: instant('last_failure_at').notNull(),
+        /** The end of the wait the last failure started; its own instant when it started none. */
+        waitEndsAt: instant('wait_ends_at').notNull(),
+        forgetAt: instant('forget_at').notNull(),
+    },
+    (table) => [index('sign_in_throttle_forget_at_idx').on(table.forgetAt)],
+);

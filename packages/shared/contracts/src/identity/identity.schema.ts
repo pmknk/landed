@@ -117,6 +117,7 @@ export const AuthErrorCode = z.enum([
     'InvalidCredentials',
     'EmailTaken',
     'SignUpClosed',
+    'SignInThrottled',
     'SessionExpired',
 ]);
 export type AuthErrorCode = z.infer<typeof AuthErrorCode>;

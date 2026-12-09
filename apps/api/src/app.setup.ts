@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import type { AppConfig } from './common/config/config.schema';
 import { originCheck } from './common/security/origin-check';
@@ -15,5 +16,8 @@ export function configureApp<App extends INestApplication>(app: App): App {
     app.use(originCheck(config.publicUrl));
     app.setGlobalPrefix('api');
     app.use(cookieParser());
+    // Only the configured proxies' `X-Forwarded-For` is believed, so `req.ip` is the client's
+    // address behind our reverse proxy and cannot be forged from outside (sign-in throttle).
+    (app as INestApplication as NestExpressApplication).set('trust proxy', config.trustedProxies);
     return app;
 }

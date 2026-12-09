@@ -5,11 +5,18 @@ import {
     HttpCode,
     HttpStatus,
     Inject,
+    Logger,
     Post,
     Req,
     Res,
 } from '@nestjs/common';
-import { GetCurrentSession, SignInWithPassword, SignOut, SignUp } from '@landed/identity';
+import {
+    GetCurrentSession,
+    SignInUnavailable,
+    SignInWithPassword,
+    SignOut,
+    SignUp,
+} from '@landed/identity';
 import type { Clock } from '@landed/kernel';
 import { SignInWithPasswordInput, SignUpInput, type CurrentSession } from '@landed/contracts';
 import type { Request, Response } from 'express';
@@ -25,6 +32,8 @@ import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
 @Controller('auth')
 export class AuthController {
+    private readonly logger = new Logger(AuthController.name);
+
     constructor(
         private readonly signUpWithPassword: SignUp,
         private readonly signInWithPassword: SignInWithPassword,
@@ -51,7 +60,11 @@ export class AuthController {
         this.setSessionCookie(res, token, expiresAt);
     }
 
-    /** Starts a session and sets its cookie until the session's absolute expiry. */
+    /**
+     * Starts a session and sets its cookie until the session's absolute expiry. Without the
+     * client's IP address failures cannot be counted per address, so sign-in fails closed
+     * like a throttle that cannot be reached, before any password work.
+     */
     @Public()
     @Post('sign-in')
     @HttpCode(HttpStatus.NO_CONTENT)
@@ -60,10 +73,17 @@ export class AuthController {
         @Req() req: Request,
         @Res({ passthrough: true }) res: Response,
     ): Promise<void> {
+        // The client's address: behind a trusted proxy, from `X-Forwarded-For` (app.setup).
+        const ip = req.ip;
+        if (ip === undefined) {
+            this.logger.warn('Sign-in refused: the client IP address is unknown.');
+            throw new SignInUnavailable();
+        }
         const { token, expiresAt } = await this.signInWithPassword.execute({
             email: input.email,
             password: input.password,
             presentedToken: sessionTokenOf(req),
+            ip,
         });
         this.setSessionCookie(res, token, expiresAt);
     }

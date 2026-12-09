@@ -22,6 +22,8 @@ export {
     SessionExpired,
     SessionRefusal,
     SessionRefused,
+    SignInThrottled,
+    SignInUnavailable,
     SignUpClosed,
 } from './domain/identity.errors';
 export {
@@ -53,6 +55,20 @@ export {
     Argon2idPasswordHasher,
     type Argon2idPasswordHasherOptions,
 } from './infrastructure/hashing/argon2id-password-hasher';
+export type {
+    SignInThrottle,
+    SignInThrottleKey,
+    SignInWait,
+} from './domain/ports/sign-in-throttle';
+export {
+    EMAIL_FAILURE_LIMIT,
+    FAILURE_WINDOW_SECONDS,
+    FIRST_WAIT_SECONDS,
+    IP_FAILURE_LIMIT,
+    LONGEST_WAIT_SECONDS,
+    signInBackoff,
+} from './domain/sign-in/sign-in-backoff';
+export { DrizzleSignInThrottle } from './infrastructure/throttle/drizzle-sign-in-throttle';
 export { CryptoSessionTokens } from './infrastructure/tokens/crypto-session-tokens';
 export { DrizzleIdentityTransaction } from './infrastructure/db/drizzle-identity-transaction';
 export { DrizzleSessionRepository } from './infrastructure/db/drizzle-session.repository';
@@ -64,5 +80,6 @@ export {
     PASSWORD_HASHER,
     SESSION_REPOSITORY,
     SESSION_TOKENS,
+    SIGN_IN_THROTTLE,
     USER_REPOSITORY,
 } from './tokens';

@@ -1,7 +1,13 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 /** The deployment variables this schema reads. */
-export const ConfigVariable = z.enum(['LANDED_PUBLIC_URL', 'LANDED_SIGNUP', 'LANDED_DATABASE_URL']);
+export const ConfigVariable = z.enum([
+    'LANDED_PUBLIC_URL',
+    'LANDED_SIGNUP',
+    'LANDED_DATABASE_URL',
+    'LANDED_TRUSTED_PROXIES',
+]);
 export type ConfigVariable = z.infer<typeof ConfigVariable>;
 
 /** Why a variable was refused. */
@@ -11,6 +17,7 @@ export const ConfigIssueReason = z.enum({
     NotAnOrigin: 'not-an-origin',
     NotHttps: 'not-https',
     NotASwitch: 'not-a-switch',
+    NotAProxyAddress: 'not-a-proxy-address',
 });
 export type ConfigIssueReason = z.infer<typeof ConfigIssueReason>;
 
@@ -28,7 +35,23 @@ export interface AppConfig {
     readonly signup: boolean;
     /** The Postgres connection string (a secret), exactly as set. */
     readonly databaseUrl: string;
+    /**
+     * The reverse proxies whose `X-Forwarded-For` is believed for the client's address, as
+     * Express's `trust proxy` takes them: IP addresses, subnets and its named ranges. The
+     * sign-in throttle counts attempts per that address.
+     */
+    readonly trustedProxies: string[];
 }
+
+/** The named address ranges Express's `trust proxy` knows. */
+export const ProxyRange = {
+    Loopback: 'loopback',
+    LinkLocal: 'linklocal',
+    UniqueLocal: 'uniquelocal',
+} as const;
+export type ProxyRange = (typeof ProxyRange)[keyof typeof ProxyRange];
+
+const PROXY_RANGES: readonly string[] = Object.values(ProxyRange);
 
 /** What `LANDED_SIGNUP` may be set to. */
 export const Switch = { On: 'on', Off: 'off' } as const;
@@ -42,6 +65,8 @@ const EXPLANATIONS: Readonly<Record<ConfigIssueReason, string>> = {
         'must be an origin (scheme, host and optional port), with no path, query or fragment',
     [ConfigIssueReason.enum.NotHttps]: 'must use https (http only on localhost or 127.0.0.1)',
     [ConfigIssueReason.enum.NotASwitch]: `must be ${Switch.On} or ${Switch.Off}`,
+    [ConfigIssueReason.enum.NotAProxyAddress]:
+        `names a proxy that is not an IP address, a subnet or one of ${PROXY_RANGES.join(', ')}`,
 };
 
 /** An environment the app refuses to start with: every refused variable, never its value. */
@@ -112,18 +137,53 @@ const ConnectionString = z
         return value;
     });
 
+/** Whether `item` is a named range, an IP address, or a subnet as `<address>/<prefix length>`. */
+function isProxyAddress(item: string): boolean {
+    if (PROXY_RANGES.includes(item)) return true;
+    const [address = '', prefix, ...rest] = item.split('/');
+    const version = isIP(address);
+    if (version === 0 || rest.length > 0) return false;
+    if (prefix === undefined) return true;
+    const bits = version === 4 ? 32 : 128;
+    return /^\d{1,3}$/.test(prefix) && Number(prefix) <= bits;
+}
+
+/**
+ * `LANDED_TRUSTED_PROXIES`: a comma list of the reverse proxies in front of the API (IP
+ * addresses, subnets, or `loopback`, `linklocal`, `uniquelocal`), trimmed and
+ * de-duplicated; only `loopback` when it names none. A hop count or `true` would let a
+ * client forge its address, and so dodge the sign-in throttle, so neither is accepted.
+ */
+const TrustedProxies = z
+    .string()
+    .optional()
+    .transform((value, ctx): string[] => {
+        const items = new Set(
+            (value ?? '')
+                .split(',')
+                .map((item) => item.trim())
+                .filter((item) => item !== ''),
+        );
+        if (items.size === 0) return [ProxyRange.Loopback];
+        if (![...items].every(isProxyAddress))
+            return refuse(ctx, ConfigIssueReason.enum.NotAProxyAddress);
+        return [...items];
+    });
+
 /** The environment variables the app reads at start-up; any other variable is ignored. */
 const Environment = z
     .object({
         [ConfigVariable.enum.LANDED_PUBLIC_URL]: PublicUrl,
         [ConfigVariable.enum.LANDED_SIGNUP]: SignUpSwitch,
         [ConfigVariable.enum.LANDED_DATABASE_URL]: ConnectionString,
+        [ConfigVariable.enum.LANDED_TRUSTED_PROXIES]: TrustedProxies,
     } satisfies Record<ConfigVariable, z.ZodType>)
     .transform(
         (env): AppConfig => ({
             publicUrl: env.LANDED_PUBLIC_URL,
             signup: env.LANDED_SIGNUP,
             databaseUrl: env.LANDED_DATABASE_URL,
+            trustedProxies: env.LANDED_TRUSTED_PROXIES,
         }),
     );
 

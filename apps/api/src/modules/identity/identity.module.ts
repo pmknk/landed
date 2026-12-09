@@ -7,6 +7,7 @@ import {
     CryptoSessionTokens,
     DrizzleIdentityTransaction,
     DrizzleSessionRepository,
+    DrizzleSignInThrottle,
     DrizzleUserRepository,
     GetCurrentSession,
     IDENTITY_TRANSACTION,
@@ -14,6 +15,7 @@ import {
     PASSWORD_HASHER,
     SESSION_REPOSITORY,
     SESSION_TOKENS,
+    SIGN_IN_THROTTLE,
     SignInWithPassword,
     SignOut,
     SignUp,
@@ -24,6 +26,7 @@ import {
     type PasswordHasher,
     type SessionRepository,
     type SessionTokens,
+    type SignInThrottle,
     type UserRepository,
 } from '@landed/identity';
 import { ListMembershipsOfUser } from '@landed/workspace';
@@ -62,6 +65,11 @@ import { AuthController } from './http/auth.controller';
             useFactory: (db: NodePgDatabase, clock: Clock) =>
                 new DrizzleIdentityTransaction(db, clock),
         },
+        {
+            provide: SIGN_IN_THROTTLE,
+            inject: [DATABASE, CLOCK],
+            useFactory: (db: NodePgDatabase, clock: Clock) => new DrizzleSignInThrottle(db, clock),
+        },
         { provide: PASSWORD_HASHER, useFactory: () => new Argon2idPasswordHasher() },
         { provide: SESSION_TOKENS, useClass: CryptoSessionTokens },
         {
@@ -74,6 +82,7 @@ import { AuthController } from './http/auth.controller';
                 CLOCK,
                 IDS,
                 EVENT_BUS,
+                SIGN_IN_THROTTLE,
                 IDENTITY_TRANSACTION,
             ],
             useFactory: (
@@ -84,6 +93,7 @@ import { AuthController } from './http/auth.controller';
                 clock: Clock,
                 ids: IdGenerator,
                 events: EventBus,
+                throttle: SignInThrottle,
                 transaction: IdentityTransaction,
             ) =>
                 new SignInWithPassword({
@@ -94,6 +104,7 @@ import { AuthController } from './http/auth.controller';
                     clock,
                     ids,
                     events,
+                    throttle,
                     transaction,
                 }),
         },
