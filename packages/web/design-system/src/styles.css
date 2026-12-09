@@ -1,0 +1,10 @@
+/*
+ * @landed/design-system/styles.css: the one stylesheet entry. The Landed tokens (the design
+ * system's copy with the compact scale of ADR 0019) and fonts (copied exactly, never edited),
+ * then Tailwind v4, the mapping of Tailwind's theme onto the tokens, and the base layer.
+ */
+@import './tokens.css';
+@import 'tailwindcss';
+@import './styles/theme.css';
+@import './styles/base.css';
+@import './styles/motion.css';

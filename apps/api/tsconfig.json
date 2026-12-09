@@ -8,6 +8,7 @@
         }
     ],
     "compilerOptions": {
+        "rootDir": "../..",
         "experimentalDecorators": true,
         "emitDecoratorMetadata": true
     }

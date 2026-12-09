@@ -1,0 +1,13 @@
+{
+    "name": "identity",
+    "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+    "sourceRoot": "packages/api/identity/src",
+    "projectType": "library",
+    "tags": ["type:context", "context:identity"],
+    "targets": {
+        "lint": {},
+        "typecheck": {
+            "options": { "command": "tsc -p tsconfig.lib.json --noEmit" }
+        }
+    }
+}

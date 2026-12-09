@@ -1,0 +1,41 @@
+{
+    "suggestion": {
+        "personal": "{{name}}'s workspace",
+        "fallback": "My workspace"
+    },
+    "createWorkspace": {
+        "title": "Create your workspace – Landed",
+        "heading": "Create your workspace",
+        "lead": "A workspace holds your team's repositories, pipelines and tickets.",
+        "formLabel": "Name your workspace",
+        "name": "Workspace name",
+        "hint": "Usually your company or team name.",
+        "submit": "Create workspace",
+        "pending": "Creating workspace…",
+        "failed": {
+            "title": "We couldn't create your workspace",
+            "text": "Try again."
+        },
+        "joinInstead": "Want to join your team's workspace instead? Ask its admin for access."
+    },
+    "errors": {
+        "name": {
+            "too_small": "Enter a workspace name.",
+            "too_big": "Enter a workspace name of at most 100 characters."
+        }
+    },
+    "workspaceHome": {
+        "title": "{{name}} – Landed",
+        "heading": "Welcome to {{name}}",
+        "lead": "Your workspace is ready.",
+        "empty": {
+            "heading": "Nothing to ship yet",
+            "text": "Your repositories, pipelines and tickets will show up here."
+        }
+    },
+    "roles": {
+        "Owner": "Owner",
+        "Admin": "Admin",
+        "Member": "Member"
+    }
+}

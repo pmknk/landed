@@ -15,7 +15,19 @@
         "skipLibCheck": true,
         "declaration": true,
         "sourceMap": true,
-        "paths": {}
+        "paths": {
+            "@landed/contracts": ["./packages/shared/contracts/src/index.ts"],
+            "@landed/kernel": ["./packages/shared/kernel/src/index.ts"],
+            "@landed/identity": ["./packages/api/identity/src/index.ts"],
+            "@landed/workspace": ["./packages/api/workspace/src/index.ts"],
+            "@landed/design-system": ["./packages/web/design-system/src/index.ts"],
+            "@landed/design-system/theme-script": [
+                "./packages/web/design-system/src/theme/theme-script.ts"
+            ],
+            "@landed/web-shell": ["./packages/web/shell/src/index.ts"],
+            "@landed/web-auth": ["./packages/web/auth/src/index.ts"],
+            "@landed/web-onboarding": ["./packages/web/onboarding/src/index.ts"]
+        }
     },
     "exclude": ["node_modules", "tmp"]
 }

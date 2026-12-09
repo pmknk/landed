@@ -1,0 +1,13 @@
+{
+    "name": "design-system",
+    "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+    "sourceRoot": "packages/web/design-system/src",
+    "projectType": "library",
+    "tags": ["type:design-system"],
+    "targets": {
+        "lint": {},
+        "typecheck": {
+            "options": { "command": "tsc -p tsconfig.lib.json --noEmit" }
+        }
+    }
+}

@@ -1,0 +1,146 @@
+/*
+ * Tailwind's theme mapped onto the Landed tokens (ADR 0006; the design system README's shadcn
+ * table). `inline` puts `var(--token)` into each utility, so the value resolves where the
+ * utility is used, under the nearest `[data-theme]`, and ThemeProvider's `target` can theme
+ * a subtree.
+ */
+@theme inline {
+    /* shadcn names */
+    --color-background: var(--bg);
+    --color-foreground: var(--text);
+    --color-card: var(--surface);
+    --color-popover: var(--raised);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--on-primary);
+    --color-secondary: var(--muted-bg);
+    --color-accent: var(--muted-bg);
+    --color-muted-foreground: var(--muted);
+    --color-destructive: var(--err);
+    --color-border: var(--line);
+    --color-input: var(--control-border);
+    --color-ring: var(--primary);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    /* Landed colours */
+    --color-surface: var(--surface);
+    --color-raised: var(--raised);
+    --color-muted-bg: var(--muted-bg);
+    --color-line: var(--line);
+    --color-control: var(--control-border);
+    --color-link: var(--link);
+    --color-info-bg: var(--info-bg);
+    --color-indicator: var(--indicator);
+    --color-ok: var(--ok);
+    --color-ok-bg: var(--ok-bg);
+    --color-warn: var(--warn);
+    --color-warn-bg: var(--warn-bg);
+    --color-err: var(--err);
+    --color-err-bg: var(--err-bg);
+    --color-on-err: var(--on-err);
+    --color-active-bg: var(--active-bg);
+    --color-line-2: var(--line-2);
+    --color-line-3: var(--line-3);
+    --color-field-border: var(--field-border);
+    --color-text-2: var(--text-2);
+    --color-faint: var(--faint);
+    --color-primary-hover: var(--primary-hover);
+    --color-link-hover: var(--link-hover);
+    --color-info-text: var(--info-text);
+    --color-info-line: var(--info-line);
+    --color-info-deep: var(--info-deep);
+    --color-ok-text: var(--ok-text);
+    --color-ok-line: var(--ok-line);
+    --color-warn-text: var(--warn-text);
+    --color-warn-line: var(--warn-line);
+    --color-mod: var(--mod);
+    --color-mod-bg: var(--mod-bg);
+    --color-mod-text: var(--mod-text);
+    --color-err-text: var(--err-text);
+    --color-err-line: var(--err-line);
+    --color-code-bg: var(--code-bg);
+    --color-code-text: var(--code-text);
+    --color-tile-1: var(--tile-1);
+    --color-tile-1-text: var(--tile-1-text);
+    --color-tile-2: var(--tile-2);
+    --color-tile-2-text: var(--tile-2-text);
+    --color-tile-3: var(--tile-3);
+    --color-tile-3-text: var(--tile-3-text);
+    --color-tile-4: var(--tile-4);
+    --color-tile-4-text: var(--tile-4-text);
+    --color-bar-1: var(--bar-1);
+    --color-bar-2: var(--bar-2);
+    --color-accent-line: var(--accent-line);
+    --color-overlay: var(--overlay);
+
+    /*
+     * Radius, focus and elevation. `rounded-panel` and `shadow-popover` share their names with
+     * the tokens they read.
+     */
+    --radius-ctl: var(--radius-control);
+    --radius-box: var(--radius-card);
+    --radius-panel: var(--radius-panel);
+    --shadow-focus: var(--focus-ring);
+    --shadow-focus-control: var(--focus-ring-control);
+    --shadow-popover: var(--shadow-popover);
+    --shadow-lift: var(--shadow-lift);
+    --shadow-dialog: var(--shadow-dialog);
+
+    /*
+     * An autofilled field painted in its own background (Input's `bg-background`): an inset
+     * shadow covers the colour the browser's autofill and its preview paint with !important.
+     * Focused, the control's ring is drawn over it, since one box-shadow replaces the other.
+     */
+    --shadow-autofill: inset 0 0 0 1000px var(--bg);
+    --shadow-autofill-focus-control: inset 0 0 0 1000px var(--bg), var(--focus-ring-control);
+
+    /*
+     * The type scale of tokens.css (`.display` ... `.mono-sm`), which has no variables for it.
+     * In rem (1rem = 16px) so text follows the reader's font-size setting.
+     */
+    --text-display: 3rem;
+    --text-display--line-height: 3.25rem;
+    --text-display--font-weight: 800;
+    --text-h1: 1.375rem;
+    --text-h1--line-height: 1.75rem;
+    --text-h1--font-weight: 600;
+    --text-h2: 0.9375rem;
+    --text-h2--line-height: 1.375rem;
+    --text-h2--font-weight: 600;
+    --text-h3: 0.875rem;
+    --text-h3--line-height: 1.25rem;
+    --text-h3--font-weight: 600;
+    --text-h4: 0.8125rem;
+    --text-h4--line-height: 1.25rem;
+    --text-h4--font-weight: 600;
+    --text-body-lg: 1rem;
+    --text-body-lg--line-height: 1.5rem;
+    --text-body-lg--font-weight: 400;
+    --text-body: 0.8125rem;
+    --text-body--line-height: 1.25rem;
+    --text-body--font-weight: 400;
+    --text-small: 0.75rem;
+    --text-small--line-height: 1rem;
+    --text-small--font-weight: 400;
+    --text-label: 0.8125rem;
+    --text-label--line-height: 1.25rem;
+    --text-label--font-weight: 500;
+    --text-caption: 0.6875rem;
+    --text-caption--line-height: 1rem;
+    --text-caption--font-weight: 500;
+    --text-mono: 0.8125rem;
+    --text-mono--line-height: 1.25rem;
+    --text-mono--font-weight: 500;
+    --text-mono-sm: 0.6875rem;
+    --text-mono-sm--line-height: 1rem;
+    --text-mono-sm--font-weight: 500;
+}
+
+/*
+ * Table's stacked layout (design-system-data-display): at widths up to and including 40rem,
+ * so 640px (200 % zoom of a 1280px screen) stacks too, each row is a block of its cells.
+ */
+@custom-variant stacked (@media (width <= 40rem));

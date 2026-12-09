@@ -1,0 +1,72 @@
+import { Catch, HttpStatus, type ArgumentsHost } from '@nestjs/common';
+import { BaseExceptionFilter } from '@nestjs/core';
+import { AuthErrorCode, WorkspaceErrorCode } from '@landed/contracts';
+import { DomainError } from '@landed/kernel';
+import type { Response } from 'express';
+
+/**
+ * The codes the API answers outside `AuthErrorCode` and `WorkspaceErrorCode`: the web shows
+ * its generic error for them.
+ */
+export const GenericErrorCode = {
+    Conflict: 'Conflict',
+    Forbidden: 'Forbidden',
+} as const;
+export type GenericErrorCode = (typeof GenericErrorCode)[keyof typeof GenericErrorCode];
+
+/** How the API answers one domain error: its status and, unless the body is empty, its code. */
+interface DomainErrorAnswer {
+    readonly status: HttpStatus;
+    readonly code?: AuthErrorCode | WorkspaceErrorCode | GenericErrorCode;
+}
+
+/**
+ * The answer to each domain error the API answers, by the error's name; any other one is a
+ * 500. The codes are named through `AuthErrorCode.enum` and `WorkspaceErrorCode.enum`, not
+ * taken from the error's name: a renamed error class or a misspelt code fails to compile
+ * instead of reaching the web app as a code it does not know.
+ */
+export const DOMAIN_ERROR_ANSWERS = {
+    InvalidCredentials: {
+        status: HttpStatus.UNAUTHORIZED,
+        code: AuthErrorCode.enum.InvalidCredentials,
+    },
+    // The right password for a disabled user is answered like a wrong one: the contract has
+    // no code of its own for it.
+    AccountDisabled: {
+        status: HttpStatus.UNAUTHORIZED,
+        code: AuthErrorCode.enum.InvalidCredentials,
+    },
+    SessionExpired: { status: HttpStatus.UNAUTHORIZED, code: AuthErrorCode.enum.SessionExpired },
+    // A sign-up with an email another user has.
+    EmailAlreadyInUse: { status: HttpStatus.CONFLICT, code: AuthErrorCode.enum.EmailTaken },
+    // A sign-up while the deployment allows no new accounts (`LANDED_SIGNUP=off`).
+    SignUpClosed: { status: HttpStatus.FORBIDDEN, code: AuthErrorCode.enum.SignUpClosed },
+    // A user who already belongs to a workspace asked to create one.
+    AlreadyInAWorkspace: {
+        status: HttpStatus.CONFLICT,
+        code: WorkspaceErrorCode.enum.AlreadyInAWorkspace,
+    },
+    // A save that lost a race the use case did not settle itself: the client may retry.
+    ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },
+} as const satisfies Readonly<Record<string, DomainErrorAnswer>>;
+
+const ANSWERS: Readonly<Record<string, DomainErrorAnswer | undefined>> = DOMAIN_ERROR_ANSWERS;
+
+/** Maps domain errors to HTTP once (nestjs-conventions §5): the status and `{ code }`. */
+@Catch(DomainError)
+export class DomainErrorFilter extends BaseExceptionFilter {
+    override catch(error: DomainError, host: ArgumentsHost): void {
+        const answer = ANSWERS[error.name];
+        if (answer === undefined) {
+            super.catch(error, host);
+            return;
+        }
+        const res = host.switchToHttp().getResponse<Response>().status(answer.status);
+        if (answer.code === undefined) {
+            res.end();
+            return;
+        }
+        res.json({ code: answer.code });
+    }
+}

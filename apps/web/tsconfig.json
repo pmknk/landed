@@ -2,7 +2,10 @@
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "jsx": "react-jsx",
-        "allowJs": false
+        "allowJs": false,
+        "allowSyntheticDefaultImports": true,
+        "strict": true,
+        "rootDir": "../.."
     },
     "files": [],
     "include": [],

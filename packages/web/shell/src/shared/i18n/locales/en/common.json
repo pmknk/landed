@@ -1,0 +1,32 @@
+{
+    "skipLink": "Skip to main content",
+    "snackbar": {
+        "region": "Notifications",
+        "dismiss": "Dismiss"
+    },
+    "pending": "Loading…",
+    "routeError": {
+        "message": "Something went wrong. Try again.",
+        "retry": "Try again"
+    },
+    "notFound": {
+        "heading": "Page not found",
+        "home": "Go to the start page"
+    },
+    "issueFallback": "Check this field.",
+    "errorTitle": "Error: {{title}}",
+    "theme": {
+        "group": "Theme",
+        "dark": "Dark",
+        "light": "Light",
+        "system": "System",
+        "switchToLight": "Switch to light theme",
+        "switchToDark": "Switch to dark theme"
+    },
+    "footer": {
+        "terms": "Terms",
+        "privacy": "Privacy",
+        "security": "Security"
+    },
+    "pageTitle": "{{page}} – {{workspace}} – Landed"
+}

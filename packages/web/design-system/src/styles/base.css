@@ -1,0 +1,131 @@
+/* The Landed base layer: page defaults, focus, reduced motion and the plain link style. */
+@layer base {
+    /*
+     * The colour scheme of each theme, on the same selectors as the tokens (dark on :root
+     * until a theme is written), so the browser draws form controls, scrollbars and autofill,
+     * its preview included, dark on the dark theme. The theme script and ThemeProvider write
+     * `data-theme`, from the reader's choice or the system's; it follows a ThemeProvider
+     * `target` subtree too.
+     */
+    :root,
+    [data-theme='dark'] {
+        color-scheme: dark;
+    }
+
+    [data-theme='light'] {
+        color-scheme: light;
+    }
+
+    body {
+        @apply bg-background font-sans text-body text-foreground;
+    }
+
+    /*
+     * Keyboard focus only (never on a mouse click), on every focusable element. The
+     * transparent outline is what forced-colours mode draws, since it drops box-shadow; the
+     * forced-colours rule below the layer makes it 3px. The one exception is the Alert: a
+     * banner focused from script so a screen reader announces it, not a control, already
+     * marked by its colour and icon. `:where()` keeps the specificity of `:focus-visible`.
+     */
+    :focus-visible:not(:where([data-slot='alert'])) {
+        outline: 2px solid transparent;
+        outline-offset: 2px;
+        box-shadow: var(--focus-ring);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            animation-delay: 0ms !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
+
+    /*
+     * A field the browser has autofilled, or previews a suggestion in, keeps its own text
+     * colour and font: Chrome sets `color: FieldText !important`, which the text fill colour
+     * overrides. Its background is the control's to paint (Input: an inset shadow), since
+     * Chrome's own !important background beats any page style.
+     */
+    input:-webkit-autofill,
+    input:autofill {
+        -webkit-text-fill-color: var(--text);
+        caret-color: var(--text);
+        font-family: inherit;
+        font-size: inherit;
+    }
+
+    /* Chrome sets the filled text's first line in its own font. */
+    input:-webkit-autofill::first-line,
+    input:autofill::first-line {
+        font-family: inherit;
+        font-size: inherit;
+    }
+
+    /* Button's loading spinner (design-system-form-components). */
+    @keyframes landed-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    ::selection {
+        background: color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+
+    body {
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* AlertDialog's opening (checkbox-and-alert-dialog); not run under reduced motion. */
+    @keyframes landed-dialog-in {
+        from {
+            opacity: 0;
+            transform: scale(0.96);
+        }
+    }
+
+    /* Snackbar's arrival; not run under reduced motion. */
+    @keyframes landed-snackbar-in {
+        from {
+            opacity: 0;
+            transform: translateY(0.5rem);
+        }
+    }
+}
+
+/*
+ * Forced colours drop box-shadow, so the focus ring is a 3px CanvasText outline. Outside every
+ * cascade layer, so it wins over the components' own `focus-visible:outline-*` utilities
+ * (which would otherwise leave a 2px outline) and over any a caller adds.
+ */
+@media (forced-colors: active) {
+    :focus-visible:not(:where([data-slot='alert'])) {
+        outline: 3px solid CanvasText;
+        outline-offset: 3px;
+    }
+}
+
+/*
+ * Plain links are underlined in the link colour. In the components layer, so it wins over
+ * preflight's `a { color: inherit; text-decoration: inherit }` (base) and loses to any
+ * utility; `:where()` keeps it at zero specificity, so an anchor that styles itself (a
+ * Button `asChild`, a skip link) overrides it without !important.
+ */
+@layer components {
+    :where(a[href]) {
+        color: var(--link);
+        text-decoration-line: underline;
+        text-decoration-thickness: 1px;
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 3px;
+    }
+
+    :where(a[href]:hover) {
+        text-decoration-color: currentColor;
+    }
+}

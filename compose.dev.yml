@@ -1,0 +1,26 @@
+# Local services for development. The API and web app run on the host through Nx.
+# Postgres is published on 127.0.0.1 only: its credentials are well known.
+# The host port comes from LANDED_POSTGRES_PORT in .env (Compose reads it), the same variable
+# LANDED_DATABASE_URL is built from there.
+# Start: npm run db:up · stop: npm run db:down · wipe data: npm run db:reset
+name: landed-dev
+
+services:
+    postgres:
+        image: postgres:17-alpine
+        environment:
+            POSTGRES_USER: landed
+            POSTGRES_PASSWORD: landed
+            POSTGRES_DB: landed
+        ports:
+            - '127.0.0.1:${LANDED_POSTGRES_PORT:-5432}:5432'
+        volumes:
+            - postgres-data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U landed -d landed']
+            interval: 2s
+            timeout: 5s
+            retries: 15
+
+volumes:
+    postgres-data:

@@ -2,8 +2,43 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="referrer" content="no-referrer" />
         <title>Landed</title>
+        <base href="/" />
+        <!-- prettier-ignore -->
+        <script>(function () {
+    var stored = null;
+    try {
+        stored = localStorage.getItem('landed-theme');
+    } catch (e) {}
+    var theme = 'dark';
+    if (stored === 'dark' || stored === 'light') {
+        theme = stored;
+    } else {
+        try {
+            theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        } catch (e) {}
+    }
+    document.documentElement.setAttribute('data-theme', theme);
+})();</script>
+        <!-- prettier-ignore -->
+        <script>(function () {
+    var supported = ['en'];
+    var locale = null;
+    try {
+        var stored = localStorage.getItem('landed-locale');
+        if (supported.indexOf(stored) !== -1) locale = stored;
+    } catch (e) {}
+    var languages = navigator.languages || [];
+    for (var i = 0; !locale && i < languages.length; i++) {
+        var primary = String(languages[i]).split('-')[0].toLowerCase();
+        if (supported.indexOf(primary) !== -1) locale = primary;
+    }
+    document.documentElement.setAttribute('lang', locale || 'en');
+})();</script>
+        <link rel="stylesheet" href="/src/styles.css" />
+
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
     </head>
     <body>
         <div id="root"></div>
