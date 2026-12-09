@@ -1,0 +1,30 @@
+{
+    "name": "worker",
+    "$schema": "../../node_modules/nx/schemas/project-schema.json",
+    "sourceRoot": "apps/worker/src",
+    "projectType": "application",
+    "tags": ["type:app"],
+    "targets": {
+        "build": {},
+        "serve": {
+            "continuous": true,
+            "executor": "@nx/js:node",
+            "defaultConfiguration": "development",
+            "dependsOn": ["build"],
+            "options": {
+                "buildTarget": "worker:build",
+                "runBuildTargetDependencies": false
+            },
+            "configurations": {
+                "development": {
+                    "buildTarget": "worker:build:development"
+                },
+                "production": {
+                    "buildTarget": "worker:build:production"
+                }
+            }
+        },
+        "lint": {},
+        "typecheck": {}
+    }
+}

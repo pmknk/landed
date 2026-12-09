@@ -1,0 +1,38 @@
+# Landed
+
+Landed takes a ticket all the way to a verified production deploy: it writes the spec,
+implements the change, verifies it and deploys it. This repository is the starting skeleton:
+an Nx monorepo with three apps and no product code yet.
+
+## Apps
+
+| App           | What it is                                        | Dev URL / output                 |
+| ------------- | ------------------------------------------------- | -------------------------------- |
+| `apps/api`    | NestJS HTTP API with `GET /api/health`            | http://localhost:3000/api/health |
+| `apps/web`    | React + Vite single page that renders "Landed"    | http://localhost:4200            |
+| `apps/worker` | Plain Node TypeScript process for background work | logs `Landed worker started`     |
+
+## Install
+
+Requires Node 26 (see `.nvmrc`) and npm.
+
+```sh
+npm install
+```
+
+## Run
+
+```sh
+npm run dev:api      # build and start the API on port 3000 (PORT overrides it)
+npm run dev:web      # start the Vite dev server on port 4200; /api is proxied to the API
+npm run dev:worker   # build and start the worker; stop it with Ctrl+C
+```
+
+## Check
+
+```sh
+npm run build        # build all apps into dist/apps/<app>
+npm run lint         # ESLint on all apps
+npm run typecheck    # tsc --noEmit on all apps
+npm run format       # Prettier on the whole workspace
+```

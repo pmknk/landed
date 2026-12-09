@@ -1,0 +1,31 @@
+# Landed
+
+Landed takes a ticket to a verified production deploy (spec, implement, verify, deploy).
+The repo is an Nx monorepo (npm) and currently only a skeleton.
+
+## Layout
+
+- `apps/api`: NestJS API. `src/main.ts` sets the global `/api` prefix; `GET /api/health`.
+- `apps/web`: React + Vite app. `src/main.tsx` mounts `src/app.tsx`.
+- `apps/worker`: plain Node process. `src/main.ts` runs until SIGINT/SIGTERM.
+- Root config: `nx.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.prettierrc`.
+
+Build, serve and lint targets are inferred by the Nx plugins in `nx.json` (webpack for api and
+worker, vite for web, eslint); each `project.json` lists them and overrides `serve` where needed.
+
+## Commands
+
+- `npm install`
+- `npm run build` / `npm run lint` / `npm run typecheck` (all apps, via `nx run-many`)
+- `npm run format` (Prettier write), `npm run format:check`
+- `npm run dev:api` / `npm run dev:web` / `npm run dev:worker`
+- One project: `npx nx run <api|web|worker>:<target>`
+
+## Conventions
+
+- Node 26 (`.nvmrc`); dependency versions are pinned in the root `package.json`.
+- TypeScript is strict; no `any`. Every app has a `typecheck` target that must pass.
+- Prettier: 4-space indent, single quotes, semicolons, trailing commas, printWidth 100.
+- ESLint flat config: the root `eslint.config.mjs`, extended by each app's own config.
+- Keep apps independent; shared code goes into a library only when a second app needs it.
+- Run build, lint and typecheck before committing.

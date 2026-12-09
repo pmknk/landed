@@ -1,0 +1,35 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+tmp
+out-tsc
+
+# Test coverage
+coverage
+
+# Nx
+.nx/cache
+.nx/workspace-data
+.nx/migrate-runs
+
+# Environment
+.env*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDEs and editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+vite.config.*.timestamp*
