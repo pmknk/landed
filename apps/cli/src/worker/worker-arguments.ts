@@ -20,8 +20,8 @@ Flags win over the environment, so the same command works on a laptop, a server 
 
   LANDED_HOST=https://landed.example.com LANDED_TOKEN=landed_wk_… landed worker
 
-From a checkout of the Landed repository (the CLI is not on npm yet):
-  npm run landed -- worker …
+Without installing it: npx @landed/cli worker …
+From a checkout of the Landed repository: npm run landed -- worker …
 `;
 
 /** Where a person gets a worker token; every token error repeats it. */
