@@ -7,7 +7,11 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
 
 - `apps/api`: NestJS API. `src/main.ts` sets the global `/api` prefix; `GET /api/health`.
 - `apps/web`: React + Vite app. `src/main.tsx` mounts `src/app.tsx`.
-- `apps/worker`: plain Node process. `src/main.ts` runs until SIGINT/SIGTERM.
+- `apps/worker`: plain Node process that connects to a workspace with `LANDED_TOKEN` (API at
+  `LANDED_API`, default `http://localhost:3000/api`), says hello, then sends heartbeats until
+  SIGINT/SIGTERM.
+- `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`), wired in
+  `apps/api/src/modules`.
 - Root config: `nx.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.prettierrc`.
 
 Build, serve and lint targets are inferred by the Nx plugins in `nx.json` (webpack for api and

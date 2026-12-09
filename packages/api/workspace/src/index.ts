@@ -1,5 +1,6 @@
 export { ListMembershipsOfUser } from './application/memberships/list-memberships-of-user.query';
 export { CreateWorkspace } from './application/workspaces/create-workspace.use-case';
+export { GetWorkspace, type WorkspaceOverview } from './application/workspaces/get-workspace.query';
 export { Workspace, type Membership } from './domain/workspace/workspace.aggregate';
 export {
     AlreadyAMember,

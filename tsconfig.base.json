@@ -20,6 +20,7 @@
             "@landed/kernel": ["./packages/shared/kernel/src/index.ts"],
             "@landed/identity": ["./packages/api/identity/src/index.ts"],
             "@landed/workspace": ["./packages/api/workspace/src/index.ts"],
+            "@landed/worker": ["./packages/api/worker/src/index.ts"],
             "@landed/design-system": ["./packages/web/design-system/src/index.ts"],
             "@landed/design-system/theme-script": [
                 "./packages/web/design-system/src/theme/theme-script.ts"

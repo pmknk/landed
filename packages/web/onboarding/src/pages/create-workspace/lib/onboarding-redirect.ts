@@ -13,11 +13,14 @@ function isUnderOnboarding(pathname: string): boolean {
     return pathname.split('/')[1] === ONBOARDING_SEGMENT;
 }
 
+/** The onboarding steps a person with a workspace may still open, but is never sent to. */
+const STEPS_AFTER_WORKSPACE: readonly string[] = [OnboardingPath.ConnectWorker];
+
 /**
  * Where a signed-in person on `path` must go instead, or nothing (TRD onboarding R1; ADR 0027).
  * The path asked for is never kept. Without a workspace, every page but the create-workspace
- * screen leads there. With one, nothing under `/onboarding` opens: it leads to the workspace
- * home.
+ * screen leads there. With one, the connect-a-worker step opens (it may be skipped, so it is
+ * never forced); any other page under `/onboarding` leads to the workspace home.
  */
 export function onboardingRedirect(
     session: Pick<CurrentSession, 'memberships'>,
@@ -29,5 +32,6 @@ export function onboardingRedirect(
             ? undefined
             : OnboardingPath.CreateWorkspace;
     }
+    if (STEPS_AFTER_WORKSPACE.includes(pathname)) return undefined;
     return isUnderOnboarding(pathname) ? OnboardingPath.WorkspaceHome : undefined;
 }

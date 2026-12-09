@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useShownWorkspace } from '../../../entities/workspace';
 import { ONBOARDING_NAMESPACE } from '../../../shared/i18n/onboarding-messages';
 import { PAGE_HEADING } from '../../../shared/ui/page-gutter';
+import { WorkspaceWorkers } from './WorkspaceWorkers';
 
 /** The first letter of the name as its tile shows it; "?" while there is none. */
 function initialOf(name: string): string {
@@ -37,8 +38,9 @@ function EmptyPipeline() {
 
 /**
  * `/`: the workspace home, for now a welcome. The shown workspace's tile, name and the user's
- * role, the `h1` "Welcome to <workspace>", and an empty state saying what will show up here.
- * Titled "<workspace> – Landed". Drawn in the workspace frame's `main`.
+ * role, the `h1` "Welcome to <workspace>", the workspace's workers, and, once one of them is
+ * online, an empty state saying what will show up here; until then a card leading to connect
+ * one. Titled "<workspace> – Landed". Drawn in the workspace frame's `main`.
  */
 export function WorkspaceHomePage() {
     const { t } = useTranslation(ONBOARDING_NAMESPACE);
@@ -66,16 +68,25 @@ export function WorkspaceHomePage() {
                     <p className="text-muted-foreground">{t('workspaceHome.lead')}</p>
                 </div>
             </div>
-            <section
-                aria-labelledby={emptyHeadingId}
-                className="flex flex-col items-center gap-3.5 rounded-panel border border-dashed border-line-3 px-6 py-14 text-center"
-            >
-                <EmptyPipeline />
-                <h2 id={emptyHeadingId} className="mt-2 text-h2">
-                    {t('workspaceHome.empty.heading')}
-                </h2>
-                <p className="max-w-105 text-muted-foreground">{t('workspaceHome.empty.text')}</p>
-            </section>
+            {workspace.id !== undefined && (
+                <WorkspaceWorkers
+                    workspaceId={workspace.id}
+                    whenOnline={
+                        <section
+                            aria-labelledby={emptyHeadingId}
+                            className="flex flex-col items-center gap-3.5 rounded-panel border border-dashed border-line-3 px-6 py-14 text-center"
+                        >
+                            <EmptyPipeline />
+                            <h2 id={emptyHeadingId} className="mt-2 text-h2">
+                                {t('workspaceHome.empty.heading')}
+                            </h2>
+                            <p className="max-w-105 text-muted-foreground">
+                                {t('workspaceHome.empty.text')}
+                            </p>
+                        </section>
+                    }
+                />
+            )}
         </div>
     );
 }

@@ -1,14 +1,14 @@
 import { Catch, HttpStatus, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
-import { AuthErrorCode, WorkspaceErrorCode } from '@landed/contracts';
+import { AuthErrorCode, WorkerErrorCode, WorkspaceErrorCode } from '@landed/contracts';
 import { SignInThrottled } from '@landed/identity';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
 
 /**
- * The codes the API answers outside `AuthErrorCode` and `WorkspaceErrorCode`: the web shows
- * its generic error for them.
+ * The codes the API answers outside `AuthErrorCode`, `WorkspaceErrorCode` and
+ * `WorkerErrorCode`: the web shows its generic error for them.
  */
 export const GenericErrorCode = {
     Conflict: 'Conflict',
@@ -19,12 +19,13 @@ export type GenericErrorCode = (typeof GenericErrorCode)[keyof typeof GenericErr
 /** How the API answers one domain error: its status and, unless the body is empty, its code. */
 interface DomainErrorAnswer {
     readonly status: HttpStatus;
-    readonly code?: AuthErrorCode | WorkspaceErrorCode | GenericErrorCode;
+    readonly code?: AuthErrorCode | WorkspaceErrorCode | WorkerErrorCode | GenericErrorCode;
 }
 
 /**
  * The answer to each domain error the API answers, by the error's name; any other one is a
- * 500. The codes are named through `AuthErrorCode.enum` and `WorkspaceErrorCode.enum`, not
+ * 500. The codes are named through `AuthErrorCode.enum`, `WorkspaceErrorCode.enum` and
+ * `WorkerErrorCode.enum`, not
  * taken from the error's name: a renamed error class or a misspelt code fails to compile
  * instead of reaching the web app as a code it does not know.
  */
@@ -56,6 +57,14 @@ export const DOMAIN_ERROR_ANSWERS = {
     AlreadyInAWorkspace: {
         status: HttpStatus.CONFLICT,
         code: WorkspaceErrorCode.enum.AlreadyInAWorkspace,
+    },
+    // A worker that does not exist in the workspace, or a caller who is not its member: one
+    // answer, so it does not tell whether the workspace exists.
+    WorkerNotFound: { status: HttpStatus.NOT_FOUND, code: WorkerErrorCode.enum.WorkerNotFound },
+    // A worker route with no token, a malformed one, or one no worker has (replaced, deleted).
+    InvalidWorkerToken: {
+        status: HttpStatus.UNAUTHORIZED,
+        code: WorkerErrorCode.enum.InvalidWorkerToken,
     },
     // A save that lost a race the use case did not settle itself: the client may retry.
     ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },

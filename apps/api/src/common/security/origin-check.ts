@@ -30,11 +30,22 @@ export function checkOrigin(
 }
 
 /**
+ * The worker API: called by worker processes with a bearer token, which send no `Origin` and
+ * never a cookie, so a cross-site request cannot borrow a session there.
+ */
+const WORKER_API_PATH = '/api/worker-api/';
+
+/**
  * Express middleware that refuses a state-changing request from another origin with `403`
- * `{ code: 'Forbidden' }` and `no-store`, before its body is read or a route runs.
+ * `{ code: 'Forbidden' }` and `no-store`, before its body is read or a route runs. The worker
+ * API is not checked.
  */
 export function originCheck(publicUrl: string): RequestHandler {
     return (req: Request, res: Response, next: NextFunction): void => {
+        if (req.path.startsWith(WORKER_API_PATH)) {
+            next();
+            return;
+        }
         const check = checkOrigin({ method: req.method, origin: req.headers.origin }, publicUrl);
         if (check !== OriginCheck.Refused) {
             next();

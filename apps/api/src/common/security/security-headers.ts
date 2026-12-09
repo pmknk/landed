@@ -6,15 +6,16 @@ const CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
 
 /**
  * Responses under these paths carry sessions, credentials or a user's workspaces and are
- * never cached: `/api/auth/…`, and `/api/workspaces` with anything below it. Express routes
- * paths case-insensitively, so the path is compared in lower case.
+ * never cached: `/api/auth/…`, `/api/worker-api/…`, and `/api/workspaces` with anything below
+ * it (worker tokens included). Express routes paths case-insensitively, so the path is
+ * compared in lower case.
  */
-const NO_STORE_PATH = /^\/api\/(auth\/|workspaces(\/|$))/;
+const NO_STORE_PATH = /^\/api\/(auth\/|worker-api\/|workspaces(\/|$))/;
 
 /**
  * Express middleware that sets the API CSP on every response, and `Cache-Control: no-store`
- * on every response under `/api/auth/` and `/api/workspaces` in any letter case, errors
- * included.
+ * on every response under `/api/auth/`, `/api/worker-api/` and `/api/workspaces` in any
+ * letter case, errors included.
  */
 export function securityHeaders(req: Request, res: Response, next: NextFunction): void {
     res.set(HttpHeader.ContentSecurityPolicy, CONTENT_SECURITY_POLICY);

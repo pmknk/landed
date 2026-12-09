@@ -3,7 +3,9 @@ import type { Clock, EventBus, IdGenerator } from '@landed/kernel';
 import {
     CreateWorkspace,
     DrizzleMembershipReadModel,
+    DrizzleWorkspaceRepository,
     DrizzleWorkspaceTransaction,
+    GetWorkspace,
     ListMembershipsOfUser,
     WORKSPACE_TRANSACTION,
     type WorkspaceTransaction,
@@ -15,8 +17,8 @@ import { WorkspacesController } from './http/workspaces.controller';
 
 /**
  * Wires the workspace context: creating a workspace over HTTP (JSON bodies only, so no
- * cross-site form can post to it), and the memberships identity reads through its public API
- * for the current session.
+ * cross-site form can post to it), and what other contexts read through its public API: the
+ * memberships identity shows for the current session, and the workspaces worker checks.
  */
 @Module({
     controllers: [WorkspacesController],
@@ -26,6 +28,12 @@ import { WorkspacesController } from './http/workspaces.controller';
             inject: [DATABASE],
             useFactory: (db: NodePgDatabase) =>
                 new ListMembershipsOfUser({ memberships: new DrizzleMembershipReadModel(db) }),
+        },
+        {
+            provide: GetWorkspace,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) =>
+                new GetWorkspace({ workspaces: new DrizzleWorkspaceRepository(db) }),
         },
         {
             provide: WORKSPACE_TRANSACTION,
@@ -43,7 +51,7 @@ import { WorkspacesController } from './http/workspaces.controller';
             ) => new CreateWorkspace({ transaction, ids, clock, events }),
         },
     ],
-    exports: [ListMembershipsOfUser],
+    exports: [ListMembershipsOfUser, GetWorkspace],
 })
 export class WorkspaceModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

@@ -13,7 +13,9 @@
             "dependsOn": ["build"],
             "options": {
                 "buildTarget": "worker:build",
-                "runBuildTargetDependencies": false
+                "runBuildTargetDependencies": false,
+                "watch": false,
+                "inspect": false
             },
             "configurations": {
                 "development": {

@@ -33,6 +33,71 @@
             "text": "Your repositories, pipelines and tickets will show up here."
         }
     },
+    "workerName": {
+        "mac": "My Mac",
+        "linux": "My Linux machine",
+        "windows": "My PC",
+        "fallback": "My worker"
+    },
+    "connectWorker": {
+        "title": "Connect a worker – Landed",
+        "heading": "Connect a worker",
+        "lead": "A worker runs on your machine or in CI. It reads your repositories and runs the agent there, so your code never leaves your machines.",
+        "token": {
+            "heading": "Copy your token",
+            "label": "Token for {{name}}",
+            "note": "Shown once. Keep it secret: it lets a worker act for this workspace.",
+            "creating": "Creating your token…",
+            "shownOnce": {
+                "heading": "Your token was shown once",
+                "text": "Create a new one to see it again. The old token stops working.",
+                "replace": "Create a new token"
+            },
+            "failed": {
+                "title": "We couldn't create a token",
+                "text": "Try again.",
+                "retry": "Try again"
+            },
+            "alreadyConnected": "Your worker is connected. Its token was shown when you set it up."
+        },
+        "command": {
+            "heading": "Start the worker",
+            "text": "Run this in a terminal, on the machine that has your code.",
+            "label": "Terminal",
+            "tokenPlaceholder": "<your-token>",
+            "note": "Runs until you stop it with Ctrl+C."
+        },
+        "status": {
+            "heading": "Check the connection",
+            "waiting": "Waiting for your worker to connect…",
+            "waitingHint": "This updates by itself. Keep the terminal open.",
+            "connected": "Connected: {{details}}"
+        },
+        "continue": "Continue",
+        "later": "I'll do this later"
+    },
+    "copy": {
+        "copy": "Copy",
+        "copied": "Copied",
+        "failed": "Couldn't copy"
+    },
+    "workers": {
+        "heading": "Workers",
+        "count_one": "{{count}} worker",
+        "count_other": "{{count}} workers",
+        "status": {
+            "waiting": "Waiting",
+            "online": "Online",
+            "offline": "Offline"
+        },
+        "lastSeen": "Last seen {{time}}",
+        "neverSeen": "Not connected yet",
+        "none": {
+            "heading": "No worker connected",
+            "text": "Landed needs a worker to reach your code. Run one on your machine or in CI.",
+            "action": "Connect a worker"
+        }
+    },
     "roles": {
         "Owner": "Owner",
         "Admin": "Admin",

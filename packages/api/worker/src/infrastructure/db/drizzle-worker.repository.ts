@@ -1,0 +1,99 @@
+import type { WorkerHost } from '@landed/contracts';
+import { and, desc, eq } from 'drizzle-orm';
+import type { WorkerRepository } from '../../domain/ports/worker.repository';
+import { Worker } from '../../domain/worker/worker.aggregate';
+import type { WorkerDatabase } from './database';
+import { workers } from './schema';
+
+type WorkerRow = typeof workers.$inferSelect;
+
+/** The stored host, when the row has all of it. */
+function hostOf(row: WorkerRow): WorkerHost | null {
+    if (row.hostname === null || row.os === null || row.version === null) return null;
+    return { hostname: row.hostname, os: row.os, version: row.version };
+}
+
+function toDomain(row: WorkerRow): Worker {
+    return Worker.restore({
+        id: row.id,
+        workspaceId: row.workspaceId,
+        name: row.name,
+        tokenHash: row.tokenHash,
+        createdAt: row.createdAt,
+        lastSeenAt: row.lastSeenAt,
+        host: hostOf(row),
+    });
+}
+
+function toRow(worker: Worker): WorkerRow {
+    const host = worker.host;
+    return {
+        id: worker.id,
+        workspaceId: worker.workspaceId,
+        name: worker.name,
+        tokenHash: worker.tokenHash,
+        createdAt: worker.createdAt,
+        lastSeenAt: worker.lastSeenAt,
+        hostname: host?.hostname ?? null,
+        os: host?.os ?? null,
+        version: host?.version ?? null,
+    };
+}
+
+/**
+ * Stores workers in Postgres, one statement per call. Each write sets only the columns its
+ * change is about (see the port); a worker's name and workspace never change.
+ */
+export class DrizzleWorkerRepository implements WorkerRepository {
+    constructor(private readonly db: WorkerDatabase) {}
+
+    async add(worker: Worker): Promise<void> {
+        await this.db.insert(workers).values(toRow(worker));
+    }
+
+    async saveToken(worker: Worker): Promise<void> {
+        await this.db
+            .update(workers)
+            .set({ tokenHash: worker.tokenHash })
+            .where(eq(workers.id, worker.id));
+    }
+
+    async recordSeen(worker: Worker): Promise<void> {
+        const row = toRow(worker);
+        await this.db
+            .update(workers)
+            .set({
+                lastSeenAt: row.lastSeenAt,
+                hostname: row.hostname,
+                os: row.os,
+                version: row.version,
+            })
+            .where(eq(workers.id, worker.id));
+    }
+
+    async delete(worker: Worker): Promise<void> {
+        await this.db.delete(workers).where(eq(workers.id, worker.id));
+    }
+
+    async get(workspaceId: string, workerId: string): Promise<Worker | null> {
+        const [row] = await this.db
+            .select()
+            .from(workers)
+            .where(and(eq(workers.workspaceId, workspaceId), eq(workers.id, workerId)));
+        return row === undefined ? null : toDomain(row);
+    }
+
+    async findByTokenHash(tokenHash: string): Promise<Worker | null> {
+        const [row] = await this.db.select().from(workers).where(eq(workers.tokenHash, tokenHash));
+        return row === undefined ? null : toDomain(row);
+    }
+
+    async listByWorkspace(workspaceId: string): Promise<Worker[]> {
+        const rows = await this.db
+            .select()
+            .from(workers)
+            .where(eq(workers.workspaceId, workspaceId))
+            .orderBy(desc(workers.createdAt), desc(workers.id));
+        return rows.map(toDomain);
+    }
+}

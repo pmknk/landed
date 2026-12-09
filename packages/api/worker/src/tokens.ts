@@ -1,0 +1,5 @@
+// Injection tokens for worker's ports, so the API binds each port to one adapter
+// (nestjs-conventions §5). Plain symbols: this package does not depend on Nest.
+export const WORKER_REPOSITORY = Symbol('worker.WorkerRepository');
+export const WORKER_TOKENS = Symbol('worker.WorkerTokens');
+export const WORKSPACES = Symbol('worker.Workspaces');

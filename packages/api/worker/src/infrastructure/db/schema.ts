@@ -1,0 +1,30 @@
+import { index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+
+// The worker context's tables only. No foreign key to workspace's workspaces: a context never
+// reads another's tables, so a worker's workspace is trusted as given. Every instant is stored
+// with its time zone and to the millisecond.
+
+const instant = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
+
+/** A workspace's workers; only the hash of a worker's token is stored. */
+export const workers = pgTable(
+    'workers',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        name: text('name').notNull(),
+        /** The SHA-256 of the worker's current token, in hex. */
+        tokenHash: text('token_hash').notNull(),
+        createdAt: instant('created_at').notNull(),
+        /** The last hello or heartbeat; null until the first hello. */
+        lastSeenAt: instant('last_seen_at'),
+        /** The host the last hello told; all three null until the first hello. */
+        hostname: text('hostname'),
+        os: text('os'),
+        version: text('version'),
+    },
+    (table) => [
+        uniqueIndex('workers_token_hash_unique').on(table.tokenHash),
+        index('workers_workspace_id_created_at_idx').on(table.workspaceId, table.createdAt),
+    ],
+);
