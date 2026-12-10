@@ -246,5 +246,10 @@
         "noChecks": "No checks: the answer hands off as it is.",
         "tries_one": "Tries to fix {{count}} time, then the ticket goes to the Inbox",
         "tries_other": "Tries to fix {{count}} times, then the ticket goes to the Inbox"
+    },
+    "ticketMap": {
+        "nodeLabel": "{{name}}: show its runs",
+        "newer": "This ticket runs on pipeline v{{ticket}}; the project is on v{{project}} now.",
+        "openPipeline": "Open the pipeline"
     }
 }

@@ -1,7 +1,12 @@
 // @landed/web-pipeline: what the app's routes may import from the pipeline package — a
 // project's pipeline editor, the library's "Used in" and its counts, the pipeline entity, and
 // the package's messages.
-export { PipelineEditor, type PipelineEditorProps } from './widgets/pipeline-editor';
+export {
+    PipelineEditor,
+    TicketMap,
+    type PipelineEditorProps,
+    type TicketMapProps,
+} from './widgets/pipeline-editor';
 export {
     PipelineUsedIn,
     usePipelineUseCounts,

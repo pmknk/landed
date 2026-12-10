@@ -130,7 +130,8 @@ function RunItem({
             </span>
             <article
                 aria-labelledby={`run-${run.id}`}
-                className={`flex min-w-0 flex-1 flex-col gap-2.5 rounded-card border px-4.5 py-3.5 ${
+                tabIndex={-1}
+                className={`flex min-w-0 flex-1 flex-col gap-2.5 rounded-card border px-4.5 py-3.5 outline-none focus-visible:outline-2 focus-visible:outline-primary ${
                     needsPerson ? 'border-warn-line bg-warn-bg/40' : 'border-line bg-background'
                 }`}
             >

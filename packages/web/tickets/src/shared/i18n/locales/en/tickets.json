@@ -101,8 +101,7 @@
         "loopUsed_other": "{{count}} of {{max}} used"
     },
     "pipeline": {
-        "heading": "Pipeline",
-        "here": "Here"
+        "heading": "Pipeline"
     },
     "run": {
         "status": {

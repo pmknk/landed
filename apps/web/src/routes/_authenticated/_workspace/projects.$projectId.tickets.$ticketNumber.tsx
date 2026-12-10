@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
+import { TicketMap } from '@landed/web-pipeline';
 import { TicketPage } from '@landed/web-tickets';
 
 /** A ticket number: 1, 2, 3… */
@@ -24,6 +25,14 @@ function TicketRoute() {
             workspaceId={workspace.workspace.id}
             projectId={projectId}
             ticketNumber={Number(ticketNumber)}
+            renderMap={({ ticket, onNodeClick }) => (
+                <TicketMap
+                    workspaceId={workspace.workspace.id}
+                    projectId={projectId}
+                    ticket={ticket}
+                    onNodeClick={onNodeClick}
+                />
+            )}
         />
     );
 }

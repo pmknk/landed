@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { TicketDetail } from '@landed/contracts';
@@ -22,14 +22,22 @@ import { projectTicketsPath } from '../../../shared/config/ticket-paths';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
-import { NodeKindIcon } from '../../../shared/ui/NodeKindIcon';
 
 const NOT_FOUND = 404;
+
+/** What the ticket page gives its map: the ticket, and what a click on a block does. */
+export interface TicketMapSlot {
+    readonly ticket: TicketDetail;
+    /** Scrolls the timeline to the block's last run. */
+    readonly onNodeClick: (nodeId: string) => void;
+}
 
 export interface TicketPageProps {
     readonly workspaceId: string;
     readonly projectId: string;
     readonly ticketNumber: number;
+    /** The ticket's pipeline map, which the pipeline package draws (composed by the app). */
+    readonly renderMap: (slot: TicketMapSlot) => ReactNode;
 }
 
 /**
@@ -39,7 +47,7 @@ export interface TicketPageProps {
  * details, its description and its pipeline with the block it is at. Read again every few
  * seconds until it is done or stopped.
  */
-export function TicketPage({ workspaceId, projectId, ticketNumber }: TicketPageProps) {
+export function TicketPage({ workspaceId, projectId, ticketNumber, renderMap }: TicketPageProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -57,7 +65,9 @@ export function TicketPage({ workspaceId, projectId, ticketNumber }: TicketPageP
             : undefined,
     );
 
-    if (ticket.data) return <TicketView workspaceId={workspaceId} ticket={ticket.data} />;
+    if (ticket.data) {
+        return <TicketView workspaceId={workspaceId} ticket={ticket.data} renderMap={renderMap} />;
+    }
     if (ticket.error instanceof ApiError && ticket.error.status === NOT_FOUND) {
         return (
             <div className="flex flex-col items-start gap-3">
@@ -82,13 +92,27 @@ export function TicketPage({ workspaceId, projectId, ticketNumber }: TicketPageP
 function TicketView({
     workspaceId,
     ticket,
+    renderMap,
 }: {
     readonly workspaceId: string;
     readonly ticket: TicketDetail;
+    readonly renderMap: (slot: TicketMapSlot) => ReactNode;
 }) {
     const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
     const now = useNow();
     const reason = ticket.reason;
+    const onNodeClick = useCallback((nodeId: string) => {
+        const items = document.querySelectorAll<HTMLElement>(
+            `[data-node-id="${CSS.escape(nodeId)}"]`,
+        );
+        const item = items[items.length - 1];
+        if (item === undefined) return;
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        item.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+        item.querySelector<HTMLElement>('article')?.focus({ preventScroll: true });
+        item.dataset['flash'] = 'true';
+        window.setTimeout(() => delete item.dataset['flash'], 1200);
+    }, []);
     return (
         <div className="flex flex-col gap-6">
             <header className="flex flex-wrap items-start justify-between gap-4">
@@ -135,6 +159,12 @@ function TicketView({
                     </AlertDescription>
                 </Alert>
             )}
+            <section aria-labelledby="ticket-map" className="flex flex-col gap-2">
+                <h2 id="ticket-map" className="text-h3">
+                    {t('pipeline.heading')}
+                </h2>
+                {renderMap({ ticket, onNodeClick })}
+            </section>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
                 <section aria-labelledby="ticket-timeline" className="flex min-w-0 flex-col gap-3">
                     <h2 id="ticket-timeline" className="sr-only">
@@ -152,7 +182,6 @@ function TicketView({
                             </p>
                         </section>
                     )}
-                    <PipelineList ticket={ticket} />
                 </aside>
             </div>
         </div>
@@ -195,45 +224,6 @@ function Details({
                     </div>
                 ))}
             </dl>
-        </section>
-    );
-}
-
-/** The ticket's pipeline, block by block, the block it is at marked. */
-function PipelineList({ ticket }: { readonly ticket: TicketDetail }) {
-    const { t } = useTranslation(TICKETS_NAMESPACE);
-    const visited = new Set(ticket.runs.map(({ nodeId }) => nodeId));
-    return (
-        <section className="flex flex-col gap-3 rounded-card border border-line px-4.5 py-4">
-            <h2 className="text-h3">{t('pipeline.heading')}</h2>
-            <ol className="flex flex-col gap-1">
-                {ticket.nodes.map((node) => {
-                    const current = node.id === ticket.currentNodeId;
-                    return (
-                        <li
-                            key={node.id}
-                            aria-current={current ? 'step' : undefined}
-                            className={`flex items-center gap-2.5 rounded-ctl px-2 py-1.5 ${
-                                current
-                                    ? 'bg-active-bg font-medium text-foreground'
-                                    : visited.has(node.id)
-                                      ? 'text-text-2'
-                                      : 'text-muted-foreground'
-                            }`}
-                        >
-                            <NodeKindIcon kind={node.kind} blockKind={node.blockKind} size="sm" />
-                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                                {node.title}
-                            </span>
-                            {current && (
-                                <span className="text-small text-muted-foreground">
-                                    {t('pipeline.here')}
-                                </span>
-                            )}
-                        </li>
-                    );
-                })}
-            </ol>
         </section>
     );
 }
