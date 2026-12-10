@@ -6,11 +6,27 @@ import {
     HttpCode,
     HttpStatus,
     Param,
+    ParseIntPipe,
     Post,
     Put,
 } from '@nestjs/common';
-import { CreateSkill, DeleteSkill, GetSkill, ListSkills, UpdateSkill } from '@landed/library';
-import { CreateSkillInput, UpdateSkillInput, type Skill, type SkillList } from '@landed/contracts';
+import {
+    CreateSkill,
+    DeleteSkill,
+    GetSkill,
+    ListSkills,
+    UpdateSkill,
+    ListVersions,
+    RestoreVersion,
+} from '@landed/library';
+import {
+    CreateSkillInput,
+    UpdateSkillInput,
+    type Skill,
+    type SkillList,
+    RestoreVersionInput,
+    type ItemVersionList,
+} from '@landed/contracts';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
@@ -27,6 +43,8 @@ export class SkillsController {
         private readonly createSkill: CreateSkill,
         private readonly updateSkill: UpdateSkill,
         private readonly deleteSkill: DeleteSkill,
+        private readonly listVersions: ListVersions,
+        private readonly restoreVersion: RestoreVersion,
     ) {}
 
     /** The workspace's skills, by name. */
@@ -78,5 +96,38 @@ export class SkillsController {
         @Param('skillId') skillId: string,
     ): Promise<void> {
         return this.deleteSkill.execute({ userId, workspaceId, skillId });
+    }
+
+    /** Its saved versions, newest first, with who saved each and when. */
+    @Get(':skillId/versions')
+    versions(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('skillId') itemId: string,
+    ): Promise<ItemVersionList> {
+        return this.listVersions.execute({ userId, workspaceId, kind: 'skill', itemId });
+    }
+
+    /**
+     * Saves an earlier version's settings as the next version; `version` in the body is the
+     * current one (`409` when it moved on), `404` `VersionNotFound` for a version not saved.
+     */
+    @Post(':skillId/versions/:version/restore')
+    @HttpCode(HttpStatus.OK)
+    restore(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('skillId') itemId: string,
+        @Param('version', ParseIntPipe) restore: number,
+        @Body(new ZodValidationPipe(RestoreVersionInput)) body: RestoreVersionInput,
+    ): Promise<Skill> {
+        return this.restoreVersion.execute({
+            userId,
+            workspaceId,
+            kind: 'skill',
+            itemId,
+            restore,
+            current: body.version,
+        }) as Promise<Skill>;
     }
 }

@@ -15,7 +15,13 @@ import {
     GetAgent,
     GetBlock,
     GetSkill,
+    LIBRARY_PEOPLE,
     LIBRARY_WORKSPACES,
+    ListVersions,
+    PeopleNamesAcl,
+    RestoreVersion,
+    VERSION_HISTORY,
+    DrizzleVersionHistory,
     ListAgents,
     ListBlocks,
     ListSkills,
@@ -26,13 +32,17 @@ import {
     WorkspaceRolesAcl,
     type AgentRepository,
     type BlockRepository,
+    type People,
     type SkillRepository,
+    type VersionHistory,
     type Workspaces,
 } from '@landed/library';
+import { GetCurrentSession } from '@landed/identity';
 import { ListMembershipsOfUser } from '@landed/workspace';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middleware';
 import { CLOCK, DATABASE, IDS } from '../../common/tokens';
+import { IdentityModule } from '../identity/identity.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { AgentsController } from './http/agents.controller';
 import { BlocksController } from './http/blocks.controller';
@@ -45,7 +55,7 @@ import { SkillsController } from './http/skills.controller';
  * API.
  */
 @Module({
-    imports: [WorkspaceModule],
+    imports: [WorkspaceModule, IdentityModule],
     controllers: [AgentsController, SkillsController, BlocksController],
     providers: [
         {
@@ -62,6 +72,44 @@ import { SkillsController } from './http/skills.controller';
             provide: SKILL_REPOSITORY,
             inject: [DATABASE],
             useFactory: (db: NodePgDatabase) => new DrizzleSkillRepository(db),
+        },
+        {
+            provide: VERSION_HISTORY,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleVersionHistory(db),
+        },
+        {
+            provide: LIBRARY_PEOPLE,
+            inject: [GetCurrentSession],
+            useFactory: (session: GetCurrentSession) => new PeopleNamesAcl(session),
+        },
+        {
+            provide: ListVersions,
+            inject: [
+                AGENT_REPOSITORY,
+                SKILL_REPOSITORY,
+                BLOCK_REPOSITORY,
+                VERSION_HISTORY,
+                LIBRARY_WORKSPACES,
+            ],
+            useFactory: (
+                agents: AgentRepository,
+                skills: SkillRepository,
+                blocks: BlockRepository,
+                history: VersionHistory,
+                workspaces: Workspaces,
+            ) => new ListVersions({ agents, skills, blocks, history, workspaces }),
+        },
+        {
+            provide: RestoreVersion,
+            inject: [VERSION_HISTORY, LIBRARY_WORKSPACES, UpdateAgent, UpdateSkill, UpdateBlock],
+            useFactory: (
+                history: VersionHistory,
+                workspaces: Workspaces,
+                updateAgent: UpdateAgent,
+                updateSkill: UpdateSkill,
+                updateBlock: UpdateBlock,
+            ) => new RestoreVersion({ history, workspaces, updateAgent, updateSkill, updateBlock }),
         },
         {
             provide: LIBRARY_WORKSPACES,
@@ -89,6 +137,8 @@ import { SkillsController } from './http/skills.controller';
                 LIBRARY_WORKSPACES,
                 IDS,
                 CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
             ],
             useFactory: (
                 agents: AgentRepository,
@@ -97,7 +147,19 @@ import { SkillsController } from './http/skills.controller';
                 workspaces: Workspaces,
                 ids: IdGenerator,
                 clock: Clock,
-            ) => new CreateAgent({ agents, skills, blocks, workspaces, ids, clock }),
+                history: VersionHistory,
+                people: People,
+            ) =>
+                new CreateAgent({
+                    agents,
+                    skills,
+                    blocks,
+                    workspaces,
+                    ids,
+                    clock,
+                    history,
+                    people,
+                }),
         },
         {
             provide: UpdateAgent,
@@ -107,6 +169,8 @@ import { SkillsController } from './http/skills.controller';
                 BLOCK_REPOSITORY,
                 LIBRARY_WORKSPACES,
                 CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
             ],
             useFactory: (
                 agents: AgentRepository,
@@ -114,7 +178,9 @@ import { SkillsController } from './http/skills.controller';
                 blocks: BlockRepository,
                 workspaces: Workspaces,
                 clock: Clock,
-            ) => new UpdateAgent({ agents, skills, blocks, workspaces, clock }),
+                history: VersionHistory,
+                people: People,
+            ) => new UpdateAgent({ agents, skills, blocks, workspaces, clock, history, people }),
         },
         {
             provide: DeleteAgent,
@@ -136,19 +202,33 @@ import { SkillsController } from './http/skills.controller';
         },
         {
             provide: CreateSkill,
-            inject: [SKILL_REPOSITORY, LIBRARY_WORKSPACES, IDS, CLOCK],
+            inject: [
+                SKILL_REPOSITORY,
+                LIBRARY_WORKSPACES,
+                IDS,
+                CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
+            ],
             useFactory: (
                 skills: SkillRepository,
                 workspaces: Workspaces,
                 ids: IdGenerator,
                 clock: Clock,
-            ) => new CreateSkill({ skills, workspaces, ids, clock }),
+                history: VersionHistory,
+                people: People,
+            ) => new CreateSkill({ skills, workspaces, ids, clock, history, people }),
         },
         {
             provide: UpdateSkill,
-            inject: [SKILL_REPOSITORY, LIBRARY_WORKSPACES, CLOCK],
-            useFactory: (skills: SkillRepository, workspaces: Workspaces, clock: Clock) =>
-                new UpdateSkill({ skills, workspaces, clock }),
+            inject: [SKILL_REPOSITORY, LIBRARY_WORKSPACES, CLOCK, VERSION_HISTORY, LIBRARY_PEOPLE],
+            useFactory: (
+                skills: SkillRepository,
+                workspaces: Workspaces,
+                clock: Clock,
+                history: VersionHistory,
+                people: People,
+            ) => new UpdateSkill({ skills, workspaces, clock, history, people }),
         },
         {
             provide: DeleteSkill,
@@ -174,19 +254,33 @@ import { SkillsController } from './http/skills.controller';
         },
         {
             provide: CreateBlock,
-            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES, IDS, CLOCK],
+            inject: [
+                BLOCK_REPOSITORY,
+                LIBRARY_WORKSPACES,
+                IDS,
+                CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
+            ],
             useFactory: (
                 blocks: BlockRepository,
                 workspaces: Workspaces,
                 ids: IdGenerator,
                 clock: Clock,
-            ) => new CreateBlock({ blocks, workspaces, ids, clock }),
+                history: VersionHistory,
+                people: People,
+            ) => new CreateBlock({ blocks, workspaces, ids, clock, history, people }),
         },
         {
             provide: UpdateBlock,
-            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES, CLOCK],
-            useFactory: (blocks: BlockRepository, workspaces: Workspaces, clock: Clock) =>
-                new UpdateBlock({ blocks, workspaces, clock }),
+            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES, CLOCK, VERSION_HISTORY, LIBRARY_PEOPLE],
+            useFactory: (
+                blocks: BlockRepository,
+                workspaces: Workspaces,
+                clock: Clock,
+                history: VersionHistory,
+                people: People,
+            ) => new UpdateBlock({ blocks, workspaces, clock, history, people }),
         },
         {
             provide: DeleteBlock,

@@ -2,8 +2,11 @@ import type { Clock } from '@landed/kernel';
 import type { Block as BlockView, BlockSettings, UpdateBlockInput } from '@landed/contracts';
 import { BlockKindChanged, BlockNotFound, ConcurrencyError } from '../../domain/library.errors';
 import type { BlockRepository } from '../../domain/ports/block.repository';
+import type { People } from '../../domain/ports/people';
+import type { VersionHistory } from '../../domain/ports/version-history';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
+import { recordVersion } from '../versions/record-version';
 import { blockOf } from './block-lookup';
 import { viewOf } from './block-view';
 
@@ -27,7 +30,13 @@ function settingsOf(input: UpdateBlockInput): BlockSettings {
  */
 export class UpdateBlock {
     constructor(
-        private readonly deps: { blocks: BlockRepository; workspaces: Workspaces; clock: Clock },
+        private readonly deps: {
+            blocks: BlockRepository;
+            workspaces: Workspaces;
+            clock: Clock;
+            history?: VersionHistory;
+            people?: People;
+        },
     ) {}
 
     async execute(input: {
@@ -43,6 +52,8 @@ export class UpdateBlock {
         if (block.kind !== input.block.kind) throw new BlockKindChanged();
         block.update(settingsOf(input.block), this.deps.clock);
         await this.deps.blocks.save(block, version);
-        return viewOf(block);
+        const view = viewOf(block);
+        await recordVersion(this.deps, 'block', input, view);
+        return view;
     }
 }

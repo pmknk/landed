@@ -4,8 +4,8 @@ import {
     SkillInvocation,
     UpdateSkillInput,
     type Agent,
-    type Skill,
     type SkillSettings,
+    Skill,
 } from '@landed/contracts';
 import { Alert, AlertDescription, Badge, Button, Field, Input } from '@landed/design-system';
 import { ApiError, useAnnounce } from '@landed/web-shell';
@@ -18,6 +18,7 @@ import { fieldErrorsOf, fieldMessage, type FieldErrors } from '../../../shared/l
 import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
+import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { CODE_TEXTAREA, NATIVE_CHOICE, TEXTAREA } from '../../../shared/ui/text-styles';
 import { useUpdateSkill } from '../api/update-skill.mutation';
 import { SkillFilesField } from './SkillFilesField';
@@ -333,6 +334,19 @@ export function SkillEditor({
                         <p className="text-small text-muted-foreground">{t('skill.usedByEmpty')}</p>
                     )}
                 </RailCard>
+                <VersionsPanel
+                    workspaceId={workspaceId}
+                    kind="skill"
+                    itemId={saved.id}
+                    current={saved}
+                    schema={Skill}
+                    canRestore={canEdit}
+                    dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(saved))}
+                    onRestored={(next) => {
+                        setSaved(next);
+                        setDraft(draftOf(next));
+                    }}
+                />
                 <RailCard title={t('skill.sameFormat')}>
                     <p className="text-small text-text-2">
                         <Trans

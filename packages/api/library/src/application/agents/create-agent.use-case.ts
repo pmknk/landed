@@ -5,8 +5,11 @@ import { AgentNotFound } from '../../domain/library.errors';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
+import type { People } from '../../domain/ports/people';
+import type { VersionHistory } from '../../domain/ports/version-history';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
+import { recordVersion } from '../versions/record-version';
 import { assertAgentFits } from './agent-lookup';
 import { viewOf } from './agent-view';
 
@@ -24,6 +27,8 @@ export class CreateAgent {
             workspaces: Workspaces;
             ids: IdGenerator;
             clock: Clock;
+            history?: VersionHistory;
+            people?: People;
         },
     ) {}
 
@@ -43,6 +48,8 @@ export class CreateAgent {
             clock: this.deps.clock,
         });
         await this.deps.agents.add(agent);
-        return viewOf(agent);
+        const view = viewOf(agent);
+        await recordVersion(this.deps, 'agent', input, view);
+        return view;
     }
 }

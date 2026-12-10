@@ -4,8 +4,11 @@ import { AgentNotFound, ConcurrencyError } from '../../domain/library.errors';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
+import type { People } from '../../domain/ports/people';
+import type { VersionHistory } from '../../domain/ports/version-history';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
+import { recordVersion } from '../versions/record-version';
 import { agentOf, assertAgentFits } from './agent-lookup';
 import { viewOf } from './agent-view';
 
@@ -23,6 +26,8 @@ export class UpdateAgent {
             blocks: BlockRepository;
             workspaces: Workspaces;
             clock: Clock;
+            history?: VersionHistory;
+            people?: People;
         },
     ) {}
 
@@ -39,6 +44,8 @@ export class UpdateAgent {
         await assertAgentFits(this.deps, input.workspaceId, settings);
         agent.update(settings, this.deps.clock);
         await this.deps.agents.save(agent, version);
-        return viewOf(agent);
+        const view = viewOf(agent);
+        await recordVersion(this.deps, 'agent', input, view);
+        return view;
     }
 }

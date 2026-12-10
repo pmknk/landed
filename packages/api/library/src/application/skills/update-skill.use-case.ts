@@ -2,8 +2,11 @@ import type { Clock } from '@landed/kernel';
 import type { Skill as SkillView, UpdateSkillInput } from '@landed/contracts';
 import { ConcurrencyError, SkillNotFound } from '../../domain/library.errors';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
+import type { People } from '../../domain/ports/people';
+import type { VersionHistory } from '../../domain/ports/version-history';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
+import { recordVersion } from '../versions/record-version';
 import { skillOf } from './skill-lookup';
 import { viewOf } from './skill-view';
 
@@ -13,7 +16,13 @@ import { viewOf } from './skill-view';
  */
 export class UpdateSkill {
     constructor(
-        private readonly deps: { skills: SkillRepository; workspaces: Workspaces; clock: Clock },
+        private readonly deps: {
+            skills: SkillRepository;
+            workspaces: Workspaces;
+            clock: Clock;
+            history?: VersionHistory;
+            people?: People;
+        },
     ) {}
 
     async execute(input: {
@@ -28,6 +37,8 @@ export class UpdateSkill {
         if (skill.version !== version) throw new ConcurrencyError();
         skill.update(settings, this.deps.clock);
         await this.deps.skills.save(skill, version);
-        return viewOf(skill);
+        const view = viewOf(skill);
+        await recordVersion(this.deps, 'skill', input, view);
+        return view;
     }
 }

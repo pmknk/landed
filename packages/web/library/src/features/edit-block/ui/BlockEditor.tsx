@@ -6,7 +6,7 @@ import {
     placeholdersOf,
     secretsOf,
     type Agent,
-    type Block,
+    Block,
 } from '@landed/contracts';
 import {
     Alert,
@@ -32,6 +32,7 @@ import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
+import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { CODE_TEXTAREA, TEXTAREA } from '../../../shared/ui/text-styles';
 import { useUpdateBlock } from '../api/update-block.mutation';
 import {
@@ -557,6 +558,19 @@ export function BlockEditor({
                         {t('block.testRunButton')}
                     </Button>
                 </RailCard>
+                <VersionsPanel
+                    workspaceId={workspaceId}
+                    kind="block"
+                    itemId={saved.id}
+                    current={saved}
+                    schema={Block}
+                    canRestore={canEdit}
+                    dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(saved))}
+                    onRestored={(next) => {
+                        setSaved(next);
+                        setDraft(draftOf(next));
+                    }}
+                />
                 <RailCard title={t('block.useIt')}>
                     <dl className="flex flex-col gap-2.5 text-small">
                         <div className="flex flex-col gap-0.5">

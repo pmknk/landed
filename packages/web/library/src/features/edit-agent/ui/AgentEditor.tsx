@@ -6,9 +6,9 @@ import {
     LibraryErrorCode,
     SiteHost,
     blockToolNames,
-    type Agent,
     type Block,
     type Skill,
+    Agent,
 } from '@landed/contracts';
 import {
     Alert,
@@ -31,6 +31,7 @@ import { ChipListEditor } from '../../../shared/ui/ChipListEditor';
 import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
+import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { CODE_TEXTAREA, NATIVE_CHOICE } from '../../../shared/ui/text-styles';
 import { useUpdateAgent } from '../api/update-agent.mutation';
 import { draftOf, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
@@ -580,6 +581,19 @@ export function AgentEditor({
                         <p className="text-small text-muted-foreground">{t('agent.usedInEmpty')}</p>
                     )}
                 </RailCard>
+                <VersionsPanel
+                    workspaceId={workspaceId}
+                    kind="agent"
+                    itemId={saved.id}
+                    current={saved}
+                    schema={Agent}
+                    canRestore={canEdit}
+                    dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(saved))}
+                    onRestored={(next) => {
+                        setSaved(next);
+                        setDraft(draftOf(next));
+                    }}
+                />
                 <AgentCommandPreview
                     settings={previewOf(draft)}
                     toolNames={blockToolNames(

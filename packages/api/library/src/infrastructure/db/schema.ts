@@ -116,3 +116,30 @@ export const blocks = pgTable(
     },
     (table) => [index('blocks_workspace_id_idx').on(table.workspaceId)],
 );
+
+/**
+ * Every saved version of an agent, a skill or a block: the item as it was saved (its view),
+ * who saved it and when. Kept when the item is deleted, so a ticket's version stays readable.
+ */
+export const libraryVersions = pgTable(
+    'library_versions',
+    {
+        /** `agent`, `skill` or `block`. */
+        itemKind: text('item_kind').notNull(),
+        itemId: uuid('item_id').notNull(),
+        workspaceId: uuid('workspace_id').notNull(),
+        version: integer('version').notNull(),
+        snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull(),
+        savedBy: uuid('saved_by').notNull(),
+        /** Their name when they saved it. */
+        savedByName: text('saved_by_name'),
+        savedAt: instant('saved_at').notNull(),
+    },
+    (table) => [
+        uniqueIndex('library_versions_item_version_unique').on(
+            table.itemKind,
+            table.itemId,
+            table.version,
+        ),
+    ],
+);

@@ -2,9 +2,12 @@ import type { Clock, IdGenerator } from '@landed/kernel';
 import type { CreateSkillInput, Skill as SkillView } from '@landed/contracts';
 import { SkillNotFound } from '../../domain/library.errors';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
+import type { People } from '../../domain/ports/people';
+import type { VersionHistory } from '../../domain/ports/version-history';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { Skill } from '../../domain/skill/skill.aggregate';
 import { assertEditor } from '../access/library-access';
+import { recordVersion } from '../versions/record-version';
 import { viewOf } from './skill-view';
 
 /**
@@ -18,6 +21,8 @@ export class CreateSkill {
             workspaces: Workspaces;
             ids: IdGenerator;
             clock: Clock;
+            history?: VersionHistory;
+            people?: People;
         },
     ) {}
 
@@ -34,6 +39,8 @@ export class CreateSkill {
             clock: this.deps.clock,
         });
         await this.deps.skills.add(skill);
-        return viewOf(skill);
+        const view = viewOf(skill);
+        await recordVersion(this.deps, 'skill', input, view);
+        return view;
     }
 }

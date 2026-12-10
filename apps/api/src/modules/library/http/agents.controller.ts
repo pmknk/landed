@@ -6,11 +6,27 @@ import {
     HttpCode,
     HttpStatus,
     Param,
+    ParseIntPipe,
     Post,
     Put,
 } from '@nestjs/common';
-import { CreateAgent, DeleteAgent, GetAgent, ListAgents, UpdateAgent } from '@landed/library';
-import { CreateAgentInput, UpdateAgentInput, type Agent, type AgentList } from '@landed/contracts';
+import {
+    CreateAgent,
+    DeleteAgent,
+    GetAgent,
+    ListAgents,
+    UpdateAgent,
+    ListVersions,
+    RestoreVersion,
+} from '@landed/library';
+import {
+    CreateAgentInput,
+    UpdateAgentInput,
+    type Agent,
+    type AgentList,
+    RestoreVersionInput,
+    type ItemVersionList,
+} from '@landed/contracts';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
@@ -27,6 +43,8 @@ export class AgentsController {
         private readonly createAgent: CreateAgent,
         private readonly updateAgent: UpdateAgent,
         private readonly deleteAgent: DeleteAgent,
+        private readonly listVersions: ListVersions,
+        private readonly restoreVersion: RestoreVersion,
     ) {}
 
     /** The workspace's agents, by name. */
@@ -78,5 +96,38 @@ export class AgentsController {
         @Param('agentId') agentId: string,
     ): Promise<void> {
         return this.deleteAgent.execute({ userId, workspaceId, agentId });
+    }
+
+    /** Its saved versions, newest first, with who saved each and when. */
+    @Get(':agentId/versions')
+    versions(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('agentId') itemId: string,
+    ): Promise<ItemVersionList> {
+        return this.listVersions.execute({ userId, workspaceId, kind: 'agent', itemId });
+    }
+
+    /**
+     * Saves an earlier version's settings as the next version; `version` in the body is the
+     * current one (`409` when it moved on), `404` `VersionNotFound` for a version not saved.
+     */
+    @Post(':agentId/versions/:version/restore')
+    @HttpCode(HttpStatus.OK)
+    restore(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('agentId') itemId: string,
+        @Param('version', ParseIntPipe) restore: number,
+        @Body(new ZodValidationPipe(RestoreVersionInput)) body: RestoreVersionInput,
+    ): Promise<Agent> {
+        return this.restoreVersion.execute({
+            userId,
+            workspaceId,
+            kind: 'agent',
+            itemId,
+            restore,
+            current: body.version,
+        }) as Promise<Agent>;
     }
 }
