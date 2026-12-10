@@ -12,7 +12,8 @@ export interface LabelsInputProps {
 }
 
 /**
- * Free-form labels as chips: type one and press Enter or a comma to add it; each chip has a
+ * Free-form labels as chips, in a box drawn like the design system's Input at its `md` size
+ * (32px tall while it holds one row), so it lines up with an Input or a Select beside it: type one and press Enter or a comma to add it; each chip has a
  * button that removes it, and Backspace in the empty field removes the last one. A label is
  * kept once, without regard to case.
  */
@@ -38,7 +39,7 @@ export function LabelsInput({ id, value, onChange, describedBy }: LabelsInputPro
         }
     };
     return (
-        <div className="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-ctl border border-control bg-background px-2 py-1.5 focus-within:border-indicator focus-within:shadow-focus-control">
+        <div className="flex min-h-8 w-full flex-wrap items-center gap-1 rounded-ctl border border-control bg-background px-2 py-0.5 transition-[border-color] duration-150 focus-within:border-indicator focus-within:shadow-focus-control">
             {value.length > 0 && (
                 <ul aria-label={t('newTicket.labelsAdded')} className="contents">
                     {value.map((label) => (
@@ -67,7 +68,7 @@ export function LabelsInput({ id, value, onChange, describedBy }: LabelsInputPro
                 maxLength={MAX_TICKET_LABEL_LENGTH}
                 placeholder={value.length === 0 ? t('newTicket.labelsPlaceholder') : undefined}
                 aria-describedby={describedBy}
-                className="h-7 min-w-32 flex-1 bg-transparent px-1 text-body outline-none placeholder:text-muted-foreground"
+                className="h-[1.625rem] min-w-32 flex-1 bg-transparent px-1 text-body-lg outline-none placeholder:text-muted-foreground sm:text-body"
                 onChange={(event) => {
                     const text = event.target.value;
                     if (text.includes(',')) add(text);
