@@ -77,7 +77,7 @@ export function writeSystemPrompt(write: JobWrite): string {
 /** The prompt of a help: the ask, the context and the current text. */
 export function writePrompt(write: JobWrite): string {
     const asks = [
-        ...(write.intent === null ? [] : [INTENT_TEXT[write.intent]]),
+        ...write.intents.map((intent) => INTENT_TEXT[intent]),
         ...(write.request === '' ? [] : [write.request]),
     ];
     const parts = [`What I want:\n${asks.join('\n')}`];

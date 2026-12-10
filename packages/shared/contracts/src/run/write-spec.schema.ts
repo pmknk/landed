@@ -113,7 +113,11 @@ export const WriteSpec = z.object({
     field: WriteFieldKind,
     /** The field's text as it is now (may be empty). */
     text: z.string().max(MAX_WRITE_TEXT_LENGTH),
-    intent: WriteIntent.nullable(),
+    /** The quick asks picked, each at most once; may be empty when the person said it. */
+    intents: z
+        .array(WriteIntent)
+        .max(WriteIntent.options.length)
+        .refine((intents) => new Set(intents).size === intents.length),
     /** The person's own words; may be empty when a quick ask was picked. */
     request: z.string().trim().max(MAX_WRITE_REQUEST_LENGTH),
     context: z.array(WriteContextItem).max(MAX_WRITE_CONTEXT_ITEMS),
@@ -132,7 +136,7 @@ export const WriteHelpInput = WriteSpec.extend({
     /** The project the field belongs to (a ticket's, a task's); null for a library item. */
     projectId: ProjectId.nullable().default(null),
 }).superRefine((input, ctx) => {
-    if (input.intent === null && input.request === '') {
+    if (input.intents.length === 0 && input.request === '') {
         ctx.addIssue({ code: 'custom', path: ['request'], params: { reason: 'askNeeded' } });
     }
     if (input.readCode && input.projectId === null) {

@@ -91,7 +91,7 @@ export function HelpMeWrite(props: HelpMeWriteProps) {
             type="button"
             aria-disabled={unavailable || undefined}
             aria-describedby={unavailable ? hintId : undefined}
-            className={`inline-flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-small font-medium focus-visible:shadow-focus focus-visible:outline-none ${
+            className={`relative inline-flex h-4 items-center gap-1 rounded-[5px] px-1 leading-4 after:absolute after:-inset-1 after:content-[""] text-small font-medium focus-visible:shadow-focus focus-visible:outline-none ${
                 unavailable
                     ? 'cursor-not-allowed text-muted-foreground opacity-70'
                     : 'text-info-text hover:bg-info-bg'
@@ -153,8 +153,8 @@ function HelpDialogBody({
     const workers = useQuery({ ...workerQueries.list(api, workspaceId), refetchInterval: 10_000 });
     const list = workers.data?.workers ?? [];
     const online = list.filter(isOnline);
-    const [intent, setIntent] = useState<WriteIntent | null>(() =>
-        getValue().trim() === '' ? 'fromNotes' : null,
+    const [intents, setIntents] = useState<readonly WriteIntent[]>(() =>
+        getValue().trim() === '' ? ['fromNotes'] : [],
     );
     const [request, setRequest] = useState('');
     const [picked, setPicked] = useState<string | null>(null);
@@ -192,7 +192,7 @@ function HelpDialogBody({
 
     const run = () => {
         if (workerId === null) return;
-        if (intent === null && request.trim() === '') {
+        if (intents.length === 0 && request.trim() === '') {
             setAskMissing(true);
             return;
         }
@@ -207,7 +207,7 @@ function HelpDialogBody({
                 projectId,
                 field,
                 text,
-                intent,
+                intents: [...intents],
                 request: request.trim(),
                 context: [...(getContext?.() ?? [])],
                 readCode: canReadCode && projectId !== null && readCode,
@@ -291,14 +291,18 @@ function HelpDialogBody({
                                 <button
                                     key={one}
                                     type="button"
-                                    aria-pressed={intent === one}
+                                    aria-pressed={intents.includes(one)}
                                     className={`inline-flex h-7 items-center rounded-full border px-3 text-small font-medium focus-visible:shadow-focus focus-visible:outline-none ${
-                                        intent === one
+                                        intents.includes(one)
                                             ? 'border-indicator bg-info-bg text-info-text'
                                             : 'border-line bg-background text-text-2 hover:bg-surface'
                                     }`}
                                     onClick={() => {
-                                        setIntent(intent === one ? null : one);
+                                        setIntents(
+                                            intents.includes(one)
+                                                ? intents.filter((picked) => picked !== one)
+                                                : [...intents, one],
+                                        );
                                         setAskMissing(false);
                                     }}
                                 >
