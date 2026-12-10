@@ -834,5 +834,44 @@
         "skips": "Not picked",
         "note": "Only for skills an agent picks itself.",
         "summary": "Picked for {{count}} of {{total}} tasks."
+    },
+    "writeHelp": {
+        "button": "Help me write",
+        "title": "Help me write",
+        "forField": "Claude writes “{{field}}” with you. Nothing changes until you pick Replace or Insert below.",
+        "close": "Close",
+        "noWorker": "Connect a worker, or start one, to get help from Claude.",
+        "readOnly": "You can't change this field.",
+        "what": "What do you want?",
+        "intent": {
+            "fromNotes": "Write it from my notes",
+            "clearer": "Make it clearer",
+            "shorter": "Shorter",
+            "criteria": "Add acceptance criteria"
+        },
+        "requestLabel": "In your own words",
+        "requestPlaceholder": "Or say it in your own words, e.g. “mention the login page and keep it friendly”",
+        "askNeeded": "Pick one of the asks above, or say what you want.",
+        "worker": "Runs on",
+        "readCode": "Let Claude look at the code",
+        "readCodeHint": "Claude reads the project's primary repository, read only. It takes longer and costs a little more.",
+        "run": "Write",
+        "writing": "Claude is writing on {{worker}}…",
+        "queued": "Waiting for the worker to pick it up.",
+        "suggestion": "Claude's version, against your text",
+        "suggestionNew": "Claude's text",
+        "changeAsk": "Change what you asked",
+        "on": "On {{worker}}",
+        "cost": "${{cost}}",
+        "took": "{{seconds}} s",
+        "cancel": "Cancel",
+        "tryAgain": "Try again",
+        "insertBelow": "Insert below",
+        "replace": "Replace",
+        "failed": "Claude could not write the text. Try again.",
+        "start": {
+            "offline": "That worker is offline now. Pick another one.",
+            "failed": "Couldn't ask the worker. Try again."
+        }
     }
 }

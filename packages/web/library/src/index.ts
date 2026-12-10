@@ -34,4 +34,5 @@ export {
     type SubPipelineEditorSlotProps,
 } from './entities/block';
 export { SkillIcon, skillQueries, type SkillIconProps } from './entities/skill';
+export { HelpMeWrite, type HelpMeWriteProps } from './entities/write-help';
 export { LIBRARY_NAMESPACE, libraryMessages } from './shared/i18n/library-messages';

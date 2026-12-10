@@ -12,6 +12,7 @@ import { PipelineOutput, RunNodeId } from '../pipeline/pipeline.schema';
 import { ProjectId, ProjectRepository } from '../project/project.schema';
 import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
 import { OutputData, RepoChange, RunEvent, TicketId } from './ticket.schema';
+import { JobWrite } from './write-spec.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
 // and reports on it. Every route is under `/api/worker-api/jobs` and takes the worker's token
@@ -68,8 +69,8 @@ export const MAX_JOB_ERROR_LENGTH = 20_000;
 
 /**
  * What a job runs: an agent with `claude -p`, an HTTP, script or MCP block; for test runs also
- * a skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`) or the
- * worker's folder dialog (`pickFolder`).
+ * a skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`), the
+ * worker's folder dialog (`pickFolder`) or "Help me write" on a text field (`write`).
  */
 export const JobKind = z.enum([
     'agent',
@@ -79,6 +80,7 @@ export const JobKind = z.enum([
     'skillPick',
     'listTools',
     'pickFolder',
+    'write',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -190,14 +192,17 @@ export const JobTestRun = z.object({
     id: z.uuid(),
     /**
      * `temp`: a new temporary folder; `project`: a throwaway worktree of the project; `none`:
-     * no folder (a folder dialog).
+     * no folder (a folder dialog); `repo`: the project's primary repository folder itself, as it
+     * is, read only ("Help me write" that looks at the code; no worktree is made).
      */
-    folder: z.enum(['temp', 'project', 'none']),
+    folder: z.enum(['temp', 'project', 'none', 'repo']),
     /** `skillPick`: the skill, and the tasks it is tried against. */
     skill: SkillSettings.nullable(),
     tasks: z.array(z.string()),
     /** `listTools`: the MCP server whose tools are listed. */
     server: McpServer.nullable(),
+    /** `write`: what Claude is asked to write. */
+    write: JobWrite.nullable().default(null),
 });
 export type JobTestRun = z.infer<typeof JobTestRun>;
 

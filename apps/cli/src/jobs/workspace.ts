@@ -23,7 +23,8 @@ import { childEnv } from '../shared/child-process';
 //
 // A test run never touches a ticket's branch: it runs in a new temporary folder, or in a
 // throwaway ticket folder `tickets/test-<id>/` on `landed/test-<id>` branches, and both are
-// removed (the branches deleted) once its job is over. A folder dialog works in no folder.
+// removed (the branches deleted) once its job is over. A folder dialog works in no folder, and
+// "Help me write" that looks at the code reads the primary repository's own folder.
 
 const run = promisify(execFile);
 
@@ -77,6 +78,37 @@ async function temporaryWorkspace(log: (line: string) => void): Promise<Workspac
         cwd: folder,
         created: true,
         dispose: () => rm(folder, { recursive: true, force: true }),
+    };
+}
+
+/**
+ * "Help me write" that looks at the code: the project's primary repository folder itself, as
+ * it is, read only; no worktree and no branch are made, and nothing is removed afterwards.
+ */
+async function primaryRepoFolder(
+    project: WorkerJob['project'],
+    log: (line: string) => void,
+): Promise<Workspace> {
+    const primary =
+        project?.repositories.find(({ primary }) => primary) ?? project?.repositories[0];
+    if (primary === undefined) throw new WorkspaceError('The project has no repository.');
+    const named = `The repository "${primary.key}"`;
+    if (!isAbsolute(primary.folder)) {
+        throw new WorkspaceError(`${named}: its folder ${primary.folder} is not an absolute path.`);
+    }
+    const info = await stat(primary.folder).catch(() => null);
+    if (info === null || !info.isDirectory()) {
+        throw new WorkspaceError(
+            `${named}: its folder ${primary.folder} does not exist on this worker. Set the repository's folder to where it is on this machine.`,
+        );
+    }
+    log(`Reading ${primary.key} in ${primary.folder} (read only)`);
+    return {
+        ticketDir: primary.folder,
+        repos: [],
+        cwd: primary.folder,
+        created: false,
+        dispose: keep,
     };
 }
 
@@ -160,6 +192,7 @@ export async function prepareWorkspace(
         // A folder dialog works in no folder.
         return { ticketDir: homedir(), repos: [], cwd: homedir(), created: false, dispose: keep };
     }
+    if (job.testRun?.folder === 'repo') return primaryRepoFolder(job.project, log);
     if (job.project === null) return temporaryWorkspace(log);
     const branch = job.branch;
     if (!/^landed\/[A-Za-z0-9._-]+$/.test(branch)) {

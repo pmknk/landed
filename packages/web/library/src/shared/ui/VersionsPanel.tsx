@@ -18,8 +18,8 @@ import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
 import { versionQueries, versionsPath } from '../api/versions';
 import { LIBRARY_NAMESPACE } from '../i18n/library-messages';
-import { lineDiff } from '../lib/line-diff';
 import { RailCard } from './RailCard';
+import { TextDiff } from './TextDiff';
 
 const CONFLICT = 409;
 
@@ -257,53 +257,12 @@ function VersionDiff({
                 {changed.map((key) => {
                     const old = textOf(before[key]);
                     const now = textOf(after[key]);
-                    const oneLine = !old.includes('\n') && !now.includes('\n');
                     return (
                         <div key={key} className="flex flex-col gap-1">
                             <span className="text-small font-semibold text-text-2">
                                 {label(key)}
                             </span>
-                            {oneLine ? (
-                                <p className="flex flex-wrap items-center gap-1.5 font-mono text-mono-sm">
-                                    <del className="rounded-[4px] bg-err-bg px-1 text-err-text">
-                                        {old || t('versions.empty')}
-                                    </del>
-                                    <span aria-hidden="true">→</span>
-                                    <span className="sr-only">{t('versions.becomes')}</span>
-                                    <ins className="rounded-[4px] bg-ok-bg px-1 text-ok-text no-underline">
-                                        {now || t('versions.empty')}
-                                    </ins>
-                                </p>
-                            ) : (
-                                <pre className="max-h-72 overflow-auto rounded-box border border-line bg-surface py-1.5 font-mono text-mono-sm">
-                                    {lineDiff(old, now).map((line, index) => (
-                                        <div
-                                            key={index}
-                                            className={`px-2 whitespace-pre-wrap ${
-                                                line.kind === 'removed'
-                                                    ? 'bg-err-bg text-err-text'
-                                                    : line.kind === 'added'
-                                                      ? 'bg-ok-bg text-ok-text'
-                                                      : 'text-text-2'
-                                            }`}
-                                        >
-                                            <span aria-hidden="true" className="me-2 select-none">
-                                                {line.kind === 'removed'
-                                                    ? '−'
-                                                    : line.kind === 'added'
-                                                      ? '+'
-                                                      : ' '}
-                                            </span>
-                                            <span className="sr-only">
-                                                {line.kind === 'same'
-                                                    ? ''
-                                                    : t(`versions.line.${line.kind}`)}
-                                            </span>
-                                            {line.text || ' '}
-                                        </div>
-                                    ))}
-                                </pre>
-                            )}
+                            <TextDiff before={old} after={now} />
                         </div>
                     );
                 })}

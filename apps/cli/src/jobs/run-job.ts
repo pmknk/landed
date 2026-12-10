@@ -25,6 +25,7 @@ import {
 import { runPickFolder } from './pick-folder';
 import { runScriptBlock } from './script-block';
 import { runSkillPick } from './skill-pick';
+import { runWriteHelp } from './write-help';
 import {
     prepareWorkspace,
     repoChangesOf,
@@ -227,6 +228,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'skillPick') return runSkillPick(context, job);
     if (job.kind === 'listTools') return listTools(job, context);
     if (job.kind === 'pickFolder') return runPickFolder(context);
+    if (job.kind === 'write') return runWriteHelp(context, job);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {

@@ -20,6 +20,7 @@ import {
     StartTicket,
     GetChildRun,
     GetTestRun,
+    WriteHelpUseCases,
     StartChildRun,
     StopChildRun,
     DrizzleTestRunRepository,
@@ -74,6 +75,7 @@ import { ChildRunsController } from './http/child-runs.controller';
 import { InboxController } from './http/inbox.controller';
 import { TasksController } from './http/tasks.controller';
 import { TestRunsController } from './http/test-runs.controller';
+import { WriteHelpController } from './http/write-help.controller';
 import { TicketsController } from './http/tickets.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
 import { LostJobSweeper } from './lost-job-sweeper';
@@ -97,6 +99,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         TasksController,
         InboxController,
         TestRunsController,
+        WriteHelpController,
         WorkerJobsController,
         ChildRunsController,
     ],
@@ -214,6 +217,15 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
             inject: [RUN_TRANSACTION, RUN_PEOPLE, CLOCK],
             useFactory: (transaction: RunTransaction, people: People, clock: Clock) =>
                 new CancelTestRun({ transaction, people, clock }),
+        },
+        {
+            provide: WriteHelpUseCases,
+            inject: [CreateTestRun, GetTestRun, CancelTestRun],
+            useFactory: (
+                createTestRun: CreateTestRun,
+                getTestRun: GetTestRun,
+                cancelTestRun: CancelTestRun,
+            ) => new WriteHelpUseCases({ createTestRun, getTestRun, cancelTestRun }),
         },
         ...[StartChildRun, StopChildRun].map((UseCase) => ({
             provide: UseCase,

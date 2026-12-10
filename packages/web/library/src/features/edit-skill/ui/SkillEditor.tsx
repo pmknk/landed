@@ -23,6 +23,7 @@ import { CODE_TEXTAREA, NATIVE_CHOICE, TEXTAREA } from '../../../shared/ui/text-
 import { SkillPickPanel } from '../../../entities/test-run';
 import { useUpdateSkill } from '../api/update-skill.mutation';
 import { SkillFilesField } from './SkillFilesField';
+import { HelpMeWrite } from '../../../entities/write-help';
 
 const FORBIDDEN = 403;
 const CONFLICT = 409;
@@ -235,7 +236,24 @@ export function SkillEditor({
                             />
                         </Field>
                     </div>
-                    <Field label={t('skill.whenToUse')} error={errors['description']}>
+                    <Field
+                        label={t('skill.whenToUse')}
+                        error={errors['description']}
+                        labelAction={
+                            <HelpMeWrite
+                                workspaceId={workspaceId}
+                                field="skillWhen"
+                                fieldLabel={t('skill.whenToUse')}
+                                disabled={readOnly}
+                                getValue={() => draft.description}
+                                getContext={() => [
+                                    { label: 'Skill name', value: draft.name },
+                                    { label: 'SKILL.md body', value: draft.body.slice(0, 4000) },
+                                ]}
+                                onApply={(text) => change('description', text)}
+                            />
+                        }
+                    >
                         <textarea
                             rows={2}
                             value={draft.description}
@@ -291,6 +309,20 @@ export function SkillEditor({
                 </EditorSection>
 
                 <EditorSection title={t('skill.instructions')} text={t('skill.instructionsText')}>
+                    <div className="-mb-2 flex justify-end">
+                        <HelpMeWrite
+                            workspaceId={workspaceId}
+                            field="skillBody"
+                            fieldLabel={t('skill.instructions')}
+                            disabled={readOnly}
+                            getValue={() => draft.body}
+                            getContext={() => [
+                                { label: 'Skill name', value: draft.name },
+                                { label: 'When to use it', value: draft.description },
+                            ]}
+                            onApply={(text) => change('body', text)}
+                        />
+                    </div>
                     <Field label={t('skill.instructions')} labelHidden error={errors['body']}>
                         <textarea
                             rows={16}

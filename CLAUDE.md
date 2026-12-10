@@ -14,7 +14,8 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   `<repoKey>/` on branch `landed/<KEY>-<n>`, test runs in `tickets/test-<id>/`, removed after;
   `<landed home>` is `~/.landed` or `LANDED_HOME`; agents with `claude -p`, HTTP and script
   blocks; "Choose folder" opens this machine's folder dialog: osascript, zenity/kdialog or
-  PowerShell) until
+  PowerShell; "Help me write" (`write` jobs) runs one `claude -p` with no tools, or read-only
+  Read/Grep/Glob in the project's primary repository folder) until
   SIGINT/SIGTERM. `landed secret set|list|unset` keeps the worker's secrets in
   `~/.config/landed/secrets.json`; `landed mcp-tools` is the MCP server `claude` starts for an
   agent's block tools and `ask_person`. Run it from a checkout with `npm run landed -- worker …`.

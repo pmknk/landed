@@ -11,6 +11,7 @@ import { AgentRepositories } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 import { OutputData, RunEvent } from './ticket.schema';
+import { WriteSpec } from './write-spec.schema';
 
 // Test runs: a job that is not part of a ticket, started from the library on a worker the
 // person picks, which must be online. It runs in a new temporary folder or in a throwaway
@@ -46,9 +47,17 @@ export const PICK_FOLDER_TIMEOUT_SECONDS = 5 * 60;
 /**
  * What is tested: a block (HTTP, script or MCP) with inputs, an agent with a task, whether
  * agents pick a skill for a few tasks, or the tools an MCP server has; or `pickFolder`, a
- * folder chosen in the worker's own folder dialog.
+ * folder chosen in the worker's own folder dialog; or `write`, "Help me write" on a text field
+ * (write-spec.schema.ts).
  */
-export const TestRunKind = z.enum(['block', 'agent', 'skillPick', 'listTools', 'pickFolder']);
+export const TestRunKind = z.enum([
+    'block',
+    'agent',
+    'skillPick',
+    'listTools',
+    'pickFolder',
+    'write',
+]);
 export type TestRunKind = z.infer<typeof TestRunKind>;
 
 /** Where a test run is: as its job is. */
@@ -115,6 +124,11 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         workerId: WorkerId,
         /** A folder is picked before a project has one: never in a project's folder. */
         projectId: z.null().default(null),
+    }),
+    z.object({
+        kind: z.literal(TestRunKind.enum.write),
+        ...where,
+        write: WriteSpec,
     }),
 ]);
 export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;

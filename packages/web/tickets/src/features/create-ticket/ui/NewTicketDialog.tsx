@@ -26,6 +26,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
+import { HelpMeWrite } from '@landed/web-library';
 import { pipelineQueries } from '@landed/web-pipeline';
 import { TICKET_TYPE_TONE } from '@landed/web-projects';
 import { ApiError, issueMessage, useAnnounce, useApiClient } from '@landed/web-shell';
@@ -199,6 +200,24 @@ function TicketForm({
     const path = pipeline.data?.graph ? mainPathOf(pipeline.data.graph) : null;
     const pipelineHref = `/projects/${encodeURIComponent(project.id)}/pipeline`;
     const types = project.ticketTypes;
+    /** What "Help me write" is told about the ticket: the project and the other fields. */
+    const contextOf = (forDescription: boolean) => {
+        const values = form.getValues();
+        return [
+            { label: 'Project', value: project.name },
+            {
+                label: 'Repositories',
+                value: project.repositories
+                    .map(({ key, name }) => (name && name !== key ? `${name} (${key})` : key))
+                    .join(', '),
+            },
+            forDescription
+                ? { label: 'Ticket title', value: values.title }
+                : { label: 'What should change', value: (values.description ?? '').slice(0, 4000) },
+            { label: 'Type', value: values.type ?? '' },
+            { label: 'Labels', value: (values.labels ?? []).join(', ') },
+        ].filter(({ value }) => value.trim() !== '');
+    };
     // Nothing would run: no pipeline saved, or nothing wired to its entry point.
     const cannotRun: 'noPipeline' | 'noBlocks' | null = !pipeline.data
         ? null
@@ -232,7 +251,26 @@ function TicketForm({
                         </AlertDescription>
                     </Alert>
                 )}
-                <Field label={t('newTicket.titleLabel')} error={errorOf('title')}>
+                <Field
+                    label={t('newTicket.titleLabel')}
+                    error={errorOf('title')}
+                    labelAction={
+                        <HelpMeWrite
+                            workspaceId={workspaceId}
+                            projectId={project.id}
+                            preferredWorkerId={project.workerId}
+                            field="ticketTitle"
+                            fieldLabel={t('newTicket.titleLabel')}
+                            getValue={() => form.getValues('title')}
+                            getContext={() => contextOf(false)}
+                            onApply={(text) =>
+                                form.setValue('title', text.replace(/\s*\n\s*/g, ' ').trim(), {
+                                    shouldDirty: true,
+                                })
+                            }
+                        />
+                    }
+                >
                     <Input
                         type="text"
                         autoComplete="off"
@@ -307,6 +345,21 @@ function TicketForm({
                     label={t('newTicket.description')}
                     description={t('newTicket.descriptionHint')}
                     error={errorOf('description')}
+                    labelAction={
+                        <HelpMeWrite
+                            workspaceId={workspaceId}
+                            projectId={project.id}
+                            preferredWorkerId={project.workerId}
+                            canReadCode
+                            field="ticketDescription"
+                            fieldLabel={t('newTicket.description')}
+                            getValue={() => form.getValues('description') ?? ''}
+                            getContext={() => contextOf(true)}
+                            onApply={(text) =>
+                                form.setValue('description', text, { shouldDirty: true })
+                            }
+                        />
+                    }
                 >
                     <textarea
                         rows={6}

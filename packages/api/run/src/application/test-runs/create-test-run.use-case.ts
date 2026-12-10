@@ -10,6 +10,7 @@ import {
     type JobProject,
     type TestRun as TestRunView,
     type WorkerJob,
+    writeModelOf,
 } from '@landed/contracts';
 import { Job } from '../../domain/job/job.aggregate';
 import type { Library } from '../../domain/ports/library';
@@ -31,9 +32,10 @@ export const testBranchOf = (testRunId: string): string => `landed/test-${testRu
 /**
  * Any member runs a test on a worker of the workspace that is online: a block with inputs, an
  * agent with a task, a skill's pick test, an MCP server's tool list, or the worker's folder
- * dialog ("Choose folder"). It runs in a temporary
- * folder, or in a throwaway worktree of the project chosen, and never on a ticket's branch. A
- * worker that is not online is refused with `WorkerOffline`.
+ * dialog ("Choose folder"), or "Help me write" on a text field. It runs in a temporary
+ * folder, or in a throwaway worktree of the project chosen (a help that reads the code: in the
+ * project's primary repository folder, read only), and never on a ticket's branch. A worker
+ * that is not online is refused with `WorkerOffline`.
  */
 export class CreateTestRun {
     constructor(
@@ -73,7 +75,8 @@ export class CreateTestRun {
             jobId,
             now,
             project:
-                project === null
+                project === null ||
+                (request.kind === TestRunKind.enum.write && !request.write.readCode)
                     ? null
                     : {
                           id: project.id,
@@ -142,10 +145,13 @@ export class CreateTestRun {
                     ? ('none' as const)
                     : at.project === null
                       ? ('temp' as const)
-                      : ('project' as const),
+                      : request.kind === TestRunKind.enum.write
+                        ? ('repo' as const)
+                        : ('project' as const),
             skill: null,
             tasks: [],
             server: null,
+            write: null,
         };
         switch (request.kind) {
             case TestRunKind.enum.block: {
@@ -237,6 +243,17 @@ export class CreateTestRun {
                     node: { id: 'test', title: request.server.name },
                     inputs: {},
                     testRun: { ...testRun, server: request.server },
+                };
+            case TestRunKind.enum.write:
+                return {
+                    ...common,
+                    kind: JobKind.enum.write,
+                    node: { id: 'test', title: 'Help me write' },
+                    inputs: {},
+                    testRun: {
+                        ...testRun,
+                        write: { ...request.write, model: writeModelOf(request.write.field) },
+                    },
                 };
             case TestRunKind.enum.pickFolder:
                 return {

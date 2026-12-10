@@ -32,7 +32,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
-import { BlockIcon, ChecksField, MilestonesField, RulesField } from '@landed/web-library';
+import {
+    BlockIcon,
+    ChecksField,
+    HelpMeWrite,
+    MilestonesField,
+    RulesField,
+} from '@landed/web-library';
 import { Plus, UserRound, X } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -78,6 +84,14 @@ export interface InspectorProps {
     ) => void;
     /** The project's repositories; undefined on a flow's map, which runs in any project. */
     readonly repositories?: readonly ProjectRepository[];
+    /** Where "Help me write" runs: the workspace, and the project's worker first. */
+    readonly writeHelp?: WriteHelpPlace;
+}
+
+/** Where "Help me write" on a map's text fields runs. */
+export interface WriteHelpPlace {
+    readonly workspaceId: string;
+    readonly preferredWorkerId?: string | null;
 }
 
 /**
@@ -175,7 +189,39 @@ export function Inspector(props: InspectorProps) {
                             }
                         />
                     </Field>
-                    <Field label={t('inspector.question')} description={t('inspector.refsText')}>
+                    <Field
+                        label={t('inspector.question')}
+                        description={t('inspector.refsText')}
+                        labelAction={
+                            props.writeHelp && (
+                                <HelpMeWrite
+                                    workspaceId={props.writeHelp.workspaceId}
+                                    preferredWorkerId={props.writeHelp.preferredWorkerId ?? null}
+                                    field="personQuestion"
+                                    fieldLabel={t('inspector.question')}
+                                    disabled={readOnly}
+                                    getValue={() => node.question}
+                                    getContext={() => [
+                                        { label: 'Block title', value: node.title },
+                                        { label: 'Asked of', value: node.who },
+                                        {
+                                            label: 'Answers (outputs)',
+                                            value: props.outputs
+                                                .map(({ label }) => label)
+                                                .join(', '),
+                                        },
+                                    ]}
+                                    onApply={(text) =>
+                                        onChange((one) =>
+                                            one.kind === PipelineNodeKind.enum.person
+                                                ? { ...one, question: text }
+                                                : one,
+                                        )
+                                    }
+                                />
+                            )
+                        }
+                    >
                         <textarea
                             rows={4}
                             value={node.question}
@@ -347,6 +393,7 @@ function AgentSettings({
     readOnly,
     onChange,
     repositories,
+    writeHelp,
 }: InspectorProps & { readonly node: AgentNode }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const agentId = useId();
@@ -387,7 +434,42 @@ function AgentSettings({
                     </Link>
                 </p>
             )}
-            <Field label={t('inspector.instructions')} description={t('inspector.refsText')}>
+            <Field
+                label={t('inspector.instructions')}
+                description={t('inspector.refsText')}
+                labelAction={
+                    writeHelp && (
+                        <HelpMeWrite
+                            workspaceId={writeHelp.workspaceId}
+                            preferredWorkerId={writeHelp.preferredWorkerId ?? null}
+                            field="nodeInstructions"
+                            fieldLabel={t('inspector.instructions')}
+                            disabled={readOnly}
+                            getValue={() => node.instructions}
+                            getContext={() => [
+                                { label: 'Block title', value: node.title },
+                                { label: 'Agent', value: agent?.name ?? '' },
+                                { label: 'Agent description', value: agent?.description ?? '' },
+                                {
+                                    label: 'Outputs',
+                                    value: outputs
+                                        .map(({ label, fields }) =>
+                                            fields.length === 0
+                                                ? label
+                                                : `${label} (${fields.join(', ')})`,
+                                        )
+                                        .join('; '),
+                                },
+                                {
+                                    label: 'Inputs it reads',
+                                    value: node.inputs.join(', '),
+                                },
+                            ]}
+                            onApply={(text) => change((one) => ({ ...one, instructions: text }))}
+                        />
+                    )
+                }
+            >
                 <textarea
                     rows={4}
                     value={node.instructions}

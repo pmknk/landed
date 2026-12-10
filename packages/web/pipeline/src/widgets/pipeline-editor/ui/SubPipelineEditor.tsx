@@ -25,6 +25,7 @@ import {
 } from '@landed/design-system';
 import {
     BlockIcon,
+    HelpMeWrite,
     blockQueries,
     subPipelineBlockCount,
     useUpdateBlock,
@@ -159,6 +160,7 @@ function LoadedSubPipeline({
 
     const rail = (
         <SubPipelineRail
+            workspaceId={workspaceId}
             settings={settings}
             readOnly={!canEdit}
             invalid={invalid}
@@ -178,6 +180,7 @@ function LoadedSubPipeline({
                 agents={agents}
                 blocks={blocks}
                 readOnly={!canEdit}
+                writeHelp={{ workspaceId }}
                 onReload={onReload}
                 saving={update.isPending}
                 labelledBy={headingId}
@@ -272,6 +275,7 @@ const ADD_LINK =
 
 /** The sub-pipeline's settings, beside its map. */
 function SubPipelineRail({
+    workspaceId,
     settings,
     readOnly,
     invalid,
@@ -281,6 +285,7 @@ function SubPipelineRail({
     usedInPipelines,
     onChange,
 }: {
+    readonly workspaceId: string;
     readonly settings: Settings;
     readonly readOnly: boolean;
     readonly invalid: boolean;
@@ -466,9 +471,28 @@ function SubPipelineRail({
                         }))
                     }
                 />
-                <label htmlFor={whenId} className="mt-1 font-medium">
-                    {t('sub.when')}
-                </label>
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <label htmlFor={whenId} className="font-medium">
+                        {t('sub.when')}
+                    </label>
+                    <HelpMeWrite
+                        workspaceId={workspaceId}
+                        field="flowDescription"
+                        fieldLabel={t('sub.when')}
+                        disabled={readOnly}
+                        getValue={() => settings.description}
+                        getContext={() => [
+                            { label: 'Flow name', value: settings.name },
+                            {
+                                label: 'Outputs',
+                                value: settings.outputs.map(({ label }) => label).join(', '),
+                            },
+                        ]}
+                        onApply={(text) =>
+                            onChange((current) => ({ ...current, description: text }))
+                        }
+                    />
+                </div>
                 <textarea
                     id={whenId}
                     rows={3}

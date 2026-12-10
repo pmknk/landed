@@ -10,6 +10,7 @@ export {
 export { CancelTestRun } from './application/test-runs/cancel-test-run.use-case';
 export { CreateTestRun } from './application/test-runs/create-test-run.use-case';
 export { GetTestRun } from './application/test-runs/get-test-run.query';
+export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-help.use-cases';
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';
 export { CreateTask } from './application/tickets/create-task.use-case';
 export { CreateTicket } from './application/tickets/create-ticket.use-case';

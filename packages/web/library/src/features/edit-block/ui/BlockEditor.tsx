@@ -52,6 +52,7 @@ import { HeadersField } from './HeadersField';
 import { InputsField } from './InputsField';
 import { McpServerFields } from './McpServerFields';
 import { OutputsField } from './OutputsField';
+import { HelpMeWrite } from '../../../entities/write-help';
 
 const FORBIDDEN = 403;
 const CONFLICT = 409;
@@ -282,6 +283,24 @@ export function BlockEditor({
                         label={t('block.whenToUse')}
                         description={t('block.whenToUseHint')}
                         error={errors['description']}
+                        labelAction={
+                            <HelpMeWrite
+                                workspaceId={workspaceId}
+                                field="blockWhen"
+                                fieldLabel={t('block.whenToUse')}
+                                disabled={readOnly}
+                                getValue={() => draft.description}
+                                getContext={() => [
+                                    { label: 'Block name', value: draft.name },
+                                    { label: 'Block kind', value: draft.kind },
+                                    {
+                                        label: 'Inputs',
+                                        value: draft.inputs.map(({ name }) => name).join(', '),
+                                    },
+                                ]}
+                                onApply={(text) => change('description', text)}
+                            />
+                        }
                     >
                         <textarea
                             rows={2}

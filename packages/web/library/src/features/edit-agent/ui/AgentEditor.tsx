@@ -39,6 +39,7 @@ import { draftOf, previewOf, updateOf, type AgentDraft } from '../model/agent-dr
 import { AgentCommandPreview } from './AgentCommandPreview';
 import { AgentSkillsField } from './AgentSkillsField';
 import { AgentToolsField } from './AgentToolsField';
+import { HelpMeWrite } from '../../../entities/write-help';
 
 const FORBIDDEN = 403;
 const CONFLICT = 409;
@@ -252,7 +253,28 @@ export function AgentEditor({
                                 onChange={(event) => change('name', event.target.value)}
                             />
                         </Field>
-                        <Field label={t('agent.description')} error={errors['description']}>
+                        <Field
+                            label={t('agent.description')}
+                            error={errors['description']}
+                            labelAction={
+                                <HelpMeWrite
+                                    workspaceId={workspaceId}
+                                    field="agentDescription"
+                                    fieldLabel={t('agent.description')}
+                                    disabled={readOnly}
+                                    getValue={() => draft.description}
+                                    getContext={() => [
+                                        { label: 'Agent name', value: draft.name },
+                                        { label: 'Model', value: draft.model },
+                                        {
+                                            label: 'Instructions',
+                                            value: draft.instructions.slice(0, 4000),
+                                        },
+                                    ]}
+                                    onApply={(text) => change('description', text)}
+                                />
+                            }
+                        >
                             <Input
                                 value={draft.description}
                                 readOnly={readOnly}
@@ -298,6 +320,21 @@ export function AgentEditor({
                 </EditorSection>
 
                 <EditorSection title={t('agent.instructions')} text={t('agent.instructionsText')}>
+                    <div className="-mb-2 flex justify-end">
+                        <HelpMeWrite
+                            workspaceId={workspaceId}
+                            field="agentInstructions"
+                            fieldLabel={t('agent.instructions')}
+                            disabled={readOnly}
+                            getValue={() => draft.instructions}
+                            getContext={() => [
+                                { label: 'Agent name', value: draft.name },
+                                { label: 'Agent description', value: draft.description },
+                                { label: 'Model', value: draft.model },
+                            ]}
+                            onApply={(text) => change('instructions', text)}
+                        />
+                    </div>
                     <Field
                         label={t('agent.instructions')}
                         labelHidden

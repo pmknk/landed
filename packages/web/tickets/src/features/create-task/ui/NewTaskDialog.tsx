@@ -23,6 +23,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
+import { HelpMeWrite } from '@landed/web-library';
 import { projectQueries } from '@landed/web-projects';
 import { ApiError, useAnnounce, useApiClient } from '@landed/web-shell';
 import { Play } from 'lucide-react';
@@ -97,6 +98,7 @@ function NewTaskForm({
     const projectList = projects.data?.projects ?? [];
     const agentList = agents.data?.agents ?? [];
     const project = projectValue ?? projectList[0]?.id;
+    const chosen = projectList.find(({ id }) => id === project);
     const agent = agentList.find(({ id }) => id === (agentValue ?? agentList[0]?.id));
     const taskError =
         submitted && task.trim() === ''
@@ -187,7 +189,35 @@ function NewTaskForm({
                 {agents.isSuccess && agentList.length === 0 && (
                     <p className="text-small text-muted-foreground">{t('newTask.noAgents')}</p>
                 )}
-                <Field label={t('newTask.task')} error={taskError}>
+                <Field
+                    label={t('newTask.task')}
+                    error={taskError}
+                    labelAction={
+                        <HelpMeWrite
+                            workspaceId={workspaceId}
+                            projectId={chosen?.id ?? null}
+                            preferredWorkerId={chosen?.workerId ?? null}
+                            canReadCode={chosen !== undefined}
+                            field="taskText"
+                            fieldLabel={t('newTask.task')}
+                            getValue={() => task}
+                            getContext={() =>
+                                [
+                                    { label: 'Project', value: chosen?.name ?? '' },
+                                    {
+                                        label: 'Repositories',
+                                        value: (chosen?.repositories ?? [])
+                                            .map(({ key }) => key)
+                                            .join(', '),
+                                    },
+                                    { label: 'Agent', value: agent?.name ?? '' },
+                                    { label: 'Agent description', value: agent?.description ?? '' },
+                                ].filter(({ value }) => value !== '')
+                            }
+                            onApply={setTask}
+                        />
+                    }
+                >
                     <textarea
                         rows={5}
                         value={task}

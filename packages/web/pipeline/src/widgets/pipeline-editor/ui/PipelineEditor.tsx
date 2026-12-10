@@ -93,7 +93,7 @@ import { MapContext, mapFlowsOf, type MapContextValue } from '../model/map-conte
 import { useNodeLabel } from '../model/useNodeLabel';
 import { AddToolbar, type AddChoice } from './AddToolbar';
 import { BlockPicker } from './BlockPicker';
-import { Inspector } from './Inspector';
+import { Inspector, type WriteHelpPlace } from './Inspector';
 import { type MapWire } from './MapEdge';
 import { MapCanvas } from './MapCanvas';
 import { openWidthOf } from './MapNode';
@@ -157,6 +157,7 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
                     agents={agents.data.agents}
                     blocks={blocks.data.blocks}
                     repositories={project.data.repositories}
+                    workerId={project.data.workerId}
                     onReload={() => {
                         void pipeline.refetch().then(() => {
                             setTemplate(null);
@@ -204,6 +205,7 @@ function LoadedPipeline({
     agents,
     blocks,
     repositories,
+    workerId,
     fromTemplate,
     onTemplate,
     onReload,
@@ -218,6 +220,7 @@ function LoadedPipeline({
     readonly agents: readonly Agent[];
     readonly blocks: readonly Block[];
     readonly repositories: readonly ProjectRepository[];
+    readonly workerId: string | null;
     readonly onReload: () => void;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
@@ -233,6 +236,7 @@ function LoadedPipeline({
             blocks={blocks}
             repositories={repositories}
             readOnly={!canEdit}
+            writeHelp={{ workspaceId, preferredWorkerId: workerId }}
             startDirty={fromTemplate}
             toolbarEnd={({ dirty }) => (
                 <TemplateMenu
@@ -338,6 +342,8 @@ export interface MapEditorProps {
     readonly repositories?: readonly ProjectRepository[];
     /** Whether the map as loaded already counts as unsaved (a template just picked). */
     readonly startDirty?: boolean;
+    /** Where "Help me write" on the blocks' text fields runs; without it, it is not offered. */
+    readonly writeHelp?: WriteHelpPlace;
     /** What the Add toolbar ends with, e.g. "Start from a template". */
     readonly toolbarEnd?: (state: { readonly dirty: boolean }) => ReactNode;
 }
@@ -363,6 +369,7 @@ export function MapEditor({
     repositories,
     startDirty = false,
     toolbarEnd,
+    writeHelp,
 }: MapEditorProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const announce = useAnnounce();
@@ -822,6 +829,7 @@ export function MapEditor({
                                 agents={agents}
                                 blocks={blocks}
                                 repositories={repositories}
+                                writeHelp={writeHelp}
                                 outputs={outputsOf(selected)}
                                 outputsOf={outputsOf}
                                 loops={loops}
