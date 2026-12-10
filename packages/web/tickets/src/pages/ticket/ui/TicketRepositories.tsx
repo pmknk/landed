@@ -57,8 +57,8 @@ export function TicketRepositories({ ticket }: { readonly ticket: TicketDetail }
                                 )}
                             </span>
                             {change && (
-                                <div className="flex min-w-0 items-center gap-1">
-                                    <code className="min-w-0 flex-1 truncate font-mono text-mono-sm text-muted-foreground">
+                                <div className="flex min-w-0 items-start gap-1">
+                                    <code className="min-w-0 flex-1 pt-1 font-mono text-mono-sm text-muted-foreground [overflow-wrap:anywhere]">
                                         {change.path}
                                     </code>
                                     <CopyButton

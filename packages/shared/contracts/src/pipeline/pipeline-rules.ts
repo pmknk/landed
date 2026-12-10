@@ -275,7 +275,7 @@ export interface PipelineRefMatch {
     readonly field: string;
 }
 
-const REF_PATTERN = /@([^@.\s][^@.\r\n]*?)\.([a-z][a-z0-9_]*)/g;
+const REF_PATTERN = /@([^@.\s][^@.\r\n]*?)\.([a-z][A-Za-z0-9_]*)/g;
 
 /** The references in a text, each once, in order. */
 export function refsIn(text: string): PipelineRefMatch[] {

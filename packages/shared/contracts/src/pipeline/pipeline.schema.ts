@@ -122,12 +122,15 @@ export const PipelineBlockInput = z.object({
 });
 export type PipelineBlockInput = z.infer<typeof PipelineBlockInput>;
 
-/** A reference to an upstream block's output field: `@<title>.<field>`. */
+/**
+ * A reference to an upstream block's output field, or to a built-in one such as `changedRepos`:
+ * `@<title>.<field>`.
+ */
 export const PipelineRef = z
     .string()
     .trim()
     .max(MAX_PIPELINE_TITLE_LENGTH + 45)
-    .regex(/^@[^@.\r\n]+\.[a-z][a-z0-9_]*$/);
+    .regex(/^@[^@.\r\n]+\.[a-z][A-Za-z0-9_]*$/);
 export type PipelineRef = z.infer<typeof PipelineRef>;
 
 const nodeShape = { id: PipelineNodeId, position: PipelinePosition };

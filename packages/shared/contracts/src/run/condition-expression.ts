@@ -58,7 +58,7 @@ export type ConditionAst =
           readonly right: ConditionAst;
       };
 
-const REF = /@([^@.\r\n]+?)\.([a-z][a-z0-9_]*)/y;
+const REF = /@([^@.\r\n]+?)\.([a-z][A-Za-z0-9_]*)/y;
 const NUMBER = /-?(?:\d+(?:\.\d+)?|\.\d+)/y;
 const WORD = /[A-Za-z_]+/y;
 const OPERATORS: readonly ComparisonOperator[] = ['==', '!=', '>=', '<=', '>', '<'];
