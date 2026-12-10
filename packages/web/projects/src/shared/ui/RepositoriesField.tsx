@@ -273,7 +273,7 @@ function RepositoryCard({
     return (
         <li
             aria-label={title}
-            className="flex flex-col gap-3 rounded-ctl border border-line bg-background p-3.5"
+            className="flex flex-col rounded-ctl border border-line bg-background p-3.5"
         >
             <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
                 <Button
@@ -355,77 +355,92 @@ function RepositoryCard({
                 )}
             </div>
             {nodes !== null && (
-                <span className="flex min-w-0 items-center gap-1.5 text-small text-muted-foreground">
+                <span className="mt-3 flex min-w-0 items-center gap-1.5 text-small text-muted-foreground">
                     <Workflow aria-hidden="true" className="size-3.5" />
                     {t('repositories.usedBy', { nodes })}
                 </span>
             )}
-            <div id={detailsId} hidden={!open} className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2">
-                    <Field
-                        label={t('repositories.folder')}
-                        error={repositoryErrorOf(errors, index, 'folder')}
-                        labelAction={
-                            canEdit ? (
-                                <ChooseFolderButton
-                                    workspaceId={workspaceId}
-                                    worker={worker}
-                                    repositoryLabel={title}
-                                    onEnd={onPickEnd}
+            {/* The fields slide open: the row grows from 0fr to 1fr, and while closed they are inert,
+                out of the tab order and of what a screen reader reads. The inner padding keeps
+                the fields' focus rings from being cut by the clip. */}
+            <div
+                id={detailsId}
+                inert={!open}
+                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+                    open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                }`}
+            >
+                <div className="-mx-1 min-h-0 overflow-hidden px-1">
+                    <div className="flex flex-col gap-3 pt-3 pb-1">
+                        <div className="flex flex-col gap-2">
+                            <Field
+                                label={t('repositories.folder')}
+                                error={repositoryErrorOf(errors, index, 'folder')}
+                                labelAction={
+                                    canEdit ? (
+                                        <ChooseFolderButton
+                                            workspaceId={workspaceId}
+                                            worker={worker}
+                                            repositoryLabel={title}
+                                            onEnd={onPickEnd}
+                                        />
+                                    ) : undefined
+                                }
+                            >
+                                <Input
+                                    type="text"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    className="font-mono text-mono"
+                                    placeholder={t('repositories.folderPlaceholder')}
+                                    {...form.register(`repositories.${index}.folder`, {
+                                        onChange: (event: { target: { value: string } }) => {
+                                            setNotice(null);
+                                            onFolder(event.target.value);
+                                        },
+                                    })}
                                 />
-                            ) : undefined
-                        }
-                    >
-                        <Input
-                            type="text"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="font-mono text-mono"
-                            placeholder={t('repositories.folderPlaceholder')}
-                            {...form.register(`repositories.${index}.folder`, {
-                                onChange: (event: { target: { value: string } }) => {
-                                    setNotice(null);
-                                    onFolder(event.target.value);
-                                },
-                            })}
-                        />
-                    </Field>
-                    {notice !== null && (
-                        <PickNoticeLine
-                            notice={notice}
-                            workerName={workerName}
-                            onUseRoot={(root, mainBranch) => {
-                                setNotice(null);
-                                fill(root, mainBranch);
-                            }}
-                        />
-                    )}
-                </div>
-                <div className="grid items-start gap-3 min-[30rem]:grid-cols-2">
-                    <Field
-                        label={t('repositories.name')}
-                        error={repositoryErrorOf(errors, index, 'name')}
-                    >
-                        <Input
-                            type="text"
-                            autoComplete="off"
-                            maxLength={60}
-                            placeholder={t('repositories.namePlaceholder')}
-                            {...form.register(`repositories.${index}.name`, { onChange })}
-                        />
-                    </Field>
-                    <Field
-                        label={t('repositories.mainBranch')}
-                        error={repositoryErrorOf(errors, index, 'mainBranch')}
-                    >
-                        <Input
-                            type="text"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="font-mono text-mono"
-                            {...form.register(`repositories.${index}.mainBranch`, { onChange })}
-                        />
-                    </Field>
+                            </Field>
+                            {notice !== null && (
+                                <PickNoticeLine
+                                    notice={notice}
+                                    workerName={workerName}
+                                    onUseRoot={(root, mainBranch) => {
+                                        setNotice(null);
+                                        fill(root, mainBranch);
+                                    }}
+                                />
+                            )}
+                        </div>
+                        <div className="grid items-start gap-3 min-[30rem]:grid-cols-2">
+                            <Field
+                                label={t('repositories.name')}
+                                error={repositoryErrorOf(errors, index, 'name')}
+                            >
+                                <Input
+                                    type="text"
+                                    autoComplete="off"
+                                    maxLength={60}
+                                    placeholder={t('repositories.namePlaceholder')}
+                                    {...form.register(`repositories.${index}.name`, { onChange })}
+                                />
+                            </Field>
+                            <Field
+                                label={t('repositories.mainBranch')}
+                                error={repositoryErrorOf(errors, index, 'mainBranch')}
+                            >
+                                <Input
+                                    type="text"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    className="font-mono text-mono"
+                                    {...form.register(`repositories.${index}.mainBranch`, {
+                                        onChange,
+                                    })}
+                                />
+                            </Field>
+                        </div>
+                    </div>
                 </div>
             </div>
         </li>
