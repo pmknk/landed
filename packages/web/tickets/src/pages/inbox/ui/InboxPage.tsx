@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type { InboxItem, InboxItemType, Project } from '@landed/contracts';
-import { SegmentedControl } from '@landed/design-system';
+import type { InboxItem, InboxItemType, Project, TicketSummary } from '@landed/contracts';
+import { Button, SegmentedControl } from '@landed/design-system';
 import { projectQueries } from '@landed/web-projects';
 import {
     COMMON_NAMESPACE,
@@ -11,13 +11,14 @@ import {
     useDocumentTitle,
     usePageBreadcrumb,
 } from '@landed/web-shell';
-import { CircleAlert, Inbox, MessageSquare, RotateCcw, UserRound } from 'lucide-react';
+import { Bot, CircleAlert, Inbox, MessageSquare, Plus, RotateCcw, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { inboxQueries, itemKindText, itemTitle } from '../../../entities/inbox';
-import { reasonText } from '../../../entities/ticket';
+import { inboxQueries, isTaskReview, itemKindText, itemTitle } from '../../../entities/inbox';
+import { TicketStatusBadge, reasonText } from '../../../entities/ticket';
 import { AnswerQuestion } from '../../../features/answer-question';
+import { NewTaskDialog } from '../../../features/create-task';
 import { ResolveStuck } from '../../../features/resolve-stuck';
 import { ticketPagePath } from '../../../shared/config/ticket-paths';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
@@ -47,6 +48,7 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
     const api = useApiClient();
     const headingId = useId();
     const [filter, setFilter] = useState<Filter>('all');
+    const [newTask, setNewTask] = useState(false);
     const type: InboxItemType | undefined = filter === 'all' ? undefined : filter;
     const list = useQuery(inboxQueries.list(api, workspaceId, type));
     const projects = useQuery(projectQueries.list(api, workspaceId));
@@ -60,9 +62,21 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
     return (
         <div className="grid min-h-[32rem] items-start gap-6 lg:grid-cols-[minmax(19rem,25rem)_minmax(0,1fr)]">
             <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-                <h1 id={headingId} className="text-h1">
-                    {t('inbox.heading')}
-                </h1>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 id={headingId} className="text-h1">
+                        {t('inbox.heading')}
+                    </h1>
+                    <Button type="button" variant="secondary" onClick={() => setNewTask(true)}>
+                        <Plus aria-hidden="true" />
+                        {t('newTask.open')}
+                    </Button>
+                </div>
+                <NewTaskDialog
+                    workspaceId={workspaceId}
+                    open={newTask}
+                    onOpenChange={setNewTask}
+                    onCreated={() => undefined}
+                />
                 <SegmentedControl
                     legend={t('inbox.filter')}
                     legendHidden
@@ -104,6 +118,9 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
                         <span aria-hidden="true" className="m-skel h-16 w-full rounded-box" />
                     </div>
                 )}
+                {(list.data?.tasks.length ?? 0) > 0 && (
+                    <TaskList tasks={list.data?.tasks ?? []} project={projectOf} />
+                )}
             </section>
             {selectedId !== undefined && (
                 <ItemDetail
@@ -115,6 +132,64 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
                 />
             )}
         </div>
+    );
+}
+
+/** The workspace's tasks that are not over, or ended in the last day, with their status. */
+function TaskList({
+    tasks,
+    project,
+}: {
+    readonly tasks: readonly TicketSummary[];
+    readonly project: (id: string) => Project | undefined;
+}) {
+    const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
+    const now = useNow();
+    const headingId = useId();
+    return (
+        <section aria-labelledby={headingId} className="flex flex-col gap-2 pt-2">
+            <h2 id={headingId} className="text-h3">
+                {t('inbox.tasks')}
+            </h2>
+            <ul className="flex flex-col gap-1">
+                {tasks.map((task) => (
+                    <li key={task.id}>
+                        <Link
+                            to={ticketPagePath(task.projectId, task.number)}
+                            className="flex gap-3 rounded-box px-3 py-2.5 no-underline hover:bg-muted-bg focus-visible:shadow-focus-control focus-visible:outline-2 focus-visible:outline-transparent"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-info-bg text-info-text"
+                            >
+                                <Bot className="size-4" strokeWidth={1.9} />
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span className="flex items-baseline justify-between gap-3">
+                                    <span className="line-clamp-2 min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
+                                        {task.title}
+                                    </span>
+                                    <TicketStatusBadge
+                                        status={task.status}
+                                        waitingOn={task.waitingOn}
+                                    />
+                                </span>
+                                <span className="text-small text-text-2">
+                                    {[
+                                        task.agentName,
+                                        project(task.projectId)?.name,
+                                        task.key,
+                                        relativeTime(task.createdAt, now, i18n.language),
+                                    ]
+                                        .filter((part) => part !== null && part !== undefined)
+                                        .join(' · ')}
+                                </span>
+                            </span>
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }
 
@@ -253,13 +328,15 @@ function ItemDetail({
                     {item.question && (
                         <div className="flex flex-col gap-2">
                             <p className="text-text-2">
-                                {item.source === 'agent'
-                                    ? t('question.agentAsks', {
-                                          agent: item.agentName ?? item.nodeTitle,
-                                      })
-                                    : item.who
-                                      ? t('question.forWho', { who: item.who })
-                                      : t('question.asks')}
+                                {isTaskReview(item)
+                                    ? t('question.taskResult')
+                                    : item.source === 'agent'
+                                      ? t('question.agentAsks', {
+                                            agent: item.agentName ?? item.nodeTitle,
+                                        })
+                                      : item.who
+                                        ? t('question.forWho', { who: item.who })
+                                        : t('question.asks')}
                             </p>
                             <p className="rounded-box border border-warn-line bg-warn-bg/50 px-4 py-3 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
                                 {item.question}

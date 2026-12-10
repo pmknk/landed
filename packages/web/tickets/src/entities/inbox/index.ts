@@ -4,5 +4,5 @@ export {
     inboxItemApiPath,
     inboxQueries,
 } from './api/inbox.queries';
-export { itemKindText, itemTitle } from './model/item-text';
+export { isTaskReview, itemKindText, itemTitle } from './model/item-text';
 export { useInboxBadge, useOpenInboxCount } from './model/useOpenInboxCount';

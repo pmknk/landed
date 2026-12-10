@@ -36,7 +36,8 @@
         "started": "Started",
         "empty": "No tickets yet",
         "emptyText": "A ticket is one piece of work, like a bug fix or a small feature. It runs through the project's pipeline on its worker, block by block.",
-        "noneWithStatus": "No tickets with this status."
+        "noneWithStatus": "No tickets with this status.",
+        "task": "Task"
     },
     "newTicket": {
         "title": "New ticket",
@@ -149,7 +150,8 @@
     "question": {
         "agentAsks": "{{agent}} asks",
         "forWho": "For {{who}}",
-        "asks": "The pipeline asks"
+        "asks": "The pipeline asks",
+        "taskResult": "The agent finished. Accept its result, or send it back with a comment."
     },
     "answer": {
         "choose": "Your answer",
@@ -200,7 +202,8 @@
             "invalidOutput": "Bad answer",
             "jobFailed": "Failed",
             "unwiredOutput": "Stuck",
-            "stoppedByPerson": "Stopped"
+            "stoppedByPerson": "Stopped",
+            "taskReview": "Task result"
         },
         "title": {
             "page": "Inbox",
@@ -212,12 +215,53 @@
             "invalidOutput": "{{node}} did not match its outputs",
             "jobFailed": "The worker could not run {{node}}",
             "unwiredOutput": "{{node}} has no wire for its output",
-            "stoppedByPerson": "{{node}} was stopped"
+            "stoppedByPerson": "{{node}} was stopped",
+            "taskReview": "Check the task’s result"
         },
         "atBlock": "at {{node}}",
         "resolvedBy": "{{name}} answered this.",
         "closed": "The ticket moved on without this.",
         "badge_one": "{{count}} open item",
-        "badge_other": "{{count}} open items"
+        "badge_other": "{{count}} open items",
+        "tasks": "Tasks"
+    },
+    "newTask": {
+        "open": "New task",
+        "title": "New task",
+        "description": "One agent works on it and asks you in Inbox when it needs you.",
+        "project": "Project",
+        "pickProject": "Pick a project",
+        "agent": "Agent",
+        "pickAgent": "Pick an agent",
+        "agentOption": "{{name}} · {{model}} · {{access}}",
+        "model": {
+            "opus": "Opus",
+            "sonnet": "Sonnet",
+            "haiku": "Haiku"
+        },
+        "access": {
+            "read": "read only",
+            "edit": "can edit"
+        },
+        "noProjects": "No projects yet. Add one under Projects first.",
+        "noAgents": "No agents yet. Add one under Agents first.",
+        "task": "Task",
+        "taskPlaceholder": "What should the agent do? Say where to look and what to hand back.",
+        "taskRequired": "Write the task.",
+        "taskTooLong": "Keep the task under 20,000 characters.",
+        "askMe": "Ask me",
+        "whenUnsure": "When it is unsure or has to choose",
+        "whenUnsureText": "It stops and asks. Your answer goes back to it.",
+        "beforeFinish": "Before it finishes",
+        "beforeFinishText": "You check the result and can send it back with a comment.",
+        "limits": "Limits from the agent: {{turns}} turns, ${{cost}}",
+        "start": "Start task",
+        "starting": "Starting…",
+        "started": "{{key}} started.",
+        "errors": {
+            "ProjectNeedsWorker": "This project has no worker. Pick one in the project's settings.",
+            "AgentNotFound": "That agent is gone. Pick another one.",
+            "failed": "The task could not start. Try again."
+        }
     }
 }

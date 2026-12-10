@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { TicketStatus, type TicketSummary } from '@landed/contracts';
 import {
+    Badge,
     Button,
     SegmentedControl,
     Table,
@@ -157,6 +158,9 @@ function TicketTable({ tickets }: { readonly tickets: readonly TicketSummary[] }
                                         {ticket.title}
                                     </Link>
                                 </TableRowLink>
+                                {ticket.kind === 'task' && (
+                                    <Badge className="shrink-0">{t('list.task')}</Badge>
+                                )}
                             </span>
                         </TableCell>
                         <TableCell label={t('list.at')}>
