@@ -1,11 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import type { NodeRunStatus, NodeRunView, RunEvent, TicketDetail } from '@landed/contracts';
+import type {
+    NodeRunStatus,
+    NodeRunView,
+    RunEvent,
+    TicketDetail,
+    WaitState,
+} from '@landed/contracts';
 import { useApiClient } from '@landed/web-shell';
 import {
     Check,
     ChevronRight,
     Clock,
+    ExternalLink,
     Flag,
+    Hourglass,
     Loader,
     RotateCcw,
     ShieldAlert,
@@ -21,7 +29,7 @@ import { AnswerQuestion } from '../../../features/answer-question';
 import { ResolveStuck } from '../../../features/resolve-stuck';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { dataText } from '../../../shared/lib/data-text';
-import { durationBetween, usd } from '../../../shared/lib/time';
+import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
 import { NodeKindIcon } from '../../../shared/ui/NodeKindIcon';
 import { LOG_BLOCK } from '../../../shared/ui/text-styles';
@@ -224,7 +232,8 @@ function RunItem({
     const now = useNow(1_000);
     const node = ticket.nodes.find(({ id }) => id === run.nodeId);
     const look = LOOK[run.status];
-    const Mark = look.icon;
+    const waiting = run.kind === 'wait' && run.status === 'waiting' ? run.wait : null;
+    const Mark = waiting !== null ? Hourglass : look.icon;
     const output = node?.outputs.find(({ key }) => key === run.output);
     const openItemId =
         run.inboxItemId !== null && ticket.openInboxItemIds.includes(run.inboxItemId)
@@ -283,12 +292,15 @@ function RunItem({
                     >
                         {run.title}
                         <span className={`text-small font-medium ${look.text}`}>
-                            {t(`run.status.${run.status}`)}
+                            {waiting !== null
+                                ? t(`run.waitingOn.${waiting.mode}`)
+                                : t(`run.status.${run.status}`)}
                         </span>
                         <span className="sr-only">{t(`kind.${run.kind}`)}</span>
                     </h3>
                     <p className="text-small text-muted-foreground">{meta.join(' · ')}</p>
                 </header>
+                {waiting !== null && <WaitLine wait={waiting} now={now} />}
                 {run.statusLine && live && (
                     <p className="text-text-2" aria-live="off">
                         {run.statusLine}
@@ -318,7 +330,7 @@ function RunItem({
                                     {field}
                                 </dt>
                                 <dd className="min-w-0 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
-                                    {dataText(value)}
+                                    <DataValue field={field} value={value} />
                                 </dd>
                             </div>
                         ))}
@@ -347,6 +359,126 @@ function RunItem({
                 {openItemId !== null && <OpenItem workspaceId={workspaceId} itemId={openItemId} />}
             </article>
         </li>
+    );
+}
+
+/**
+ * What a Wait block waits on now: "Waiting for CI on web, api (2 of 3 runs done)", that polls
+ * are paused while the worker is offline, a webhook's call, or a timer's end; and when it
+ * times out.
+ */
+function WaitLine({ wait, now }: { readonly wait: WaitState; readonly now: number }) {
+    const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
+    const repos = [...new Set(wait.targets.map(({ repo }) => repo))].join(', ');
+    const done = wait.runs.filter(({ status }) => status === 'completed').length;
+    const deadline = relativeTime(wait.deadlineAt, now, i18n.language);
+    const line =
+        wait.mode === 'ci'
+            ? wait.runs.length === 0
+                ? t('run.wait.ciNoRuns', { repos })
+                : t('run.wait.ci', { repos, done, count: wait.runs.length })
+            : wait.mode === 'webhook'
+              ? t('run.wait.webhook')
+              : t('run.wait.timer', { at: deadline });
+    return (
+        <div className="flex flex-col gap-1">
+            <p className="flex items-center gap-1.5 text-text-2">
+                <Hourglass aria-hidden="true" className="size-3.5 flex-none text-warn-text" />
+                {line}
+            </p>
+            {wait.workerOffline && (
+                <p className="text-small font-medium text-warn-text">{t('run.wait.offline')}</p>
+            )}
+            {wait.lastError !== null && (
+                <p className="text-small text-err-text">
+                    {t('run.wait.error', { message: wait.lastError })}
+                </p>
+            )}
+            {wait.mode !== 'timer' && (
+                <p className="text-small text-muted-foreground">
+                    {t('run.wait.timeout', { at: deadline })}
+                </p>
+            )}
+        </div>
+    );
+}
+
+/** A record's text field, or `''`. */
+const textField = (value: unknown, key: string): string => {
+    if (typeof value !== 'object' || value === null) return '';
+    const field = (value as Record<string, unknown>)[key];
+    return typeof field === 'string' || typeof field === 'number' ? String(field) : '';
+};
+
+/** The fields of Push & PR and Wait outputs that are lists of repositories' things. */
+const LINKED_FIELDS: ReadonlySet<string> = new Set(['prs', 'branches', 'runs', 'failedJobs']);
+
+/**
+ * An output's field as a person reads it: pull requests, CI runs and failed jobs as links,
+ * a log as a log, anything else as text.
+ */
+function DataValue({ field, value }: { readonly field: string; readonly value: unknown }) {
+    const { t } = useTranslation(TICKETS_NAMESPACE);
+    if (field === 'log' && typeof value === 'string' && value.includes('\n')) {
+        return (
+            <details className="group">
+                <summary className="cursor-pointer text-small text-link">
+                    {t('run.ciLog', { count: value.split('\n').length })}
+                </summary>
+                <pre className={`${LOG_BLOCK} mt-2`}>{value}</pre>
+            </details>
+        );
+    }
+    const linked =
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((item) => textField(item, 'url') !== '' || textField(item, 'repo') !== '');
+    if (!linked || !LINKED_FIELDS.has(field)) {
+        return <>{dataText(value)}</>;
+    }
+    return (
+        <ul className="flex flex-col gap-1">
+            {value.map((item, index) => {
+                const url = textField(item, 'url');
+                const repo = textField(item, 'repo');
+                const label =
+                    field === 'prs'
+                        ? textField(item, 'number') !== ''
+                            ? t('run.pr', { repo, number: textField(item, 'number') })
+                            : t('run.pushedBranch', { repo, branch: textField(item, 'branch') })
+                        : field === 'branches'
+                          ? `${repo} · ${textField(item, 'branch')} → ${textField(item, 'remote')}`
+                          : field === 'runs'
+                            ? `${repo} · ${textField(item, 'name')}`
+                            : `${repo} · ${textField(item, 'workflow')} · ${textField(item, 'job')}`;
+                const conclusion = field === 'runs' ? textField(item, 'conclusion') : '';
+                return (
+                    <li key={index} className="flex flex-wrap items-center gap-x-2">
+                        {url.startsWith('https://') ? (
+                            <a
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-link underline-offset-2 hover:underline"
+                            >
+                                {label}
+                                <ExternalLink aria-hidden="true" className="size-3" />
+                                <span className="sr-only">{t('run.opensInNewTab')}</span>
+                            </a>
+                        ) : (
+                            <span>{label}</span>
+                        )}
+                        {conclusion !== '' && (
+                            <span
+                                className={`text-small ${conclusion === 'success' ? 'text-ok-text' : 'text-err-text'}`}
+                            >
+                                {conclusion}
+                            </span>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
     );
 }
 

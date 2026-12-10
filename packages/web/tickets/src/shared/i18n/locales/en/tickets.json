@@ -8,7 +8,10 @@
         "waiting_worker": "Waits for the worker",
         "stuck": "Stuck",
         "done": "Done",
-        "stopped": "Stopped"
+        "stopped": "Stopped",
+        "waiting_ci": "Waits for CI",
+        "waiting_webhook": "Waits for a webhook",
+        "waiting_timer": "Waits for a timer"
     },
     "kind": {
         "start": "When · Ticket created",
@@ -16,7 +19,9 @@
         "agent": "Agent",
         "person": "Person",
         "block": "Block",
-        "condition": "Condition"
+        "condition": "Condition",
+        "push": "Push & PR",
+        "wait": "Wait"
     },
     "list": {
         "heading": "Tickets",
@@ -165,7 +170,27 @@
         "flowOutput": "→ {{output}}",
         "flowSteps_one": "{{count}} step",
         "flowSteps_other": "{{count}} steps",
-        "flowRuns": "Runs inside {{name}}"
+        "flowRuns": "Runs inside {{name}}",
+        "waitingOn": {
+            "ci": "Waits for CI",
+            "webhook": "Waits for a webhook",
+            "timer": "Waits"
+        },
+        "wait": {
+            "ci_one": "Waiting for CI on {{repos}} ({{done}} of {{count}} run done)",
+            "ci_other": "Waiting for CI on {{repos}} ({{done}} of {{count}} runs done)",
+            "ciNoRuns": "Waiting for CI on {{repos}} (no runs yet)",
+            "webhook": "Waiting for a call to its webhook",
+            "timer": "Goes on {{at}}",
+            "offline": "Worker offline — polls paused",
+            "error": "The last look at CI failed: {{message}}",
+            "timeout": "Times out {{at}}"
+        },
+        "pr": "{{repo}} · PR #{{number}}",
+        "pushedBranch": "{{repo}} · {{branch}}",
+        "opensInNewTab": "(opens in a new tab)",
+        "ciLog_one": "CI log, {{count}} line",
+        "ciLog_other": "CI log, {{count}} lines"
     },
     "reason": {
         "loopLimit": "{{target}} was sent back {{count}} times; the wire back from {{node}} allows {{max}}.",
@@ -179,7 +204,8 @@
         "unwiredOutput": "{{node}} finished with “{{output}}”, and no wire leaves that output.",
         "stoppedByPerson": "Stopped by {{by}}.",
         "stoppedByNobody": "Stopped.",
-        "noBlocks": "The pipeline has no blocks after When."
+        "noBlocks": "The pipeline has no blocks after When.",
+        "waitFailed": "{{node}} stopped waiting: {{message}}"
     },
     "question": {
         "agentAsks": "{{agent}} asks",
@@ -238,7 +264,8 @@
             "unwiredOutput": "Stuck",
             "stoppedByPerson": "Stopped",
             "taskReview": "Task result",
-            "noBlocks": "Stopped"
+            "noBlocks": "Stopped",
+            "waitFailed": "Wait failed"
         },
         "title": {
             "page": "Inbox",
@@ -336,6 +363,10 @@
         "copy": "Copy",
         "copied": "Copied",
         "copyFailed": "Couldn't copy",
-        "copyPath": "Copy the worktree path of {{key}}"
+        "copyPath": "Copy the worktree path of {{key}}",
+        "pullRequest": "Pull request",
+        "pullRequestNumbered": "Pull request #{{number}}",
+        "opensInNewTab": "(opens in a new tab)",
+        "pushed": "Pushed to {{remote}} at {{sha}}"
     }
 }

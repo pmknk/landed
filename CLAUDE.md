@@ -19,6 +19,18 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   SIGINT/SIGTERM. `landed secret set|list|unset` keeps the worker's secrets in
   `~/.config/landed/secrets.json`; `landed mcp-tools` is the MCP server `claude` starts for an
   agent's block tools and `ask_person`. Run it from a checkout with `npm run landed -- worker …`.
+- Pushing is never implicit. Only the built-in **Push & PR** block (`push` jobs,
+  `apps/cli/src/jobs/push.ts`) pushes: it commits what is uncommitted as `<KEY>-<n>: <title>`,
+  runs `git push <remote> landed/<KEY>-<n>:landed/<KEY>-<n>` (never forced, never another
+  branch, no tags; a remote branch that diverged fails) and opens or updates the pull request
+  into the main branch with `gh` when it is signed in, else GitHub's REST API with the worker
+  secret the block names (`GITHUB_TOKEN` by default). No other job pushes.
+- The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
+  `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
+  sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer
+  is done at its time; a webhook wait is moved on by a signed call to
+  `POST /api/hooks/wait/<token>` (`X-Landed-Signature: sha256=<HMAC of the body>`, secret in
+  pipeline's `wait_hooks`). CI and webhook waits time out.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`), wired in
   `apps/api/src/modules`.
