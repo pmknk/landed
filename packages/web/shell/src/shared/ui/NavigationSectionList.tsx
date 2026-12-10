@@ -40,7 +40,7 @@ export interface NavigationSectionListProps {
 export function NavigationSectionList({ section, pathname }: NavigationSectionListProps) {
     const headingId = useId();
     return (
-        <div className="grid gap-1">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
             <div className="flex min-h-7 items-center justify-between gap-2 ps-2">
                 <h2 id={headingId} className="text-small font-medium text-muted-foreground">
                     {section.heading}

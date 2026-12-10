@@ -218,8 +218,8 @@ export function AppLayout({
                 aria-label={t('workspaceNav.label')}
                 className={`${open ? 'flex' : 'hidden'} col-span-2 row-start-2 min-w-0 flex-col gap-[1.125rem] pb-2 min-[51.25rem]:sticky min-[51.25rem]:top-0 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-1 min-[51.25rem]:row-span-2 min-[51.25rem]:row-start-1 min-[51.25rem]:flex min-[51.25rem]:h-dvh min-[51.25rem]:overflow-x-hidden min-[51.25rem]:overflow-y-auto min-[51.25rem]:pt-2.5 min-[51.25rem]:pe-2.5 min-[51.25rem]:pb-3 min-[51.25rem]:ps-3.5`}
             >
-                <div className="grid gap-2">
-                    <div className="flex min-h-9 items-center gap-[0.5625rem] px-2">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+                    <div className="flex min-h-9 min-w-0 items-center gap-[0.5625rem] px-2">
                         <span
                             aria-hidden="true"
                             className="inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-mono-sm leading-none font-bold text-primary-foreground"
@@ -242,13 +242,13 @@ export function AppLayout({
                         aria-haspopup="dialog"
                         aria-keyshortcuts="Meta+K Control+K"
                         onClick={() => setSearchOpen(true)}
-                        className="flex h-[1.875rem] items-center gap-2 rounded-ctl border border-line bg-background px-2 text-start text-small text-muted-foreground transition-[border-color,color,box-shadow] duration-200 hover:border-line-3 hover:text-text-2 focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
+                        className="flex h-[1.875rem] min-w-0 items-center gap-2 rounded-ctl border border-line bg-background px-2 text-start text-small text-muted-foreground transition-[border-color,color,box-shadow] duration-200 hover:border-line-3 hover:text-text-2 focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
                     >
                         <Search aria-hidden="true" className="size-3.5 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">{t('workspaceNav.search')}</span>
                         <kbd
                             aria-hidden="true"
-                            className="rounded-[4px] border border-line-2 px-[0.3125rem] font-mono text-[0.625rem] leading-4 text-muted-foreground"
+                            className="shrink-0 rounded-[4px] border border-line-2 px-[0.3125rem] font-mono text-[0.625rem] leading-4 text-muted-foreground"
                         >
                             ⌘K
                         </kbd>
