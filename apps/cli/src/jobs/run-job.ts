@@ -24,10 +24,19 @@ import {
 } from './mcp-block';
 import { runScriptBlock } from './script-block';
 import { runSkillPick } from './skill-pick';
-import { prepareWorkspace, type Workspace } from './workspace';
+import {
+    prepareWorkspace,
+    repoChangesOf,
+    repoStates,
+    scriptCwdOf,
+    workspaceEnv,
+    type RepoStates,
+    type Workspace,
+} from './workspace';
 
-// Runs one claimed job to its end: the ticket's worktree, then the agent or the block, with
-// a heartbeat every 30 s, the job's state read every 5 s (a stopped job's child is killed at
+// Runs one claimed job to its end: the ticket's worktrees, then the agent or the block, then
+// for an agent or a script each repository's changes since its main branch, with a heartbeat
+// every 30 s, the job's state read every 5 s (a stopped job's child is killed at
 // once), and its log streamed in batches. It finishes or fails the job on Landed, unless
 // Landed stopped it.
 
@@ -110,8 +119,11 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
 
     let outcome: JobOutcome;
     let workspace: Workspace | undefined;
+    let before: RepoStates | null = null;
+    const reportsChanges = job.kind === 'agent' || job.kind === 'script';
     try {
         workspace = await prepareWorkspace(job, (line) => reporter.log(line));
+        if (reportsChanges) before = await repoStates(workspace);
         const context: JobContext = {
             api,
             reporter,
@@ -129,6 +141,19 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
             kind: 'fail',
             failure: { error: error instanceof Error ? error.message : String(error) },
         };
+    }
+    try {
+        if (workspace !== undefined && before !== null && !cancelled) {
+            const changes = await repoChangesOf(workspace, before, (line) => reporter.log(line));
+            outcome =
+                outcome.kind === 'finish'
+                    ? { kind: 'finish', finish: { ...outcome.finish, repoChanges: changes } }
+                    : { kind: 'fail', failure: { ...outcome.failure, repoChanges: changes } };
+        }
+    } catch (error) {
+        reporter.log(
+            `! Could not read the repositories' changes: ${error instanceof Error ? error.message : String(error)}`,
+        );
     } finally {
         clearInterval(watch);
         options.workerStop.removeEventListener('abort', onWorkerStop);
@@ -199,7 +224,11 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {
-        cwd: context.workspace.cwd,
+        cwd:
+            block.kind === 'script'
+                ? scriptCwdOf(context.workspace, job.runIn)
+                : context.workspace.cwd,
+        env: workspaceEnv(context.workspace),
         signal: context.signal,
         secrets: context.secrets,
         log: (line) => context.reporter.log(line),

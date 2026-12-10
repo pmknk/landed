@@ -371,6 +371,7 @@ export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
         milestones: [],
         rules: [],
         checks: [],
+        repositories: null,
         outputs: [{ key: 'done', label: 'Done', fields: [{ name: 'summary', description: '' }] }],
     };
 }
@@ -425,6 +426,7 @@ export function newLibraryBlockNode(
         title,
         blockId: block.id,
         inputs: block.inputs.map(({ name }) => ({ name, value: '' })),
+        repository: null,
     };
 }
 

@@ -146,6 +146,11 @@ export interface ClaudeRunFiles {
     readonly jsonSchema: string;
     /** The session to resume (`--resume`), or null for a new one. */
     readonly resumeSessionId?: string | null;
+    /**
+     * The other repositories' worktrees the agent works in besides its working directory
+     * (`--add-dir`): it may read and edit them, and their `.claude/skills` load.
+     */
+    readonly addDirs?: readonly string[];
 }
 
 /**
@@ -153,7 +158,8 @@ export interface ClaudeRunFiles {
  * print mode with the prompt (null when it goes on stdin), the agent from the run plugin, the
  * model, `--permission-mode dontAsk` (anything not allowed is refused, never asked), the MCP
  * config of the tools server and no other MCP server, the allowed tools, the limits, the
- * answer's JSON Schema and streamed JSON output. `toolNames` are the agent's block tools,
+ * answer's JSON Schema, streamed JSON output and the other repositories' worktrees
+ * (`--add-dir`). `toolNames` are the agent's block tools,
  * from `blockToolNames`.
  */
 export function claudeCommandArgs(
@@ -187,6 +193,7 @@ export function claudeCommandArgs(
         '--output-format',
         'stream-json',
         '--verbose',
+        ...(files.addDirs ?? []).flatMap((dir) => ['--add-dir', dir]),
         ...(files.resumeSessionId ? ['--resume', files.resumeSessionId] : []),
     ];
 }

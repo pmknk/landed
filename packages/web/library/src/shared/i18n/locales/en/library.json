@@ -819,7 +819,10 @@
         "startFailed": {
             "offline": "That worker is offline. Pick one that is online.",
             "failed": "The test run could not start. Try again."
-        }
+        },
+        "repositories": "Repositories",
+        "allRepositories": "All repositories",
+        "repositoriesText": "The agent starts in the primary repository, or the first one ticked, and can read and edit the others. Each gets a throwaway worktree on its own landed/test-… branch."
     },
     "skillPick": {
         "title": "Will an agent pick it?",

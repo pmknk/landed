@@ -12,9 +12,9 @@ interface ProjectState {
 }
 
 /**
- * A repository folder on one of the workspace's workers: its name, its key (the start of its
- * ticket ids, unique in the workspace), the worker and folder, the main branch and a
- * description. Its settings are checked by the contract's schema, and its worker by the use
+ * A project of the workspace: its name, its key (the start of its ticket ids, unique in the
+ * workspace), the worker it runs on and its repositories there (each a folder with a main
+ * branch, one of them primary), its ticket types and a description. Its settings are checked by the contract's schema, and its worker by the use
  * case, before they reach it. Every save makes a new version.
  */
 export class Project {

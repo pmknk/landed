@@ -11,9 +11,11 @@ import {
 import { childEnv, runChild } from '../shared/child-process';
 import { failedResult, inputText, type BlockResult, type BlockRunContext } from './block-result';
 
-// Runs a script block in the ticket's branch folder: its inputs as `LANDED_IN_<NAME>`, the
-// path of a JSON file to write its fields to as `LANDED_OUTPUT`, its time limit, and its
-// output picked by the exit code. Its stdout and stderr are the job's log.
+// Runs a script block in one of the ticket's repositories (or the ticket's folder): its inputs
+// as `LANDED_IN_<NAME>`, the path of a JSON file to write its fields to as `LANDED_OUTPUT`,
+// where the ticket's folder and repositories are as `LANDED_TICKET_DIR` and
+// `LANDED_REPO_<KEY>`, its time limit, and its output picked by the exit code. Its stdout and
+// stderr are the job's log.
 
 /** The interpreter of a file by its extension; null when it is run directly. */
 function interpreterOf(file: string): string | null {
@@ -110,6 +112,7 @@ export async function runScriptBlock(
         if ('error' in command) return failedResult(command.error);
         const outputFile = join(folder, 'output.json');
         const env = childEnv({
+            ...context.env,
             ...Object.fromEntries(
                 block.inputs.map(({ name }) => [
                     scriptInputVariable(name),

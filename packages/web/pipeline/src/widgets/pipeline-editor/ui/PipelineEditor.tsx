@@ -23,6 +23,7 @@ import {
     type PipelineNode,
     type PipelinePosition,
     type PipelineProblem,
+    type ProjectRepository,
     type StarterPipeline,
 } from '@landed/contracts';
 import {
@@ -131,8 +132,9 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
     });
     const agents = useQuery(agentQueries.list(api, workspaceId));
     const blocks = useQuery(blockQueries.list(api, workspaceId));
+    const project = useQuery(pipelineQueries.project(api, workspaceId, projectId));
 
-    if (pipeline.data && agents.data && blocks.data) {
+    if (pipeline.data && agents.data && blocks.data && project.data) {
         return (
             <ReactFlowProvider key={`${loadCount}-${starter}`}>
                 <LoadedPipeline
@@ -149,6 +151,7 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
                     version={pipeline.data.version}
                     agents={agents.data.agents}
                     blocks={blocks.data.blocks}
+                    repositories={project.data.repositories}
                     onReload={() => {
                         void pipeline.refetch().then(() => setLoadCount((count) => count + 1));
                     }}
@@ -156,10 +159,11 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
             </ReactFlowProvider>
         );
     }
-    if (pipeline.isError || agents.isError || blocks.isError) {
+    if (pipeline.isError || agents.isError || blocks.isError || project.isError) {
         return (
             <LoadFailed
                 onRetry={() => {
+                    void project.refetch();
                     void pipeline.refetch();
                     void agents.refetch();
                     void blocks.refetch();
@@ -191,6 +195,7 @@ function LoadedPipeline({
     version,
     agents,
     blocks,
+    repositories,
     starter,
     onStarter,
     onReload,
@@ -203,6 +208,7 @@ function LoadedPipeline({
     readonly version: number;
     readonly agents: readonly Agent[];
     readonly blocks: readonly Block[];
+    readonly repositories: readonly ProjectRepository[];
     readonly onReload: () => void;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
@@ -216,6 +222,7 @@ function LoadedPipeline({
             version={version}
             agents={agents}
             blocks={blocks}
+            repositories={repositories}
             readOnly={!canEdit}
             onReload={onReload}
             saving={save.isPending}
@@ -321,6 +328,8 @@ export interface MapEditorProps {
     }) => ReactNode;
     /** Set on a sub-pipeline's map. */
     readonly subPipeline?: SubPipelineMapSettings;
+    /** The project's repositories; unset on a flow's map, which runs in any project. */
+    readonly repositories?: readonly ProjectRepository[];
 }
 
 /**
@@ -341,6 +350,7 @@ export function MapEditor({
     persist,
     header,
     subPipeline,
+    repositories,
 }: MapEditorProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const announce = useAnnounce();
@@ -378,8 +388,11 @@ export function MapEditor({
             blocks: new Map(blocks.map((block) => [block.id, block])),
             agents: new Map(agents.map((agent) => [agent.id, agent])),
             ...(subPipeline ? { inputNames: subPipeline.inputNames } : {}),
+            ...(repositories
+                ? { repositoryKeys: new Set(repositories.map(({ key }) => key)) }
+                : {}),
         }),
-        [agents, blocks, subPipeline],
+        [agents, blocks, subPipeline, repositories],
     );
     const subOutputs = subPipeline?.outputs;
     const outputLabels = useMemo(
@@ -765,6 +778,7 @@ export function MapEditor({
                                 graph={graph}
                                 agents={agents}
                                 blocks={blocks}
+                                repositories={repositories}
                                 outputs={outputsOf(selected)}
                                 outputsOf={outputsOf}
                                 loops={loops}

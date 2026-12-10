@@ -79,6 +79,7 @@ export function taskGraphOf(input: {
             milestones: [],
             rules: [],
             checks: [],
+            repositories: null,
         },
         { id: 'done', kind: PipelineNodeKind.enum.done, position: at(840, 0) },
     ];
@@ -142,6 +143,7 @@ export function childRunGraphOf(input: {
                 title: 'Sub-pipeline',
                 blockId: input.blockId,
                 inputs: Object.entries(input.inputs).map(([name, value]) => ({ name, value })),
+                repository: null,
             },
             { id: 'done', kind: PipelineNodeKind.enum.done, position: at(560, 0) },
         ],

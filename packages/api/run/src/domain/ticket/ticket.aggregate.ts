@@ -12,6 +12,7 @@ import {
     type NodeRunRecord,
     type PipelineCatalog,
     type PipelineGraph,
+    type ProjectRepository,
     type TicketEarlierRun,
     type TicketLibrary,
     type TicketRunState,
@@ -37,8 +38,7 @@ export interface TicketParent {
 /** What a ticket runs with, copied when it starts: where it runs, its pipeline and library. */
 export interface TicketSnapshot {
     readonly workerId: string;
-    readonly folder: string;
-    readonly mainBranch: string;
+    readonly repositories: readonly ProjectRepository[];
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
     readonly library: TicketLibrary;
@@ -71,8 +71,11 @@ export interface TicketState {
     readonly createdByName: string;
     /** Where it runs, as the project was when it started; null for a draft without one. */
     readonly workerId: string | null;
-    readonly folder: string;
-    readonly mainBranch: string;
+    /**
+     * The project's repositories as they were when it started; none for a child run of a test
+     * run in a temporary folder.
+     */
+    readonly repositories: readonly ProjectRepository[];
     /** The pipeline and the library items it started with. */
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
@@ -233,11 +236,8 @@ export class Ticket {
     get workerId(): string | null {
         return this.props.workerId;
     }
-    get folder(): string {
-        return this.props.folder;
-    }
-    get mainBranch(): string {
-        return this.props.mainBranch;
+    get repositories(): readonly ProjectRepository[] {
+        return this.props.repositories;
     }
     get pipelineVersion(): number {
         return this.props.pipelineVersion;
@@ -311,6 +311,7 @@ export class Ticket {
                 description: this.props.description,
                 type: this.props.type,
                 labels: this.props.labels,
+                repos: this.props.repositories.map(({ key }) => key),
             },
         });
         if (result.ignored) return { effects: [], ignored: true };

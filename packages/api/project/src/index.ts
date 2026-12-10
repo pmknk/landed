@@ -9,12 +9,19 @@ export {
     NotAllowedToEditProjects,
     ProjectKeyTaken,
     ProjectNotFound,
+    RepositoryInUse,
     UnknownWorker,
 } from './domain/project.errors';
+export type { RepositoryUses } from './domain/ports/repository-uses';
 export type { ProjectRepository } from './domain/ports/project.repository';
 export type { Workers } from './domain/ports/workers';
 export type { Workspaces } from './domain/ports/workspaces';
 export { WorkerDirectoryAcl } from './infrastructure/acl/worker-directory.acl';
 export { WorkspaceRolesAcl } from './infrastructure/acl/workspace-roles.acl';
 export { DrizzleProjectRepository } from './infrastructure/db/drizzle-project.repository';
-export { PROJECT_REPOSITORY, PROJECT_WORKERS, PROJECT_WORKSPACES } from './tokens';
+export {
+    PROJECT_REPOSITORY,
+    PROJECT_REPOSITORY_USES,
+    PROJECT_WORKERS,
+    PROJECT_WORKSPACES,
+} from './tokens';

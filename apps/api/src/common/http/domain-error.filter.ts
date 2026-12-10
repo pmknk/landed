@@ -15,6 +15,7 @@ import {
 import { SignInThrottled } from '@landed/identity';
 import { InvalidSubPipeline } from '@landed/library';
 import { InvalidPipeline } from '@landed/pipeline';
+import { RepositoryInUse } from '@landed/project';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
@@ -152,6 +153,8 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: ProjectErrorCode.enum.UnknownWorker,
     },
+    // A save that removes a repository blocks of the pipeline use; the body lists the blocks.
+    RepositoryInUse: { status: HttpStatus.CONFLICT, code: ProjectErrorCode.enum.RepositoryInUse },
     // A Member asked to save a pipeline: only an Owner or an Admin may.
     NotAllowedToEditPipeline: {
         status: HttpStatus.FORBIDDEN,
@@ -233,7 +236,7 @@ const ANSWERS: Readonly<Record<string, DomainErrorAnswer | undefined>> = DOMAIN_
 
 /**
  * Maps domain errors to HTTP once (nestjs-conventions §5): the status and `{ code }`, plus the
- * `problems` of an `InvalidPipeline`.
+ * `problems` of an `InvalidPipeline` and the `uses` of a `RepositoryInUse`.
  */
 @Catch(DomainError)
 export class DomainErrorFilter extends BaseExceptionFilter {
@@ -253,6 +256,10 @@ export class DomainErrorFilter extends BaseExceptionFilter {
         }
         if (error instanceof InvalidPipeline || error instanceof InvalidSubPipeline) {
             res.json({ code: answer.code, problems: error.problems });
+            return;
+        }
+        if (error instanceof RepositoryInUse) {
+            res.json({ code: answer.code, uses: error.uses });
             return;
         }
         res.json({ code: answer.code });

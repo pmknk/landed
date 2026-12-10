@@ -55,7 +55,8 @@
         "flowMissing": "{{node}}: pick a flow.",
         "flowCycle": "{{node}} holds this flow itself, directly or through another flow. A flow can't hold itself.",
         "flowTooDeep": "{{node}}: flows nest one level only — the main map holds flows, and a flow holds flows that hold none.",
-        "duplicateBranch": "{{node}}: two outputs are called {{output}}, or one is called Other. Give each output its own name."
+        "duplicateBranch": "{{node}}: two outputs are called {{output}}, or one is called Other. Give each output its own name.",
+        "unknownRepository": "{{node}} uses the repository {{ref}}, which the project doesn't have."
     },
     "map": {
         "label": "Pipeline map",
@@ -267,7 +268,27 @@
         "branchExpression": "Expression of {{name}}",
         "removeBranch": "Remove the output {{name}}",
         "addBranch": "Add output",
-        "otherText": "Other: when no expression holds."
+        "otherText": "Other: when no expression holds.",
+        "repositories": {
+            "label": "Repositories",
+            "which": "Which repositories the agent works in",
+            "all": "All repositories",
+            "some": "Chosen repositories",
+            "chosen": "Repositories the agent works in",
+            "primary": "primary",
+            "text": "The agent starts in the primary repository, or the first one chosen, and can read and edit the others.",
+            "flowText": "Repository keys, separated by commas. Leave empty for all of the project's repositories. A key the ticket's project doesn't have fails the job.",
+            "unknown": "The project has no repository {{keys}}."
+        },
+        "runIn": {
+            "label": "Run in repository",
+            "primary": "Primary repository",
+            "ticketFolder": "Ticket folder (all repositories)",
+            "other": "Another repository…",
+            "key": "Repository key",
+            "text": "Where the script runs. $LANDED_TICKET_DIR and $LANDED_REPO_<KEY> point at every repository.",
+            "flowText": "A flow runs in any project: a key the ticket's project doesn't have fails the job."
+        }
     },
     "usedIn": {
         "failed": "Couldn't load where it's used.",

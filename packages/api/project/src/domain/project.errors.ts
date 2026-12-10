@@ -1,3 +1,4 @@
+import type { RepositoryUse } from '@landed/contracts';
 import { DomainError } from '@landed/kernel';
 
 /**
@@ -48,5 +49,17 @@ export class ConcurrencyError extends DomainError {
 
     constructor() {
         super('It was changed by someone else; load it again and retry.');
+    }
+}
+
+/**
+ * A save that removes (or renames) repositories that blocks of the project's pipeline still
+ * name; `uses` says which blocks.
+ */
+export class RepositoryInUse extends DomainError {
+    override readonly name = 'RepositoryInUse';
+
+    constructor(readonly uses: readonly RepositoryUse[]) {
+        super('Blocks of the pipeline use a repository this save removes.');
     }
 }

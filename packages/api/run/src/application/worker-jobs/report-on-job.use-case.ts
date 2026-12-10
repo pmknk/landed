@@ -185,6 +185,7 @@ export class FinishJob {
                         turns: finish.turns,
                         sessionId: finish.sessionId,
                         notes: finish.notes,
+                        repoChanges: finish.repoChanges,
                     },
                     this.deps,
                 );
@@ -227,6 +228,7 @@ export class FailJob {
                         turns: failure.turns,
                         sessionId: failure.sessionId,
                         invalidOutput: failure.invalidOutput,
+                        repoChanges: failure.repoChanges,
                     },
                     this.deps,
                 );

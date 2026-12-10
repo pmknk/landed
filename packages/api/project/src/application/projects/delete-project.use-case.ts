@@ -4,8 +4,8 @@ import { assertEditor } from '../access/project-access';
 import { projectOf } from './project-lookup';
 
 /**
- * An Owner or an Admin removes a project from the workspace. Its folder on the worker is left
- * as it is.
+ * An Owner or an Admin removes a project from the workspace. Its folders on the worker are left
+ * as they are.
  */
 export class DeleteProject {
     constructor(private readonly deps: { projects: ProjectRepository; workspaces: Workspaces }) {}

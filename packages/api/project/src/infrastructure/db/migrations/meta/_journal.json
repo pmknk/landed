@@ -15,6 +15,20 @@
             "when": 1796904589422,
             "tag": "0001_ticket-types",
             "breakpoints": true
+        },
+        {
+            "idx": 2,
+            "version": "7",
+            "when": 1796907896840,
+            "tag": "0002_repositories",
+            "breakpoints": true
+        },
+        {
+            "idx": 3,
+            "version": "7",
+            "when": 1796907908272,
+            "tag": "0003_drop-single-folder",
+            "breakpoints": true
         }
     ]
 }

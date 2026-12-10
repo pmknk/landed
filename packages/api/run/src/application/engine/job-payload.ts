@@ -12,8 +12,8 @@ import {
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 
 /**
- * What the worker gets for a job the engine asked for: the ticket, the project's folder and
- * branches, the block's resolved inputs and, for an agent, the agent, its skills, its tools,
+ * What the worker gets for a job the engine asked for: the ticket, the project's repositories
+ * and the branch, the repositories an agent works in or the one a script runs in, the block's resolved inputs and, for an agent, the agent, its skills, its tools,
  * the task, the outputs, its last notes, its limits, its milestones with their rules and the
  * checks before it hands off, and the session to resume — all from the copy the ticket started
  * with. Blocks carry the names of the secrets they read, never a value. Null when the block
@@ -37,13 +37,18 @@ export function jobPayloadOf(
         },
         // A child run of a test run in a temporary folder has no project.
         project:
-            ticket.folder === ''
+            ticket.repositories.length === 0
                 ? null
-                : { id: ticket.projectId, folder: ticket.folder, mainBranch: ticket.mainBranch },
+                : {
+                      id: ticket.projectId,
+                      repositories: ticket.repositories.map((repository) => ({ ...repository })),
+                  },
         branch: ticket.branch,
         attempt: effect.attempt,
         inputs: { ...effect.inputs },
         testRun: null,
+        repositories: null,
+        runIn: null,
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
         const agent = library.agents.find(({ id }) => id === node.agentId);
@@ -72,6 +77,7 @@ export function jobPayloadOf(
             ...common,
             kind: JobKind.enum.agent,
             node: { id: node.id, title: node.title },
+            repositories: node.repositories === null ? null : [...node.repositories],
             agent: {
                 agent,
                 skills: library.skills.filter(({ id }) => agent.skillIds.includes(id)),
@@ -102,6 +108,7 @@ export function jobPayloadOf(
             ...common,
             kind: block.kind,
             node: { id: node.id, title: node.title },
+            runIn: block.kind === 'script' ? node.repository : null,
             agent: null,
             block,
         };

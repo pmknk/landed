@@ -18,7 +18,8 @@ import { viewOf } from './pipeline-view';
  * the version that was edited (0 for the first): when the pipeline moved on since, it is
  * refused with `ConcurrencyError`. A map that breaks the rules — one Start, every block
  * reachable, agents and blocks the library has, references to upstream fields, one target
- * per output, a "max" on every wire that goes back — is refused with `InvalidPipeline`.
+ * per output, a "max" on every wire that goes back, repositories the project has — is refused
+ * with `InvalidPipeline`.
  */
 export class SavePipeline {
     constructor(
@@ -41,8 +42,11 @@ export class SavePipeline {
         const { graph, version } = input.pipeline;
         const stored = await this.deps.pipelines.get(input.workspaceId, input.projectId);
         if ((stored?.version ?? 0) !== version) throw new ConcurrencyError();
-        const catalog = await this.deps.library.catalogOf(input.userId, input.workspaceId);
-        const problems = pipelineProblems(graph, catalog);
+        const [catalog, repositoryKeys] = await Promise.all([
+            this.deps.library.catalogOf(input.userId, input.workspaceId),
+            this.deps.projects.repositoryKeysOf(input.userId, input.workspaceId, input.projectId),
+        ]);
+        const problems = pipelineProblems(graph, { ...catalog, repositoryKeys });
         if (problems.length > 0) throw new InvalidPipeline(problems);
         const pipeline =
             stored ??

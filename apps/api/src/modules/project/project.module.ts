@@ -1,4 +1,6 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { GetPipeline } from '@landed/pipeline';
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
     CreateProject,
@@ -7,12 +9,14 @@ import {
     GetProject,
     ListProjects,
     PROJECT_REPOSITORY,
+    PROJECT_REPOSITORY_USES,
     PROJECT_WORKERS,
     PROJECT_WORKSPACES,
     UpdateProject,
     WorkerDirectoryAcl,
     WorkspaceRolesAcl,
     type ProjectRepository,
+    type RepositoryUses,
     type Workers,
     type Workspaces,
 } from '@landed/project';
@@ -24,11 +28,13 @@ import { CLOCK, DATABASE, IDS } from '../../common/tokens';
 import { WorkerModule } from '../worker/worker.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { ProjectsController } from './http/projects.controller';
+import { PipelineRepositoryUses } from './pipeline-repository-uses';
 
 /**
  * Wires the project context: a workspace's projects over HTTP (JSON bodies only). Every member
  * reads them; the role that may change them is read through workspace's public API, and the
- * workspace's workers through worker's.
+ * workspace's workers through worker's, and the blocks that use a repository through
+ * pipeline's (looked up lazily: the pipeline module imports this one).
  */
 @Module({
     imports: [WorkspaceModule, WorkerModule],
@@ -48,6 +54,12 @@ import { ProjectsController } from './http/projects.controller';
             provide: PROJECT_WORKERS,
             inject: [ListWorkers],
             useFactory: (list: ListWorkers) => new WorkerDirectoryAcl(list),
+        },
+        {
+            provide: PROJECT_REPOSITORY_USES,
+            inject: [ModuleRef],
+            useFactory: (moduleRef: ModuleRef) =>
+                new PipelineRepositoryUses(() => moduleRef.get(GetPipeline, { strict: false })),
         },
         {
             provide: ListProjects,
@@ -74,13 +86,20 @@ import { ProjectsController } from './http/projects.controller';
         },
         {
             provide: UpdateProject,
-            inject: [PROJECT_REPOSITORY, PROJECT_WORKERS, PROJECT_WORKSPACES, CLOCK],
+            inject: [
+                PROJECT_REPOSITORY,
+                PROJECT_WORKERS,
+                PROJECT_WORKSPACES,
+                PROJECT_REPOSITORY_USES,
+                CLOCK,
+            ],
             useFactory: (
                 projects: ProjectRepository,
                 workers: Workers,
                 workspaces: Workspaces,
+                repositoryUses: RepositoryUses,
                 clock: Clock,
-            ) => new UpdateProject({ projects, workers, workspaces, clock }),
+            ) => new UpdateProject({ projects, workers, workspaces, repositoryUses, clock }),
         },
         {
             provide: DeleteProject,

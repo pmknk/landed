@@ -18,6 +18,7 @@ import {
     type PipelineGraph,
     type PipelineNode,
     type PipelineProblem,
+    TICKET_FOLDER,
 } from './pipeline.schema';
 
 // The rules of a pipeline map, as pure functions: the web app checks a map with them before it
@@ -32,8 +33,24 @@ export const START_OUTPUT_KEY = 'ticket';
 export const INPUT_REF_TITLE = 'Input';
 /** A sub-pipeline's Input node's one output. */
 export const INPUT_OUTPUT_KEY = 'input';
-/** The fields the Start block hands on: `@Ticket.title`, `@Ticket.type`… */
-export const START_FIELDS = ['title', 'description', 'type', 'labels'] as const;
+/**
+ * The fields the Start block hands on: `@Ticket.title`, `@Ticket.type`…; `repos` lists the
+ * keys of the ticket's repositories, `changedRepos` those with changes on the ticket's branch
+ * so far.
+ */
+export const START_FIELDS = [
+    'title',
+    'description',
+    'type',
+    'labels',
+    'repos',
+    'changedRepos',
+] as const;
+/**
+ * The field every agent and script block hands on besides its output's: the keys of the
+ * repositories its job changed (`@Write code.changedRepos contains "web"`).
+ */
+export const CHANGED_REPOS_FIELD = 'changedRepos';
 /** A condition's outputs. */
 export const CONDITION_YES_KEY = 'yes';
 export const CONDITION_NO_KEY = 'no';
@@ -78,6 +95,11 @@ export interface PipelineCatalog {
     readonly blocks: ReadonlyMap<string, CatalogBlock>;
     /** A sub-pipeline's map: the names of its inputs, which its Input node hands on. */
     readonly inputNames?: readonly string[];
+    /**
+     * A project's pipeline: the keys of the project's repositories, which its agent and script
+     * blocks may name. Unchecked when absent (flows, which run in any project).
+     */
+    readonly repositoryKeys?: ReadonlySet<string>;
 }
 
 /** What an agent block runs with: its agent's milestones, rules and checks, then its own. */
@@ -183,6 +205,56 @@ export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeO
             ];
         }
     }
+}
+
+/** Whether a block runs a job that may change the ticket's repositories: an agent or a script. */
+export function changesRepositories(node: PipelineNode, catalog: PipelineCatalog): boolean {
+    if (node.kind === PipelineNodeKind.enum.agent) return true;
+    return (
+        node.kind === PipelineNodeKind.enum.block &&
+        node.blockId !== null &&
+        catalog.blocks.get(node.blockId)?.kind === 'script'
+    );
+}
+
+/**
+ * The fields other blocks may refer to on a block: those of its outputs, and `changedRepos` on
+ * an agent or a script block.
+ */
+export function nodeRefFields(node: PipelineNode, catalog: PipelineCatalog): string[] {
+    const fields = nodeOutputs(node, catalog).flatMap((output) => [...output.fields]);
+    if (changesRepositories(node, catalog)) fields.push(CHANGED_REPOS_FIELD);
+    return [...new Set(fields)];
+}
+
+/** One block of a map that names a repository: an agent's chosen ones, a script's own. */
+export interface NodeRepositoryUse {
+    readonly repositoryKey: string;
+    readonly nodeId: string;
+    readonly nodeTitle: string;
+}
+
+/** The repositories the blocks of a map name, by block, each key once per block. */
+export function repositoryUsesOf(graph: PipelineGraph): NodeRepositoryUse[] {
+    return graph.nodes.flatMap((node): NodeRepositoryUse[] => {
+        const of = (keys: readonly string[], title: string) =>
+            [...new Set(keys)].map((repositoryKey) => ({
+                repositoryKey,
+                nodeId: node.id,
+                nodeTitle: title,
+            }));
+        if (node.kind === PipelineNodeKind.enum.agent) {
+            return of(node.repositories ?? [], node.title);
+        }
+        if (
+            node.kind === PipelineNodeKind.enum.block &&
+            node.repository !== null &&
+            node.repository !== TICKET_FOLDER
+        ) {
+            return of([node.repository], node.title);
+        }
+        return [];
+    });
 }
 
 /** The title other blocks refer to a block by; null for Done, which hands nothing on. */
@@ -466,7 +538,7 @@ export function subPipelineProblems(
                 const at = { nodeId: ends[0]?.id, output: output.key, ref };
                 if (target === undefined) problems.push({ code: 'unknownRef', ...at });
                 else if (!upstream.has(target.id)) problems.push({ code: 'refNotUpstream', ...at });
-                else if (!nodeOutputs(target, inner).some(({ fields }) => fields.includes(name))) {
+                else if (!nodeRefFields(target, inner).includes(name)) {
                     problems.push({ code: 'unknownField', ...at });
                 }
             }
@@ -613,8 +685,23 @@ function mapProblems(
                 problems.push({ code: 'unknownRef', nodeId: node.id, ref });
             } else if (!upstream.has(target.id)) {
                 problems.push({ code: 'refNotUpstream', nodeId: node.id, ref });
-            } else if (!nodeOutputs(target, catalog).some(({ fields }) => fields.includes(field))) {
+            } else if (!nodeRefFields(target, catalog).includes(field)) {
                 problems.push({ code: 'unknownField', nodeId: node.id, ref });
+            }
+        }
+    }
+
+    // Repositories: a project's pipeline names only the project's (flows are checked when
+    // they run, in whichever project that is).
+    const repositoryKeys = sub === null ? catalog.repositoryKeys : undefined;
+    if (repositoryKeys !== undefined) {
+        for (const use of repositoryUsesOf(graph)) {
+            if (!repositoryKeys.has(use.repositoryKey)) {
+                problems.push({
+                    code: 'unknownRepository',
+                    nodeId: use.nodeId,
+                    ref: use.repositoryKey,
+                });
             }
         }
     }
@@ -778,6 +865,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 milestones: [],
                 rules: [],
                 checks: [],
+                repositories: null,
                 outputs: [
                     {
                         key: 'ready',
@@ -800,6 +888,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 milestones: [],
                 rules: [],
                 checks: [],
+                repositories: null,
                 outputs: [
                     {
                         key: 'done',
@@ -825,6 +914,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 milestones: [],
                 rules: [],
                 checks: [],
+                repositories: null,
                 outputs: [
                     {
                         key: 'needs_fixes',
@@ -866,6 +956,7 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
         title,
         blockId: null,
         inputs: [],
+        repository: null,
     });
     return {
         nodes: [
@@ -897,6 +988,7 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
                 milestones: [],
                 rules: [],
                 checks: [],
+                repositories: null,
                 outputs: [
                     {
                         key: 'triaged',

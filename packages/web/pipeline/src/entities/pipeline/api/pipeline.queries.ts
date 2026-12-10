@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { Pipeline, PipelineUseList } from '@landed/contracts';
+import { Pipeline, PipelineUseList, Project } from '@landed/contracts';
 import type { ApiClient } from '@landed/web-shell';
 
 /** The segments of the pipeline query keys; every one is keyed under `All`. */
@@ -27,6 +27,20 @@ export const pipelineQueries = {
             queryKey: [...PIPELINE_QUERY_ROOT, PipelineQueryKey.Detail, workspaceId, projectId],
             queryFn: ({ signal }) =>
                 api.get(pipelinePath(workspaceId, projectId), Pipeline, { signal }),
+        }),
+    /**
+     * `GET …/projects/:projectId`: the project the map belongs to, for its repositories. Keyed
+     * as the projects package keys it, so the two share the cache.
+     */
+    project: (api: ApiClient, workspaceId: string, projectId: string) =>
+        queryOptions({
+            queryKey: ['projects', 'detail', workspaceId, projectId],
+            queryFn: ({ signal }) =>
+                api.get(
+                    `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
+                    Project,
+                    { signal },
+                ),
         }),
     /** `GET /api/workspaces/:workspaceId/pipeline-uses`: which pipeline blocks use what. */
     uses: (api: ApiClient, workspaceId: string) =>

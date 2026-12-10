@@ -2,6 +2,7 @@ import {
     MAX_TICKET_TYPES,
     TicketTypeColor,
     type Project,
+    type RepositoryUse,
     type WorkerSummary,
 } from '@landed/contracts';
 import {
@@ -26,7 +27,13 @@ import { Controller, useFieldArray } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { PLAIN_TICKET_TYPE_TONE, TICKET_TYPE_TONE } from '../../../entities/project';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
-import { apiFieldError, fieldErrorOf, useProjectForm } from '../../../shared/lib/project-form';
+import {
+    apiFieldError,
+    fieldErrorOf,
+    repositoryInUseOf,
+    useProjectForm,
+} from '../../../shared/lib/project-form';
+import { RepositoriesField } from '../../../shared/ui/RepositoriesField';
 import { WorkerSelect } from '../../../shared/ui/WorkerSelect';
 import { useUpdateProject } from '../api/update-project.mutation';
 
@@ -48,14 +55,17 @@ export interface ProjectSettingsFormProps {
     readonly canEdit: boolean;
     /** Loads the project as stored now, after someone else saved it. */
     readonly onReload: () => void;
+    /** The blocks of the saved pipeline that name a repository: those cannot be removed. */
+    readonly repositoryUses?: readonly RepositoryUse[];
 }
 
 /**
- * The project's settings in three sections, "General" (name, key, description), "Repository"
- * (worker, folder, main branch) and "Ticket types" (each with an optional colour), saved
- * together as the next version. A save after
- * someone else's asks to reload; a key another project has, or a deleted worker, is marked
- * on its field.
+ * The project's settings in four sections, "General" (name, key, description), "Worker",
+ * "Repositories" (each a folder, a key, a name, a main branch; one primary; those the pipeline
+ * uses cannot be removed) and "Ticket types" (each with an optional colour), saved together as
+ * the next version. A save after someone else's asks to reload; a key another project has, or a
+ * deleted worker, is marked on its field; removing a repository the pipeline uses lists its
+ * blocks.
  */
 export function ProjectSettingsForm({
     workspaceId,
@@ -63,23 +73,27 @@ export function ProjectSettingsForm({
     workers,
     canEdit,
     onReload,
+    repositoryUses = [],
 }: ProjectSettingsFormProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const announce = useAnnounce();
     const update = useUpdateProject(workspaceId, project.id);
     const [problem, setProblem] = useState<SaveProblem>(SaveProblem.None);
+    const [inUse, setInUse] = useState<readonly RepositoryUse[] | null>(null);
     const form = useProjectForm({
         name: project.name,
         key: project.key,
         workerId: project.workerId ?? '',
-        folder: project.folder,
-        mainBranch: project.mainBranch,
+        repositories: project.repositories.map((repository) => ({ ...repository })),
         description: project.description,
         ticketTypes: project.ticketTypes.map((type) => ({ ...type })),
     });
     const types = useFieldArray({ control: form.control, name: 'ticketTypes' });
     const { errors } = form.formState;
-    const clear = () => setProblem(SaveProblem.None);
+    const clear = () => {
+        setProblem(SaveProblem.None);
+        setInUse(null);
+    };
 
     const saveIfValid = form.handleSubmit(
         async (values) => {
@@ -91,7 +105,10 @@ export function ProjectSettingsForm({
                 announce(t('settings.saved'), { snackbar: 'ok' });
             } catch (error) {
                 const refusal = apiFieldError(error);
-                if (refusal) {
+                const uses = repositoryInUseOf(error);
+                if (uses) {
+                    setInUse(uses);
+                } else if (refusal) {
                     form.setError(
                         refusal.field,
                         { message: refusal.message },
@@ -124,6 +141,20 @@ export function ProjectSettingsForm({
                         <Button type="button" variant="secondary" size="sm" onClick={onReload}>
                             {t('settings.reload')}
                         </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+            {inUse && (
+                <Alert variant="err" className="border-err-line">
+                    <AlertDescription className="text-err-text">
+                        {t('repositories.inUse', {
+                            uses: inUse
+                                .map(
+                                    ({ repositoryKey, nodeTitle }) =>
+                                        `${repositoryKey} (${nodeTitle})`,
+                                )
+                                .join(', '),
+                        })}
                     </AlertDescription>
                 </Alert>
             )}
@@ -207,32 +238,22 @@ export function ProjectSettingsForm({
                                 </Field>
                             )}
                         />
-                        <Field
-                            label={t('newProject.folder')}
-                            description={t('newProject.checkLater')}
-                            error={fieldErrorOf(errors, 'folder')}
-                        >
-                            <Input
-                                type="text"
-                                autoComplete="off"
-                                spellCheck={false}
-                                className="font-mono text-mono"
-                                {...form.register('folder', { onChange: clear })}
-                            />
-                        </Field>
-                        <Field
-                            label={t('newProject.mainBranch')}
-                            description={t('newProject.mainBranchHint')}
-                            error={fieldErrorOf(errors, 'mainBranch')}
-                        >
-                            <Input
-                                type="text"
-                                autoComplete="off"
-                                spellCheck={false}
-                                className="max-w-80 font-mono text-mono"
-                                {...form.register('mainBranch', { onChange: clear })}
-                            />
-                        </Field>
+                    </SettingsSectionBody>
+                </SettingsSection>
+                <SettingsSection
+                    title={t('settings.repositories')}
+                    description={t('settings.repositoriesText')}
+                >
+                    <SettingsSectionBody>
+                        <RepositoriesField
+                            form={form}
+                            canEdit={canEdit}
+                            onChange={clear}
+                            uses={repositoryUses}
+                        />
+                        <p className="text-small text-muted-foreground">
+                            {t('newProject.checkLater')}
+                        </p>
                     </SettingsSectionBody>
                 </SettingsSection>
                 <SettingsSection

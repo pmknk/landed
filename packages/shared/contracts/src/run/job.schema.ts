@@ -9,9 +9,9 @@ import {
 import { Block, McpServer } from '../library/block.schema';
 import { Skill, SkillSettings } from '../library/skill.schema';
 import { PipelineOutput, RunNodeId } from '../pipeline/pipeline.schema';
-import { ProjectId } from '../project/project.schema';
+import { ProjectId, ProjectRepository } from '../project/project.schema';
 import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
-import { OutputData, RunEvent, TicketId } from './ticket.schema';
+import { OutputData, RepoChange, RunEvent, TicketId } from './ticket.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
 // and reports on it. Every route is under `/api/worker-api/jobs` and takes the worker's token
@@ -105,13 +105,14 @@ export const JobTicket = z.object({
 });
 export type JobTicket = z.infer<typeof JobTicket>;
 
-/** The project's repository on the worker. */
+/**
+ * The project's repositories on the worker. The worker makes the ticket's folder
+ * `<landed home>/tickets/<KEY>-<n>/` with a worktree of each repository at `<key>/`, on the
+ * ticket's branch made from the repository's main branch.
+ */
 export const JobProject = z.object({
     id: ProjectId,
-    /** The repository folder on the worker, an absolute path. */
-    folder: z.string(),
-    /** The branch tickets start from and land on. */
-    mainBranch: z.string(),
+    repositories: z.array(ProjectRepository).min(1),
 });
 export type JobProject = z.infer<typeof JobProject>;
 
@@ -210,6 +211,16 @@ export const WorkerJob = z.object({
     block: Block.nullable(),
     /** Test runs: what to test; null for a ticket's job. */
     testRun: JobTestRun.nullable().default(null),
+    /**
+     * Agents: the repositories the agent works in, by key; null for all of them. A key the
+     * project does not have fails the job.
+     */
+    repositories: z.array(z.string()).nullable().default(null),
+    /**
+     * Scripts: where the script runs — a repository's key, or `@ticket` for the ticket's folder;
+     * null for the primary repository. A key the project does not have fails the job.
+     */
+    runIn: z.string().nullable().default(null),
 });
 export type WorkerJob = z.infer<typeof WorkerJob>;
 
@@ -311,6 +322,8 @@ export const JobFinishInput = z.object({
     turns: z.number().int().min(0).max(100_000).nullable().default(null),
     sessionId: z.string().max(200).nullable().default(null),
     notes: z.string().max(MAX_JOB_NOTES_LENGTH).nullable().default(null),
+    /** Agents and scripts: each repository's changes after the job. */
+    repoChanges: z.array(RepoChange).max(20).default([]),
 });
 export type JobFinishInput = z.input<typeof JobFinishInput>;
 
@@ -335,6 +348,8 @@ export const JobFailInput = z.object({
     sessionId: z.string().max(200).nullable().default(null),
     /** Agents: the answer did not pass its checks after every try; the ticket is stuck. */
     invalidOutput: z.boolean().default(false),
+    /** Agents and scripts: each repository's changes after the job. */
+    repoChanges: z.array(RepoChange).max(20).default([]),
 });
 export type JobFailInput = z.input<typeof JobFailInput>;
 

@@ -71,8 +71,7 @@ export class StartChildRun {
                 createdBy: parent?.createdBy ?? job.ticketId,
                 createdByName: parent?.createdByName ?? 'Test run',
                 workerId: job.workerId,
-                folder: payload.project?.folder ?? '',
-                mainBranch: payload.project?.mainBranch ?? '',
+                repositories: payload.project?.repositories ?? [],
                 pipelineVersion: 0,
                 graph,
                 library: libraryUsedBy(graph, {

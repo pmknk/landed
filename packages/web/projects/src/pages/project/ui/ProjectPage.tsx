@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import type { Project, WorkerSummary } from '@landed/contracts';
+import { primaryRepositoryOf, type Project, type WorkerSummary } from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -28,6 +28,7 @@ import { ProjectSettingsForm } from '../../../features/edit-project';
 import { ProjectSection, projectPagePath } from '../../../shared/config/project-paths';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { useCanEditProjects } from '../../../shared/lib/useCanEditProjects';
+import { RepoChips } from '../../../shared/ui/RepoChips';
 import { WorkerDot } from '../../../shared/ui/WorkerDot';
 
 const NOT_FOUND = 404;
@@ -55,7 +56,7 @@ export interface ProjectPageProps {
 
 /**
  * `/projects/$projectId` and its `/pipeline` and `/settings`: the project's header — its tile,
- * the `h1` with its name and key, its folder, its worker with that worker's status (or "Needs
+ * the `h1` with its name and key, its repositories, its worker with that worker's status (or "Needs
  * a worker") and its main branch — then links to its pages, and the shown one: Tickets shows
  * the `tickets` the app passes (the tickets package's list); Pipeline shows the `pipeline` the app passes (the pipeline
  * package's editor); Settings edits the project and deletes it (an Owner or an Admin). Under the breadcrumb "Projects / <name>". A project the workspace does
@@ -151,7 +152,10 @@ export function ProjectPage({
     );
 }
 
-/** The tile, the name and key, and a line with the folder, the worker and the main branch. */
+/**
+ * The tile, the name and key, and a line with the repositories, the worker and the primary
+ * repository's main branch.
+ */
 function ProjectHeader({
     project,
     workers,
@@ -173,10 +177,8 @@ function ProjectHeader({
                             {project.key}
                         </span>
                     </h1>
-                    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-2">
-                        <span className="font-mono text-mono-sm text-muted-foreground [overflow-wrap:anywhere]">
-                            {project.folder}
-                        </span>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-2">
+                        <RepoChips repositories={project.repositories} />
                         {worker ? (
                             <span className="flex items-center gap-2">
                                 <WorkerDot status={worker.status} />
@@ -195,9 +197,11 @@ function ProjectHeader({
                                 aria-hidden="true"
                                 className="size-3.5 text-muted-foreground"
                             />
-                            <span className="font-mono text-mono-sm">{project.mainBranch}</span>
+                            <span className="font-mono text-mono-sm">
+                                {primaryRepositoryOf(project.repositories)?.mainBranch}
+                            </span>
                         </span>
-                    </p>
+                    </div>
                     {project.description && (
                         <p className="max-w-[44rem] text-muted-foreground">{project.description}</p>
                     )}
@@ -267,6 +271,8 @@ function SettingsSectionView({
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const navigate = useNavigate();
     const canEdit = useCanEditProjects();
+    const api = useApiClient();
+    const uses = useQuery(projectQueries.repositoryUses(api, workspaceId, project.id));
     return (
         <div className="flex max-w-[48rem] flex-col gap-5">
             <div className="flex flex-col gap-1">
@@ -281,6 +287,7 @@ function SettingsSectionView({
                 workers={workers}
                 canEdit={canEdit}
                 onReload={onReload}
+                repositoryUses={uses.data ?? []}
             />
             {canEdit && (
                 <SettingsSection

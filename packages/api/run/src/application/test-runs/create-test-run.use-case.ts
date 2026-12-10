@@ -74,7 +74,12 @@ export class CreateTestRun {
             project:
                 project === null
                     ? null
-                    : { id: project.id, folder: project.folder, mainBranch: project.mainBranch },
+                    : {
+                          id: project.id,
+                          repositories: project.repositories.map((repository) => ({
+                              ...repository,
+                          })),
+                      },
         });
         const testRun = TestRun.queue({
             id: testRunId,
@@ -123,6 +128,8 @@ export class CreateTestRun {
             attempt: 1,
             agent: null,
             block: null,
+            repositories: null,
+            runIn: null,
         };
         const testRun = {
             id: at.testRunId,
@@ -162,6 +169,7 @@ export class CreateTestRun {
                     ...common,
                     kind: JobKind.enum.agent,
                     node: { id: 'test', title: request.agent.name },
+                    repositories: request.repositories === null ? null : [...request.repositories],
                     inputs: {},
                     agent: {
                         agent: {

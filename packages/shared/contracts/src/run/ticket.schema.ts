@@ -3,7 +3,7 @@ import { Agent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { PipelineGraph, PipelineNodeKind, RunNodeId } from '../pipeline/pipeline.schema';
-import { ProjectId, TicketTypeName } from '../project/project.schema';
+import { ProjectId, ProjectRepository, TicketTypeName } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 
 // Ticket contracts shared by the web app and the API. A ticket is one piece of work run through
@@ -140,6 +140,32 @@ export const RunEvent = z.discriminatedUnion('type', [
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
 
+/**
+ * One repository's changes on the ticket's branch, as the worker reports them after an agent or
+ * a script job: what differs from the main branch (committed or not, new files too) and the
+ * commits on the branch, and whether this job changed anything in it.
+ */
+export const RepoChange = z.object({
+    /** The repository's key in the project. */
+    key: z.string().max(40),
+    /** `landed/WEB-12`. */
+    branch: z.string().max(300),
+    /** The repository's worktree on the worker, an absolute path. */
+    path: z.string().max(2000),
+    files: z.number().int().min(0),
+    insertions: z.number().int().min(0),
+    deletions: z.number().int().min(0),
+    /** Commits on the branch that the main branch does not have. */
+    commits: z.number().int().min(0),
+    /** Whether the job that reported it changed the repository (files or commits). */
+    changedByJob: z.boolean(),
+});
+export type RepoChange = z.infer<typeof RepoChange>;
+
+/** Whether a repository's branch differs from its main branch. */
+export const hasRepoChanges = (change: RepoChange): boolean =>
+    change.files > 0 || change.commits > 0;
+
 /** One run of one block on a ticket, as the engine keeps it. */
 export const NodeRunRecord = z.object({
     id: z.uuid(),
@@ -173,6 +199,8 @@ export const NodeRunRecord = z.object({
     decidedBy: z.string().nullable(),
     /** Agents: what happened inside the run (milestones, checks, the session), in order. */
     events: z.array(RunEvent).default([]),
+    /** Agents and scripts: each repository's changes after the job; null before it reported. */
+    repoChanges: z.array(RepoChange).nullable().default(null),
 });
 export type NodeRunRecord = z.infer<typeof NodeRunRecord>;
 
@@ -187,6 +215,8 @@ export const TicketRunState = z.object({
     loops: z.record(z.string(), z.number().int().min(0)),
     /** Every run of a block, in the order they started. */
     runs: z.array(NodeRunRecord),
+    /** Each repository's changes on the ticket's branch, as the last job that reported saw them. */
+    repoChanges: z.array(RepoChange).default([]),
 });
 export type TicketRunState = z.infer<typeof TicketRunState>;
 
@@ -413,6 +443,10 @@ export const TicketDetail = TicketSummary.extend({
     /** `landed/WEB-12`. */
     branch: z.string(),
     workerId: WorkerId.nullable(),
+    /** The repositories it works in, as the project had them when it started. */
+    repositories: z.array(ProjectRepository).default([]),
+    /** Each repository's changes on its branch, as the last job that reported saw them. */
+    repoChanges: z.array(RepoChange).default([]),
     pipelineVersion: z.number().int().min(0),
     /** The ticket's pipeline, as it started, block by block in the map's order. */
     nodes: z.array(TicketNode),

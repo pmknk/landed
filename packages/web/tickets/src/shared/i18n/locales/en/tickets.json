@@ -317,5 +317,21 @@
         "text": "It runs again from New ticket as run {{run}}, on the project's pipeline as it is now, on the same branch. The runs so far stay on this page.",
         "confirm": "Start again",
         "started": "{{key}} started again, run {{run}}."
+    },
+    "repositories": {
+        "heading": "Repositories",
+        "primary": "primary",
+        "from": "from {{branch}}",
+        "notYet": "No job has worked here yet.",
+        "noChanges": "No changes",
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files",
+        "lines": "+{{insertions}} −{{deletions}}",
+        "commits_one": "{{count}} commit",
+        "commits_other": "{{count}} commits",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Couldn't copy",
+        "copyPath": "Copy the worktree path of {{key}}"
     }
 }

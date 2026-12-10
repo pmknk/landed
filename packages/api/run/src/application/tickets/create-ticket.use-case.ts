@@ -115,8 +115,7 @@ export async function snapshotFor(
     }
     return {
         workerId: project.workerId,
-        folder: project.folder,
-        mainBranch: project.mainBranch,
+        repositories: project.repositories,
         pipelineVersion: pipeline.version,
         graph,
         library: libraryUsedBy(graph, contents),
@@ -175,8 +174,7 @@ export class CreateTicket {
                     ? Ticket.createDraft({
                           ...fields,
                           workerId: project.workerId,
-                          folder: project.folder,
-                          mainBranch: project.mainBranch,
+                          repositories: project.repositories,
                       })
                     : Ticket.create({ ...fields, ...snapshot, kind: 'pipeline', parent: null });
             await scope.tickets.add(ticket);

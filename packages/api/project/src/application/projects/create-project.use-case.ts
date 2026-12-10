@@ -9,10 +9,10 @@ import { assertWorkerOfWorkspace } from './project-lookup';
 import { viewOf } from './project-view';
 
 /**
- * An Owner or an Admin adds a project: a folder on one of the workspace's workers. A worker the
- * workspace does not have is refused with `UnknownWorker`; a key another project has with
- * `ProjectKeyTaken` (by the repository). The folder itself is checked on the worker when
- * tickets run.
+ * An Owner or an Admin adds a project: its repositories on one of the workspace's workers. A
+ * worker the workspace does not have is refused with `UnknownWorker`; a key another project
+ * has with `ProjectKeyTaken` (by the repository). The folders themselves are checked on the
+ * worker when tickets run.
  */
 export class CreateProject {
     constructor(

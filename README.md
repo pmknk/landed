@@ -35,6 +35,21 @@ Connect this machine to a workspace (the token comes from the web app's "Connect
 npm run landed -- worker --token landed_wk_… --host http://localhost:4200
 ```
 
+A project has one or more git repositories on its worker, one of them primary. The worker keeps
+each ticket's work in its own folder, with a worktree of every repository on the ticket's branch:
+
+```text
+~/.landed/                 # or LANDED_HOME
+└── tickets/
+    ├── WEB-12/            # $LANDED_TICKET_DIR for the ticket's script blocks
+    │   ├── api/           # worktree of the repository keyed "api", branch landed/WEB-12
+    │   └── web/           # $LANDED_REPO_WEB
+    └── test-<id>/         # a test run's worktrees, removed with their branches afterwards
+```
+
+A worktree is made from its repository's main branch the first time a job needs it and is
+reused afterwards. The worker never pushes and touches no branch but `landed/…`.
+
 ## Check
 
 ```sh

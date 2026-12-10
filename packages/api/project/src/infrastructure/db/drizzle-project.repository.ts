@@ -1,4 +1,9 @@
-import { DEFAULT_TICKET_TYPES, TicketTypeList } from '@landed/contracts';
+import {
+    DEFAULT_TICKET_TYPES,
+    ProjectRepository as RepositorySettings,
+    TicketTypeList,
+} from '@landed/contracts';
+import { z } from 'zod';
 import { and, asc, eq } from 'drizzle-orm';
 import { ConcurrencyError, ProjectKeyTaken } from '../../domain/project.errors';
 import type { ProjectRepository } from '../../domain/ports/project.repository';
@@ -7,6 +12,9 @@ import type { ProjectDatabase } from './database';
 import { projects } from './schema';
 
 type ProjectRow = typeof projects.$inferSelect;
+
+/** The stored repositories; parsed without the list's rules, so a stored project always reads. */
+const StoredRepositories = z.array(RepositorySettings);
 
 /** Postgres's `unique_violation`. */
 const UNIQUE_VIOLATION = '23505';
@@ -19,8 +27,8 @@ function toDomain(row: ProjectRow): Project {
             name: row.name,
             key: row.key,
             workerId: row.workerId,
-            folder: row.folder,
-            mainBranch: row.mainBranch,
+            // Written only from checked values; parsed again so a hand-edited row fails loudly.
+            repositories: StoredRepositories.parse(row.repositories),
             description: row.description,
             // Written only from checked values; a row that no longer parses gets the defaults.
             ticketTypes: TicketTypeList.safeParse(row.ticketTypes).data ?? [

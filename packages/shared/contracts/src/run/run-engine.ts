@@ -1,5 +1,6 @@
 import { FAILED_OUTPUT_KEY } from '../library/block.schema';
 import {
+    CHANGED_REPOS_FIELD,
     CONDITION_OTHER_KEY,
     INPUT_OUTPUT_KEY,
     loopEdgeIds,
@@ -34,8 +35,10 @@ import {
     TicketReasonCode,
     TicketStatus,
     TicketWaitingOn,
+    hasRepoChanges,
     type NodeRunRecord,
     MAX_RUN_EVENTS,
+    type RepoChange,
     type OutputData,
     type RunEvent,
     type TicketReason,
@@ -124,6 +127,8 @@ export interface EngineContext {
         readonly description: string;
         readonly type?: string | null;
         readonly labels?: readonly string[];
+        /** The keys of its repositories: what `@Ticket.repos` reads. */
+        readonly repos?: readonly string[];
     };
 }
 
@@ -150,6 +155,8 @@ export type EngineEvent =
           readonly turns: number | null;
           readonly sessionId: string | null;
           readonly notes: string | null;
+          /** Agents and scripts: each repository's changes after the job. */
+          readonly repoChanges?: readonly RepoChange[];
       }
     | {
           readonly type: 'jobFailed';
@@ -161,6 +168,8 @@ export type EngineEvent =
           readonly sessionId?: string | null;
           /** Agents: the answer failed its checks after every try. */
           readonly invalidOutput?: boolean;
+          /** Agents and scripts: each repository's changes after the job. */
+          readonly repoChanges?: readonly RepoChange[];
       }
     /** The worker reported what happened inside the run (milestones, checks). */
     | { readonly type: 'jobEvents'; readonly runId: string; readonly events: readonly RunEvent[] }
@@ -239,6 +248,7 @@ export function initialRunState(): TicketRunState {
         currentNodeId: null,
         loops: {},
         runs: [],
+        repoChanges: [],
     };
 }
 
@@ -305,6 +315,7 @@ class Engine {
         currentNodeId: string | null;
         loops: Record<string, number>;
         runs: NodeRunRecord[];
+        repoChanges: RepoChange[];
     };
     private readonly effects: EngineEffect[] = [];
     private readonly nodes: ReadonlyMap<string, PipelineNode>;
@@ -326,6 +337,7 @@ class Engine {
             currentNodeId: state.currentNodeId,
             loops: { ...state.loops },
             runs: state.runs.map((run) => ({ ...run })),
+            repoChanges: [...state.repoChanges],
         };
         this.nodes = new Map(this.graph.nodes.map((node) => [node.id, node]));
         this.loopIds = loopEdgeIds(this.graph);
@@ -406,6 +418,7 @@ class Engine {
                 run.costUsd = event.costUsd;
                 run.turns = event.turns;
                 if (event.sessionId) run.sessionId = event.sessionId;
+                this.noteRepoChanges(run, event.repoChanges);
                 if (node.kind === PipelineNodeKind.enum.block) {
                     this.finishRun(run, FAILED_OUTPUT_KEY, { error: event.error });
                     run.error = event.error;
@@ -489,6 +502,7 @@ class Engine {
         run.turns = event.turns;
         run.sessionId = event.sessionId;
         run.notes = event.notes;
+        this.noteRepoChanges(run, event.repoChanges);
         const output = nodeOutputs(node, this.context.catalog).find(
             ({ key }) => key === event.output,
         );
@@ -548,6 +562,18 @@ class Engine {
         if (run !== null) run.decidedBy = event.by;
         this.follow(node, output.key, true);
         return true;
+    }
+
+    /**
+     * Keeps what a job reported of the repositories on its run, and as the ticket's latest view
+     * of each repository it names.
+     */
+    private noteRepoChanges(run: NodeRunRecord, changes: readonly RepoChange[] | undefined) {
+        if (changes === undefined || changes.length === 0) return;
+        run.repoChanges = changes.map((change) => ({ ...change }));
+        const byKey = new Map(this.state.repoChanges.map((change) => [change.key, change]));
+        for (const change of changes) byKey.set(change.key, { ...change });
+        this.state.repoChanges = [...byKey.values()];
     }
 
     /** The run with this id, when it is the ticket's current one and still waits for its job. */
@@ -648,6 +674,7 @@ class Engine {
             inboxItemId: null,
             decidedBy: null,
             events: [],
+            repoChanges: null,
         };
         this.state.runs.push(run);
         this.state.currentNodeId = node.id;
@@ -734,6 +761,7 @@ class Engine {
                     description: this.context.ticket.description,
                     type: this.context.ticket.type ?? null,
                     labels: [...(this.context.ticket.labels ?? [])],
+                    repos: [...(this.context.ticket.repos ?? [])],
                 });
                 this.follow(node, START_OUTPUT_KEY, false);
                 return;
@@ -958,12 +986,22 @@ class Engine {
             if (field === 'description') return this.context.ticket.description;
             if (field === 'type') return this.context.ticket.type ?? null;
             if (field === 'labels') return [...(this.context.ticket.labels ?? [])];
+            if (field === 'repos') return [...(this.context.ticket.repos ?? [])];
+            if (field === CHANGED_REPOS_FIELD) {
+                return this.state.repoChanges.filter(hasRepoChanges).map(({ key }) => key);
+            }
         }
         for (let index = this.state.runs.length - 1; index >= 0; index -= 1) {
             const run = this.state.runs[index];
-            if (run === undefined || run.data === null) continue;
+            if (run === undefined) continue;
             if (parentNodeIdOf(run.nodeId) !== scope) continue;
             if (run.title.trim().toLowerCase() !== wanted) continue;
+            if (field === CHANGED_REPOS_FIELD && run.repoChanges !== null) {
+                return run.repoChanges
+                    .filter(({ changedByJob }) => changedByJob)
+                    .map(({ key }) => key);
+            }
+            if (run.data === null) continue;
             const value = run.data[field];
             if (value !== undefined) return value as ExpressionValue;
         }

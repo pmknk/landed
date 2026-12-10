@@ -6,6 +6,13 @@ export interface Projects {
      */
     assertVisible(userId: string, workspaceId: string, projectId: string): Promise<void>;
 
+    /** The keys of the project's repositories, which its pipeline's blocks may name. */
+    repositoryKeysOf(
+        userId: string,
+        workspaceId: string,
+        projectId: string,
+    ): Promise<ReadonlySet<string>>;
+
     /** The ids of the workspace's projects, as its member `userId` sees them. */
     idsOf(userId: string, workspaceId: string): Promise<ReadonlySet<string>>;
 }

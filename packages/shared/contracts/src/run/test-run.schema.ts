@@ -7,6 +7,7 @@ import {
     ScriptBlockSettings,
 } from '../library/block.schema';
 import { SkillSettings } from '../library/skill.schema';
+import { AgentRepositories } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 import { OutputData, RunEvent } from './ticket.schema';
@@ -87,6 +88,8 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         /** The agent as the editor holds it (a draft runs as it is). */
         agent: AgentSettings,
         task: TestTask,
+        /** In a project: the repositories it works in, by key; null for all of them. */
+        repositories: AgentRepositories.nullable().default(null),
     }),
     z.object({
         kind: z.literal(TestRunKind.enum.skillPick),

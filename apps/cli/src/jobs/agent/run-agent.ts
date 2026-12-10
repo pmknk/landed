@@ -23,7 +23,7 @@ import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
 import { missingSecretMessage, resolveServer, runMcpBlock } from '../mcp-block';
 import { runScriptBlock } from '../script-block';
-import { LANDED_FOLDER } from '../workspace';
+import { agentReposOf, LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
 import { agentToolNamesOf, writeRunFolder } from './run-folder';
@@ -139,7 +139,13 @@ export async function runAgentJob(
     spec: AgentJobSpec,
 ): Promise<JobOutcome> {
     const { reporter, signal, workspace } = context;
-    const runPath = join(workspace.worktree, LANDED_FOLDER, `run-${job.id}`);
+    // It starts in the primary repository's worktree, or the first chosen one, and may read and
+    // edit the other chosen ones (`--add-dir`), whose `.claude/skills` load too.
+    const repos = agentReposOf(workspace, job.repositories);
+    const home: RepoWorktree | undefined = repos[0];
+    const cwd = home?.cwd ?? workspace.cwd;
+    const addDirs = repos.slice(1).map((repo) => repo.cwd);
+    const runPath = join(home?.worktree ?? workspace.cwd, LANDED_FOLDER, `run-${job.id}`);
     const now = () => new Date().toISOString();
     let stream = newStream(context);
     /** The milestones the agent reported in this job, across its runs. */
@@ -154,7 +160,8 @@ export async function runAgentJob(
         const label = block.name;
         reporter.log(`→ ${label} (${kind})`);
         const blockContext = {
-            cwd: workspace.cwd,
+            cwd,
+            env: workspaceEnv(workspace),
             signal,
             secrets: context.secrets,
             log: (line: string) => reporter.log(`  [${label}] ${line}`),
@@ -425,6 +432,7 @@ export async function runAgentJob(
                     mcpConfig: folder.mcpConfig,
                     jsonSchema,
                     resumeSessionId,
+                    addDirs,
                 },
             );
             reporter.log(shownCommand(args, prompt));
@@ -433,8 +441,13 @@ export async function runAgentJob(
             );
             const stderr: string[] = [];
             const exit = await runChild('claude', args, {
-                cwd: workspace.cwd,
+                cwd,
                 env: childEnv({
+                    ...workspaceEnv(workspace),
+                    // The other repositories' CLAUDE.md load as the working directory's does.
+                    ...(addDirs.length > 0
+                        ? { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }
+                        : {}),
                     // An "Ask a person" call waits for as long as the person takes.
                     CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0',
                     CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
@@ -456,7 +469,8 @@ export async function runAgentJob(
         const spent = () => ({ costUsd, turns });
         let sessionId: string | null = spec.resumeSessionId;
         let resuming = sessionId !== null;
-        let prompt = resuming ? resumePrompt(job, spec) : agentPrompt(job, spec);
+        const where = { repos, cwd };
+        let prompt = resuming ? resumePrompt(job, spec, where) : agentPrompt(job, spec, where);
         let failedTries = 0;
 
         for (;;) {
@@ -490,7 +504,7 @@ export async function runAgentJob(
                     reporter.log(`↺ ${message}`);
                     reporter.event({ type: 'resumeFallback', at: now(), message });
                     sessionId = null;
-                    prompt = agentPrompt(job, spec);
+                    prompt = agentPrompt(job, spec, where);
                     continue;
                 }
                 reporter.event({ type: 'resumed', at: now() });

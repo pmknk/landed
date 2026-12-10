@@ -19,9 +19,13 @@ export const projects = pgTable(
         /** The start of the project's ticket ids, e.g. `PAY`. */
         key: text('key').notNull(),
         workerId: uuid('worker_id').notNull(),
-        /** The repository folder on the worker, an absolute path. */
-        folder: text('folder').notNull(),
-        mainBranch: text('main_branch').notNull(),
+        /**
+         * Its repositories on the worker, `[{ key, name, folder, mainBranch, primary }]`;
+         * checked by the contract when read.
+         */
+        repositories: jsonb('repositories')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
         description: text('description').notNull(),
         /** The kinds of ticket it has, `[{ name, color }]`; checked by the contract when read. */
         ticketTypes: jsonb('ticket_types')

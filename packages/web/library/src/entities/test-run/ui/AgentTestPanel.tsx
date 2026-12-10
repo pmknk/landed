@@ -1,8 +1,11 @@
-import { AgentSettings, MAX_TEST_TASK_LENGTH } from '@landed/contracts';
-import { Alert, AlertDescription, Button } from '@landed/design-system';
+import { useQuery } from '@tanstack/react-query';
+import { AgentSettings, MAX_TEST_TASK_LENGTH, type ProjectRepository } from '@landed/contracts';
+import { Alert, AlertDescription, Button, Checkbox } from '@landed/design-system';
+import { useApiClient } from '@landed/web-shell';
 import { Play } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { testRunQueries } from '../api/test-run.queries';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { TEXTAREA } from '../../../shared/ui/text-styles';
@@ -17,9 +20,10 @@ export interface AgentTestPanelProps {
 }
 
 /**
- * "Test run" of an agent: the project whose folder it works in (a throwaway worktree on its
- * own `landed/test-…` branch, or a temporary folder), the worker, a task, and what it costs at
- * most; then its log as it works, and its answer, milestones, cost and turns.
+ * "Test run" of an agent: the project whose repositories it works in (a throwaway worktree of
+ * each on its own `landed/test-…` branch, or a temporary folder), which of them (all, or the
+ * ones ticked), the worker, a task, and what it costs at most; then its log as it works, and
+ * its answer, milestones, cost and turns.
  */
 export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -27,13 +31,34 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
     const costId = useId();
     const [place, setPlace] = useState<TestPlace>({ workerId: null, projectId: null });
     const [task, setTask] = useState('');
+    // The repositories ticked; null is all of them.
+    const [chosen, setChosen] = useState<readonly string[] | null>(null);
+    const api = useApiClient();
+    const projects = useQuery(testRunQueries.projects(api, workspaceId));
+    const repositories =
+        projects.data?.projects.find(({ id }) => id === place.projectId)?.repositories ?? [];
     const test = useTestRun(workspaceId);
     const parsed = AgentSettings.safeParse(agent);
     const ready = parsed.success && place.workerId !== null && task.trim() !== '';
 
     return (
         <RailCard title={t('testRun.agentTitle')}>
-            <TestTarget workspaceId={workspaceId} value={place} onChange={setPlace} withProject />
+            <TestTarget
+                workspaceId={workspaceId}
+                value={place}
+                onChange={(next) => {
+                    if (next.projectId !== place.projectId) setChosen(null);
+                    setPlace(next);
+                }}
+                withProject
+            />
+            {repositories.length > 1 && (
+                <TestRepositories
+                    repositories={repositories}
+                    chosen={chosen}
+                    onChange={setChosen}
+                />
+            )}
             <label htmlFor={taskId} className="text-small font-medium">
                 {t('testRun.task')}
             </label>
@@ -66,6 +91,8 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
                         workerId: place.workerId,
                         projectId: place.projectId,
                         agent: parsed.data,
+                        repositories:
+                            place.projectId === null || chosen === null ? null : [...chosen],
                         task: task.trim(),
                     });
                 }}
@@ -88,5 +115,50 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
                 />
             )}
         </RailCard>
+    );
+}
+
+/** Which of the project's repositories a test works in: all of them, or the ones ticked. */
+function TestRepositories({
+    repositories,
+    chosen,
+    onChange,
+}: {
+    readonly repositories: readonly ProjectRepository[];
+    readonly chosen: readonly string[] | null;
+    readonly onChange: (chosen: readonly string[] | null) => void;
+}) {
+    const { t } = useTranslation(LIBRARY_NAMESPACE);
+    const legendId = useId();
+    const keys = repositories.map(({ key }) => key);
+    const ticked = chosen ?? keys;
+    return (
+        <fieldset aria-labelledby={legendId} className="flex flex-col gap-1">
+            <legend id={legendId} className="text-small font-medium">
+                {t('testRun.repositories')}
+            </legend>
+            <ul className="flex flex-wrap gap-x-3">
+                {repositories.map((repository) => (
+                    <li key={repository.key}>
+                        <Checkbox
+                            label={<span className="font-mono">{repository.key}</span>}
+                            checked={ticked.includes(repository.key)}
+                            disabled={ticked.length === 1 && ticked[0] === repository.key}
+                            onChange={(event) => {
+                                const on = event.target.checked;
+                                const next = keys.filter((key) =>
+                                    key === repository.key ? on : ticked.includes(key),
+                                );
+                                onChange(next.length === keys.length ? null : next);
+                            }}
+                        />
+                    </li>
+                ))}
+            </ul>
+            <p className="text-small text-muted-foreground">
+                {chosen === null ? `${t('testRun.allRepositories')}. ` : ''}
+                {t('testRun.repositoriesText')}
+            </p>
+        </fieldset>
     );
 }

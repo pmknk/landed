@@ -94,6 +94,8 @@ export function detailOf(
         description: ticket.description,
         branch: ticket.branch,
         workerId: ticket.workerId,
+        repositories: ticket.repositories.map((repository) => ({ ...repository })),
+        repoChanges: [...run.repoChanges],
         pipelineVersion: ticket.pipelineVersion,
         nodes: runGraph.nodes.map((node) => ({
             id: node.id,

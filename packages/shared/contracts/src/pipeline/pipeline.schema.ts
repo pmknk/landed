@@ -7,7 +7,7 @@ import {
     Milestone,
 } from '../library/agent.schema';
 import { BlockId, BlockName } from '../library/block-base';
-import { ProjectId } from '../project/project.schema';
+import { MAX_PROJECT_REPOSITORIES, ProjectId, RepositoryKey } from '../project/project.schema';
 
 // Pipeline contracts shared by the web app and the API. Every project has one pipeline: a map
 // of blocks. A ticket enters at the Start block ("New ticket") and moves along wires, from the
@@ -131,6 +131,29 @@ export const PipelineRef = z
 export type PipelineRef = z.infer<typeof PipelineRef>;
 
 const nodeShape = { id: PipelineNodeId, position: PipelinePosition };
+
+/**
+ * Where a script block runs, besides a repository's key: the ticket's folder on the worker,
+ * the parent of every repository's worktree.
+ */
+export const TICKET_FOLDER = '@ticket';
+
+/**
+ * The repository a script block runs in: a repository's key, or `@ticket` for the ticket's
+ * folder; null runs it in the primary repository.
+ */
+export const RunInRepository = z.union([RepositoryKey, z.literal(TICKET_FOLDER)]);
+export type RunInRepository = z.infer<typeof RunInRepository>;
+
+/** The repositories an agent block works in, by key; null for all of the project's. */
+export const AgentRepositories = z
+    .array(RepositoryKey)
+    .min(1)
+    .max(MAX_PROJECT_REPOSITORIES)
+    .refine((keys) => new Set(keys).size === keys.length, {
+        params: { reason: 'duplicateKey' },
+    });
+export type AgentRepositories = z.infer<typeof AgentRepositories>;
 const outputs = z.array(PipelineOutput).min(1).max(MAX_PIPELINE_LIST_LENGTH);
 
 /** Where every ticket enters ("New ticket"); a pipeline has exactly one. */
@@ -165,6 +188,11 @@ export const AgentNode = z.object({
     rules: z.array(AgentRule).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
     /** Checks before it hands off, on top of its agent's own. */
     checks: z.array(AgentCheck).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
+    /**
+     * The repositories it works in, by key: it starts in the primary one (or the first chosen)
+     * and may read and edit the others; null for all of the project's.
+     */
+    repositories: AgentRepositories.nullable().default(null),
 });
 export type AgentNode = z.infer<typeof AgentNode>;
 
@@ -192,6 +220,8 @@ export const LibraryBlockNode = z.object({
     title: PipelineTitle,
     blockId: BlockId.nullable(),
     inputs: z.array(PipelineBlockInput).max(MAX_PIPELINE_LIST_LENGTH),
+    /** Script blocks: the repository they run in; null for the primary one. */
+    repository: RunInRepository.nullable().default(null),
 });
 export type LibraryBlockNode = z.infer<typeof LibraryBlockNode>;
 
@@ -390,6 +420,8 @@ export const PipelineProblemCode = z.enum([
     'unknownSubOutput',
     /** An agent, a person block or a flow in a flow agents call as a tool. */
     'notToolSafe',
+    /** An agent or a script block that names a repository the project does not have. */
+    'unknownRepository',
 ]);
 export type PipelineProblemCode = z.infer<typeof PipelineProblemCode>;
 

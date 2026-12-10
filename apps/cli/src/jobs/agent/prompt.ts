@@ -1,6 +1,7 @@
 import { ASK_PERSON_TOOL, type AgentJobSpec, type WorkerJob } from '@landed/contracts';
+import type { RepoWorktree } from '../workspace';
 
-// The prompt of an agent job: the ticket, the task with its inputs, the notes the agent left
+// The prompt of an agent job: the ticket, the repositories it works in, the task with its inputs, the notes the agent left
 // on its last run, its milestones, the checks its answer must pass and the outputs to pick one
 // of. A run that resumes a session gets a shorter prompt: why it is back, or which checks its
 // answer failed.
@@ -11,14 +12,33 @@ function valueText(value: unknown): string {
     return `\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``;
 }
 
-export function agentPrompt(job: WorkerJob, spec: AgentJobSpec): string {
+/** Where the agent works: the repositories' worktrees it may use, and the one it starts in. */
+export interface AgentWhere {
+    readonly repos: readonly RepoWorktree[];
+    readonly cwd: string;
+}
+
+/** The repositories the agent works in, one line each, as the prompt lists them. */
+function repositoryLines(where: AgentWhere): string {
+    return where.repos
+        .map(({ repository, cwd, branch }) => {
+            const name = repository.name.trim() === '' ? '' : ` (${repository.name.trim()})`;
+            const start = cwd === where.cwd ? ' — your working directory' : '';
+            return `- \`${repository.key}\`${name}: \`${cwd}\`, on the branch \`${branch}\` made from \`${repository.mainBranch}\`${repository.primary ? ', the primary repository' : ''}${start}`;
+        })
+        .join('\n');
+}
+
+export function agentPrompt(job: WorkerJob, spec: AgentJobSpec, where: AgentWhere): string {
     const parts: string[] = [];
+    const several = where.repos.length > 1;
+    const rule = `Never push, and never switch to or change another branch${several ? ' in any of them' : ''}.`;
     if (job.testRun !== null) {
         parts.push('# Test run');
         parts.push(
             job.project === null
                 ? 'You work in a new, empty temporary folder. Never push.'
-                : `You work in a throwaway copy of the project on the branch \`${job.branch}\` (made from \`${job.project.mainBranch}\`), deleted afterwards. Never push, and never switch to or change another branch.`,
+                : `You work in throwaway copies of the project's ${several ? 'repositories' : 'repository'}, deleted afterwards. ${rule}`,
         );
     } else {
         parts.push(`# Ticket ${job.ticket.key}: ${job.ticket.title}`);
@@ -26,8 +46,16 @@ export function agentPrompt(job: WorkerJob, spec: AgentJobSpec): string {
         parts.push(
             job.project === null
                 ? 'You work in a temporary folder. Never push.'
-                : `You work in the folder of the ticket's branch \`${job.branch}\` (made from \`${job.project.mainBranch}\`). Never push, and never switch to or change another branch.`,
+                : `You work in the ticket's ${several ? 'repositories' : 'repository'}, each on the ticket's branch \`${job.branch}\`. ${rule}`,
         );
+    }
+    if (where.repos.length > 0) {
+        parts.push(`## Repositories\n\n${repositoryLines(where)}`);
+        if (several) {
+            parts.push(
+                'Each repository is its own git repository: commit in the one you changed, from its folder. Its path is also in `$LANDED_REPO_<KEY>` (the key in upper case, `-` as `_`).',
+            );
+        }
     }
 
     parts.push(`## Task: ${job.node.title}`, spec.task.trim() || '(No instructions.)');
@@ -105,10 +133,10 @@ function checkLines(spec: AgentJobSpec): string[] {
 }
 
 /** The prompt of a run that goes on in the session of the block's last run on the ticket. */
-export function resumePrompt(job: WorkerJob, spec: AgentJobSpec): string {
+export function resumePrompt(job: WorkerJob, spec: AgentJobSpec, where: AgentWhere): string {
     return [
         `The ticket ${job.ticket.key} came back to you at "${job.node.title}" (run ${job.attempt}). Go on in this session with what you know.`,
-        agentPrompt(job, spec),
+        agentPrompt(job, spec, where),
     ].join('\n\n');
 }
 

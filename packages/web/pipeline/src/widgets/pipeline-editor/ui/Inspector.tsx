@@ -13,6 +13,7 @@ import {
     type PipelineGraph,
     type PipelineNode,
     type PipelineOutput,
+    type ProjectRepository,
     type ReturnMode,
 } from '@landed/contracts';
 import {
@@ -41,6 +42,7 @@ import { keyOf, uniqueKey } from '../model/editor-state';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
+import { AgentRepositoriesField, RunInRepositoryField } from './RepositoryFields';
 import { TEXTAREA } from './text-styles';
 
 export interface InspectorProps {
@@ -74,6 +76,8 @@ export interface InspectorProps {
         branches: readonly ConditionBranch[],
         renamed?: ReadonlyMap<string, string>,
     ) => void;
+    /** The project's repositories; undefined on a flow's map, which runs in any project. */
+    readonly repositories?: readonly ProjectRepository[];
 }
 
 /**
@@ -200,6 +204,7 @@ export function Inspector(props: InspectorProps) {
                 <LibraryBlockSettings
                     node={node}
                     block={block}
+                    repositories={props.repositories}
                     readOnly={readOnly}
                     onChange={onChange}
                 />
@@ -341,6 +346,7 @@ function AgentSettings({
     outputsOf,
     readOnly,
     onChange,
+    repositories,
 }: InspectorProps & { readonly node: AgentNode }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const agentId = useId();
@@ -393,6 +399,12 @@ function AgentSettings({
                     }
                 />
             </Field>
+            <AgentRepositoriesField
+                node={node}
+                repositories={repositories}
+                readOnly={readOnly}
+                onChange={change}
+            />
             <AgentInputs
                 node={node}
                 graph={graph}
@@ -759,11 +771,13 @@ function ToolRow({
 function LibraryBlockSettings({
     node,
     block,
+    repositories,
     readOnly,
     onChange,
 }: {
     readonly node: Extract<PipelineNode, { kind: 'block' }>;
     readonly block: Block | undefined;
+    readonly repositories: readonly ProjectRepository[] | undefined;
     readonly readOnly: boolean;
     readonly onChange: (update: (node: PipelineNode) => PipelineNode) => void;
 }) {
@@ -815,6 +829,14 @@ function LibraryBlockSettings({
                         </Field>
                     ))}
                 </section>
+            )}
+            {block.kind === 'script' && (
+                <RunInRepositoryField
+                    node={node}
+                    repositories={repositories}
+                    readOnly={readOnly}
+                    onChange={onChange}
+                />
             )}
         </>
     );

@@ -45,8 +45,13 @@ export const tickets = pgTable(
         createdByName: text('created_by_name').notNull(),
         /** Null for a draft of a project without a worker. */
         workerId: uuid('worker_id'),
-        folder: text('folder').notNull(),
-        mainBranch: text('main_branch').notNull(),
+        /**
+         * The project's repositories as they were when it started, `[{ key, name, folder,
+         * mainBranch, primary }]`; empty for a child run of a test run in a temporary folder.
+         */
+        repositories: jsonb('repositories')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
         pipelineVersion: integer('pipeline_version').notNull(),
         graph: jsonb('graph').notNull(),
         library: jsonb('library').notNull(),

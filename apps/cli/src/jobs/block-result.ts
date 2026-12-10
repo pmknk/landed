@@ -16,8 +16,13 @@ export function failedResult(
 
 /** What a block runs with: where, until when, how it logs, and the worker's secrets. */
 export interface BlockRunContext {
-    /** The folder it runs in: the ticket's branch folder. */
+    /** The folder it runs in: a repository's worktree, or the ticket's folder. */
     readonly cwd: string;
+    /**
+     * Scripts: variables on top of its own, `LANDED_TICKET_DIR` and `LANDED_REPO_<KEY>` (where
+     * the ticket's folder and each repository's worktree are).
+     */
+    readonly env?: Readonly<Record<string, string>>;
     /** Aborted when the job is stopped. */
     readonly signal: AbortSignal;
     readonly log: (line: string) => void;

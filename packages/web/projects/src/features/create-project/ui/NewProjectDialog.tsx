@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { projectQueries } from '../../../entities/project';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { apiFieldError, fieldErrorOf, useProjectForm } from '../../../shared/lib/project-form';
+import { RepositoriesField } from '../../../shared/ui/RepositoriesField';
 import { WorkerSelect } from '../../../shared/ui/WorkerSelect';
 import { useCreateProject } from '../api/create-project.mutation';
 import { folderName, suggestProjectKey } from '../model/suggest-key';
@@ -46,10 +47,11 @@ export interface NewProjectDialogProps {
 }
 
 /**
- * "New project": the worker (each with its status, an online one picked first), the folder on
- * it, then the name (the folder's name until it is typed), the key (suggested from the name
- * until it is typed) and the main branch (`main`). A note says that the folder is checked on
- * the worker when tickets run. Without workers it says so and leads to the Workers page.
+ * "New project": the worker (each with its status, an online one picked first), its
+ * repositories on it (each a folder, a key suggested from the folder, a main branch, one of
+ * them primary), then the name (the primary folder's name until it is typed) and the key
+ * (suggested from the name until it is typed). A note says that the folders are checked on the
+ * worker when tickets run. Without workers it says so and leads to the Workers page.
  * A key another project has, or a worker deleted meanwhile, is marked on its field.
  */
 export function NewProjectDialog({
@@ -61,7 +63,10 @@ export function NewProjectDialog({
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent closeLabel={t('cancel')} className="max-w-[36.25rem] gap-0 p-0">
+            <DialogContent
+                closeLabel={t('cancel')}
+                className="max-h-[calc(100dvh-2rem)] max-w-[40rem] gap-0 overflow-y-auto p-0"
+            >
                 <DialogHeader className="gap-1.5 px-5 pt-5">
                     <DialogTitle className="text-h2">{t('newProject.title')}</DialogTitle>
                     <DialogDescription className="text-text-2">
@@ -173,8 +178,9 @@ function NewProjectForm({
         name: '',
         key: '',
         workerId: (workers.find(isOnline) ?? workers[0])?.id ?? '',
-        folder: '',
-        mainBranch: DEFAULT_MAIN_BRANCH,
+        repositories: [
+            { key: '', name: '', folder: '', mainBranch: DEFAULT_MAIN_BRANCH, primary: true },
+        ],
         description: '',
     });
     const { errors } = form.formState;
@@ -235,28 +241,25 @@ function NewProjectForm({
                         </Field>
                     )}
                 />
-                <Field
-                    label={t('newProject.folder')}
-                    description={t('newProject.folderHint')}
-                    error={fieldErrorOf(errors, 'folder')}
-                >
-                    <Input
-                        type="text"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="font-mono text-mono"
-                        placeholder={t('newProject.folderPlaceholder')}
-                        {...form.register('folder', {
-                            onChange: (event: { target: { value: string } }) => {
-                                setFailed(false);
-                                if (nameTyped.current) return;
-                                const name = folderName(event.target.value);
-                                form.setValue('name', name);
-                                followName(name);
-                            },
-                        })}
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="mb-1.5 text-label text-foreground">
+                        {t('newProject.repositories')}
+                    </legend>
+                    <p className="text-small text-muted-foreground">
+                        {t('newProject.repositoriesHint')}
+                    </p>
+                    <RepositoriesField
+                        form={form}
+                        canEdit
+                        onChange={() => setFailed(false)}
+                        onPrimaryFolder={(folder) => {
+                            if (nameTyped.current) return;
+                            const name = folderName(folder);
+                            form.setValue('name', name);
+                            followName(name);
+                        }}
                     />
-                </Field>
+                </fieldset>
                 <Field label={t('newProject.name')} error={fieldErrorOf(errors, 'name')}>
                     <Input
                         type="text"
@@ -270,43 +273,28 @@ function NewProjectForm({
                         })}
                     />
                 </Field>
-                <div className="grid items-start gap-4 min-[30rem]:grid-cols-2">
-                    <Field
-                        label={t('newProject.key')}
-                        description={
-                            key ? t('newProject.keyHint', { key }) : t('newProject.keyHintEmpty')
-                        }
-                        error={fieldErrorOf(errors, 'key')}
-                    >
-                        <Input
-                            type="text"
-                            autoComplete="off"
-                            spellCheck={false}
-                            maxLength={6}
-                            className="font-mono text-mono uppercase"
-                            {...form.register('key', {
-                                setValueAs: (value: string) => value.toUpperCase(),
-                                onChange: () => {
-                                    setFailed(false);
-                                    keyTyped.current = true;
-                                },
-                            })}
-                        />
-                    </Field>
-                    <Field
-                        label={t('newProject.mainBranch')}
-                        description={t('newProject.mainBranchHint')}
-                        error={fieldErrorOf(errors, 'mainBranch')}
-                    >
-                        <Input
-                            type="text"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="font-mono text-mono"
-                            {...form.register('mainBranch', { onChange: () => setFailed(false) })}
-                        />
-                    </Field>
-                </div>
+                <Field
+                    label={t('newProject.key')}
+                    description={
+                        key ? t('newProject.keyHint', { key }) : t('newProject.keyHintEmpty')
+                    }
+                    error={fieldErrorOf(errors, 'key')}
+                >
+                    <Input
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={6}
+                        className="max-w-40 font-mono text-mono uppercase"
+                        {...form.register('key', {
+                            setValueAs: (value: string) => value.toUpperCase(),
+                            onChange: () => {
+                                setFailed(false);
+                                keyTyped.current = true;
+                            },
+                        })}
+                    />
+                </Field>
                 <p className="flex gap-2.5 rounded-ctl bg-muted-bg px-3.5 py-3 text-small text-text-2">
                     <FolderSearch
                         aria-hidden="true"

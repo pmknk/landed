@@ -19,6 +19,7 @@ import { ProjectSection, projectPagePath } from '../../../shared/config/project-
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { useCanEditProjects } from '../../../shared/lib/useCanEditProjects';
 import { ProjectsDrawing } from '../../../shared/ui/ProjectsDrawing';
+import { RepoChips } from '../../../shared/ui/RepoChips';
 import { WorkerDot } from '../../../shared/ui/WorkerDot';
 
 /** How often the workers' statuses are read again while the page is open. */
@@ -176,12 +177,7 @@ function ProjectCard({
                             {project.name}
                         </Link>
                     </h2>
-                    <p
-                        className="truncate font-mono text-mono-sm text-muted-foreground"
-                        title={project.folder}
-                    >
-                        {project.folder}
-                    </p>
+                    <RepoChips repositories={project.repositories} compact />
                 </div>
             </div>
             <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-text-2">

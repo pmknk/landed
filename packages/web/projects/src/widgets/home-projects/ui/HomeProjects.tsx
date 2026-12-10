@@ -42,7 +42,8 @@ export function HomeProjects({ workspaceId }: HomeProjectsProps) {
                             <span className="flex min-w-0 flex-col">
                                 <span className="truncate font-semibold">{project.name}</span>
                                 <span className="truncate font-mono text-mono-sm text-muted-foreground">
-                                    {project.key} · {project.folder}
+                                    {project.key} ·{' '}
+                                    {project.repositories.map(({ key }) => key).join(' · ')}
                                 </span>
                             </span>
                         </Link>

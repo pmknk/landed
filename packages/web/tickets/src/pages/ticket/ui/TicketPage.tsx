@@ -31,6 +31,7 @@ import {
     StartTicketButton,
 } from '../../../features/start-ticket';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
+import { TicketRepositories } from './TicketRepositories';
 import { projectTicketsPath } from '../../../shared/config/ticket-paths';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
@@ -59,7 +60,7 @@ export interface TicketPageProps {
  * (a draft: "Edit", "Delete" and "Start"; a ticket that is done or stopped: "Start again"),
  * why it is stuck or stopped, then its pipeline with the block it is at, its timeline
  * (answering what it waits on in place), the runs before "Start again" as "Run 1", "Run 2"…,
- * and beside it its details and description. Read again every few seconds until it is done
+ * and beside it its details, its repositories and description. Read again every few seconds until it is done
  * or stopped.
  */
 export function TicketPage({ workspaceId, projectId, ticketNumber, renderMap }: TicketPageProps) {
@@ -271,6 +272,7 @@ function TicketView({
                 </section>
                 <aside className="flex flex-col gap-4" aria-label={t('ticket.about')}>
                     <Details workspaceId={workspaceId} ticket={ticket} />
+                    <TicketRepositories ticket={ticket} />
                     {ticket.description !== '' && (
                         <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
                             <h2 className="text-h3">{t('ticket.description')}</h2>
