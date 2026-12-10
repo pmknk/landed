@@ -122,4 +122,18 @@ export class Agent {
             clock,
         );
     }
+
+    /** Whether it may call the block as a tool. */
+    usesTool(blockId: string): boolean {
+        return this._settings.tools.includes(blockId);
+    }
+
+    /** The block was deleted: the agent stops listing it as a tool, as the next version. */
+    dropTool(blockId: string, clock: Clock): void {
+        if (!this.usesTool(blockId)) return;
+        this.update(
+            { ...this._settings, tools: this._settings.tools.filter((id) => id !== blockId) },
+            clock,
+        );
+    }
 }

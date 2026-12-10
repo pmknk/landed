@@ -3,25 +3,36 @@ export { DeleteAgent } from './application/agents/delete-agent.use-case';
 export { GetAgent } from './application/agents/get-agent.query';
 export { ListAgents } from './application/agents/list-agents.query';
 export { UpdateAgent } from './application/agents/update-agent.use-case';
+export { CreateBlock } from './application/blocks/create-block.use-case';
+export { DeleteBlock } from './application/blocks/delete-block.use-case';
+export { GetBlock } from './application/blocks/get-block.query';
+export { ListBlocks } from './application/blocks/list-blocks.query';
+export { UpdateBlock } from './application/blocks/update-block.use-case';
 export { CreateSkill } from './application/skills/create-skill.use-case';
 export { DeleteSkill } from './application/skills/delete-skill.use-case';
 export { GetSkill } from './application/skills/get-skill.query';
 export { ListSkills } from './application/skills/list-skills.query';
 export { UpdateSkill } from './application/skills/update-skill.use-case';
 export { Agent } from './domain/agent/agent.aggregate';
+export { Block } from './domain/block/block.aggregate';
 export { Skill } from './domain/skill/skill.aggregate';
 export {
     AgentNotFound,
+    BlockKindChanged,
+    BlockNotFound,
     ConcurrencyError,
     NotAllowedToEditLibrary,
     SkillFolderTaken,
     SkillNotFound,
+    UnknownBlock,
     UnknownSkill,
 } from './domain/library.errors';
 export type { AgentRepository } from './domain/ports/agent.repository';
+export type { BlockRepository } from './domain/ports/block.repository';
 export type { SkillRepository } from './domain/ports/skill.repository';
 export type { Workspaces } from './domain/ports/workspaces';
 export { WorkspaceRolesAcl } from './infrastructure/acl/workspace-roles.acl';
 export { DrizzleAgentRepository } from './infrastructure/db/drizzle-agent.repository';
+export { DrizzleBlockRepository } from './infrastructure/db/drizzle-block.repository';
 export { DrizzleSkillRepository } from './infrastructure/db/drizzle-skill.repository';
-export { AGENT_REPOSITORY, LIBRARY_WORKSPACES, SKILL_REPOSITORY } from './tokens';
+export { AGENT_REPOSITORY, BLOCK_REPOSITORY, LIBRARY_WORKSPACES, SKILL_REPOSITORY } from './tokens';

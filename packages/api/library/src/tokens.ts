@@ -2,4 +2,5 @@
 // (nestjs-conventions §5). Plain symbols: this package does not depend on Nest.
 export const AGENT_REPOSITORY = Symbol('library.AgentRepository');
 export const SKILL_REPOSITORY = Symbol('library.SkillRepository');
+export const BLOCK_REPOSITORY = Symbol('library.BlockRepository');
 export const LIBRARY_WORKSPACES = Symbol('library.Workspaces');

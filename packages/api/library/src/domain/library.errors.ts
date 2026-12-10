@@ -24,12 +24,12 @@ export class SkillNotFound extends DomainError {
     }
 }
 
-/** Only an Owner or an Admin may create, edit or delete agents and skills. */
+/** Only an Owner or an Admin may create, edit or delete agents, skills and blocks. */
 export class NotAllowedToEditLibrary extends DomainError {
     override readonly name = 'NotAllowedToEditLibrary';
 
     constructor() {
-        super('Only an Owner or an Admin may change agents and skills.');
+        super('Only an Owner or an Admin may change agents, skills and blocks.');
     }
 }
 
@@ -60,5 +60,35 @@ export class ConcurrencyError extends DomainError {
 
     constructor() {
         super('It was changed by someone else; load it again and retry.');
+    }
+}
+
+/**
+ * The block is unknown, belongs to another workspace, or the caller is not a member of the
+ * workspace: one answer for all three, so a refusal does not tell that a workspace exists.
+ */
+export class BlockNotFound extends DomainError {
+    override readonly name = 'BlockNotFound';
+
+    constructor() {
+        super('The block was not found.');
+    }
+}
+
+/** The agent lists a block the workspace does not have as a tool. */
+export class UnknownBlock extends DomainError {
+    override readonly name = 'UnknownBlock';
+
+    constructor() {
+        super('The agent lists a block the workspace does not have.');
+    }
+}
+
+/** A save would turn the block into the other kind; a block keeps the kind it was made with. */
+export class BlockKindChanged extends DomainError {
+    override readonly name = 'BlockKindChanged';
+
+    constructor() {
+        super('A block keeps its kind.');
     }
 }

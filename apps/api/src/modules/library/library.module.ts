@@ -2,22 +2,30 @@ import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
     AGENT_REPOSITORY,
+    BLOCK_REPOSITORY,
     CreateAgent,
+    CreateBlock,
     CreateSkill,
     DeleteAgent,
+    DeleteBlock,
     DeleteSkill,
     DrizzleAgentRepository,
+    DrizzleBlockRepository,
     DrizzleSkillRepository,
     GetAgent,
+    GetBlock,
     GetSkill,
     LIBRARY_WORKSPACES,
     ListAgents,
+    ListBlocks,
     ListSkills,
     SKILL_REPOSITORY,
     UpdateAgent,
+    UpdateBlock,
     UpdateSkill,
     WorkspaceRolesAcl,
     type AgentRepository,
+    type BlockRepository,
     type SkillRepository,
     type Workspaces,
 } from '@landed/library';
@@ -27,21 +35,28 @@ import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middlew
 import { CLOCK, DATABASE, IDS } from '../../common/tokens';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { AgentsController } from './http/agents.controller';
+import { BlocksController } from './http/blocks.controller';
 import { SkillsController } from './http/skills.controller';
 
 /**
- * Wires the library context: a workspace's agents and skills over HTTP (JSON bodies only).
+ * Wires the library context: a workspace's agents, skills and blocks over HTTP (JSON bodies
+ * only).
  * Every member reads them; the role that may change them is read through workspace's public
  * API.
  */
 @Module({
     imports: [WorkspaceModule],
-    controllers: [AgentsController, SkillsController],
+    controllers: [AgentsController, SkillsController, BlocksController],
     providers: [
         {
             provide: AGENT_REPOSITORY,
             inject: [DATABASE],
             useFactory: (db: NodePgDatabase) => new DrizzleAgentRepository(db),
+        },
+        {
+            provide: BLOCK_REPOSITORY,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleBlockRepository(db),
         },
         {
             provide: SKILL_REPOSITORY,
@@ -67,24 +82,39 @@ import { SkillsController } from './http/skills.controller';
         },
         {
             provide: CreateAgent,
-            inject: [AGENT_REPOSITORY, SKILL_REPOSITORY, LIBRARY_WORKSPACES, IDS, CLOCK],
+            inject: [
+                AGENT_REPOSITORY,
+                SKILL_REPOSITORY,
+                BLOCK_REPOSITORY,
+                LIBRARY_WORKSPACES,
+                IDS,
+                CLOCK,
+            ],
             useFactory: (
                 agents: AgentRepository,
                 skills: SkillRepository,
+                blocks: BlockRepository,
                 workspaces: Workspaces,
                 ids: IdGenerator,
                 clock: Clock,
-            ) => new CreateAgent({ agents, skills, workspaces, ids, clock }),
+            ) => new CreateAgent({ agents, skills, blocks, workspaces, ids, clock }),
         },
         {
             provide: UpdateAgent,
-            inject: [AGENT_REPOSITORY, SKILL_REPOSITORY, LIBRARY_WORKSPACES, CLOCK],
+            inject: [
+                AGENT_REPOSITORY,
+                SKILL_REPOSITORY,
+                BLOCK_REPOSITORY,
+                LIBRARY_WORKSPACES,
+                CLOCK,
+            ],
             useFactory: (
                 agents: AgentRepository,
                 skills: SkillRepository,
+                blocks: BlockRepository,
                 workspaces: Workspaces,
                 clock: Clock,
-            ) => new UpdateAgent({ agents, skills, workspaces, clock }),
+            ) => new UpdateAgent({ agents, skills, blocks, workspaces, clock }),
         },
         {
             provide: DeleteAgent,
@@ -130,10 +160,50 @@ import { SkillsController } from './http/skills.controller';
                 clock: Clock,
             ) => new DeleteSkill({ skills, agents, workspaces, clock }),
         },
+        {
+            provide: ListBlocks,
+            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES],
+            useFactory: (blocks: BlockRepository, workspaces: Workspaces) =>
+                new ListBlocks({ blocks, workspaces }),
+        },
+        {
+            provide: GetBlock,
+            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES],
+            useFactory: (blocks: BlockRepository, workspaces: Workspaces) =>
+                new GetBlock({ blocks, workspaces }),
+        },
+        {
+            provide: CreateBlock,
+            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES, IDS, CLOCK],
+            useFactory: (
+                blocks: BlockRepository,
+                workspaces: Workspaces,
+                ids: IdGenerator,
+                clock: Clock,
+            ) => new CreateBlock({ blocks, workspaces, ids, clock }),
+        },
+        {
+            provide: UpdateBlock,
+            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES, CLOCK],
+            useFactory: (blocks: BlockRepository, workspaces: Workspaces, clock: Clock) =>
+                new UpdateBlock({ blocks, workspaces, clock }),
+        },
+        {
+            provide: DeleteBlock,
+            inject: [BLOCK_REPOSITORY, AGENT_REPOSITORY, LIBRARY_WORKSPACES, CLOCK],
+            useFactory: (
+                blocks: BlockRepository,
+                agents: AgentRepository,
+                workspaces: Workspaces,
+                clock: Clock,
+            ) => new DeleteBlock({ blocks, agents, workspaces, clock }),
+        },
     ],
 })
 export class LibraryModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {
-        consumer.apply(JsonBodyOnlyMiddleware).forRoutes(AgentsController, SkillsController);
+        consumer
+            .apply(JsonBodyOnlyMiddleware)
+            .forRoutes(AgentsController, SkillsController, BlocksController);
     }
 }

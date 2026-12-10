@@ -5,12 +5,18 @@ import { z } from 'zod';
  * `AgentNotFound` and `SkillNotFound` (404) for one the workspace does not have, or a caller
  * who is not its member; `SkillFolderTaken` (409) for a folder name another skill of the
  * workspace has; `UnknownSkill` (422) for an agent that lists a skill the workspace does not
- * have. A Member who asks to change either is refused with `NotAllowedForRole` (403).
+ * have; `BlockNotFound` (404) like the others; `UnknownBlock` (422) for an agent that lists a
+ * block the workspace does not have as a tool; `BlockKindChanged` (422) for a save of a block
+ * as the other kind. A Member who asks to change any of them is refused with
+ * `NotAllowedForRole` (403).
  */
 export const LibraryErrorCode = z.enum([
     'AgentNotFound',
     'SkillNotFound',
     'SkillFolderTaken',
     'UnknownSkill',
+    'BlockNotFound',
+    'UnknownBlock',
+    'BlockKindChanged',
 ]);
 export type LibraryErrorCode = z.infer<typeof LibraryErrorCode>;

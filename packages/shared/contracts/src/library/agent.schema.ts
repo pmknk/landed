@@ -74,8 +74,8 @@ export const AgentSettings = z.object({
     sites: z.array(SiteHost).max(MAX_AGENT_LIST_LENGTH),
     /** Whether it may start helper agents, which get the same rights and limits. */
     subAgents: z.boolean(),
-    /** The ids of the blocks it may call as tools. Blocks do not exist yet: always empty. */
-    tools: z.array(z.string().trim().min(1).max(100)).max(MAX_AGENT_LIST_LENGTH),
+    /** The workspace's blocks it may call as tools, by id. */
+    tools: z.array(z.uuid()).max(MAX_AGENT_LIST_LENGTH),
     /** The workspace's skills it can use, by id. */
     skillIds: z.array(z.uuid()).max(MAX_AGENT_LIST_LENGTH),
     /** Whether it also uses the skills in the project repository's `.claude/skills`. */

@@ -3,6 +3,8 @@ export * from './workspace/workspace.schema';
 export * from './worker/worker.schema';
 export * from './library/agent.schema';
 export * from './library/agent-templates';
+export * from './library/block.schema';
 export * from './library/claude-command';
+export * from './library/curl-import';
 export * from './library/library.errors';
 export * from './library/skill.schema';

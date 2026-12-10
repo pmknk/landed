@@ -1,4 +1,11 @@
-import type { SkillFile } from '@landed/contracts';
+import type {
+    BlockInput,
+    BlockScript,
+    HttpOutput,
+    HttpRequest,
+    ScriptOutput,
+    SkillFile,
+} from '@landed/contracts';
 import {
     boolean,
     index,
@@ -12,7 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 // The library context's tables only. No foreign key to workspace's workspaces: a context never
-// reads another's tables, so an agent's or skill's workspace is trusted as given. Every instant
+// reads another's tables, so an agent's, skill's or block's workspace is trusted as given. Every instant
 // is stored with its time zone and to the millisecond. Short lists are kept as JSON arrays.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
@@ -75,4 +82,30 @@ export const skills = pgTable(
             table.folderName,
         ),
     ],
+);
+
+/**
+ * A workspace's blocks. What a kind sets (an HTTP block's request, a script block's script) is
+ * kept as JSON in `config`, the inputs and outputs too; secrets are only named there.
+ */
+export const blocks = pgTable(
+    'blocks',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        name: text('name').notNull(),
+        description: text('description').notNull(),
+        /** `http` or `script`. */
+        kind: text('kind').notNull(),
+        inputs: jsonb('inputs').$type<BlockInput[]>().notNull(),
+        /** The outputs a person added; the built-in `failed` one is not stored. */
+        outputs: jsonb('outputs').$type<(HttpOutput | ScriptOutput)[]>().notNull(),
+        /** An HTTP block's request or a script block's script. */
+        config: jsonb('config').$type<HttpRequest | BlockScript>().notNull(),
+        usableAsTool: boolean('usable_as_tool').notNull(),
+        version: integer('version').notNull(),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [index('blocks_workspace_id_idx').on(table.workspaceId)],
 );

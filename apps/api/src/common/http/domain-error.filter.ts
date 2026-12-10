@@ -90,7 +90,7 @@ export const DOMAIN_ERROR_ANSWERS = {
     // An agent or a skill the workspace does not have, or a caller who is not its member.
     AgentNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.AgentNotFound },
     SkillNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.SkillNotFound },
-    // A Member asked to change an agent or a skill: only an Owner or an Admin may.
+    // A Member asked to change an agent, a skill or a block: only an Owner or an Admin may.
     NotAllowedToEditLibrary: {
         status: HttpStatus.FORBIDDEN,
         code: WorkspaceErrorCode.enum.NotAllowedForRole,
@@ -101,6 +101,18 @@ export const DOMAIN_ERROR_ANSWERS = {
     UnknownSkill: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: LibraryErrorCode.enum.UnknownSkill,
+    },
+    // A block the workspace does not have, or a caller who is not its member.
+    BlockNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.BlockNotFound },
+    // An agent that lists a block the workspace does not have as a tool.
+    UnknownBlock: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.UnknownBlock,
+    },
+    // A save that would turn a block into the other kind.
+    BlockKindChanged: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.BlockKindChanged,
     },
     // A save that lost a race the use case did not settle itself: the client may retry.
     ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },
