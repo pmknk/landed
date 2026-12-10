@@ -34,6 +34,8 @@
         "label": "Workspace",
         "home": "Home",
         "projects": "Projects",
+        "agents": "Agents",
+        "skills": "Skills",
         "workers": "Workers",
         "settings": "Settings",
         "menu": "Menu",

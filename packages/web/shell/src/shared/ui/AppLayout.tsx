@@ -1,6 +1,8 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import { Button, Theme, ThemePreference, useTheme } from '@landed/design-system';
 import {
+    BookOpen,
+    Bot,
     ChevronsUpDown,
     FolderGit2,
     House,
@@ -21,6 +23,7 @@ import { CommandPalette, type CommandTarget } from './CommandPalette';
 import { MainLandmark } from './MainLandmark';
 import { navigationCurrent } from './navigation-current';
 import { NavigationLink, NavigationMark } from './NavigationLink';
+import { PageBreadcrumbProvider } from './page-breadcrumb';
 
 /** A level of the breadcrumb after the workspace: its label, linking to `to` unless it is the last. */
 export interface BreadcrumbLevel {
@@ -58,6 +61,8 @@ export interface AppLayoutProps {
 const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Home]: House,
     [WorkspacePath.Projects]: FolderGit2,
+    [WorkspacePath.Agents]: Bot,
+    [WorkspacePath.Skills]: BookOpen,
     [WorkspacePath.Workers]: Monitor,
     [WorkspacePath.Settings]: Settings,
 };
@@ -91,11 +96,12 @@ const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleU
 
 /**
  * The workspace frame, on the `surface` ground: the workspace navigation — the workspace's tile
- * and name, "Search or jump to…" (⌘K / Ctrl+K), the "Workspace" group (Home, Projects, Workers,
- * Settings, the shown one marked `aria-current="page"`, Projects, Workers and Settings also on
- * the pages below them) and the account menu at the bottom —, a 48px top bar with the
- * breadcrumb "<workspace> / <page>" (the page from `WORKSPACE_PAGES` by the current path, or the
- * `breadcrumb` trail), every level but the last a link, and the theme switch; and the page in
+ * and name, "Search or jump to…" (⌘K / Ctrl+K), the "Workspace" group (Home, Projects, Agents,
+ * Skills, Workers, Settings, the shown one marked `aria-current="page"`, every one but Home also
+ * on the pages below them) and the account menu at the bottom —, a 48px top bar with the
+ * breadcrumb "<workspace> / <page>" (the `breadcrumb` trail, else the one the shown page sets
+ * with `usePageBreadcrumb`, else the page from `WORKSPACE_PAGES` the current path is or is
+ * below), every level but the last a link, and the theme switch; and the page in
  * a bordered panel holding the page's only `main`, entering anew on each path. Below 820 CSS px
  * the navigation is hidden behind "Menu", at the start of the top bar, and, opened, sits
  * between the bar and the page. Presentational: the route passes what it shows and fills
@@ -117,6 +123,7 @@ export function AppLayout({
     const navigationId = useId();
     const [open, setOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
+    const [pageTrail, setPageTrail] = useState<readonly BreadcrumbLevel[] | undefined>();
     const pathname = useRouterState({ select: (state) => state.location.pathname });
 
     // ⌘K / Ctrl+K opens "Search or jump to…" from anywhere in the workspace.
@@ -135,9 +142,14 @@ export function AppLayout({
     useEffect(() => setOpen(false), [pathname]);
 
     const shownPath = pathname.replace(/\/+$/, '') || WorkspacePath.Home;
-    const page = WORKSPACE_PAGES.find(({ path }) => path === shownPath);
+    // The workspace page shown, or the one the shown page is below (`/agents/…`).
+    const page =
+        WORKSPACE_PAGES.find(({ path }) => path === shownPath) ??
+        WORKSPACE_PAGES.find(
+            ({ path }) => path !== WorkspacePath.Home && navigationCurrent(shownPath, path),
+        );
     const trail: readonly BreadcrumbLevel[] =
-        breadcrumb ?? (page ? [{ label: t(page.label), to: page.path }] : []);
+        breadcrumb ?? pageTrail ?? (page ? [{ label: t(page.label), to: page.path }] : []);
 
     // Everything the navigation links to, for "Search or jump to…".
     const commandTargets = useMemo<CommandTarget[]>(
@@ -287,7 +299,9 @@ export function AppLayout({
             <MainLandmark className="col-span-2 row-start-3 min-w-0 rounded-[0.875rem] border border-line bg-background p-4 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-2 min-[51.25rem]:row-start-2 min-[51.25rem]:mb-2 min-[51.25rem]:me-2 min-[51.25rem]:px-8 min-[51.25rem]:pt-7 min-[51.25rem]:pb-10">
                 {/* Keyed by the path, so each page arrives with its entrance (motion.css). */}
                 <div key={pathname} className="m-page">
-                    {children}
+                    <PageBreadcrumbProvider onChange={setPageTrail}>
+                        {children}
+                    </PageBreadcrumbProvider>
                 </div>
             </MainLandmark>
             <CommandPalette

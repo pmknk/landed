@@ -45,5 +45,6 @@ export {
 export { MainLandmark } from './shared/ui/MainLandmark';
 export { PageFooter, type PageFooterProps } from './shared/ui/PageFooter';
 export { PageHeader, type PageHeaderProps } from './shared/ui/PageHeader';
+export { usePageBreadcrumb } from './shared/ui/page-breadcrumb';
 export { TranslatedThemeToggle } from './shared/ui/TranslatedThemeToggle';
 export { rootRouteOptions } from './app/layout/root-route-options';
