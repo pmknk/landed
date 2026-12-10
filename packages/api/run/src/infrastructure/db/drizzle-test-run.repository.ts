@@ -1,5 +1,6 @@
 import {
     CreateTestRunInput,
+    FolderPick,
     McpToolInfo,
     OutputData,
     RunEvent,
@@ -28,6 +29,7 @@ const StoredResult = z.object({
             turns: z.number().int().nullable(),
             picks: z.array(SkillPick).nullable(),
             tools: z.array(McpToolInfo).nullable(),
+            folderPick: FolderPick.nullable().default(null),
         })
         .nullable(),
 });

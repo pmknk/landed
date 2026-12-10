@@ -33,5 +33,6 @@ export function testRunViewOf(testRun: TestRun, job: Job | null): TestRunView {
         events: [...testRun.events],
         picks: result?.picks === null || result === null ? null : [...result.picks],
         tools: result?.tools === null || result === null ? null : [...result.tools],
+        folderPick: result?.folderPick ?? null,
     };
 }

@@ -30,7 +30,8 @@ export const testBranchOf = (testRunId: string): string => `landed/test-${testRu
 
 /**
  * Any member runs a test on a worker of the workspace that is online: a block with inputs, an
- * agent with a task, a skill's pick test or an MCP server's tool list. It runs in a temporary
+ * agent with a task, a skill's pick test, an MCP server's tool list, or the worker's folder
+ * dialog ("Choose folder"). It runs in a temporary
  * folder, or in a throwaway worktree of the project chosen, and never on a ticket's branch. A
  * worker that is not online is refused with `WorkerOffline`.
  */
@@ -108,7 +109,10 @@ export class CreateTestRun {
         return testRunViewOf(testRun, job);
     }
 
-    /** The job the worker gets: a block, an agent, a skill's pick test or a tool list. */
+    /**
+     * The job the worker gets: a block, an agent, a skill's pick test, a tool list or a folder
+     * dialog.
+     */
     private async payloadOf(
         input: { userId: string; workspaceId: string },
         request: CreateTestRunInput,
@@ -133,7 +137,12 @@ export class CreateTestRun {
         };
         const testRun = {
             id: at.testRunId,
-            folder: at.project === null ? ('temp' as const) : ('project' as const),
+            folder:
+                request.kind === TestRunKind.enum.pickFolder
+                    ? ('none' as const)
+                    : at.project === null
+                      ? ('temp' as const)
+                      : ('project' as const),
             skill: null,
             tasks: [],
             server: null,
@@ -228,6 +237,14 @@ export class CreateTestRun {
                     node: { id: 'test', title: request.server.name },
                     inputs: {},
                     testRun: { ...testRun, server: request.server },
+                };
+            case TestRunKind.enum.pickFolder:
+                return {
+                    ...common,
+                    kind: JobKind.enum.pickFolder,
+                    node: { id: 'test', title: 'Choose folder' },
+                    inputs: {},
+                    testRun,
                 };
         }
     }

@@ -1,4 +1,4 @@
-import { McpToolInfo, SkillPick, type OutputData } from '@landed/contracts';
+import { FolderPick, McpToolInfo, SkillPick, type OutputData } from '@landed/contracts';
 import { z } from 'zod';
 import type { Job } from '../../domain/job/job.aggregate';
 import type { RunScope } from '../../domain/ports/run-transaction';
@@ -26,16 +26,19 @@ const Picks = z.array(SkillPick);
 const Tools = z.array(McpToolInfo);
 
 /**
- * What a test job finished with: a skill's pick test reports its picks, and a tool list its
- * tools, in the finish's data; any other job its output's fields.
+ * What a test job finished with: a skill's pick test reports its picks, a tool list its tools
+ * and a folder dialog its `folderPick`, in the finish's data; any other job its output's
+ * fields.
  */
 export function finishedWith(output: string, data: OutputData) {
     const picks = Picks.safeParse(data['picks']);
     const tools = Tools.safeParse(data['tools']);
+    const folderPick = FolderPick.safeParse(data['folderPick']);
     return {
         output,
         data,
         picks: picks.success ? picks.data : null,
         tools: tools.success ? tools.data : null,
+        folderPick: folderPick.success ? folderPick.data : null,
     };
 }

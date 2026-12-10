@@ -7,6 +7,7 @@ export {
     StartChildRun,
     StopChildRun,
 } from './application/child-runs/child-runs.use-cases';
+export { CancelTestRun } from './application/test-runs/cancel-test-run.use-case';
 export { CreateTestRun } from './application/test-runs/create-test-run.use-case';
 export { GetTestRun } from './application/test-runs/get-test-run.query';
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';

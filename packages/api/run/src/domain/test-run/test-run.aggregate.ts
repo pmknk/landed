@@ -3,6 +3,7 @@ import {
     MAX_RUN_EVENTS,
     TestRunState,
     type CreateTestRunInput,
+    type FolderPick,
     type McpToolInfo,
     type OutputData,
     type RunEvent,
@@ -19,6 +20,7 @@ export interface TestRunResult {
     readonly turns: number | null;
     readonly picks: readonly SkillPick[] | null;
     readonly tools: readonly McpToolInfo[] | null;
+    readonly folderPick: FolderPick | null;
 }
 
 /** Everything a test run holds, as it is stored. */
@@ -48,6 +50,7 @@ const emptyResult: TestRunResult = {
     turns: null,
     picks: null,
     tools: null,
+    folderPick: null,
 };
 
 /**
@@ -146,6 +149,11 @@ export class TestRun {
     /** Its job failed. */
     fail(result: Partial<TestRunResult>, now: Date): void {
         this.end(TestRunState.enum.failed, result, now);
+    }
+
+    /** A person stopped it before it was over. */
+    cancel(now: Date): void {
+        this.end(TestRunState.enum.cancelled, {}, now);
     }
 
     /** Its worker stopped reporting on its job. */

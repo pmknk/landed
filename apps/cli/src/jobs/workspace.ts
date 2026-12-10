@@ -23,7 +23,7 @@ import { childEnv } from '../shared/child-process';
 //
 // A test run never touches a ticket's branch: it runs in a new temporary folder, or in a
 // throwaway ticket folder `tickets/test-<id>/` on `landed/test-<id>` branches, and both are
-// removed (the branches deleted) once its job is over.
+// removed (the branches deleted) once its job is over. A folder dialog works in no folder.
 
 const run = promisify(execFile);
 
@@ -156,6 +156,10 @@ export async function prepareWorkspace(
     job: Pick<WorkerJob, 'project' | 'branch' | 'testRun'>,
     log: (line: string) => void,
 ): Promise<Workspace> {
+    if (job.testRun?.folder === 'none') {
+        // A folder dialog works in no folder.
+        return { ticketDir: homedir(), repos: [], cwd: homedir(), created: false, dispose: keep };
+    }
     if (job.project === null) return temporaryWorkspace(log);
     const branch = job.branch;
     if (!/^landed\/[A-Za-z0-9._-]+$/.test(branch)) {

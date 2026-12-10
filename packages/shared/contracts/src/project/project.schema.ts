@@ -287,7 +287,7 @@ export type RepositoryInUseBody = z.infer<typeof RepositoryInUseBody>;
  * for a project the workspace does not have, or a caller who is not its member;
  * `ProjectKeyTaken` (409) for a key another project of the workspace has; `UnknownWorker`
  * (422) for a worker the workspace does not have; `RepositoryInUse` (409, with `uses`) for a
- * save that removes a repository a block of the pipeline names. A Member who asks to change a
+ * save that removes or renames a repository a block of the pipeline names. A Member who asks to change a
  * project is refused with `NotAllowedForRole` (403), and a save on a stale version with
  * `Conflict` (409).
  */

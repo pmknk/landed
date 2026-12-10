@@ -17,8 +17,12 @@ import { OutputData, RunEvent } from './ticket.schema';
 // worktree of a project (an agent's on a `landed/test-<id>` branch, deleted afterwards), and
 // never touches a ticket's branch. The web app polls it until it is over.
 //
-//   POST /api/workspaces/:workspaceId/test-runs       CreateTestRunInput → 201 TestRun
-//   GET  /api/workspaces/:workspaceId/test-runs/:id   → 200 TestRun
+// "Choose folder" (`pickFolder`) is a test run too: the worker opens its own machine's folder
+// dialog, then tells what the person picked (`folderPick`). It runs in no folder at all.
+//
+//   POST /api/workspaces/:workspaceId/test-runs              CreateTestRunInput → 201 TestRun
+//   GET  /api/workspaces/:workspaceId/test-runs/:id          → 200 TestRun
+//   POST /api/workspaces/:workspaceId/test-runs/:id/cancel   → 200 TestRun (stops its job)
 //
 // Schemas set no messages: every refusal is identified by its zod issue code, path and params.
 
@@ -36,11 +40,15 @@ export const SKILL_PICK_MAX_TURNS = 2;
 /** The model a skill's pick test runs on. */
 export const SKILL_PICK_MODEL = 'haiku';
 
+/** How long the worker's folder dialog waits for a person, in seconds. */
+export const PICK_FOLDER_TIMEOUT_SECONDS = 5 * 60;
+
 /**
  * What is tested: a block (HTTP, script or MCP) with inputs, an agent with a task, whether
- * agents pick a skill for a few tasks, or the tools an MCP server has.
+ * agents pick a skill for a few tasks, or the tools an MCP server has; or `pickFolder`, a
+ * folder chosen in the worker's own folder dialog.
  */
-export const TestRunKind = z.enum(['block', 'agent', 'skillPick', 'listTools']);
+export const TestRunKind = z.enum(['block', 'agent', 'skillPick', 'listTools', 'pickFolder']);
 export type TestRunKind = z.infer<typeof TestRunKind>;
 
 /** Where a test run is: as its job is. */
@@ -102,6 +110,12 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         ...where,
         server: McpServer,
     }),
+    z.object({
+        kind: z.literal(TestRunKind.enum.pickFolder),
+        workerId: WorkerId,
+        /** A folder is picked before a project has one: never in a project's folder. */
+        projectId: z.null().default(null),
+    }),
 ]);
 export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;
 
@@ -120,6 +134,42 @@ export const McpToolInfo = z.object({
     inputSchema: z.record(z.string(), z.json()),
 });
 export type McpToolInfo = z.infer<typeof McpToolInfo>;
+
+/**
+ * How a folder dialog ended: a folder `picked`; `cancelled` by the person (or by Landed);
+ * `noDisplay` when the worker has no screen or no dialog program to show it with; `timedOut`
+ * after `PICK_FOLDER_TIMEOUT_SECONDS` without an answer.
+ */
+export const FolderPickOutcome = z.enum(['picked', 'cancelled', 'noDisplay', 'timedOut']);
+export type FolderPickOutcome = z.infer<typeof FolderPickOutcome>;
+
+/** A folder the person picked, as the worker found it. */
+export const PickedFolder = z.object({
+    /** Its absolute path on the worker, without a trailing separator. */
+    path: z.string().min(1),
+    /** Its last name (`payments-api`). */
+    name: z.string(),
+    /** Whether it is the root of a Git repository. */
+    gitRepo: z.boolean(),
+    /**
+     * When it is inside a Git repository but not its root: the repository's root, to offer
+     * instead. Null otherwise.
+     */
+    repoRoot: z.string().nullable(),
+    /**
+     * The repository's main branch: `origin/HEAD`'s branch when set, else `main` or `master`
+     * when there, else the current branch. Null outside a repository.
+     */
+    mainBranch: z.string().nullable(),
+});
+export type PickedFolder = z.infer<typeof PickedFolder>;
+
+/** What a "Choose folder" ended with: the folder only when one was picked. */
+export const FolderPick = z.object({
+    outcome: FolderPickOutcome,
+    folder: PickedFolder.nullable(),
+});
+export type FolderPick = z.infer<typeof FolderPick>;
 
 /** The output a test run's job finishes with. */
 export const TEST_RUN_DONE_OUTPUT = 'done';
@@ -151,6 +201,8 @@ export const TestRun = z.object({
     picks: z.array(SkillPick).nullable(),
     /** Tool lists: the server's tools. */
     tools: z.array(McpToolInfo).nullable(),
+    /** Folder dialogs: what the person picked. */
+    folderPick: FolderPick.nullable().default(null),
 });
 export type TestRun = z.infer<typeof TestRun>;
 

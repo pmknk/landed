@@ -27,12 +27,27 @@ export const WORKER_OFFLINE_AFTER_SECONDS = 3 * WORKER_HEARTBEAT_SECONDS;
 /** What a worker tells about the machine it runs on. Free text, shown as is. */
 export const WorkerHost = z.object({
     hostname: z.string().trim().min(1).max(255),
-    /** E.g. `darwin arm64`, `linux x64`. */
+    /**
+     * The worker's platform and architecture as Node.js names them (`process.platform`, then
+     * `process.arch`): e.g. `darwin arm64`, `linux x64`, `win32 x64`. `workerPlatformOf` reads
+     * the platform from it.
+     */
     os: z.string().trim().min(1).max(100),
     /** The worker's own version. */
     version: z.string().trim().min(1).max(50),
 });
 export type WorkerHost = z.infer<typeof WorkerHost>;
+
+/** The platforms a worker tells apart, e.g. to call its folder dialog Finder on macOS. */
+export const WorkerPlatform = z.enum(['darwin', 'linux', 'win32']);
+export type WorkerPlatform = z.infer<typeof WorkerPlatform>;
+
+/** The worker's platform, from its last hello; null before one, or for another platform. */
+export function workerPlatformOf(host: WorkerHost | null): WorkerPlatform | null {
+    const first = host?.os.split(/\s+/)[0] ?? '';
+    const parsed = WorkerPlatform.safeParse(first);
+    return parsed.success ? parsed.data : null;
+}
 
 /** One worker of a workspace, as the web app lists it. Never carries its token. */
 export const WorkerSummary = z.object({

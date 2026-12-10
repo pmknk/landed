@@ -8,6 +8,7 @@ import {
     type Milestone,
 } from '../library/agent.schema';
 import { FAILED_OUTPUT_KEY, type BlockKind } from '../library/block.schema';
+import { parseConditionExpression, type ConditionAst } from '../run/condition-expression';
 import type { BlockInput, SubPipelineOutput } from '../library/block.schema';
 import {
     DEFAULT_PIPELINE_LOOPS,
@@ -234,7 +235,47 @@ export interface NodeRepositoryUse {
     readonly nodeTitle: string;
 }
 
-/** The repositories the blocks of a map name, by block, each key once per block. */
+/**
+ * The repository keys an expression names: the strings it asks a list of repositories about
+ * (`@Ticket.changedRepos contains "web"`, `@Ticket.repos contains "api"`). None when it does
+ * not parse.
+ */
+export function repositoryKeysInExpression(expression: string): string[] {
+    let ast: ConditionAst;
+    try {
+        ast = parseConditionExpression(expression);
+    } catch {
+        return [];
+    }
+    const keys: string[] = [];
+    const isRepoList = (node: ConditionAst): boolean =>
+        node.type === 'ref' && (node.field === CHANGED_REPOS_FIELD || node.field === 'repos');
+    const walk = (node: ConditionAst): void => {
+        if (node.type === 'not') walk(node.operand);
+        if (node.type === 'and' || node.type === 'or') {
+            walk(node.left);
+            walk(node.right);
+        }
+        if (node.type !== 'compare') return;
+        if (
+            node.operator === 'contains' &&
+            isRepoList(node.left) &&
+            node.right.type === 'literal' &&
+            typeof node.right.value === 'string'
+        ) {
+            keys.push(node.right.value);
+        }
+        walk(node.left);
+        walk(node.right);
+    };
+    walk(ast);
+    return keys;
+}
+
+/**
+ * The repositories the blocks of a map name, by block, each key once per block: an agent's
+ * repositories, a script's "Run in repository", and the keys a condition asks about.
+ */
 export function repositoryUsesOf(graph: PipelineGraph): NodeRepositoryUse[] {
     return graph.nodes.flatMap((node): NodeRepositoryUse[] => {
         const of = (keys: readonly string[], title: string) =>
@@ -252,6 +293,10 @@ export function repositoryUsesOf(graph: PipelineGraph): NodeRepositoryUse[] {
             node.repository !== TICKET_FOLDER
         ) {
             return of([node.repository], node.title);
+        }
+        if (node.kind === PipelineNodeKind.enum.condition) {
+            const expressions = [node.expression, ...node.branches.map((b) => b.expression)];
+            return of(expressions.flatMap(repositoryKeysInExpression), node.title);
         }
         return [];
     });

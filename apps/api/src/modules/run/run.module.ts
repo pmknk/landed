@@ -12,6 +12,7 @@ import {
     AskQuestion,
     ClaimJob,
     CreateTask,
+    CancelTestRun,
     CreateTestRun,
     CreateTicket,
     DeleteDraft,
@@ -207,6 +208,12 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
             inject: [RUN_TRANSACTION, RUN_PEOPLE],
             useFactory: (transaction: RunTransaction, people: People) =>
                 new GetTestRun({ transaction, people }),
+        },
+        {
+            provide: CancelTestRun,
+            inject: [RUN_TRANSACTION, RUN_PEOPLE, CLOCK],
+            useFactory: (transaction: RunTransaction, people: People, clock: Clock) =>
+                new CancelTestRun({ transaction, people, clock }),
         },
         ...[StartChildRun, StopChildRun].map((UseCase) => ({
             provide: UseCase,

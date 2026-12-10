@@ -22,6 +22,7 @@ import {
     resolveServer,
     runMcpBlock,
 } from './mcp-block';
+import { runPickFolder } from './pick-folder';
 import { runScriptBlock } from './script-block';
 import { runSkillPick } from './skill-pick';
 import {
@@ -96,7 +97,11 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
 
     const reporter = new JobReporter(api, job.id, mask, job.ticket.key);
     reporter.start();
-    reporter.status(job.testRun === null ? 'Preparing the ticket branch' : 'Preparing the test');
+    if (job.testRun?.folder !== 'none') {
+        reporter.status(
+            job.testRun === null ? 'Preparing the ticket branch' : 'Preparing the test',
+        );
+    }
 
     // The job's state every 5 s and a heartbeat every 30 s; either says when it was stopped.
     const onState = (state: WorkerJobState) => {
@@ -221,6 +226,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     }
     if (job.kind === 'skillPick') return runSkillPick(context, job);
     if (job.kind === 'listTools') return listTools(job, context);
+    if (job.kind === 'pickFolder') return runPickFolder(context);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {

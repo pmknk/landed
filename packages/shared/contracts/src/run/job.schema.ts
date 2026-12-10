@@ -31,7 +31,9 @@ import { OutputData, RepoChange, RunEvent, TicketId } from './ticket.schema';
 // A claim may name a child run (`ClaimJobInput`): it then gets only that run's jobs, which the
 // worker runs while the agent that called the sub-pipeline waits. Test runs (a block, an agent,
 // a skill's pick test or an MCP server's tool list, started from the library) are jobs too:
-// their `testRun` says so, and they belong to no ticket.
+// their `testRun` says so, and they belong to no ticket. So is "Choose folder" (`pickFolder`):
+// the worker shows its machine's folder dialog and finishes with `data.folderPick`, a
+// `FolderPick` (a cancelled pick, or a worker with no display, still finishes).
 //
 // A job of another worker, or one that does not exist, is `404` `JobNotFound`; a report on a
 // job that is over (finished, failed, lost or stopped) is `409` `JobOver`. Secret values never
@@ -66,9 +68,18 @@ export const MAX_JOB_ERROR_LENGTH = 20_000;
 
 /**
  * What a job runs: an agent with `claude -p`, an HTTP, script or MCP block; for test runs also
- * a skill's pick test (`skillPick`) or the tool list of an MCP server (`listTools`).
+ * a skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`) or the
+ * worker's folder dialog (`pickFolder`).
  */
-export const JobKind = z.enum(['agent', 'http', 'script', 'mcp', 'skillPick', 'listTools']);
+export const JobKind = z.enum([
+    'agent',
+    'http',
+    'script',
+    'mcp',
+    'skillPick',
+    'listTools',
+    'pickFolder',
+]);
 export type JobKind = z.infer<typeof JobKind>;
 
 /**
@@ -177,8 +188,11 @@ export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 /** What a test run tests, as its job carries it. */
 export const JobTestRun = z.object({
     id: z.uuid(),
-    /** `temp`: a new temporary folder; `project`: a throwaway worktree of the project. */
-    folder: z.enum(['temp', 'project']),
+    /**
+     * `temp`: a new temporary folder; `project`: a throwaway worktree of the project; `none`:
+     * no folder (a folder dialog).
+     */
+    folder: z.enum(['temp', 'project', 'none']),
     /** `skillPick`: the skill, and the tasks it is tried against. */
     skill: SkillSettings.nullable(),
     tasks: z.array(z.string()),
