@@ -14,7 +14,6 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as AuthenticatedWorkspaceRouteImport } from './routes/_authenticated/_workspace'
 import { Route as AuthenticatedWorkspaceIndexRouteImport } from './routes/_authenticated/_workspace/index'
-import { Route as AuthenticatedWorkspaceProjectsRouteImport } from './routes/_authenticated/_workspace/projects'
 import { Route as AuthenticatedWorkspaceSettingsRouteImport } from './routes/_authenticated/_workspace/settings'
 import { Route as AuthenticatedWorkspaceWorkersRouteImport } from './routes/_authenticated/_workspace/workers'
 import { Route as AuthenticatedOnboardingWorkspaceRouteImport } from './routes/_authenticated/onboarding/workspace'
@@ -22,8 +21,12 @@ import { Route as AuthenticatedWorkspaceAgentsIndexRouteImport } from './routes/
 import { Route as AuthenticatedWorkspaceAgentsAgentIdRouteImport } from './routes/_authenticated/_workspace/agents.$agentId'
 import { Route as AuthenticatedWorkspaceBlocksIndexRouteImport } from './routes/_authenticated/_workspace/blocks.index'
 import { Route as AuthenticatedWorkspaceBlocksBlockIdRouteImport } from './routes/_authenticated/_workspace/blocks.$blockId'
+import { Route as AuthenticatedWorkspaceProjectsIndexRouteImport } from './routes/_authenticated/_workspace/projects.index'
 import { Route as AuthenticatedWorkspaceSkillsIndexRouteImport } from './routes/_authenticated/_workspace/skills.index'
 import { Route as AuthenticatedWorkspaceSkillsSkillIdRouteImport } from './routes/_authenticated/_workspace/skills.$skillId'
+import { Route as AuthenticatedWorkspaceProjectsProjectIdIndexRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.index'
+import { Route as AuthenticatedWorkspaceProjectsProjectIdPipelineRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.pipeline'
+import { Route as AuthenticatedWorkspaceProjectsProjectIdSettingsRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.settings'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -47,12 +50,6 @@ const AuthenticatedWorkspaceIndexRoute =
   AuthenticatedWorkspaceIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => AuthenticatedWorkspaceRoute,
-  } as any)
-const AuthenticatedWorkspaceProjectsRoute =
-  AuthenticatedWorkspaceProjectsRouteImport.update({
-    id: '/projects',
-    path: '/projects',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
 const AuthenticatedWorkspaceSettingsRoute =
@@ -97,6 +94,12 @@ const AuthenticatedWorkspaceBlocksBlockIdRoute =
     path: '/blocks/$blockId',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
+const AuthenticatedWorkspaceProjectsIndexRoute =
+  AuthenticatedWorkspaceProjectsIndexRouteImport.update({
+    id: '/projects/',
+    path: '/projects/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
 const AuthenticatedWorkspaceSkillsIndexRoute =
   AuthenticatedWorkspaceSkillsIndexRouteImport.update({
     id: '/skills/',
@@ -109,12 +112,29 @@ const AuthenticatedWorkspaceSkillsSkillIdRoute =
     path: '/skills/$skillId',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
+const AuthenticatedWorkspaceProjectsProjectIdIndexRoute =
+  AuthenticatedWorkspaceProjectsProjectIdIndexRouteImport.update({
+    id: '/projects/$projectId/',
+    path: '/projects/$projectId/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceProjectsProjectIdPipelineRoute =
+  AuthenticatedWorkspaceProjectsProjectIdPipelineRouteImport.update({
+    id: '/projects/$projectId/pipeline',
+    path: '/projects/$projectId/pipeline',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceProjectsProjectIdSettingsRoute =
+  AuthenticatedWorkspaceProjectsProjectIdSettingsRouteImport.update({
+    id: '/projects/$projectId/settings',
+    path: '/projects/$projectId/settings',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedWorkspaceIndexRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
-  '/projects': typeof AuthenticatedWorkspaceProjectsRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
@@ -123,13 +143,16 @@ export interface FileRoutesByFullPath {
   '/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   '/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/blocks/': typeof AuthenticatedWorkspaceBlocksIndexRoute
+  '/projects/': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/skills/': typeof AuthenticatedWorkspaceSkillsIndexRoute
+  '/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
+  '/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
+  '/projects/$projectId/': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthenticatedWorkspaceIndexRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
-  '/projects': typeof AuthenticatedWorkspaceProjectsRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
@@ -138,7 +161,11 @@ export interface FileRoutesByTo {
   '/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   '/agents': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/blocks': typeof AuthenticatedWorkspaceBlocksIndexRoute
+  '/projects': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/skills': typeof AuthenticatedWorkspaceSkillsIndexRoute
+  '/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
+  '/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
+  '/projects/$projectId': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -146,7 +173,6 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/_authenticated/_workspace': typeof AuthenticatedWorkspaceRouteWithChildren
-  '/_authenticated/_workspace/projects': typeof AuthenticatedWorkspaceProjectsRoute
   '/_authenticated/_workspace/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/_authenticated/_workspace/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/_authenticated/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
@@ -156,7 +182,11 @@ export interface FileRoutesById {
   '/_authenticated/_workspace/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   '/_authenticated/_workspace/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/_authenticated/_workspace/blocks/': typeof AuthenticatedWorkspaceBlocksIndexRoute
+  '/_authenticated/_workspace/projects/': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/_authenticated/_workspace/skills/': typeof AuthenticatedWorkspaceSkillsIndexRoute
+  '/_authenticated/_workspace/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
+  '/_authenticated/_workspace/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
+  '/_authenticated/_workspace/projects/$projectId/': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -164,7 +194,6 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/sign-up'
-    | '/projects'
     | '/settings'
     | '/workers'
     | '/onboarding/workspace'
@@ -173,13 +202,16 @@ export interface FileRouteTypes {
     | '/skills/$skillId'
     | '/agents/'
     | '/blocks/'
+    | '/projects/'
     | '/skills/'
+    | '/projects/$projectId/pipeline'
+    | '/projects/$projectId/settings'
+    | '/projects/$projectId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/sign-in'
     | '/sign-up'
-    | '/projects'
     | '/settings'
     | '/workers'
     | '/onboarding/workspace'
@@ -188,14 +220,17 @@ export interface FileRouteTypes {
     | '/skills/$skillId'
     | '/agents'
     | '/blocks'
+    | '/projects'
     | '/skills'
+    | '/projects/$projectId/pipeline'
+    | '/projects/$projectId/settings'
+    | '/projects/$projectId'
   id:
     | '__root__'
     | '/_authenticated'
     | '/sign-in'
     | '/sign-up'
     | '/_authenticated/_workspace'
-    | '/_authenticated/_workspace/projects'
     | '/_authenticated/_workspace/settings'
     | '/_authenticated/_workspace/workers'
     | '/_authenticated/onboarding/workspace'
@@ -205,7 +240,11 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace/skills/$skillId'
     | '/_authenticated/_workspace/agents/'
     | '/_authenticated/_workspace/blocks/'
+    | '/_authenticated/_workspace/projects/'
     | '/_authenticated/_workspace/skills/'
+    | '/_authenticated/_workspace/projects/$projectId/pipeline'
+    | '/_authenticated/_workspace/projects/$projectId/settings'
+    | '/_authenticated/_workspace/projects/$projectId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -249,13 +288,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedWorkspaceIndexRouteImport
-      parentRoute: typeof AuthenticatedWorkspaceRoute
-    }
-    '/_authenticated/_workspace/projects': {
-      id: '/_authenticated/_workspace/projects'
-      path: '/projects'
-      fullPath: '/projects'
-      preLoaderRoute: typeof AuthenticatedWorkspaceProjectsRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
     '/_authenticated/_workspace/settings': {
@@ -307,6 +339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspaceBlocksBlockIdRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
+    '/_authenticated/_workspace/projects/': {
+      id: '/_authenticated/_workspace/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof AuthenticatedWorkspaceProjectsIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
     '/_authenticated/_workspace/skills/': {
       id: '/_authenticated/_workspace/skills/'
       path: '/skills'
@@ -321,11 +360,31 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspaceSkillsSkillIdRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
+    '/_authenticated/_workspace/projects/$projectId/': {
+      id: '/_authenticated/_workspace/projects/$projectId/'
+      path: '/projects/$projectId'
+      fullPath: '/projects/$projectId/'
+      preLoaderRoute: typeof AuthenticatedWorkspaceProjectsProjectIdIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/projects/$projectId/pipeline': {
+      id: '/_authenticated/_workspace/projects/$projectId/pipeline'
+      path: '/projects/$projectId/pipeline'
+      fullPath: '/projects/$projectId/pipeline'
+      preLoaderRoute: typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/projects/$projectId/settings': {
+      id: '/_authenticated/_workspace/projects/$projectId/settings'
+      path: '/projects/$projectId/settings'
+      fullPath: '/projects/$projectId/settings'
+      preLoaderRoute: typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
   }
 }
 
 interface AuthenticatedWorkspaceRouteChildren {
-  AuthenticatedWorkspaceProjectsRoute: typeof AuthenticatedWorkspaceProjectsRoute
   AuthenticatedWorkspaceSettingsRoute: typeof AuthenticatedWorkspaceSettingsRoute
   AuthenticatedWorkspaceWorkersRoute: typeof AuthenticatedWorkspaceWorkersRoute
   AuthenticatedWorkspaceIndexRoute: typeof AuthenticatedWorkspaceIndexRoute
@@ -334,12 +393,15 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceSkillsSkillIdRoute: typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   AuthenticatedWorkspaceAgentsIndexRoute: typeof AuthenticatedWorkspaceAgentsIndexRoute
   AuthenticatedWorkspaceBlocksIndexRoute: typeof AuthenticatedWorkspaceBlocksIndexRoute
+  AuthenticatedWorkspaceProjectsIndexRoute: typeof AuthenticatedWorkspaceProjectsIndexRoute
   AuthenticatedWorkspaceSkillsIndexRoute: typeof AuthenticatedWorkspaceSkillsIndexRoute
+  AuthenticatedWorkspaceProjectsProjectIdPipelineRoute: typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
+  AuthenticatedWorkspaceProjectsProjectIdSettingsRoute: typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
+  AuthenticatedWorkspaceProjectsProjectIdIndexRoute: typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
 }
 
 const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
   {
-    AuthenticatedWorkspaceProjectsRoute: AuthenticatedWorkspaceProjectsRoute,
     AuthenticatedWorkspaceSettingsRoute: AuthenticatedWorkspaceSettingsRoute,
     AuthenticatedWorkspaceWorkersRoute: AuthenticatedWorkspaceWorkersRoute,
     AuthenticatedWorkspaceIndexRoute: AuthenticatedWorkspaceIndexRoute,
@@ -353,8 +415,16 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceAgentsIndexRoute,
     AuthenticatedWorkspaceBlocksIndexRoute:
       AuthenticatedWorkspaceBlocksIndexRoute,
+    AuthenticatedWorkspaceProjectsIndexRoute:
+      AuthenticatedWorkspaceProjectsIndexRoute,
     AuthenticatedWorkspaceSkillsIndexRoute:
       AuthenticatedWorkspaceSkillsIndexRoute,
+    AuthenticatedWorkspaceProjectsProjectIdPipelineRoute:
+      AuthenticatedWorkspaceProjectsProjectIdPipelineRoute,
+    AuthenticatedWorkspaceProjectsProjectIdSettingsRoute:
+      AuthenticatedWorkspaceProjectsProjectIdSettingsRoute,
+    AuthenticatedWorkspaceProjectsProjectIdIndexRoute:
+      AuthenticatedWorkspaceProjectsProjectIdIndexRoute,
   }
 
 const AuthenticatedWorkspaceRouteWithChildren =

@@ -1,0 +1,137 @@
+{
+    "failed": "That didn't work. Try again.",
+    "readOnly": "Only an Owner or an Admin can add or change projects.",
+    "cancel": "Cancel",
+    "needsWorker": "Needs a worker",
+    "workerStatus": {
+        "waiting": "Waiting",
+        "online": "Online",
+        "offline": "Offline"
+    },
+    "noDescription": "No description",
+    "projects": {
+        "title": "Projects – Landed",
+        "heading": "Projects",
+        "intro": "A project is a repository folder on one of your workers. Each ticket in it runs through the project's pipeline.",
+        "new": "New project",
+        "listLabel": "Projects in {{workspace}}",
+        "worker": "Worker",
+        "folder": "Folder",
+        "empty": {
+            "heading": "No projects yet",
+            "text": "A project is a folder with a Git repository on one of your workers. Landed runs the agents and the commands there; the code stays on the machine.",
+            "noWorkers": "Connect a worker first: a project lives in a folder on one of your workers.",
+            "workers": "Go to Workers"
+        }
+    },
+    "home": {
+        "heading": "Projects",
+        "all": "Go to Projects",
+        "empty": "No projects yet",
+        "text": "A project is a repository folder on one of your workers.",
+        "more_one": "and {{count}} more",
+        "more_other": "and {{count}} more"
+    },
+    "nav": {
+        "heading": "Your projects",
+        "new": "New project",
+        "tickets": "Tickets",
+        "pipeline": "Pipeline",
+        "settings": "Settings"
+    },
+    "newProject": {
+        "title": "New project",
+        "description": "Pick a folder with a Git repository on one of your workers. The agent and the commands run there; code stays on the machine.",
+        "worker": "Worker",
+        "workerPlaceholder": "Pick a worker",
+        "noWorkers": "This workspace has no workers yet. A project lives in a folder on a worker.",
+        "goToWorkers": "Go to Workers",
+        "folder": "Folder on the worker",
+        "folderPlaceholder": "/home/you/code/payments-api",
+        "folderHint": "The absolute path of the repository's folder on that machine.",
+        "checkLater": "Landed checks the folder on the worker when tickets run: that it exists and is a Git repository.",
+        "name": "Name",
+        "key": "Key",
+        "keyHint": "2 to 6 capital letters, the start of each ticket id: {{key}}-1.",
+        "keyHintEmpty": "2 to 6 capital letters, the start of each ticket id, e.g. PAY-1.",
+        "mainBranch": "Main branch",
+        "mainBranchHint": "Tickets start from it and land on it.",
+        "create": "Create project",
+        "created": "{{name}} created"
+    },
+    "project": {
+        "title": "{{name}} – Projects – Landed",
+        "sectionTitle": "{{section}} – {{name}} – Landed",
+        "sections": "Project pages",
+        "key": "Key",
+        "keyLabel": "Key {{key}}",
+        "notFound": "This project doesn't exist, or it was deleted.",
+        "backToProjects": "Back to Projects",
+        "needsWorker": "Its worker was deleted. Pick another worker in Settings before tickets can run.",
+        "openSettings": "Open Settings",
+        "tickets": {
+            "heading": "Tickets",
+            "new": "New ticket",
+            "newUnavailable": "Comes with the pipeline",
+            "empty": "No tickets yet",
+            "emptyText": "Each ticket will run through the project's pipeline, from a spec to a verified deploy."
+        },
+        "pipeline": {
+            "heading": "Pipeline",
+            "intro": "The steps every ticket of {{name}} runs through.",
+            "empty": "The pipeline editor comes next",
+            "emptyText": "You'll arrange the steps here: write a spec, write code, run checks, review, deploy."
+        }
+    },
+    "settings": {
+        "heading": "Settings",
+        "intro": "Where {{name}} lives and how its tickets are named.",
+        "general": "General",
+        "generalText": "The name, key and description everyone sees.",
+        "repository": "Repository",
+        "repositoryText": "The worker and the folder where the agents and the commands run.",
+        "description": "Description",
+        "descriptionHint": "Optional. What this repository is, in a sentence.",
+        "save": "Save changes",
+        "saved": "Project saved",
+        "invalid": "Check the marked fields.",
+        "conflict": "Someone else saved this project while you edited it. Reload to see their change; your edits here are kept until then.",
+        "reload": "Reload",
+        "danger": "Delete project",
+        "dangerText": "Removes the project from Landed. The folder on the worker is left as it is.",
+        "delete": "Delete project",
+        "deleteTitle": "Delete {{name}}?",
+        "deleteText": "The project is removed for everyone in the workspace. Its folder on the worker is not touched.",
+        "deleted": "{{name}} deleted"
+    },
+    "errors": {
+        "name": {
+            "too_small": "Enter a name.",
+            "too_big": "Enter a name of at most 60 characters."
+        },
+        "key": {
+            "too_small": "Enter a key of 2 to 6 capital letters.",
+            "too_big": "Enter a key of at most 6 capital letters.",
+            "invalid_format": "Use only capital letters A to Z.",
+            "taken": "Another project already has this key."
+        },
+        "workerId": {
+            "invalid_format": "Pick a worker.",
+            "unknown": "That worker no longer exists. Pick another one."
+        },
+        "folder": {
+            "too_small": "Enter the folder's path.",
+            "too_big": "Enter a path of at most 1024 characters.",
+            "invalid_format": "Enter an absolute path, starting with / (or C:\\ on Windows).",
+            "custom": "Enter the folder's path without . or .. parts."
+        },
+        "mainBranch": {
+            "too_small": "Enter the main branch.",
+            "too_big": "Enter a branch name of at most 255 characters.",
+            "invalid_format": "Enter a valid Git branch name, such as main."
+        },
+        "description": {
+            "too_big": "Enter a description of at most 500 characters."
+        }
+    }
+}

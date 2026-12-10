@@ -30,6 +30,7 @@
             "@landed/web-shell": ["./packages/web/shell/src/index.ts"],
             "@landed/web-auth": ["./packages/web/auth/src/index.ts"],
             "@landed/web-onboarding": ["./packages/web/onboarding/src/index.ts"],
+            "@landed/web-projects": ["./packages/web/projects/src/index.ts"],
             "@landed/web-library": ["./packages/web/library/src/index.ts"],
             "@landed/web-workers": ["./packages/web/workers/src/index.ts"],
             "@landed/web-workspace": ["./packages/web/workspace/src/index.ts"]

@@ -2,6 +2,7 @@
 import { authMessages } from '@landed/web-auth';
 import { libraryMessages } from '@landed/web-library';
 import { onboardingMessages } from '@landed/web-onboarding';
+import { projectsMessages } from '@landed/web-projects';
 import { commonMessages, type MessageBundle } from '@landed/web-shell';
 import { workersMessages } from '@landed/web-workers';
 import { workspaceMessages } from '@landed/web-workspace';
@@ -13,4 +14,5 @@ export const APP_MESSAGES: readonly MessageBundle[] = [
     workspaceMessages,
     workersMessages,
     libraryMessages,
+    projectsMessages,
 ];

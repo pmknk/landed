@@ -17,25 +17,7 @@
             "afternoon": "Good afternoon",
             "evening": "Good evening"
         },
-        "lead": "Connect a worker, then add a project from one of its repositories.",
-        "projects": {
-            "heading": "Projects",
-            "all": "Go to Projects",
-            "empty": "No projects yet",
-            "text": "A project is a repository Landed works on. Add one from a connected worker."
-        }
-    },
-    "projects": {
-        "title": "Projects – Landed",
-        "heading": "Projects",
-        "subline": "The repositories Landed works on",
-        "add": "Add project",
-        "addUnavailable": "Coming in a later version",
-        "empty": {
-            "heading": "No projects yet",
-            "text": "A project is a repository Landed works on: connect a worker, then add a project from one of its repositories.",
-            "workers": "Go to Workers"
-        }
+        "lead": "Connect a worker, then add a project from one of its repositories."
     },
     "settings": {
         "title": "Workspace settings – Landed",

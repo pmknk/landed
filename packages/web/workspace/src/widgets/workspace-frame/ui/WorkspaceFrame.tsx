@@ -1,6 +1,6 @@
 import { useCurrentSession } from '@landed/web-auth';
 import { useShownWorkspace } from '@landed/web-onboarding';
-import { AppLayout, type BreadcrumbLevel } from '@landed/web-shell';
+import { AppLayout, type BreadcrumbLevel, type NavigationSection } from '@landed/web-shell';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WORKSPACE_NAMESPACE } from '../../../shared/i18n/workspace-messages';
@@ -10,6 +10,8 @@ export interface WorkspaceFrameProps {
     readonly accountActions?: ReactNode;
     /** The breadcrumb after the workspace on a page below a workspace page. */
     readonly breadcrumb?: readonly BreadcrumbLevel[];
+    /** Other domains' sections of the navigation, e.g. web-projects' "Your projects" (ADR 0017). */
+    readonly navigationSections?: readonly NavigationSection[];
     /** The page, drawn in the frame's `main`. */
     readonly children: ReactNode;
 }
@@ -20,7 +22,12 @@ export interface WorkspaceFrameProps {
  * the sidebar as soon as the session is read again. The route has loaded the session; its
  * loading and error states are the route's.
  */
-export function WorkspaceFrame({ accountActions, breadcrumb, children }: WorkspaceFrameProps) {
+export function WorkspaceFrame({
+    accountActions,
+    breadcrumb,
+    navigationSections,
+    children,
+}: WorkspaceFrameProps) {
     const { t } = useTranslation(WORKSPACE_NAMESPACE);
     const { data: session } = useCurrentSession();
     const workspace = useShownWorkspace();
@@ -33,6 +40,7 @@ export function WorkspaceFrame({ accountActions, breadcrumb, children }: Workspa
             userEmail={session.user.email}
             accountActions={accountActions}
             breadcrumb={breadcrumb}
+            navigationSections={navigationSections}
         >
             {children}
         </AppLayout>

@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WORKSPACE_NAMESPACE } from '../../../shared/i18n/workspace-messages';
 import { delay } from '../../../shared/ui/motion';
-import { HomeProjects } from './HomeProjects';
 
 export interface WorkspaceHomePageProps {
     /**
@@ -15,6 +14,8 @@ export interface WorkspaceHomePageProps {
     readonly workerNotice?: ReactNode;
     /** Another domain's "Workers" panel, beside "Projects" (web-workers', ADR 0017). */
     readonly workers?: ReactNode;
+    /** Another domain's "Projects" panel, beside "Workers" (web-projects', ADR 0017). */
+    readonly projects?: ReactNode;
 }
 
 /** The part of the day a greeting names, by the hour. */
@@ -32,11 +33,10 @@ function firstNameOf(name: string): string {
 /**
  * `/`, the workspace home, in the workspace frame's panel: the one `h1` "Welcome to
  * <workspace>" (wrapped, never cut off) with a greeting and what to do first; the worker notice
- * slot; then, side by side when there is room, the workers panel slot and "Projects", empty
- * until projects exist, leading to the Projects page. Its blocks rise in one after another.
+ * slot; then, side by side when there is room, the workers and the projects panel slots. Its blocks rise in one after another.
  * Titled "<workspace> – Landed". The route has loaded the session.
  */
-export function WorkspaceHomePage({ workerNotice, workers }: WorkspaceHomePageProps) {
+export function WorkspaceHomePage({ workerNotice, workers, projects }: WorkspaceHomePageProps) {
     const { t } = useTranslation(WORKSPACE_NAMESPACE);
     const { name } = useShownWorkspace();
     const { data: session } = useCurrentSession();
@@ -64,7 +64,7 @@ export function WorkspaceHomePage({ workerNotice, workers }: WorkspaceHomePagePr
                 style={delay(4)}
             >
                 {workers}
-                <HomeProjects />
+                {projects}
             </div>
         </div>
     );
