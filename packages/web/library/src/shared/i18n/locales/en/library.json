@@ -137,7 +137,14 @@
         "unknownBlock": "A block it lists as a tool was deleted. Remove it and save again.",
         "toolNoDescription": "No description: add one so the agent knows when to call it.",
         "noToolsToAdd": "Every block agents may call is added.",
-        "noToolsYet": "No block can be a tool yet. Make one in Blocks."
+        "noToolsYet": "No block can be a tool yet. Make one in Blocks.",
+        "invalidRule": "A rule or check does not fit its block: check the inputs and that a custom check is a script block.",
+        "milestones": "Milestones",
+        "milestonesText": "What the agent reports while it works. Each one is a tool it calls, with the milestone's fields.",
+        "rules": "Rules",
+        "rulesText": "When the agent reports a milestone, run a block with inputs from the milestone and give the result to the agent, in the same session.",
+        "check": "Check before it hands off",
+        "checkText": "Its answer must pass these before it goes on. A failed check goes back to the agent in the same session."
     },
     "skills": {
         "title": "Skills – Landed",
@@ -575,6 +582,77 @@
             "fields": {
                 "too_big": "Use fewer fields."
             }
+        },
+        "milestones": {
+            "custom": "Each milestone needs its own key, and each field its own name.",
+            "invalid_format": "Keys and field names: lower-case letters, digits and _ , starting with a letter.",
+            "too_small": "Give each milestone a name and a key.",
+            "too_big": "Use fewer characters or fewer milestones."
+        },
+        "rules": {
+            "custom": "A rule names a milestone that does not exist, or an @milestone field that milestone does not report.",
+            "invalid_format": "Pick a milestone and a block for each rule.",
+            "too_small": "Pick a milestone and a block for each rule.",
+            "too_big": "Use fewer rules or a shorter input."
+        },
+        "checks": {
+            "custom": "A check names a milestone that does not exist.",
+            "invalid_format": "Pick an output, its fields, a milestone or a script for each check.",
+            "too_small": "Pick at least one field for each fields check.",
+            "too_big": "Use fewer checks."
         }
+    },
+    "rules": {
+        "fromAgent": "From the agent (edit it in Agents)",
+        "milestoneLabel": "Milestone name",
+        "milestoneLabelPlaceholder": "Found suspect commit",
+        "key": "Key",
+        "milestoneWhen": "When to report it",
+        "milestoneWhenPlaceholder": "When you have found the commit that broke it",
+        "fields": "Fields it reports",
+        "fieldName": "Field name",
+        "fieldDescription": "What the field holds",
+        "fieldDescriptionPlaceholder": "What it holds",
+        "addField": "Add field",
+        "addMilestone": "Add milestone",
+        "noMilestones": "No milestones yet. The agent reports a milestone by calling its tool.",
+        "when": "When",
+        "do": "Do",
+        "toAgent": "agent",
+        "missingBlock": "Missing block",
+        "pickMilestone": "Pick a milestone",
+        "pickBlock": "Pick a block",
+        "removeRule": "Remove rule",
+        "inputs": "With inputs",
+        "inputValue": "Value of {{name}}",
+        "refsHint": "Use the milestone's fields:",
+        "then": "Then give the result to the agent, in the same session",
+        "onFailed": "On Failed, retry",
+        "retriesThen": "times, then give the failure to the agent",
+        "noRules": "No rules. A milestone with no rule answers \"noted\".",
+        "addRule": "Add rule",
+        "needsMilestone": "Add a milestone first: a rule reacts to one.",
+        "checkFieldsSummary": "{{output}}: {{fields}} not empty",
+        "checkAfterSummary": "{{output}} only after {{milestone}}",
+        "checkScriptSummary": "Script: {{block}} passes",
+        "noChecks": "No checks. The answer hands off as it is.",
+        "addCheck": "Add check",
+        "triesBefore": "Tries to fix",
+        "triesAfter": "times, then the ticket goes to the Inbox",
+        "checkKind": "What it checks",
+        "checkKinds": {
+            "fields": "Fields are not empty",
+            "afterMilestone": "Output only after a milestone",
+            "script": "Custom script"
+        },
+        "removeCheck": "Remove check",
+        "output": "Output",
+        "pickOutput": "Pick an output",
+        "notEmpty": "Not empty",
+        "noFields": "This output has no fields.",
+        "after": "After",
+        "script": "Script",
+        "pickScript": "Pick a script block",
+        "scriptText": "Passes on exit code 0. It reads the answer as JSON in"
     }
 }

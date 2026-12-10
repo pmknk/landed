@@ -24,7 +24,7 @@ import { ApiError, useAnnounce } from '@landed/web-shell';
 import { UserRound } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { AgentIcon } from '../../../entities/agent';
+import { AgentIcon, ChecksField, MilestonesField, RulesField } from '../../../entities/agent';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { fieldErrorsOf, fieldMessage, type FieldErrors } from '../../../shared/lib/issue';
 import { ChipListEditor } from '../../../shared/ui/ChipListEditor';
@@ -43,7 +43,14 @@ const CONFLICT = 409;
 const UNPROCESSABLE = 422;
 
 /** Why the last save failed, when it did. */
-type Failure = 'invalid' | 'conflict' | 'notAllowed' | 'unknownSkill' | 'unknownBlock' | 'failed';
+type Failure =
+    | 'invalid'
+    | 'conflict'
+    | 'notAllowed'
+    | 'unknownSkill'
+    | 'unknownBlock'
+    | 'invalidRule'
+    | 'failed';
 
 const FAILURE_MESSAGE: Record<Failure, string> = {
     invalid: 'agent.invalid',
@@ -51,6 +58,7 @@ const FAILURE_MESSAGE: Record<Failure, string> = {
     notAllowed: 'readOnly',
     unknownSkill: 'agent.unknownSkill',
     unknownBlock: 'agent.unknownBlock',
+    invalidRule: 'agent.invalidRule',
     failed: 'failed',
 };
 
@@ -145,6 +153,7 @@ export function AgentEditor({
             if (error.status === FORBIDDEN) return fail('notAllowed');
             if (error.code === LibraryErrorCode.enum.UnknownSkill) return fail('unknownSkill');
             if (error.code === LibraryErrorCode.enum.UnknownBlock) return fail('unknownBlock');
+            if (error.code === LibraryErrorCode.enum.InvalidAgentRule) return fail('invalidRule');
             if (error.status === UNPROCESSABLE && error.fieldIssues.length > 0) {
                 setErrors(
                     Object.fromEntries(
@@ -495,6 +504,42 @@ export function AgentEditor({
                     />
                 </EditorSection>
 
+                <EditorSection title={t('agent.milestones')} text={t('agent.milestonesText')}>
+                    <MilestonesField
+                        milestones={draft.milestones}
+                        readOnly={readOnly}
+                        onChange={(milestones) => change('milestones', milestones)}
+                    />
+                    <SectionError message={errors['milestones']} />
+                </EditorSection>
+
+                <EditorSection title={t('agent.rules')} text={t('agent.rulesText')}>
+                    <RulesField
+                        rules={draft.rules}
+                        milestones={draft.milestones}
+                        blocks={blocks}
+                        readOnly={readOnly}
+                        onChange={(rules) => change('rules', rules)}
+                    />
+                    <SectionError message={errors['rules']} />
+                </EditorSection>
+
+                <EditorSection title={t('agent.check')} text={t('agent.checkText')}>
+                    <ChecksField
+                        checks={draft.checks}
+                        outputs={null}
+                        milestones={draft.milestones}
+                        blocks={blocks}
+                        readOnly={readOnly}
+                        tries={{
+                            value: draft.checkTries,
+                            onChange: (tries) => change('checkTries', tries),
+                        }}
+                        onChange={(checks) => change('checks', checks)}
+                    />
+                    <SectionError message={errors['checks']} />
+                </EditorSection>
+
                 <EditorSection title={t('agent.limits')} text={t('agent.limitsText')}>
                     <div className="flex flex-wrap gap-4">
                         <Field
@@ -543,6 +588,16 @@ export function AgentEditor({
                 />
             </aside>
         </form>
+    );
+}
+
+/** A section's save error, under its fields. */
+function SectionError({ message }: { readonly message: string | undefined }) {
+    if (message === undefined) return null;
+    return (
+        <p role="alert" className="text-small text-err-text">
+            {message}
+        </p>
     );
 }
 

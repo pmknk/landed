@@ -73,7 +73,15 @@
             "person": "Person block {{name}}",
             "block": "Block {{name}}",
             "condition": "Condition {{name}}"
-        }
+        },
+        "summaryTools_one": "{{count}} tool",
+        "summaryTools_other": "{{count}} tools",
+        "summaryRules_one": "{{count}} rule",
+        "summaryRules_other": "{{count}} rules",
+        "summaryCheck": "check",
+        "open": "Open",
+        "openAgent": "Open {{name}}",
+        "loopCount": "{{count}} of {{max}}"
     },
     "kind": {
         "person": "Person",
@@ -195,9 +203,19 @@
         "stops": "Stops the ticket",
         "goesBack": "Goes back at most",
         "times": "times",
+        "returnMode": "When it goes back",
+        "returnModes": {
+            "fresh": "Start a new run",
+            "freshText": "With the inputs plus notes from the last run.",
+            "resume": "Continue the same session",
+            "resumeText": "Falls back to a new run with notes if the session can't be resumed."
+        },
         "editBlock": "Edit block",
         "editAgent": "Edit agent",
-        "remove": "Remove"
+        "remove": "Remove",
+        "milestones": "Milestones",
+        "rules": "Rules",
+        "checks": "Check before it hands off"
     },
     "usedIn": {
         "failed": "Couldn't load where it's used.",
@@ -207,5 +225,26 @@
         },
         "pipelineOf": "{{name}} pipeline",
         "asTool": "as a tool"
+    },
+    "open": {
+        "eyebrow": "Agent · opened",
+        "saveAsBlock": "Save as block",
+        "soon": "Soon",
+        "collapse": "Collapse",
+        "gets": "gets",
+        "nothing": "nothing yet",
+        "reports": "reports",
+        "noMilestones": "no milestones",
+        "rules": "Rules",
+        "noted": "answers \"noted\"",
+        "noRules": "No milestones or rules yet.",
+        "addRule": "Add rule",
+        "toAgent": "→ agent",
+        "retryThen_one": "retry {{count}}×, then go on without",
+        "retryThen_other": "retry {{count}}×, then go on without",
+        "check": "Check before hand-off",
+        "noChecks": "No checks: the answer hands off as it is.",
+        "tries_one": "Tries to fix {{count}} time, then the ticket goes to the Inbox",
+        "tries_other": "Tries to fix {{count}} times, then the ticket goes to the Inbox"
     }
 }

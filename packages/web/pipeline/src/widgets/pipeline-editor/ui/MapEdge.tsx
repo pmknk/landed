@@ -8,6 +8,7 @@ import {
 } from '@xyflow/react';
 import { useTranslation } from 'react-i18next';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
+import { useMap } from '../model/map-context';
 
 /** What a wire draws: its colour by the output's tone, and whether it goes back. */
 export interface WireData extends Record<string, unknown> {
@@ -45,7 +46,12 @@ export function MapEdge({
     selected,
 }: EdgeProps<MapWire>) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const { trail } = useMap();
     const loop = data?.loop ?? false;
+    // On a ticket's map: the wires it followed stand out, the others fade.
+    const taken = trail?.taken.has(id) ?? false;
+    const faded = trail !== undefined && !taken;
+    const loopCount = trail?.loopCounts.get(id) ?? 0;
     const tone = data?.tone ?? 'output';
     const [path, labelX, labelY] = getSmoothStepPath({
         sourceX,
@@ -65,9 +71,10 @@ export function MapEdge({
                 markerEnd={markerEnd}
                 interactionWidth={14}
                 style={{
-                    stroke: WIRE_COLOR[tone],
-                    strokeWidth: selected ? 2.25 : 1.5,
+                    stroke: taken && tone !== 'failed' ? 'var(--primary)' : WIRE_COLOR[tone],
+                    strokeWidth: selected || taken ? 2.25 : 1.5,
                     strokeDasharray: loop ? '5 4' : undefined,
+                    opacity: faded ? 0.35 : 1,
                 }}
             />
             {loop && (
@@ -82,9 +89,11 @@ export function MapEdge({
                                 : 'border-info-line bg-info-bg text-info-text'
                         }`}
                     >
-                        {data?.maxLoops
-                            ? t('map.max', { count: data.maxLoops })
-                            : t('map.maxMissing')}
+                        {trail && data?.maxLoops
+                            ? t('map.loopCount', { count: loopCount, max: data.maxLoops })
+                            : data?.maxLoops
+                              ? t('map.max', { count: data.maxLoops })
+                              : t('map.maxMissing')}
                     </span>
                 </EdgeLabelRenderer>
             )}

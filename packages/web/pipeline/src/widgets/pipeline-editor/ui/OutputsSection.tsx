@@ -6,6 +6,7 @@ import {
     type PipelineGraph,
     type PipelineNode,
     type PipelineOutput,
+    type ReturnMode,
 } from '@landed/contracts';
 import {
     Button,
@@ -42,6 +43,7 @@ export interface OutputsSectionProps {
     readonly readOnly: boolean;
     readonly onWire: (output: string, target: string | null) => void;
     readonly onLoopMax: (edgeId: string, maxLoops: number | null) => void;
+    readonly onReturnMode: (edgeId: string, mode: ReturnMode) => void;
     /** Set for an agent or a person block, whose outputs are its own to edit. */
     readonly onOutputs?: (
         outputs: readonly PipelineOutput[],
@@ -62,6 +64,7 @@ export function OutputsSection({
     readOnly,
     onWire,
     onLoopMax,
+    onReturnMode,
     onOutputs,
 }: OutputsSectionProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
@@ -118,6 +121,7 @@ export function OutputsSection({
                                 readOnly={readOnly}
                                 onWire={onWire}
                                 onLoopMax={onLoopMax}
+                                onReturnMode={onReturnMode}
                             />
                         </li>
                     );
@@ -305,6 +309,7 @@ function GoesTo({
     readOnly,
     onWire,
     onLoopMax,
+    onReturnMode,
 }: {
     readonly node: PipelineNode;
     readonly graph: PipelineGraph;
@@ -313,6 +318,7 @@ function GoesTo({
     readonly readOnly: boolean;
     readonly onWire: (output: string, target: string | null) => void;
     readonly onLoopMax: (edgeId: string, maxLoops: number | null) => void;
+    readonly onReturnMode: (edgeId: string, mode: ReturnMode) => void;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const labelOf = useNodeLabel(graph);
@@ -322,6 +328,9 @@ function GoesTo({
     );
     const targets = graph.nodes.filter(({ kind }) => kind !== PipelineNodeKind.enum.start);
     const loop = edge !== undefined && loops.has(edge.id);
+    const toAgent =
+        graph.nodes.find(({ id }) => id === edge?.target)?.kind === PipelineNodeKind.enum.agent;
+    const modeName = useId();
     return (
         <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1.5">
@@ -373,6 +382,34 @@ function GoesTo({
                     />
                     <span>{t('inspector.times')}</span>
                 </div>
+            )}
+            {loop && edge && toAgent && (
+                <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0 ps-5">
+                    <legend className="mb-1 text-small text-muted-foreground">
+                        {t('inspector.returnMode')}
+                    </legend>
+                    {(['fresh', 'resume'] as const).map((mode) => (
+                        <label
+                            key={mode}
+                            className="flex cursor-pointer items-start gap-2 text-small has-disabled:cursor-default"
+                        >
+                            <input
+                                type="radio"
+                                name={modeName}
+                                checked={edge.returnMode === mode}
+                                disabled={readOnly && edge.returnMode !== mode}
+                                onChange={() => onReturnMode(edge.id, mode)}
+                                className="mt-0.5 size-3.5 flex-none accent-primary"
+                            />
+                            <span className="flex flex-col">
+                                <span>{t(`inspector.returnModes.${mode}`)}</span>
+                                <span className="text-muted-foreground">
+                                    {t(`inspector.returnModes.${mode}Text`)}
+                                </span>
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
             )}
         </div>
     );

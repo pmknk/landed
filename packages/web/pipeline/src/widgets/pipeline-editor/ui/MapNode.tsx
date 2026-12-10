@@ -1,20 +1,23 @@
 import {
     PipelineNodeKind,
+    agentNodeRules,
     type NodeOutput,
     type PipelineNode,
     type PipelineOutputTone,
 } from '@landed/contracts';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Maximize2 } from 'lucide-react';
 import { memo, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { useMap } from '../model/map-context';
 import type { MapFlowNode } from '../model/editor-state';
+import { MapAgentOpen, OPEN_AGENT_WIDTH } from './MapAgentOpen';
 
 /** A block's card width on the map, in map units. */
-export function cardWidth(node: PipelineNode, outputs: number): number {
+export function cardWidth(node: PipelineNode, outputs: number, open = false): number {
+    if (open && node.kind === PipelineNodeKind.enum.agent) return OPEN_AGENT_WIDTH;
     switch (node.kind) {
         case PipelineNodeKind.enum.start:
             return 180;
@@ -61,21 +64,45 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
         map.graph.edges.filter((edge) => edge.source === id).map((edge) => edge.sourceOutput),
     );
     const problems = map.problems.get(id) ?? [];
-    const width = cardWidth(node, outputs.length);
+    const open = map.openId === id && node.kind === PipelineNodeKind.enum.agent;
+    const width = cardWidth(node, outputs.length, open);
+    const trail = map.trail;
+    const trailState: TrailState | undefined =
+        trail === undefined
+            ? undefined
+            : trail.current === id
+              ? 'current'
+              : trail.failed.has(id)
+                ? 'failed'
+                : trail.visited.has(id)
+                  ? 'visited'
+                  : 'unreached';
 
     return (
-        <div className="relative" style={{ width }}>
+        <div
+            className={`relative ${trailState === 'unreached' ? 'opacity-40 saturate-50' : ''}`}
+            style={{ width }}
+            data-trail={trailState}
+        >
             {node.kind !== PipelineNodeKind.enum.start && <TargetHandles />}
             {node.kind === PipelineNodeKind.enum.start ? (
                 <StartPill selected={selected} invalid={problems.length > 0} />
             ) : node.kind === PipelineNodeKind.enum.done ? (
                 <DonePill selected={selected} invalid={problems.length > 0} />
+            ) : open && node.kind === PipelineNodeKind.enum.agent ? (
+                <MapAgentOpen
+                    node={node}
+                    outputs={outputs}
+                    selected={selected}
+                    invalid={problems.length > 0}
+                />
             ) : (
                 <Card
                     node={node}
                     outputs={outputs}
                     selected={selected}
                     invalid={problems.length > 0}
+                    trail={trailState}
                 />
             )}
             {outputs.map((output, index) => (
@@ -92,6 +119,18 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
         </div>
     );
 });
+
+/** Where a ticket's way through the map left a block. */
+type TrailState = 'current' | 'failed' | 'visited' | 'unreached';
+
+const TRAIL_BORDER: Record<TrailState, string> = {
+    current:
+        'border-primary outline-2 outline-offset-2 outline-primary motion-safe:animate-[landed-pulse_1.8s_ease-out_infinite]',
+    failed: 'border-err shadow-[0_0_0_3px_color-mix(in_oklab,var(--err)_18%,transparent)]',
+    visited:
+        'border-[color-mix(in_oklab,var(--primary)_55%,var(--line))] shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_10%,transparent)]',
+    unreached: 'border-line',
+};
 
 /** Where wires come in: the top, and each side for wires that go back. */
 function TargetHandles() {
@@ -213,11 +252,13 @@ function Card({
     outputs,
     selected,
     invalid,
+    trail,
 }: {
     readonly node: PipelineNode;
     readonly outputs: readonly NodeOutput[];
     readonly selected: boolean;
     readonly invalid: boolean;
+    readonly trail?: TrailState | undefined;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const map = useMap();
@@ -226,11 +267,13 @@ function Card({
     const look = NODE_LOOK[lookOf(node, block?.kind)];
     const Icon = look.icon;
     const title = 'title' in node ? node.title : '';
-    const border = invalid
-        ? 'border-err shadow-[0_0_0_3px_color-mix(in_oklab,var(--err)_14%,transparent)]'
-        : selected
-          ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent),0_6px_16px_-4px_#0f10111a]'
-          : 'border-line shadow-[0_1px_2px_#0f10110f,0_6px_16px_-4px_#0f101114]';
+    const border = trail
+        ? TRAIL_BORDER[trail]
+        : invalid
+          ? 'border-err shadow-[0_0_0_3px_color-mix(in_oklab,var(--err)_14%,transparent)]'
+          : selected
+            ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent),0_6px_16px_-4px_#0f10111a]'
+            : 'border-line shadow-[0_1px_2px_#0f10110f,0_6px_16px_-4px_#0f101114]';
 
     return (
         <div
@@ -256,6 +299,7 @@ function Card({
                 </span>
             </div>
             {node.kind === PipelineNodeKind.enum.agent && <Calls node={node} />}
+            {node.kind === PipelineNodeKind.enum.agent && <AgentSummary node={node} />}
             <div className="mt-auto flex h-7.5 border-t border-line bg-surface">
                 {outputs.map((output) => (
                     <span
@@ -330,6 +374,40 @@ function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' 
                 </Chip>
             ))}
             <Chip look="person">{t('map.askPerson')}</Chip>
+        </div>
+    );
+}
+
+/** "3 tools · 1 rule · check", and "Open", which opens the agent block in place. */
+function AgentSummary({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' }> }) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
+    const agent = node.agentId === null ? undefined : map.agents.get(node.agentId);
+    const own = agentNodeRules(node, agent);
+    const parts = [
+        t('map.summaryTools', { count: own.toolCount }),
+        t('map.summaryRules', { count: own.rules.length }),
+        ...(own.checks.length > 0 ? [t('map.summaryCheck')] : []),
+    ];
+    return (
+        <div className="flex items-center gap-2 px-3 pb-2">
+            <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground">
+                {parts.join(' · ')}
+            </span>
+            {map.onToggleOpen && (
+                <button
+                    type="button"
+                    className="nodrag inline-flex h-6 flex-none items-center gap-1 rounded-[6px] border border-line px-1.5 text-[0.6875rem] font-semibold text-text-2 hover:bg-active-bg focus-visible:outline-2 focus-visible:outline-primary"
+                    aria-label={t('map.openAgent', { name: node.title })}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        map.onToggleOpen?.(node.id);
+                    }}
+                >
+                    <Maximize2 aria-hidden="true" className="size-3" strokeWidth={2} />
+                    {t('map.open')}
+                </button>
+            )}
         </div>
     );
 }

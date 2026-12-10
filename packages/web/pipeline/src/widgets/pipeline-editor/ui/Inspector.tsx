@@ -12,6 +12,7 @@ import {
     type PipelineGraph,
     type PipelineNode,
     type PipelineOutput,
+    type ReturnMode,
 } from '@landed/contracts';
 import {
     Button,
@@ -29,7 +30,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
-import { BlockIcon } from '@landed/web-library';
+import { BlockIcon, ChecksField, MilestonesField, RulesField } from '@landed/web-library';
 import { Plus, UserRound, X } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -57,6 +58,7 @@ export interface InspectorProps {
     ) => void;
     readonly onWire: (output: string, target: string | null) => void;
     readonly onLoopMax: (edgeId: string, maxLoops: number | null) => void;
+    readonly onReturnMode: (edgeId: string, returnMode: ReturnMode) => void;
     readonly onRemove: () => void;
     readonly onClose: () => void;
 }
@@ -212,6 +214,7 @@ export function Inspector(props: InspectorProps) {
                     readOnly={readOnly}
                     onWire={props.onWire}
                     onLoopMax={props.onLoopMax}
+                    onReturnMode={props.onReturnMode}
                     onOutputs={props.onOutputs}
                 />
             )}
@@ -255,6 +258,7 @@ function AgentSettings({
     graph,
     agents,
     blocks,
+    outputs,
     outputsOf,
     readOnly,
     onChange,
@@ -324,6 +328,88 @@ function AgentSettings({
                 readOnly={readOnly}
                 onChange={change}
             />
+            <AgentRules
+                node={node}
+                agent={agent}
+                blocks={blocks}
+                outputs={outputs}
+                readOnly={readOnly}
+                onChange={change}
+            />
+        </>
+    );
+}
+
+/**
+ * Milestones, rules and the checks before hand-off: the library agent's, read-only, then the
+ * block's own, which only this pipeline uses.
+ */
+function AgentRules({
+    node,
+    agent,
+    blocks,
+    outputs,
+    readOnly,
+    onChange,
+}: {
+    readonly node: AgentNode;
+    readonly agent: Agent | undefined;
+    readonly blocks: readonly Block[];
+    readonly outputs: readonly NodeOutput[];
+    readonly readOnly: boolean;
+    readonly onChange: (update: (agent: AgentNode) => AgentNode) => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const ids = { milestones: useId(), rules: useId(), checks: useId() };
+    const milestones = [...(agent?.milestones ?? []), ...node.milestones];
+    const heading = 'text-[0.8125rem] font-semibold';
+    return (
+        <>
+            <section aria-labelledby={ids.milestones} className="flex flex-col gap-2">
+                <h3 id={ids.milestones} className={heading}>
+                    {t('inspector.milestones')}
+                </h3>
+                <MilestonesField
+                    compact
+                    milestones={node.milestones}
+                    inherited={agent?.milestones}
+                    readOnly={readOnly}
+                    onChange={(list) => onChange((one) => ({ ...one, milestones: list }))}
+                />
+            </section>
+            <section
+                id={`rules-${node.id}`}
+                aria-labelledby={ids.rules}
+                className="flex scroll-mt-4 flex-col gap-2"
+            >
+                <h3 id={ids.rules} className={heading}>
+                    {t('inspector.rules')}
+                </h3>
+                <RulesField
+                    compact
+                    rules={node.rules}
+                    inherited={agent?.rules}
+                    milestones={milestones}
+                    blocks={blocks}
+                    readOnly={readOnly}
+                    onChange={(list) => onChange((one) => ({ ...one, rules: list }))}
+                />
+            </section>
+            <section aria-labelledby={ids.checks} className="flex flex-col gap-2">
+                <h3 id={ids.checks} className={heading}>
+                    {t('inspector.checks')}
+                </h3>
+                <ChecksField
+                    compact
+                    checks={node.checks}
+                    inherited={agent?.checks}
+                    outputs={outputs}
+                    milestones={milestones}
+                    blocks={blocks}
+                    readOnly={readOnly}
+                    onChange={(list) => onChange((one) => ({ ...one, checks: list }))}
+                />
+            </section>
         </>
     );
 }

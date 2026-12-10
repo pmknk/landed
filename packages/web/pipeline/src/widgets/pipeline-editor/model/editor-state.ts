@@ -18,6 +18,7 @@ import {
     type PipelineNode,
     type PipelineOutput,
     type PipelinePosition,
+    type ReturnMode,
 } from '@landed/contracts';
 import type { Node, NodeChangeset } from '@xyflow/react';
 
@@ -192,6 +193,24 @@ export function setLoopMax(
             ...state.graph,
             edges: state.graph.edges.map((edge) =>
                 edge.id === edgeId ? { ...edge, maxLoops } : edge,
+            ),
+        },
+        dirty: true,
+    };
+}
+
+/** How a wire that goes back to an agent block runs it again. */
+export function setReturnMode(
+    state: EditorState,
+    edgeId: string,
+    returnMode: ReturnMode,
+): EditorState {
+    return {
+        ...state,
+        graph: {
+            ...state.graph,
+            edges: state.graph.edges.map((edge) =>
+                edge.id === edgeId ? { ...edge, returnMode } : edge,
             ),
         },
         dirty: true,

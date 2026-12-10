@@ -11,6 +11,7 @@ import {
     nodeOutputs,
     pipelineProblems,
     type Agent,
+    type AgentNode,
     type Block,
     type BlockKind,
     type NodeOutput,
@@ -42,7 +43,7 @@ import {
     useAnnounce,
     useApiClient,
 } from '@landed/web-shell';
-import { MarkerType, ReactFlowProvider, useReactFlow, type NodeChangeset } from '@xyflow/react';
+import { MarkerType, NodeChangeset, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useCallback, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pipelineQueries } from '../../../entities/pipeline';
@@ -62,6 +63,7 @@ import {
     removeNode,
     selectNode,
     setLoopMax,
+    setReturnMode,
     setOutputs,
     updateNode,
     wireOutput,
@@ -75,6 +77,7 @@ import { BlockPicker } from './BlockPicker';
 import { Inspector } from './Inspector';
 import { MAP_EDGE_TYPE, WIRE_COLOR, type MapWire } from './MapEdge';
 import { MapCanvas } from './MapCanvas';
+import { OPEN_AGENT_WIDTH } from './MapAgentOpen';
 import { cardWidth } from './MapNode';
 
 const CONFLICT = 409;
@@ -208,6 +211,7 @@ function LoadedEditor({
         () => ({
             agentIds: new Set(agents.map(({ id }) => id)),
             blocks: new Map(blocks.map((block) => [block.id, block])),
+            agents: new Map(agents.map((agent) => [agent.id, agent])),
         }),
         [agents, blocks],
     );
@@ -260,6 +264,45 @@ function LoadedEditor({
     }, [problems, describe]);
 
     const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
+
+    // The agent block opened in place, and its size while it was closed.
+    const [open, setOpen] = useState<OpenBlock | null>(null);
+    const toggleOpen = useCallback(
+        (id: string) => {
+            setOpen((current) => {
+                if (current?.id === id) return null;
+                const measured = flow.getNode(id)?.measured;
+                return {
+                    id,
+                    width: measured?.width ?? 320,
+                    height: measured?.height ?? 120,
+                };
+            });
+        },
+        [flow],
+    );
+    const addRule = useCallback(
+        (id: string) => {
+            change((current) =>
+                selectNode(
+                    updateNode(current, id, (node) =>
+                        node.kind === PipelineNodeKind.enum.agent
+                            ? withNewRule(node, agentsById, blocks)
+                            : node,
+                    ),
+                    id,
+                ),
+            );
+            requestAnimationFrame(() =>
+                document
+                    .getElementById(`rules-${id}`)
+                    ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+            );
+        },
+        [change, agentsById, blocks],
+    );
+    const shifts = useMemo(() => shiftsFor(open, graph, state.flow), [open, graph, state.flow]);
+
     const mapContext = useMemo<MapContextValue>(
         () => ({
             graph,
@@ -270,8 +313,22 @@ function LoadedEditor({
             problems: problemsByNode,
             outputsOf,
             readOnly,
+            openId: open?.id ?? null,
+            onToggleOpen: toggleOpen,
+            onAddRule: addRule,
         }),
-        [graph, catalog, agentsById, loops, problemsByNode, outputsOf, readOnly],
+        [
+            graph,
+            catalog,
+            agentsById,
+            loops,
+            problemsByNode,
+            outputsOf,
+            readOnly,
+            open,
+            toggleOpen,
+            addRule,
+        ],
     );
 
     const labelFor = useCallback(
@@ -283,10 +340,23 @@ function LoadedEditor({
         [graph, labelOf, t],
     );
     const nodes = useMemo(
-        () => flowNodes(state).map((node) => ({ ...node, ariaLabel: labelFor(node.id) })),
-        [state, labelFor],
+        () =>
+            flowNodes(state).map((node) => {
+                const shift = shifts.get(node.id);
+                return {
+                    ...node,
+                    ariaLabel: labelFor(node.id),
+                    position: shift
+                        ? { x: node.position.x + shift.x, y: node.position.y + shift.y }
+                        : node.position,
+                };
+            }),
+        [state, labelFor, shifts],
     );
-    const edges = useMemo(() => wiresOf(state, outputsOf, loops), [state, outputsOf, loops]);
+    const edges = useMemo(
+        () => wiresOf(state, outputsOf, loops, open?.id ?? null),
+        [state, outputsOf, loops, open],
+    );
     const selected = graph.nodes.find(({ id }) => id === state.selectedId);
 
     /** Where a new block goes: near the middle of what the map shows, on a spot no card covers. */
@@ -487,7 +557,9 @@ function LoadedEditor({
                                     edges={edges}
                                     readOnly={readOnly}
                                     onNodesChange={(changes: NodeChangeset<MapFlowNode>) =>
-                                        change((current) => applyFlowChanges(current, changes))
+                                        change((current) =>
+                                            applyFlowChanges(current, unshifted(changes, shifts)),
+                                        )
                                     }
                                     onConnect={(source, output, target) =>
                                         change((current) =>
@@ -529,6 +601,9 @@ function LoadedEditor({
                                 }
                                 onLoopMax={(edgeId, maxLoops) =>
                                     change((current) => setLoopMax(current, edgeId, maxLoops))
+                                }
+                                onReturnMode={(edgeId, returnMode) =>
+                                    change((current) => setReturnMode(current, edgeId, returnMode))
                                 }
                                 onRemove={() => {
                                     announce(t('removed', { name: labelOf(selected) }));
@@ -601,6 +676,7 @@ function wiresOf(
     state: EditorState,
     outputsOf: (node: PipelineNode) => NodeOutput[],
     loops: ReadonlySet<string>,
+    openId: string | null,
 ): MapWire[] {
     const byId = new Map(state.graph.nodes.map((node) => [node.id, node]));
     return state.graph.edges.flatMap((edge): MapWire[] => {
@@ -611,8 +687,11 @@ function wiresOf(
         const output = outputs.find(({ key }) => key === edge.sourceOutput);
         if (output === undefined) return [];
         const loop = loops.has(edge.id);
-        const sourceCenter = source.position.x + cardWidth(source, outputs.length) / 2;
-        const targetCenter = target.position.x + cardWidth(target, outputsOf(target).length) / 2;
+        const sourceCenter =
+            source.position.x + cardWidth(source, outputs.length, source.id === openId) / 2;
+        const targetCenter =
+            target.position.x +
+            cardWidth(target, outputsOf(target).length, target.id === openId) / 2;
         const side = sourceCenter > targetCenter + 40 ? 'in-right' : 'in-left';
         const upward = target.position.y < source.position.y + 40;
         return [
@@ -633,4 +712,86 @@ function wiresOf(
             },
         ];
     });
+}
+
+/** The agent block opened in place, with its size while closed. */
+interface OpenBlock {
+    readonly id: string;
+    readonly width: number;
+    readonly height: number;
+}
+
+type Shift = { readonly x: number; readonly y: number };
+
+/**
+ * How far each block moves while an agent block is open, so the opened one covers nothing:
+ * blocks below it move down by how much taller it got, blocks beside it on its right move
+ * right by how much wider. The graph keeps the positions as saved.
+ */
+function shiftsFor(
+    open: OpenBlock | null,
+    graph: PipelineGraph,
+    flowNodes: readonly MapFlowNode[],
+): ReadonlyMap<string, Shift> {
+    const shifts = new Map<string, Shift>();
+    if (open === null) return shifts;
+    const opened = graph.nodes.find(({ id }) => id === open.id);
+    if (opened === undefined) return shifts;
+    const measured = flowNodes.find(({ id }) => id === open.id)?.measured;
+    const dx = Math.max(0, OPEN_AGENT_WIDTH - open.width);
+    const dy = Math.max(0, (measured?.height ?? open.height) - open.height);
+    for (const node of graph.nodes) {
+        if (node.id === open.id) continue;
+        const below = node.position.y >= opened.position.y + open.height - 8;
+        const right = !below && node.position.x >= opened.position.x + open.width - 8;
+        if (below || right) shifts.set(node.id, { x: right ? dx : 0, y: below ? dy : 0 });
+    }
+    return shifts;
+}
+
+/** The canvas's changes with the shift taken off each dragged block, so the graph keeps its place. */
+function unshifted(
+    changes: NodeChangeset<MapFlowNode>,
+    shifts: ReadonlyMap<string, Shift>,
+): NodeChangeset<MapFlowNode> {
+    if (shifts.size === 0) return changes;
+    return new NodeChangeset<MapFlowNode>(
+        [...changes].map((one) => {
+            const shift = one.type === 'position' ? shifts.get(one.id) : undefined;
+            if (one.type !== 'position' || !one.position || shift === undefined) return one;
+            return {
+                ...one,
+                position: { x: one.position.x - shift.x, y: one.position.y - shift.y },
+            };
+        }),
+    );
+}
+
+/** An agent block with one more rule: on its first milestone, running the first block. */
+function withNewRule(
+    node: AgentNode,
+    agents: ReadonlyMap<string, Agent>,
+    blocks: readonly Block[],
+): AgentNode {
+    const agent = node.agentId === null ? undefined : agents.get(node.agentId);
+    const milestone = [...(agent?.milestones ?? []), ...node.milestones][0];
+    const block = blocks[0];
+    if (milestone === undefined || block === undefined) return node;
+    return {
+        ...node,
+        rules: [
+            ...node.rules,
+            {
+                id: `rule_${Math.random().toString(36).slice(2, 10)}`,
+                milestone: milestone.key,
+                blockId: block.id,
+                inputs: block.inputs.flatMap((input) =>
+                    milestone.fields.some(({ name }) => name === input.name)
+                        ? [{ name: input.name, value: `@milestone.${input.name}` }]
+                        : [],
+                ),
+                retries: 0,
+            },
+        ],
+    };
 }

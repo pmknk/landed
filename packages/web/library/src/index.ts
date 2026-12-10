@@ -7,7 +7,19 @@ export { BlockEditorPage, type BlockEditorPageProps } from './pages/block-editor
 export { BlocksPage, type BlocksPageProps } from './pages/blocks';
 export { SkillEditorPage, type SkillEditorPageProps } from './pages/skill-editor';
 export { SkillsPage, type SkillsPageProps } from './pages/skills';
-export { AgentIcon, agentQueries, agentTone, type AgentIconProps } from './entities/agent';
+export {
+    AgentIcon,
+    ChecksField,
+    MilestonesField,
+    RuleSummary,
+    RulesField,
+    agentQueries,
+    agentTone,
+    useCheckSummary,
+    type AgentIconProps,
+    type CheckNames,
+    type CheckOutputChoice,
+} from './entities/agent';
 export {
     BLOCK_LOOK,
     BlockIcon,

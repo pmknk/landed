@@ -21,6 +21,30 @@ export interface MapContextValue {
     /** A block's outputs, with the map's own labels for built-in ones. */
     readonly outputsOf: (node: PipelineNode) => NodeOutput[];
     readonly readOnly: boolean;
+    /** The agent block shown opened, in place, if any. */
+    readonly openId?: string | null;
+    /** Opens or closes an agent block; without it, blocks cannot be opened. */
+    readonly onToggleOpen?: (nodeId: string) => void;
+    /** "+ Add rule" on an opened agent block. */
+    readonly onAddRule?: (nodeId: string) => void;
+    /** A ticket's way through the map, on the ticket page. */
+    readonly trail?: MapTrail;
+}
+
+/** Where a ticket has been on its map, for the read-only ticket map. */
+export interface MapTrail {
+    /** The blocks it ran, or is running. */
+    readonly visited: ReadonlySet<string>;
+    /** The block it is on now, if it is still running. */
+    readonly current: string | null;
+    /** Blocks whose last run failed. */
+    readonly failed: ReadonlySet<string>;
+    /** The wires it followed. */
+    readonly taken: ReadonlySet<string>;
+    /** How many times it went back along each loop wire. */
+    readonly loopCounts: ReadonlyMap<string, number>;
+    /** A click on a block: the ticket page scrolls to its runs. */
+    readonly onNodeClick?: (nodeId: string) => void;
 }
 
 export const MapContext = createContext<MapContextValue | null>(null);

@@ -121,7 +121,18 @@
         "log_one": "Log, last line",
         "log_other": "Log, last {{count}} lines",
         "turns_one": "{{count}} turn",
-        "turns_other": "{{count}} turns"
+        "turns_other": "{{count}} turns",
+        "agentVersion": "{{name}} v{{version}}",
+        "events": "What happened in the run",
+        "event": {
+            "milestone": "Milestone: {{label}}",
+            "runs_one": "(ran {{count}} time)",
+            "runs_other": "(ran {{count}} times)",
+            "checkRetried": "Check failed (try {{count}}), sent back to the agent: {{message}}",
+            "checkGaveUp": "Check failed (try {{count}}), no tries left: {{message}}",
+            "resumed": "Continued the same session as its last run.",
+            "resumeFallback": "{{message}}"
+        }
     },
     "reason": {
         "loopLimit": "{{target}} was sent back {{count}} times; the wire back from {{node}} allows {{max}}.",

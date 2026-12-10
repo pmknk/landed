@@ -1,8 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import type { NodeRunStatus, NodeRunView, TicketDetail } from '@landed/contracts';
+import type { NodeRunStatus, NodeRunView, RunEvent, TicketDetail } from '@landed/contracts';
 import { useApiClient } from '@landed/web-shell';
-import { Check, Clock, Loader, Square, UserRound, X } from 'lucide-react';
+import {
+    Check,
+    Clock,
+    Flag,
+    Loader,
+    RotateCcw,
+    ShieldAlert,
+    Square,
+    UserRound,
+    X,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { inboxQueries } from '../../../entities/inbox';
 import { AnswerQuestion } from '../../../features/answer-question';
@@ -88,10 +99,17 @@ function RunItem({
             ? t('run.try', { count: run.attempt })
             : null,
         run.decidedBy ? t('run.decidedBy', { name: run.decidedBy }) : null,
+        run.kind === 'agent' && node?.agentName && node.agentVersion !== null
+            ? t('run.agentVersion', { name: node.agentName, version: node.agentVersion })
+            : null,
     ].filter((part): part is string => part !== null);
 
     return (
-        <li className="relative flex gap-3.5">
+        <li
+            id={`run-item-${run.id}`}
+            data-node-id={run.nodeId}
+            className="relative flex scroll-mt-20 gap-3.5 rounded-card transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)]"
+        >
             {!last && (
                 <span
                     aria-hidden="true"
@@ -164,6 +182,7 @@ function RunItem({
                         ))}
                     </dl>
                 )}
+                {run.events.length > 0 && <RunEvents events={run.events} />}
                 {run.error && <p className="text-err-text">{run.error}</p>}
                 {run.logTail.length > 0 && (
                     <details open={live || run.status === 'failed'} className="group">
@@ -187,6 +206,64 @@ function RunItem({
             </article>
         </li>
     );
+}
+
+/**
+ * What happened inside an agent's run, in order: each milestone it reported with its fields
+ * and the rule's block and output ("Milestone: Found suspect commit · sha=abc123 → Deploys for
+ * commit → 200"), checks that failed before the hand-off, and runs that went on in the same
+ * session or started again with notes.
+ */
+function RunEvents({ events }: { readonly events: readonly RunEvent[] }) {
+    const { t } = useTranslation(TICKETS_NAMESPACE);
+    return (
+        <ul aria-label={t('run.events')} className="flex flex-col gap-1.5">
+            {events.map((event, index) => (
+                <li key={index} className="flex items-start gap-2 text-text-2">
+                    <EventIcon event={event} />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{eventText(event, t)}</span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function EventIcon({ event }: { readonly event: RunEvent }) {
+    const className = 'mt-0.5 size-4 flex-none';
+    switch (event.type) {
+        case 'milestone':
+            return <Flag aria-hidden="true" className={`${className} text-mod-text`} />;
+        case 'checkFailed':
+            return <ShieldAlert aria-hidden="true" className={`${className} text-err-text`} />;
+        case 'resumed':
+        case 'resumeFallback':
+            return <RotateCcw aria-hidden="true" className={`${className} text-info-text`} />;
+    }
+}
+
+function eventText(event: RunEvent, t: TFunction<typeof TICKETS_NAMESPACE>): string {
+    switch (event.type) {
+        case 'milestone': {
+            const parts = [
+                t('run.event.milestone', { label: event.label }),
+                ...Object.entries(event.data).map(([name, value]) => `${name}=${value}`),
+            ];
+            const head = parts.join(' · ');
+            if (event.rule === null) return head;
+            const runs =
+                event.rule.runs > 1 ? ` ${t('run.event.runs', { count: event.rule.runs })}` : '';
+            return `${head} → ${event.rule.blockName} → ${event.rule.outputLabel}${runs}`;
+        }
+        case 'checkFailed':
+            return t(event.retried ? 'run.event.checkRetried' : 'run.event.checkGaveUp', {
+                count: event.tryNumber,
+                message: event.message,
+            });
+        case 'resumed':
+            return t('run.event.resumed');
+        case 'resumeFallback':
+            return t('run.event.resumeFallback', { message: event.message });
+    }
 }
 
 /** The question or the decision a run waits on, to answer here. */
