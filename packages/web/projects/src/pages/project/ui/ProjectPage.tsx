@@ -19,8 +19,8 @@ import {
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
-import { GitBranch, Plus, Ticket } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { GitBranch } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectTile, projectQueries } from '../../../entities/project';
 import { DeleteProjectButton } from '../../../features/delete-project';
@@ -49,17 +49,25 @@ export interface ProjectPageProps {
     readonly section: ProjectSection;
     /** The Pipeline page's content, the pipeline package's editor; the app composes it. */
     readonly pipeline?: ReactNode;
+    /** The Tickets page's content, the tickets package's list; the app composes it. */
+    readonly tickets?: ReactNode;
 }
 
 /**
  * `/projects/$projectId` and its `/pipeline` and `/settings`: the project's header — its tile,
  * the `h1` with its name and key, its folder, its worker with that worker's status (or "Needs
- * a worker") and its main branch — then links to its pages, and the shown one: Tickets is
- * empty until tickets exist; Pipeline shows the `pipeline` the app passes (the pipeline
+ * a worker") and its main branch — then links to its pages, and the shown one: Tickets shows
+ * the `tickets` the app passes (the tickets package's list); Pipeline shows the `pipeline` the app passes (the pipeline
  * package's editor); Settings edits the project and deletes it (an Owner or an Admin). Under the breadcrumb "Projects / <name>". A project the workspace does
  * not have says so with a way back.
  */
-export function ProjectPage({ workspaceId, projectId, section, pipeline }: ProjectPageProps) {
+export function ProjectPage({
+    workspaceId,
+    projectId,
+    section,
+    pipeline,
+    tickets,
+}: ProjectPageProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -96,7 +104,7 @@ export function ProjectPage({ workspaceId, projectId, section, pipeline }: Proje
             <div className="flex flex-col gap-6">
                 <ProjectHeader project={project.data} workers={workers.data.workers} />
                 <SectionLinks projectId={projectId} />
-                {section === ProjectSection.Tickets && <TicketsSection />}
+                {section === ProjectSection.Tickets && tickets}
                 {section === ProjectSection.Pipeline && pipeline}
                 {section === ProjectSection.Settings && (
                     <SettingsSectionView
@@ -241,58 +249,6 @@ function SectionLink({ to, children }: { readonly to: string; readonly children:
         >
             {children}
         </Link>
-    );
-}
-
-/** Tickets, empty until tickets run: "New ticket" disabled with why. */
-function TicketsSection() {
-    const { t } = useTranslation(PROJECTS_NAMESPACE);
-    const reasonId = useId();
-    return (
-        <section aria-labelledby={`${reasonId}-heading`} className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id={`${reasonId}-heading`} className="text-h2">
-                    {t('project.tickets.heading')}
-                </h2>
-                <div className="flex items-center gap-3">
-                    <p id={reasonId} className="text-small text-muted-foreground">
-                        {t('project.tickets.newUnavailable')}
-                    </p>
-                    <Button type="button" disabled aria-describedby={reasonId}>
-                        <Plus aria-hidden="true" strokeWidth={2.2} className="size-3.5!" />
-                        {t('project.tickets.new')}
-                    </Button>
-                </div>
-            </div>
-            <EmptyState
-                icon={<Ticket className="size-5" strokeWidth={1.8} />}
-                heading={t('project.tickets.empty')}
-                text={t('project.tickets.emptyText')}
-            />
-        </section>
-    );
-}
-
-function EmptyState({
-    icon,
-    heading,
-    text,
-}: {
-    readonly icon: ReactNode;
-    readonly heading: string;
-    readonly text: string;
-}) {
-    return (
-        <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-3 px-6 py-14 text-center">
-            <span
-                aria-hidden="true"
-                className="flex size-11 items-center justify-center rounded-[10px] border border-dashed border-line-3 bg-surface text-muted-foreground"
-            >
-                {icon}
-            </span>
-            <p className="text-h3">{heading}</p>
-            <p className="max-w-110 text-muted-foreground">{text}</p>
-        </div>
     );
 }
 

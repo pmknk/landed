@@ -20,7 +20,12 @@ export {
 } from './shared/api/api-client';
 export { createQueryClient } from './shared/api/query-client';
 export { useApiClient, type RouterContext } from './shared/api/router-context';
-export { AppLayout, type AppLayoutProps, type BreadcrumbLevel } from './shared/ui/AppLayout';
+export {
+    AppLayout,
+    type AppLayoutProps,
+    type BreadcrumbLevel,
+    type PageBadge,
+} from './shared/ui/AppLayout';
 export { Brand } from './shared/ui/Brand';
 export { WORKSPACE_PAGES, WorkspacePath } from './shared/config/workspace-pages';
 export { navigationCurrent, type NavigationCurrentOptions } from './shared/ui/navigation-current';

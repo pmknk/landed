@@ -6,6 +6,7 @@ import {
     ChevronsUpDown,
     FolderGit2,
     House,
+    Inbox,
     Layers,
     Menu,
     Monitor,
@@ -32,6 +33,13 @@ import { PageBreadcrumbProvider } from './page-breadcrumb';
 export interface BreadcrumbLevel {
     readonly label: string;
     readonly to: string;
+}
+
+/** A count after a workspace page's name, e.g. the Inbox's open items. */
+export interface PageBadge {
+    readonly count: number;
+    /** What the count means, for screen readers, e.g. "5 open". */
+    readonly label: string;
 }
 
 export interface AppLayoutProps {
@@ -62,6 +70,11 @@ export interface AppLayoutProps {
     readonly navigationSections?: readonly NavigationSection[];
     /** A card at the bottom of the navigation, above the account button. */
     readonly navigationFooter?: ReactNode;
+    /**
+     * Counts after workspace pages' names, filled by another domain (ADR 0017), e.g. the
+     * Inbox's open items; a count of 0 is not shown.
+     */
+    readonly pageBadges?: Partial<Record<WorkspacePath, PageBadge>>;
     /** The page, drawn in the panel's `main`. */
     readonly children: ReactNode;
 }
@@ -69,6 +82,7 @@ export interface AppLayoutProps {
 /** The icon before each page's name in the "Workspace" group. */
 const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Home]: House,
+    [WorkspacePath.Inbox]: Inbox,
     [WorkspacePath.Projects]: FolderGit2,
     [WorkspacePath.Agents]: Bot,
     [WorkspacePath.Skills]: BookOpen,
@@ -129,6 +143,7 @@ export function AppLayout({
     topBarActions,
     navigationSections,
     navigationFooter,
+    pageBadges,
     children,
 }: AppLayoutProps) {
     const { t } = useTranslation(COMMON_NAMESPACE);
@@ -242,6 +257,7 @@ export function AppLayout({
                     <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
                         {WORKSPACE_PAGES.map(({ path, label }) => {
                             const Icon = PAGE_ICON[path];
+                            const badge = pageBadges?.[path];
                             const exact = EXACT_PAGES.includes(path);
                             const mark = navigationCurrent(pathname, path, { exact })
                                 ? navigationCurrent(pathname, path, { exact: true })
@@ -253,6 +269,17 @@ export function AppLayout({
                                     <NavigationLink to={path} mark={mark} className={PAGE_LINK}>
                                         <Icon aria-hidden="true" />
                                         <span className="min-w-0 flex-1 truncate">{t(label)}</span>
+                                        {badge !== undefined && badge.count > 0 && (
+                                            <>
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="inline-flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] leading-none font-semibold text-primary-foreground tabular-nums forced-colors:border forced-colors:border-[CanvasText]"
+                                                >
+                                                    {badge.count}
+                                                </span>
+                                                <span className="sr-only">, {badge.label}</span>
+                                            </>
+                                        )}
                                     </NavigationLink>
                                 </li>
                             );

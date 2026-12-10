@@ -1,6 +1,11 @@
 import { useCurrentSession } from '@landed/web-auth';
 import { useShownWorkspace } from '@landed/web-onboarding';
-import { AppLayout, type BreadcrumbLevel, type NavigationSection } from '@landed/web-shell';
+import {
+    AppLayout,
+    type AppLayoutProps,
+    type BreadcrumbLevel,
+    type NavigationSection,
+} from '@landed/web-shell';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WORKSPACE_NAMESPACE } from '../../../shared/i18n/workspace-messages';
@@ -12,6 +17,8 @@ export interface WorkspaceFrameProps {
     readonly breadcrumb?: readonly BreadcrumbLevel[];
     /** Other domains' sections of the navigation, e.g. web-projects' "Your projects" (ADR 0017). */
     readonly navigationSections?: readonly NavigationSection[];
+    /** Other domains' counts after workspace pages' names, e.g. the Inbox's open items. */
+    readonly pageBadges?: AppLayoutProps['pageBadges'];
     /** The page, drawn in the frame's `main`. */
     readonly children: ReactNode;
 }
@@ -26,6 +33,7 @@ export function WorkspaceFrame({
     accountActions,
     breadcrumb,
     navigationSections,
+    pageBadges,
     children,
 }: WorkspaceFrameProps) {
     const { t } = useTranslation(WORKSPACE_NAMESPACE);
@@ -41,6 +49,7 @@ export function WorkspaceFrame({
             accountActions={accountActions}
             breadcrumb={breadcrumb}
             navigationSections={navigationSections}
+            pageBadges={pageBadges}
         >
             {children}
         </AppLayout>

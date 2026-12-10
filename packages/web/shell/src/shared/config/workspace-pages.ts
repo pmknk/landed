@@ -4,6 +4,8 @@
 /** The paths of the workspace's pages. */
 export const WorkspacePath = {
     Home: '/',
+    // What waits on a person: questions and stuck tickets.
+    Inbox: '/inbox',
     Projects: '/projects',
     // The roles pipeline steps run, the know-how they pick up, and the pieces pipelines and
     // agents call.
@@ -18,6 +20,7 @@ export type WorkspacePath = (typeof WorkspacePath)[keyof typeof WorkspacePath];
 
 export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Home, label: 'workspaceNav.home' },
+    { path: WorkspacePath.Inbox, label: 'workspaceNav.inbox' },
     { path: WorkspacePath.Projects, label: 'workspaceNav.projects' },
     { path: WorkspacePath.Agents, label: 'workspaceNav.agents' },
     { path: WorkspacePath.Skills, label: 'workspaceNav.skills' },

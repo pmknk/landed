@@ -33,6 +33,7 @@
     "workspaceNav": {
         "label": "Workspace",
         "home": "Home",
+        "inbox": "Inbox",
         "projects": "Projects",
         "agents": "Agents",
         "skills": "Skills",

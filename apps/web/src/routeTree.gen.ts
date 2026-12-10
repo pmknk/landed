@@ -14,6 +14,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as AuthenticatedWorkspaceRouteImport } from './routes/_authenticated/_workspace'
 import { Route as AuthenticatedWorkspaceIndexRouteImport } from './routes/_authenticated/_workspace/index'
+import { Route as AuthenticatedWorkspaceInboxRouteImport } from './routes/_authenticated/_workspace/inbox'
 import { Route as AuthenticatedWorkspaceSettingsRouteImport } from './routes/_authenticated/_workspace/settings'
 import { Route as AuthenticatedWorkspaceWorkersRouteImport } from './routes/_authenticated/_workspace/workers'
 import { Route as AuthenticatedOnboardingWorkspaceRouteImport } from './routes/_authenticated/onboarding/workspace'
@@ -27,6 +28,7 @@ import { Route as AuthenticatedWorkspaceSkillsSkillIdRouteImport } from './route
 import { Route as AuthenticatedWorkspaceProjectsProjectIdIndexRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.index'
 import { Route as AuthenticatedWorkspaceProjectsProjectIdPipelineRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.pipeline'
 import { Route as AuthenticatedWorkspaceProjectsProjectIdSettingsRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.settings'
+import { Route as AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.tickets.$ticketNumber'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -50,6 +52,12 @@ const AuthenticatedWorkspaceIndexRoute =
   AuthenticatedWorkspaceIndexRouteImport.update({
     id: '/',
     path: '/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceInboxRoute =
+  AuthenticatedWorkspaceInboxRouteImport.update({
+    id: '/inbox',
+    path: '/inbox',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
 const AuthenticatedWorkspaceSettingsRoute =
@@ -130,11 +138,18 @@ const AuthenticatedWorkspaceProjectsProjectIdSettingsRoute =
     path: '/projects/$projectId/settings',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
+const AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute =
+  AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRouteImport.update({
+    id: '/projects/$projectId/tickets/$ticketNumber',
+    path: '/projects/$projectId/tickets/$ticketNumber',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedWorkspaceIndexRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
@@ -148,11 +163,13 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   '/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   '/projects/$projectId/': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
+  '/projects/$projectId/tickets/$ticketNumber': typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthenticatedWorkspaceIndexRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
@@ -166,6 +183,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   '/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   '/projects/$projectId': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
+  '/projects/$projectId/tickets/$ticketNumber': typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -173,6 +191,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/_authenticated/_workspace': typeof AuthenticatedWorkspaceRouteWithChildren
+  '/_authenticated/_workspace/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/_authenticated/_workspace/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/_authenticated/_workspace/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/_authenticated/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
@@ -187,6 +206,7 @@ export interface FileRoutesById {
   '/_authenticated/_workspace/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   '/_authenticated/_workspace/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   '/_authenticated/_workspace/projects/$projectId/': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
+  '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber': typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -194,6 +214,7 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/sign-up'
+    | '/inbox'
     | '/settings'
     | '/workers'
     | '/onboarding/workspace'
@@ -207,11 +228,13 @@ export interface FileRouteTypes {
     | '/projects/$projectId/pipeline'
     | '/projects/$projectId/settings'
     | '/projects/$projectId/'
+    | '/projects/$projectId/tickets/$ticketNumber'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/sign-in'
     | '/sign-up'
+    | '/inbox'
     | '/settings'
     | '/workers'
     | '/onboarding/workspace'
@@ -225,12 +248,14 @@ export interface FileRouteTypes {
     | '/projects/$projectId/pipeline'
     | '/projects/$projectId/settings'
     | '/projects/$projectId'
+    | '/projects/$projectId/tickets/$ticketNumber'
   id:
     | '__root__'
     | '/_authenticated'
     | '/sign-in'
     | '/sign-up'
     | '/_authenticated/_workspace'
+    | '/_authenticated/_workspace/inbox'
     | '/_authenticated/_workspace/settings'
     | '/_authenticated/_workspace/workers'
     | '/_authenticated/onboarding/workspace'
@@ -245,6 +270,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace/projects/$projectId/pipeline'
     | '/_authenticated/_workspace/projects/$projectId/settings'
     | '/_authenticated/_workspace/projects/$projectId/'
+    | '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -288,6 +314,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedWorkspaceIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/inbox': {
+      id: '/_authenticated/_workspace/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AuthenticatedWorkspaceInboxRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
     '/_authenticated/_workspace/settings': {
@@ -381,10 +414,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
+    '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber': {
+      id: '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber'
+      path: '/projects/$projectId/tickets/$ticketNumber'
+      fullPath: '/projects/$projectId/tickets/$ticketNumber'
+      preLoaderRoute: typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
   }
 }
 
 interface AuthenticatedWorkspaceRouteChildren {
+  AuthenticatedWorkspaceInboxRoute: typeof AuthenticatedWorkspaceInboxRoute
   AuthenticatedWorkspaceSettingsRoute: typeof AuthenticatedWorkspaceSettingsRoute
   AuthenticatedWorkspaceWorkersRoute: typeof AuthenticatedWorkspaceWorkersRoute
   AuthenticatedWorkspaceIndexRoute: typeof AuthenticatedWorkspaceIndexRoute
@@ -398,10 +439,12 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceProjectsProjectIdPipelineRoute: typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   AuthenticatedWorkspaceProjectsProjectIdSettingsRoute: typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   AuthenticatedWorkspaceProjectsProjectIdIndexRoute: typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
+  AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute: typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
 }
 
 const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
   {
+    AuthenticatedWorkspaceInboxRoute: AuthenticatedWorkspaceInboxRoute,
     AuthenticatedWorkspaceSettingsRoute: AuthenticatedWorkspaceSettingsRoute,
     AuthenticatedWorkspaceWorkersRoute: AuthenticatedWorkspaceWorkersRoute,
     AuthenticatedWorkspaceIndexRoute: AuthenticatedWorkspaceIndexRoute,
@@ -425,6 +468,8 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceProjectsProjectIdSettingsRoute,
     AuthenticatedWorkspaceProjectsProjectIdIndexRoute:
       AuthenticatedWorkspaceProjectsProjectIdIndexRoute,
+    AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute:
+      AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute,
   }
 
 const AuthenticatedWorkspaceRouteWithChildren =

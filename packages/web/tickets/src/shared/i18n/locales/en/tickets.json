@@ -1,0 +1,212 @@
+{
+    "cancel": "Cancel",
+    "status": {
+        "running": "Running",
+        "waiting": "Waiting",
+        "waiting_person": "Waits for a person",
+        "waiting_worker": "Waits for the worker",
+        "stuck": "Stuck",
+        "done": "Done",
+        "stopped": "Stopped"
+    },
+    "kind": {
+        "start": "Start",
+        "done": "Done",
+        "agent": "Agent",
+        "person": "Person",
+        "block": "Block",
+        "condition": "Condition"
+    },
+    "list": {
+        "heading": "Tickets",
+        "new": "New ticket",
+        "filter": "Show tickets",
+        "filters": {
+            "all": "All",
+            "running": "Running",
+            "waiting": "Waiting",
+            "stuck": "Stuck",
+            "done": "Done",
+            "stopped": "Stopped"
+        },
+        "caption": "The project's tickets, newest first",
+        "ticket": "Ticket",
+        "at": "Block",
+        "status": "Status",
+        "started": "Started",
+        "empty": "No tickets yet",
+        "emptyText": "A ticket is one piece of work, like a bug fix or a small feature. It runs through the project's pipeline on its worker, block by block.",
+        "noneWithStatus": "No tickets with this status."
+    },
+    "newTicket": {
+        "title": "New ticket",
+        "runsOn": "{{project}} · runs on {{worker}}",
+        "titleLabel": "Title",
+        "titlePlaceholder": "Export invoices as CSV",
+        "description": "What should change",
+        "descriptionHint": "The agents read this. Say what should change and how to tell it is done.",
+        "descriptionPlaceholder": "Finance wants to download the invoices on the Invoices page as one CSV file.",
+        "pipeline": "Pipeline:",
+        "pipelineLabel": "The blocks the ticket passes",
+        "noPipeline": "This project has no pipeline yet, so a ticket cannot run.",
+        "openPipeline": "Open the pipeline",
+        "create": "Create and run",
+        "created": "{{key}} is created and running.",
+        "refused": {
+            "PipelineNotReady": "The pipeline is not saved or has problems. Fix it, then create the ticket.",
+            "ProjectNeedsWorker": "This project has no worker. Pick one in the project's settings.",
+            "failed": "The ticket could not be created. Try again."
+        }
+    },
+    "errors": {
+        "title": {
+            "too_small": "Enter a title.",
+            "too_big": "Keep the title under 200 characters."
+        },
+        "description": {
+            "too_big": "Keep the description under 20,000 characters."
+        }
+    },
+    "actions": {
+        "retry": "Retry",
+        "stop": "Stop ticket",
+        "stopTitle": "Stop {{key}}?",
+        "stopBody": "The worker stops what it is doing for this ticket and the ticket stays stopped. Its branch stays as it is.",
+        "stopDone": "{{key}} is stopped.",
+        "retryDone": "{{key}} runs its block again.",
+        "failed": "That did not work. The ticket may have moved on; try again."
+    },
+    "ticket": {
+        "titleFallback": "Ticket",
+        "createdBy": "Created by {{name}}",
+        "started": "started {{when}}",
+        "tookTotal": "took {{duration}}",
+        "cost": "{{cost}} so far",
+        "timeline": "Timeline",
+        "about": "About this ticket",
+        "description": "Ticket",
+        "notFound": "This project has no ticket with this number.",
+        "backToTickets": "Back to the tickets"
+    },
+    "details": {
+        "heading": "Details",
+        "worker": "Worker",
+        "noWorker": "No worker",
+        "branch": "Branch",
+        "pipeline": "Pipeline",
+        "version": "Version {{version}}",
+        "loop": "Back to {{target}}",
+        "loopUsed_one": "{{count}} of {{max}} used",
+        "loopUsed_other": "{{count}} of {{max}} used"
+    },
+    "pipeline": {
+        "heading": "Pipeline",
+        "here": "Here"
+    },
+    "run": {
+        "status": {
+            "queued": "Waits for the worker",
+            "running": "Running",
+            "waiting": "Waits for a person",
+            "passed": "Passed",
+            "failed": "Failed",
+            "stuck": "Stuck",
+            "stopped": "Stopped"
+        },
+        "try_one": "try {{count}}",
+        "try_other": "try {{count}}",
+        "decidedBy": "answered by {{name}}",
+        "output": "Output",
+        "log_one": "Log, last line",
+        "log_other": "Log, last {{count}} lines",
+        "turns_one": "{{count}} turn",
+        "turns_other": "{{count}} turns"
+    },
+    "reason": {
+        "loopLimit": "{{target}} was sent back {{count}} times; the wire back from {{node}} allows {{max}}.",
+        "conditionError": "{{node}} could not be worked out: {{message}}",
+        "conditionErrorBare": "{{node}} could not be worked out.",
+        "lostJob": "The worker stopped reporting on {{node}}.",
+        "invalidOutput": "{{node}} finished without what its outputs need: {{message}}",
+        "invalidOutputBare": "{{node}} finished without what its outputs need.",
+        "jobFailed": "The worker could not run {{node}}: {{message}}",
+        "jobFailedBare": "The worker could not run {{node}}.",
+        "unwiredOutput": "{{node}} finished with “{{output}}”, and no wire leaves that output.",
+        "stoppedByPerson": "Stopped by {{by}}.",
+        "stoppedByNobody": "Stopped."
+    },
+    "question": {
+        "agentAsks": "{{agent}} asks",
+        "forWho": "For {{who}}",
+        "asks": "The pipeline asks"
+    },
+    "answer": {
+        "choose": "Your answer",
+        "suggestions": "{{agent}} suggests",
+        "ownWords": "Add a note or answer in your own words",
+        "note": "Note (optional)",
+        "fieldNeeded": "Fill this in; the next blocks use it.",
+        "needText": "Pick a suggestion or write an answer.",
+        "send": "Send answer",
+        "sendOutput": "Answer “{{output}}”",
+        "sendToAgent": "Answer {{agent}}",
+        "sent": "Answer sent. {{key}} goes on.",
+        "closed": "Someone already answered, or the ticket moved on.",
+        "invalid": "This answer does not fit the block's outputs. Check the fields.",
+        "failed": "The answer could not be sent. Try again."
+    },
+    "stuck": {
+        "whatNow": "What now?",
+        "retry": "One more try at {{node}}",
+        "retryHint": "Runs the block again; agents get their notes from the last run.",
+        "pickOutput": "Pick {{node}}'s output yourself",
+        "pickOutputHint": "The ticket continues along it, past any limit.",
+        "output": "Output",
+        "continueTicket": "Continue",
+        "retryDone": "{{key}} runs its block again.",
+        "continueDone": "{{key}} continues.",
+        "stopDone": "{{key}} is stopped.",
+        "closed": "Someone already decided, or the ticket moved on.",
+        "failed": "That did not work. Try again."
+    },
+    "inbox": {
+        "heading": "Inbox",
+        "filter": "Show",
+        "filters": {
+            "all": "All",
+            "question": "Questions",
+            "stuck": "Stuck"
+        },
+        "empty": "Nothing waits on you",
+        "emptyText": "Questions from agents and person blocks, and tickets that got stuck, show up here.",
+        "kind": {
+            "question": "Question",
+            "waits": "Waits for you",
+            "stuck": "Stuck",
+            "loopLimit": "Loop limit",
+            "conditionError": "Condition failed",
+            "lostJob": "Lost worker",
+            "invalidOutput": "Bad answer",
+            "jobFailed": "Failed",
+            "unwiredOutput": "Stuck",
+            "stoppedByPerson": "Stopped"
+        },
+        "title": {
+            "page": "Inbox",
+            "waits": "{{node}} waits for an answer",
+            "stuck": "{{node}} is stuck",
+            "loopLimit": "{{target}} was sent back {{count}} times",
+            "conditionError": "{{node}} could not be worked out",
+            "lostJob": "The worker stopped reporting on {{node}}",
+            "invalidOutput": "{{node}} did not match its outputs",
+            "jobFailed": "The worker could not run {{node}}",
+            "unwiredOutput": "{{node}} has no wire for its output",
+            "stoppedByPerson": "{{node}} was stopped"
+        },
+        "atBlock": "at {{node}}",
+        "resolvedBy": "{{name}} answered this.",
+        "closed": "The ticket moved on without this.",
+        "badge_one": "{{count}} open item",
+        "badge_other": "{{count}} open items"
+    }
+}

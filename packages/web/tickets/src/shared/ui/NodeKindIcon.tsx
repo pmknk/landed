@@ -1,0 +1,35 @@
+import type { PipelineNodeKind } from '@landed/contracts';
+import { Bot, Check, GitBranch, Globe, SquareTerminal, Ticket, UserRound } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+
+/** Each block kind's icon and tile, as the pipeline map draws them. */
+const LOOK: Record<string, { readonly icon: LucideIcon; readonly tile: string }> = {
+    start: { icon: Ticket, tile: 'bg-primary text-primary-foreground' },
+    done: { icon: Check, tile: 'bg-ok-bg text-ok-text' },
+    agent: { icon: Bot, tile: 'bg-info-bg text-info-text' },
+    person: { icon: UserRound, tile: 'bg-warn-bg text-warn-text' },
+    script: { icon: SquareTerminal, tile: 'bg-muted-bg text-text-2' },
+    http: { icon: Globe, tile: 'bg-ok-bg text-ok-text' },
+    condition: { icon: GitBranch, tile: 'bg-mod-bg text-mod-text' },
+};
+
+export interface NodeKindIconProps {
+    readonly kind: PipelineNodeKind;
+    /** Library blocks: `http` or `script`. */
+    readonly blockKind?: 'http' | 'script' | null;
+    readonly size?: 'sm' | 'md';
+}
+
+/** A block's kind as a small tile with its icon; decorative. */
+export function NodeKindIcon({ kind, blockKind = null, size = 'md' }: NodeKindIconProps) {
+    const look = LOOK[kind === 'block' ? (blockKind ?? 'script') : kind] ?? LOOK['script'];
+    const Icon = look?.icon ?? SquareTerminal;
+    return (
+        <span
+            aria-hidden="true"
+            className={`inline-flex shrink-0 items-center justify-center rounded-[8px] ${look?.tile ?? ''} ${size === 'sm' ? 'size-6 [&>svg]:size-3.5' : 'size-9 [&>svg]:size-[1.125rem]'}`}
+        >
+            <Icon strokeWidth={1.9} />
+        </span>
+    );
+}
