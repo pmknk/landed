@@ -7,8 +7,10 @@ export const DEFAULT_HOST = 'http://localhost:4200';
 export const WORKER_USAGE = `Usage: landed worker [--token <landed_wk_…>] [--host <url>] [--api <url>]
 
 Connects this machine to a Landed workspace as its worker. Landed reaches your code through
-it: the code stays on this machine. It says hello, then keeps the connection alive until you
-stop it with Ctrl+C.
+it: the code stays on this machine. It runs the workspace's jobs one at a time, each in a git
+worktree of its ticket's branch under <project folder>/.landed/worktrees, until you stop it
+with Ctrl+C. Agents run with Claude Code (\`claude\` on PATH, with your Claude login or
+ANTHROPIC_API_KEY); HTTP blocks read their secrets from \`landed secret set\`.
 
   --token <token>   the worker token from the Landed web app          (env LANDED_TOKEN)
   --host <url>      the Landed app to connect to                       (env LANDED_HOST)

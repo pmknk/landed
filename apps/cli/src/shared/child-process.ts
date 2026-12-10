@@ -1,0 +1,142 @@
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { createInterface } from 'node:readline';
+
+// Child processes of jobs: started without a shell (an argument array), in their own process
+// group so a stop reaches everything they started, and read line by line.
+
+/** How long a stopped child gets to exit after SIGTERM before it is killed. */
+const KILL_AFTER_MS = 5_000;
+
+/** The variables a job's child never sees: the worker's token and connection. */
+const WORKER_VARIABLES = ['LANDED_TOKEN', 'LANDED_HOST', 'LANDED_API', 'LANDED_TOOLS_KEY'];
+
+/**
+ * The environment of a job's child: the worker's own, which carries its Claude login or
+ * `ANTHROPIC_API_KEY`, without the worker's token, plus `extra`.
+ */
+export function childEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const name of WORKER_VARIABLES) delete env[name];
+    return { ...env, ...extra };
+}
+
+/** Stops a child and all it started: SIGTERM to its group, then SIGKILL if it lingers. */
+export function stopProcessTree(child: ChildProcess): void {
+    if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
+    const pid = child.pid;
+    const signal = (name: NodeJS.Signals) => {
+        try {
+            if (process.platform === 'win32') child.kill(name);
+            else process.kill(-pid, name);
+        } catch {
+            // Already gone.
+        }
+    };
+    signal('SIGTERM');
+    const timer = setTimeout(() => signal('SIGKILL'), KILL_AFTER_MS);
+    timer.unref();
+    child.once('exit', () => clearTimeout(timer));
+}
+
+/** How a child ended. */
+export interface ChildExit {
+    /** Its exit code, or null when a signal ended it. */
+    readonly code: number | null;
+    readonly signal: NodeJS.Signals | null;
+    /** Whether it was stopped by `signal` or by the time limit. */
+    readonly stopped: boolean;
+    readonly timedOut: boolean;
+    /** The error it could not start with (ENOENT when the program is not there). */
+    readonly startError: NodeJS.ErrnoException | null;
+}
+
+export interface RunChildOptions {
+    readonly cwd: string;
+    readonly env: NodeJS.ProcessEnv;
+    /** Aborted when the job is stopped. */
+    readonly signal: AbortSignal;
+    readonly timeoutMs?: number;
+    readonly onStdoutLine?: (line: string) => void;
+    readonly onStderrLine?: (line: string) => void;
+    /** Written to its stdin, which is then closed; stdin is empty otherwise. */
+    readonly stdin?: string;
+}
+
+/** Runs `command args` with no shell and resolves once it has exited and its output is read. */
+export function runChild(
+    command: string,
+    args: readonly string[],
+    options: RunChildOptions,
+): Promise<ChildExit> {
+    return new Promise((resolve) => {
+        const spawnOptions: SpawnOptions = {
+            cwd: options.cwd,
+            env: options.env,
+            shell: false,
+            detached: process.platform !== 'win32',
+            stdio: ['pipe', 'pipe', 'pipe'],
+            windowsHide: true,
+        };
+        let child: ChildProcess;
+        try {
+            child = spawn(command, [...args], spawnOptions);
+        } catch (error) {
+            resolve({
+                code: null,
+                signal: null,
+                stopped: false,
+                timedOut: false,
+                startError: error as NodeJS.ErrnoException,
+            });
+            return;
+        }
+        let stopped = false;
+        let timedOut = false;
+        let startError: NodeJS.ErrnoException | null = null;
+        const onAbort = () => {
+            stopped = true;
+            stopProcessTree(child);
+        };
+        options.signal.addEventListener('abort', onAbort, { once: true });
+        if (options.signal.aborted) onAbort();
+        const timer =
+            options.timeoutMs === undefined
+                ? undefined
+                : setTimeout(() => {
+                      timedOut = true;
+                      stopProcessTree(child);
+                  }, options.timeoutMs);
+
+        const reads: Promise<void>[] = [];
+        const read = (stream: NodeJS.ReadableStream | null, onLine?: (line: string) => void) => {
+            if (stream === null) return;
+            const lines = createInterface({ input: stream, crlfDelay: Infinity });
+            reads.push(
+                new Promise((done) => {
+                    lines.on('line', (line) => onLine?.(line));
+                    lines.on('close', () => done());
+                }),
+            );
+        };
+        read(child.stdout, options.onStdoutLine);
+        read(child.stderr, options.onStderrLine);
+        child.stdin?.on('error', () => undefined);
+        child.stdin?.end(options.stdin ?? '');
+
+        child.on('error', (error: NodeJS.ErrnoException) => {
+            startError = error;
+            if (child.pid !== undefined) return;
+            // It never started: there is no exit to wait for.
+            if (timer !== undefined) clearTimeout(timer);
+            options.signal.removeEventListener('abort', onAbort);
+            resolve({ code: null, signal: null, stopped, timedOut, startError });
+        });
+        child.on('close', (code, signal) => {
+            if (timer !== undefined) clearTimeout(timer);
+            options.signal.removeEventListener('abort', onAbort);
+            void Promise.all(reads).then(() =>
+                resolve({ code, signal, stopped, timedOut, startError }),
+            );
+        });
+    });
+}

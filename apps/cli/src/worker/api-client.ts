@@ -1,4 +1,16 @@
-import { WorkerHelloAnswer, type WorkerHello } from '@landed/contracts';
+import {
+    JobFinishAnswer,
+    JobQuestionAnswer,
+    WorkerHelloAnswer,
+    WorkerJob,
+    WorkerJobState,
+    type JobFailInput,
+    type JobFinishInput,
+    type JobProgressInput,
+    type JobQuestionInput,
+    type WorkerHello,
+} from '@landed/contracts';
+import type { z } from 'zod';
 
 /** A request that has not been answered after this long is given up as unreachable. */
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -11,6 +23,8 @@ export const WorkerApiFailure = {
     Unavailable: 'unavailable',
     /** Any other answer the worker cannot use (another 4xx, an unexpected body). Stop. */
     Refused: 'refused',
+    /** 404 or 409 on a job: it is over, or no longer this worker's. Stop working on it. */
+    JobOver: 'job-over',
 } as const;
 export type WorkerApiFailure = (typeof WorkerApiFailure)[keyof typeof WorkerApiFailure];
 
@@ -64,8 +78,78 @@ export class WorkerApiClient {
         await this.post('/worker-api/heartbeat', undefined, signal);
     }
 
-    /** POSTs JSON (or nothing) and returns the parsed body, or undefined for an empty one. */
-    private async post(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+    /** The next job of this worker, or null when there is nothing to do. */
+    async claimJob(signal: AbortSignal): Promise<WorkerJob | null> {
+        const body = await this.post('/worker-api/jobs/claim', undefined, signal);
+        return body === undefined ? null : this.parse(WorkerJob, body, 'the job');
+    }
+
+    /** Where a job is: whether it was stopped, and the answer it waits for. */
+    async jobState(jobId: string, signal: AbortSignal): Promise<WorkerJobState> {
+        const body = await this.call('GET', `/worker-api/jobs/${jobId}`, undefined, signal);
+        return this.parse(WorkerJobState, body, 'the job state');
+    }
+
+    /** Tells the API the job is still at work; the answer says whether it was stopped. */
+    async jobHeartbeat(jobId: string, signal: AbortSignal): Promise<WorkerJobState> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/heartbeat`, undefined, signal);
+        return this.parse(WorkerJobState, body, 'the job heartbeat');
+    }
+
+    /** Log lines, with secrets masked, and the status line. */
+    async jobProgress(
+        jobId: string,
+        progress: JobProgressInput,
+        signal: AbortSignal,
+    ): Promise<void> {
+        await this.post(`/worker-api/jobs/${jobId}/progress`, progress, signal);
+    }
+
+    /** The agent asks a person; the answer arrives later on the job's state. */
+    async askQuestion(
+        jobId: string,
+        question: JobQuestionInput,
+        signal: AbortSignal,
+    ): Promise<JobQuestionAnswer> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/questions`, question, signal);
+        return this.parse(JobQuestionAnswer, body, 'the question');
+    }
+
+    async finishJob(
+        jobId: string,
+        finish: JobFinishInput,
+        signal: AbortSignal,
+    ): Promise<JobFinishAnswer> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/finish`, finish, signal);
+        return this.parse(JobFinishAnswer, body, 'the finish');
+    }
+
+    async failJob(jobId: string, failure: JobFailInput, signal: AbortSignal): Promise<void> {
+        await this.post(`/worker-api/jobs/${jobId}/fail`, failure, signal);
+    }
+
+    private parse<T extends z.ZodType>(schema: T, body: unknown, what: string): z.output<T> {
+        const parsed = schema.safeParse(body);
+        if (!parsed.success) {
+            throw new WorkerApiError(
+                WorkerApiFailure.Refused,
+                `Landed answered ${what} with something this worker does not understand.`,
+            );
+        }
+        return parsed.data;
+    }
+
+    private post(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+        return this.call('POST', path, body, signal);
+    }
+
+    /** Sends JSON (or nothing) and returns the parsed body, or undefined for an empty one. */
+    private async call(
+        method: 'GET' | 'POST',
+        path: string,
+        body: unknown,
+        signal: AbortSignal,
+    ): Promise<unknown> {
         const headers: Record<string, string> = {
             Authorization: `Bearer ${this.token}`,
             'User-Agent': this.userAgent,
@@ -74,7 +158,7 @@ export class WorkerApiClient {
         let response: Response;
         try {
             response = await fetch(`${this.api}${path}`, {
-                method: 'POST',
+                method,
                 headers,
                 body: body === undefined ? undefined : JSON.stringify(body),
                 signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
@@ -96,6 +180,12 @@ export class WorkerApiClient {
             throw new WorkerApiError(
                 WorkerApiFailure.Unavailable,
                 `Landed at ${this.api} is unavailable (HTTP ${response.status})`,
+            );
+        }
+        if (path.startsWith('/worker-api/jobs/') && [404, 409].includes(response.status)) {
+            throw new WorkerApiError(
+                WorkerApiFailure.JobOver,
+                "The job is over: it was stopped, or it is no longer this worker's.",
             );
         }
         if (!response.ok) {

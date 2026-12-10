@@ -1,6 +1,8 @@
 // The `landed` command. This file only reads argv and picks the command; each command lives
 // in its own folder.
 import cliPackage from '../package.json';
+import { runMcpTools } from './mcp-tools/run-mcp-tools';
+import { runSecret } from './secrets/run-secret';
 import { runWorker, type Tool } from './worker/run-worker';
 
 const TOOL: Tool = { name: 'landed', version: cliPackage.version };
@@ -8,7 +10,8 @@ const TOOL: Tool = { name: 'landed', version: cliPackage.version };
 const USAGE = `Usage: landed <command> [options]
 
 Commands:
-  worker      connect this machine to a Landed workspace as its worker
+  worker      connect this machine to a Landed workspace as its worker and run its jobs
+  secret      set, list or unset the secrets HTTP blocks read on this worker
   --version   print the version
   --help      show this help
 
@@ -25,6 +28,11 @@ async function main(argv: readonly string[]): Promise<number> {
     switch (command) {
         case 'worker':
             return runWorker(rest, process.env, TOOL);
+        case 'secret':
+            return runSecret(rest);
+        case 'mcp-tools':
+            // Started by `claude` for an agent job; not listed in the usage.
+            return runMcpTools(rest, process.env, TOOL.version);
         case '--version':
         case '-v':
             process.stdout.write(`${TOOL.version}\n`);

@@ -8,8 +8,12 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
 - `apps/api`: NestJS API. `src/main.ts` sets the global `/api` prefix; `GET /api/health`.
 - `apps/web`: React + Vite app. `src/main.tsx` mounts `src/app.tsx`.
 - `apps/cli`: the `landed` command. `landed worker --token … --host …` (or `LANDED_TOKEN`,
-  `LANDED_HOST`, `LANDED_API`) connects this machine to a workspace: says hello, then sends
-  heartbeats until SIGINT/SIGTERM. Run it from a checkout with `npm run landed -- worker …`.
+  `LANDED_HOST`, `LANDED_API`) connects this machine to a workspace: says hello, sends
+  heartbeats and runs its jobs one at a time (`src/jobs`: a git worktree per ticket under
+  `<folder>/.landed/worktrees`, agents with `claude -p`, HTTP and script blocks) until
+  SIGINT/SIGTERM. `landed secret set|list|unset` keeps the worker's secrets in
+  `~/.config/landed/secrets.json`; `landed mcp-tools` is the MCP server `claude` starts for an
+  agent's block tools and `ask_person`. Run it from a checkout with `npm run landed -- worker …`.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`), wired in
   `apps/api/src/modules`.

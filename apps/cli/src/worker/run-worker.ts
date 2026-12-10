@@ -1,12 +1,16 @@
 import { hostname } from 'node:os';
-import type { WorkerHost } from '@landed/contracts';
+import { JOB_POLL_SECONDS, type WorkerHost } from '@landed/contracts';
+import { runJob } from '../jobs/run-job';
+import { SecretStore } from '../secrets/secret-store';
+import { SecretMask } from '../shared/secret-mask';
 import { WorkerApiClient, WorkerApiError, WorkerApiFailure } from './api-client';
 import { parseWorkerArguments, WORKER_USAGE, type WorkerConfig } from './worker-arguments';
 
-// `landed worker`: connects this machine to a workspace with its token, says hello and then
-// sends a heartbeat until Ctrl+C or SIGTERM (exit 0). A refused token exits 1; while Landed
-// cannot be reached it retries, waiting 2, 4, 8 … up to 30 seconds, and says hello again
-// once it is back. The token is never printed.
+// `landed worker`: connects this machine to a workspace with its token, says hello, then
+// sends a heartbeat and runs the workspace's jobs, one at a time, until Ctrl+C or SIGTERM
+// (exit 0; a job in progress is stopped and reported as failed). A refused token exits 1;
+// while Landed cannot be reached it retries, waiting 2, 4, 8 … up to 30 seconds, and says
+// hello again once it is back. The token and secret values are never printed.
 
 /** The CLI's name and version, as `main.ts` knows them. */
 export interface Tool {
@@ -48,6 +52,41 @@ async function beat(api: WorkerApiClient, seconds: number): Promise<void> {
     }
 }
 
+/**
+ * Claims jobs and runs them one at a time until the worker is stopped or a claim fails;
+ * asks again every `JOB_POLL_SECONDS` while there is nothing to do. The secrets are read
+ * afresh for each job, so `landed secret set` needs no restart.
+ */
+async function work(api: WorkerApiClient, token: string): Promise<void> {
+    let retrySeconds = FIRST_RETRY_SECONDS;
+    while (!stop.signal.aborted) {
+        let job;
+        try {
+            job = await api.claimJob(stop.signal);
+            retrySeconds = FIRST_RETRY_SECONDS;
+        } catch (error) {
+            if (stop.signal.aborted) return;
+            const unavailable =
+                error instanceof WorkerApiError && error.failure === WorkerApiFailure.Unavailable;
+            if (!unavailable) throw error;
+            // The heartbeat says Landed cannot be reached; ask again later.
+            await sleep(retrySeconds);
+            retrySeconds = Math.min(retrySeconds * 2, LONGEST_RETRY_SECONDS);
+            continue;
+        }
+        if (job === null) {
+            await sleep(JOB_POLL_SECONDS);
+            continue;
+        }
+        const secrets = await new SecretStore().all().catch((error: unknown) => {
+            console.error(`! ${error instanceof Error ? error.message : String(error)}`);
+            return {};
+        });
+        const mask = new SecretMask([...Object.values(secrets), token]);
+        await runJob(job, { api, workerStop: stop.signal, secrets, mask });
+    }
+}
+
 /** Runs the worker until it is stopped or its token is refused; resolves with the exit code. */
 async function run(config: WorkerConfig, tool: Tool): Promise<number> {
     const host: WorkerHost = {
@@ -59,17 +98,28 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
     console.log(`Landed worker ${host.version} on ${host.hostname}, connecting to ${config.api}…`);
 
     let retrySeconds = FIRST_RETRY_SECONDS;
+    /** The job loop, started after the first hello; it runs until the worker stops. */
+    let jobs: Promise<void> | undefined;
+    let exitCode = 0;
     while (!stop.signal.aborted) {
         try {
             const answer = await api.hello({ host }, stop.signal);
             console.log(`✓ Connected to ${answer.workspaceName} as "${answer.workerName}"`);
             retrySeconds = FIRST_RETRY_SECONDS;
+            jobs ??= work(api, config.token).catch((error: unknown) => {
+                if (stop.signal.aborted) return;
+                console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
+                exitCode = 1;
+                stop.abort();
+            });
             await beat(api, answer.heartbeatSeconds);
         } catch (error) {
             if (stop.signal.aborted) break;
             if (!(error instanceof WorkerApiError)) throw error;
             if (error.failure !== WorkerApiFailure.Unavailable) {
                 console.error(`✗ ${error.message}`);
+                stop.abort();
+                await jobs;
                 return 1;
             }
             console.error(`${error.message}; retrying in ${retrySeconds} s`);
@@ -77,8 +127,9 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
             retrySeconds = Math.min(retrySeconds * 2, LONGEST_RETRY_SECONDS);
         }
     }
+    await jobs;
     console.log('Landed worker stopped.');
-    return 0;
+    return exitCode;
 }
 
 /**

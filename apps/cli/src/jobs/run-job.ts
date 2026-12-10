@@ -1,0 +1,194 @@
+import {
+    isJobOver,
+    JOB_HEARTBEAT_SECONDS,
+    JOB_POLL_SECONDS,
+    MAX_JOB_ERROR_LENGTH,
+    type JobFinishInput,
+    type OutputData,
+    type WorkerJob,
+    type WorkerJobState,
+} from '@landed/contracts';
+import type { SecretMask } from '../shared/secret-mask';
+import { WorkerApiError, WorkerApiFailure, type WorkerApiClient } from '../worker/api-client';
+import { runAgentJob } from './agent/run-agent';
+import type { BlockRunContext } from './block-result';
+import { runHttpBlock } from './http-block';
+import type { JobContext, JobOutcome } from './job-context';
+import { JobReporter } from './job-reporter';
+import { runScriptBlock } from './script-block';
+import { prepareWorkspace } from './workspace';
+
+// Runs one claimed job to its end: the ticket's worktree, then the agent or the block, with
+// a heartbeat every 30 s, the job's state read every 5 s (a stopped job's child is killed at
+// once), and its log streamed in batches. It finishes or fails the job on Landed, unless
+// Landed stopped it.
+
+/** How many times a report is tried while Landed cannot be reached, and the longest wait. */
+const REPORT_TRIES = 12;
+const LONGEST_RETRY_MS = 30_000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Calls `call` until it is answered, while Landed cannot be reached (2, 4 … 30 s apart). */
+async function retried<T>(call: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    let waitMs = 2_000;
+    for (let attempt = 1; ; attempt += 1) {
+        try {
+            return await call();
+        } catch (error) {
+            const retry =
+                error instanceof WorkerApiError &&
+                error.failure === WorkerApiFailure.Unavailable &&
+                attempt < REPORT_TRIES &&
+                !signal?.aborted;
+            if (!retry) throw error;
+            await sleep(waitMs);
+            waitMs = Math.min(waitMs * 2, LONGEST_RETRY_MS);
+        }
+    }
+}
+
+/** Masks every text of a value sent to Landed. */
+function maskedData(data: OutputData, mask: SecretMask): OutputData {
+    return JSON.parse(mask.mask(JSON.stringify(data))) as OutputData;
+}
+
+export interface RunJobOptions {
+    readonly api: WorkerApiClient;
+    /** Aborted when the worker is stopped. */
+    readonly workerStop: AbortSignal;
+    readonly secrets: Readonly<Record<string, string>>;
+    readonly mask: SecretMask;
+}
+
+export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<void> {
+    const { api, mask } = options;
+    const title = `${job.ticket.key} · ${job.node.title}`;
+    console.log(`▶ ${title} (${job.kind}${job.attempt > 1 ? `, attempt ${job.attempt}` : ''})`);
+
+    const stop = new AbortController();
+    let cancelled = false;
+    const cancel = () => {
+        if (cancelled) return;
+        cancelled = true;
+        stop.abort();
+    };
+    const onWorkerStop = () => stop.abort();
+    options.workerStop.addEventListener('abort', onWorkerStop, { once: true });
+
+    const reporter = new JobReporter(api, job.id, mask, job.ticket.key);
+    reporter.start();
+    reporter.status('Preparing the ticket branch');
+
+    // The job's state every 5 s and a heartbeat every 30 s; either says when it was stopped.
+    const onState = (state: WorkerJobState) => {
+        if (state.cancelled || isJobOver(state.state)) cancel();
+    };
+    const onError = (error: unknown) => {
+        if (error instanceof WorkerApiError && error.failure === WorkerApiFailure.JobOver) cancel();
+    };
+    let sinceBeat = 0;
+    const watch = setInterval(() => {
+        sinceBeat += JOB_POLL_SECONDS;
+        const beat = sinceBeat >= JOB_HEARTBEAT_SECONDS;
+        if (beat) sinceBeat = 0;
+        const signal = AbortSignal.timeout(20_000);
+        (beat ? api.jobHeartbeat(job.id, signal) : api.jobState(job.id, signal)).then(
+            onState,
+            onError,
+        );
+    }, JOB_POLL_SECONDS * 1000);
+
+    let outcome: JobOutcome;
+    try {
+        const workspace = await prepareWorkspace(job, (line) => reporter.log(line));
+        const context: JobContext = {
+            api,
+            reporter,
+            signal: stop.signal,
+            workspace,
+            secrets: options.secrets,
+            cancel,
+            retry: (call) => retried(call, stop.signal),
+        };
+        outcome = await runWork(job, context);
+    } catch (error) {
+        outcome = {
+            kind: 'fail',
+            failure: { error: error instanceof Error ? error.message : String(error) },
+        };
+    } finally {
+        clearInterval(watch);
+        options.workerStop.removeEventListener('abort', onWorkerStop);
+    }
+
+    if (cancelled) {
+        reporter.log('Stopped: Landed stopped this job.');
+        await reporter.stop();
+        console.log(`■ ${title}: stopped by Landed`);
+        return;
+    }
+    if (options.workerStop.aborted) {
+        outcome = { kind: 'fail', failure: { error: 'The worker was stopped while the job ran.' } };
+    }
+
+    try {
+        if (outcome.kind === 'finish') {
+            const finish: JobFinishInput = {
+                ...outcome.finish,
+                data: maskedData(outcome.finish.data ?? {}, mask),
+                notes: outcome.finish.notes == null ? null : mask.mask(outcome.finish.notes),
+            };
+            await reporter.stop();
+            const answer = await retried(() =>
+                api.finishJob(job.id, finish, AbortSignal.timeout(30_000)),
+            );
+            if (answer.accepted) {
+                console.log(`✓ ${title}: ${finish.output}`);
+            } else {
+                console.error(
+                    `✗ ${title}: Landed did not accept "${finish.output}"${answer.missingFields.length > 0 ? ` (missing ${answer.missingFields.join(', ')})` : ''}`,
+                );
+            }
+        } else {
+            const error = mask.mask(outcome.failure.error).slice(0, MAX_JOB_ERROR_LENGTH);
+            reporter.log(`✗ ${error}`);
+            reporter.status('Failed');
+            await reporter.stop();
+            await retried(() =>
+                api.failJob(job.id, { ...outcome.failure, error }, AbortSignal.timeout(30_000)),
+            );
+            console.error(`✗ ${title}: ${error}`);
+        }
+    } catch (error) {
+        if (error instanceof WorkerApiError && error.failure === WorkerApiFailure.JobOver) {
+            console.log(`■ ${title}: the job was already over on Landed`);
+            return;
+        }
+        console.error(
+            `✗ ${title}: could not report the result: ${error instanceof Error ? error.message : String(error)}`,
+        );
+    }
+}
+
+/** Runs the job's agent or block. */
+async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome> {
+    if (job.kind === 'agent') {
+        if (job.agent === null) throw new Error('The job has no agent to run.');
+        return runAgentJob(context, job, job.agent);
+    }
+    const block = job.block;
+    if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
+    const blockContext: BlockRunContext = {
+        cwd: context.workspace.cwd,
+        signal: context.signal,
+        secrets: context.secrets,
+        log: (line) => context.reporter.log(line),
+        status: (line) => context.reporter.status(line),
+    };
+    const result =
+        block.kind === 'http'
+            ? await runHttpBlock(block, job.inputs, blockContext)
+            : await runScriptBlock(block, job.inputs, blockContext);
+    return { kind: 'finish', finish: { output: result.output, data: result.data } };
+}
