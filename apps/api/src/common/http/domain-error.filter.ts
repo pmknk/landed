@@ -2,9 +2,12 @@ import { Catch, HttpStatus, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import {
     AuthErrorCode,
+    InboxErrorCode,
+    JobErrorCode,
     LibraryErrorCode,
     PipelineErrorCode,
     ProjectErrorCode,
+    TicketErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
 } from '@landed/contracts';
@@ -34,6 +37,9 @@ interface DomainErrorAnswer {
         | LibraryErrorCode
         | ProjectErrorCode
         | PipelineErrorCode
+        | TicketErrorCode
+        | InboxErrorCode
+        | JobErrorCode
         | GenericErrorCode;
 }
 
@@ -146,6 +152,38 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: PipelineErrorCode.enum.InvalidPipeline,
     },
+    // A ticket the project does not have, or a caller who is not a member.
+    TicketNotFound: { status: HttpStatus.NOT_FOUND, code: TicketErrorCode.enum.TicketNotFound },
+    // A ticket of a project whose pipeline is not saved, or breaks the rules.
+    PipelineNotReady: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TicketErrorCode.enum.PipelineNotReady,
+    },
+    // A ticket of a project without a worker.
+    ProjectNeedsWorker: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TicketErrorCode.enum.ProjectNeedsWorker,
+    },
+    // A retry of a ticket that is not stuck.
+    TicketNotStuck: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketNotStuck },
+    // An action on a ticket that is done or stopped.
+    TicketFinished: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketFinished },
+    // An Inbox item the workspace does not have, or a caller who is not its member.
+    InboxItemNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: InboxErrorCode.enum.InboxItemNotFound,
+    },
+    // An item someone already answered, or that its ticket left behind.
+    InboxItemClosed: { status: HttpStatus.CONFLICT, code: InboxErrorCode.enum.InboxItemClosed },
+    // An answer that does not fit the question.
+    InvalidAnswer: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: InboxErrorCode.enum.InvalidAnswer,
+    },
+    // A job of another worker, or none at all.
+    JobNotFound: { status: HttpStatus.NOT_FOUND, code: JobErrorCode.enum.JobNotFound },
+    // A report on a job that is over.
+    JobOver: { status: HttpStatus.CONFLICT, code: JobErrorCode.enum.JobOver },
     // A save that lost a race the use case did not settle itself: the client may retry.
     ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },
 } as const satisfies Readonly<Record<string, DomainErrorAnswer>>;

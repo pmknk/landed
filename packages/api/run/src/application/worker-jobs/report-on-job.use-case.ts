@@ -1,0 +1,202 @@
+import {
+    JobFailInput,
+    JobFinishInput,
+    JobProgressInput,
+    JobQuestionInput,
+    missingFieldsOf,
+    nodeOutputs,
+    type JobFinishAnswer,
+    type JobQuestionAnswer,
+    type WorkerJobState,
+} from '@landed/contracts';
+import type { Job } from '../../domain/job/job.aggregate';
+import type { JobRepository } from '../../domain/ports/job.repository';
+import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
+import { JobOver } from '../../domain/run.errors';
+import type { Ticket } from '../../domain/ticket/ticket.aggregate';
+import { advance, type EngineDeps } from '../engine/carry-out';
+import { jobOfWorker, jobStateOf, type CallingWorker } from './worker-job-access';
+
+type Deps = EngineDeps & { transaction: RunTransaction; jobs: JobRepository };
+
+/** Runs `work` on the worker's job and its ticket under the ticket's lock. */
+async function onJob<T>(
+    deps: Deps,
+    worker: CallingWorker,
+    jobId: string,
+    work: (scope: RunScope, job: Job, ticket: Ticket | null) => Promise<T>,
+): Promise<T> {
+    const found = await jobOfWorker(deps.jobs, worker, jobId);
+    return deps.transaction.runLocked(`ticket:${found.ticketId}`, async (scope) => {
+        const job = await jobOfWorker(scope.jobs, worker, jobId);
+        const ticket = await scope.tickets.get(job.workspaceId, job.ticketId);
+        return work(scope, job, ticket);
+    });
+}
+
+/** `GET /worker-api/jobs/:jobId`: where the worker's job is, and the answer it waits for. */
+export class GetJobState {
+    constructor(private readonly deps: { jobs: JobRepository }) {}
+
+    async execute(input: { worker: CallingWorker; jobId: string }): Promise<WorkerJobState> {
+        return jobStateOf(await jobOfWorker(this.deps.jobs, input.worker, input.jobId));
+    }
+}
+
+/**
+ * The worker is still at its job. The answer says where the job is: a job that is over (its
+ * ticket was stopped) is answered as it is, so the worker stops it.
+ */
+export class HeartbeatJob {
+    constructor(private readonly deps: Deps) {}
+
+    execute(input: { worker: CallingWorker; jobId: string }): Promise<WorkerJobState> {
+        return onJob(this.deps, input.worker, input.jobId, async (scope, job) => {
+            if (!job.over) {
+                job.beat(this.deps.clock.now());
+                await scope.jobs.save(job);
+            }
+            return jobStateOf(job);
+        });
+    }
+}
+
+/** Log lines and a status line; a job that is over is refused with `JobOver`. */
+export class ReportJobProgress {
+    constructor(private readonly deps: Deps) {}
+
+    execute(input: {
+        worker: CallingWorker;
+        jobId: string;
+        progress: JobProgressInput;
+    }): Promise<void> {
+        const progress = JobProgressInput.parse(input.progress);
+        return onJob(this.deps, input.worker, input.jobId, async (scope, job) => {
+            job.report(progress.lines, progress.statusLine, this.deps.clock.now());
+            await scope.jobs.save(job);
+        });
+    }
+}
+
+/**
+ * The agent asks a person ("Ask a person"): the question goes to the Inbox, the job and the
+ * ticket wait for the answer. Its id is the Inbox item's, which the answer on the job names.
+ */
+export class AskQuestion {
+    constructor(private readonly deps: Deps) {}
+
+    execute(input: {
+        worker: CallingWorker;
+        jobId: string;
+        question: JobQuestionInput;
+    }): Promise<JobQuestionAnswer> {
+        const question = JobQuestionInput.parse(input.question);
+        return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
+            if (job.over || ticket === null) throw new JobOver();
+            const now = this.deps.clock.now();
+            const { ignored, openedItems } = await advance(
+                scope,
+                ticket,
+                {
+                    type: 'jobAsked',
+                    runId: job.runId,
+                    question: question.question,
+                    suggestions: question.suggestions,
+                },
+                this.deps,
+            );
+            const item = openedItems[0];
+            if (ignored || item === undefined) throw new JobOver();
+            job.ask(
+                {
+                    id: item.id,
+                    text: question.question,
+                    suggestions: question.suggestions,
+                    askedAt: now.toISOString(),
+                },
+                question.sessionId,
+                now,
+            );
+            await scope.jobs.save(job);
+            return { questionId: item.id };
+        });
+    }
+}
+
+/**
+ * The job finished with one of the block's outputs. An output the block does not have, or one
+ * without all its fields, is a failed attempt: the answer says so, and the ticket is stuck (an
+ * agent) or takes the Failed output (a library block).
+ */
+export class FinishJob {
+    constructor(private readonly deps: Deps) {}
+
+    execute(input: {
+        worker: CallingWorker;
+        jobId: string;
+        finish: JobFinishInput;
+    }): Promise<JobFinishAnswer> {
+        const finish = JobFinishInput.parse(input.finish);
+        return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
+            if (job.over) throw new JobOver();
+            job.finish(this.deps.clock.now());
+            await scope.jobs.save(job);
+            const node = ticket?.graph.nodes.find(({ id }) => id === job.payload.node.id);
+            const output =
+                node === undefined || ticket === null
+                    ? undefined
+                    : nodeOutputs(node, ticket.catalog).find(({ key }) => key === finish.output);
+            const missingFields = output === undefined ? [] : missingFieldsOf(output, finish.data);
+            if (ticket !== null) {
+                await advance(
+                    scope,
+                    ticket,
+                    {
+                        type: 'jobFinished',
+                        runId: job.runId,
+                        output: finish.output,
+                        data: finish.data,
+                        costUsd: finish.costUsd,
+                        turns: finish.turns,
+                        sessionId: finish.sessionId,
+                        notes: finish.notes,
+                    },
+                    this.deps,
+                );
+            }
+            return {
+                accepted: output !== undefined && missingFields.length === 0,
+                unknownOutput: output === undefined,
+                missingFields,
+            };
+        });
+    }
+}
+
+/** The job could not run: an agent's ticket is stuck, a library block takes its Failed output. */
+export class FailJob {
+    constructor(private readonly deps: Deps) {}
+
+    execute(input: { worker: CallingWorker; jobId: string; failure: JobFailInput }): Promise<void> {
+        const failure = JobFailInput.parse(input.failure);
+        return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
+            if (job.over) throw new JobOver();
+            job.fail(this.deps.clock.now());
+            await scope.jobs.save(job);
+            if (ticket !== null) {
+                await advance(
+                    scope,
+                    ticket,
+                    {
+                        type: 'jobFailed',
+                        runId: job.runId,
+                        error: failure.error,
+                        costUsd: failure.costUsd,
+                        turns: failure.turns,
+                    },
+                    this.deps,
+                );
+            }
+        });
+    }
+}

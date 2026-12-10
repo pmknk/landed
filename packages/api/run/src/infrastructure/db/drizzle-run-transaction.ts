@@ -1,0 +1,27 @@
+import { sql } from 'drizzle-orm';
+import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
+import type { RunDatabase } from './database';
+import { DrizzleInboxRepository } from './drizzle-inbox.repository';
+import { DrizzleJobRepository } from './drizzle-job.repository';
+import { DrizzleTicketRepository } from './drizzle-ticket.repository';
+
+/**
+ * One Postgres transaction per run, holding a transaction-scoped advisory lock on its key, so
+ * runs under the same key wait for each other until commit or rollback.
+ */
+export class DrizzleRunTransaction implements RunTransaction {
+    constructor(private readonly db: RunDatabase) {}
+
+    runLocked<T>(key: string, work: (scope: RunScope) => Promise<T>): Promise<T> {
+        return this.db.transaction(async (tx) => {
+            await tx.execute(
+                sql`SELECT pg_advisory_xact_lock(hashtextextended(${`run:${key}`}, 0))`,
+            );
+            return work({
+                tickets: new DrizzleTicketRepository(tx),
+                jobs: new DrizzleJobRepository(tx),
+                inbox: new DrizzleInboxRepository(tx),
+            });
+        });
+    }
+}

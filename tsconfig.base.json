@@ -24,6 +24,7 @@
             "@landed/library": ["./packages/api/library/src/index.ts"],
             "@landed/project": ["./packages/api/project/src/index.ts"],
             "@landed/pipeline": ["./packages/api/pipeline/src/index.ts"],
+            "@landed/run": ["./packages/api/run/src/index.ts"],
             "@landed/design-system": ["./packages/web/design-system/src/index.ts"],
             "@landed/design-system/theme-script": [
                 "./packages/web/design-system/src/theme/theme-script.ts"
@@ -33,6 +34,7 @@
             "@landed/web-onboarding": ["./packages/web/onboarding/src/index.ts"],
             "@landed/web-pipeline": ["./packages/web/pipeline/src/index.ts"],
             "@landed/web-projects": ["./packages/web/projects/src/index.ts"],
+            "@landed/web-tickets": ["./packages/web/tickets/src/index.ts"],
             "@landed/web-library": ["./packages/web/library/src/index.ts"],
             "@landed/web-workers": ["./packages/web/workers/src/index.ts"],
             "@landed/web-workspace": ["./packages/web/workspace/src/index.ts"]

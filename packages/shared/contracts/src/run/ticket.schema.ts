@@ -1,0 +1,276 @@
+import { z } from 'zod';
+import { Agent } from '../library/agent.schema';
+import { Block } from '../library/block.schema';
+import { Skill } from '../library/skill.schema';
+import { PipelineGraph, PipelineNodeId, PipelineNodeKind } from '../pipeline/pipeline.schema';
+import { ProjectId } from '../project/project.schema';
+import { WorkerId } from '../worker/worker.schema';
+
+// Ticket contracts shared by the web app and the API. A ticket is one piece of work run through
+// its project's pipeline: it enters at Start and moves block by block, each run of a block
+// recorded on its timeline, until it reaches Done, stops at an output that is not wired, or is
+// stopped by a person. A ticket keeps the pipeline and the library items it started with, so
+// editing the pipeline or an agent never changes a ticket that is running.
+// Schemas set no messages: every refusal is identified by its zod issue code, path and params.
+
+export const TicketId = z.uuid();
+export type TicketId = z.infer<typeof TicketId>;
+
+/** The longest ticket title, counted after trimming. */
+export const MAX_TICKET_TITLE_LENGTH = 200;
+/** The longest ticket description, in characters. */
+export const MAX_TICKET_DESCRIPTION_LENGTH = 20_000;
+
+/**
+ * Where a ticket is: `running` while a worker works on it, `waiting` on a person (a question)
+ * or on a worker (a job not picked up yet), `stuck` until a person decides (a loop used up, a
+ * condition that failed, a lost job, an answer that did not match the outputs), `done` at a
+ * Done block and `stopped` by a person or at an output that is not wired.
+ */
+export const TicketStatus = z.enum(['running', 'waiting', 'stuck', 'done', 'stopped']);
+export type TicketStatus = z.infer<typeof TicketStatus>;
+
+/** Whether a ticket is over: nothing moves it any more. */
+export const isTicketFinished = (status: TicketStatus): boolean =>
+    status === TicketStatus.enum.done || status === TicketStatus.enum.stopped;
+
+/** Who a waiting ticket waits on. */
+export const TicketWaitingOn = z.enum(['person', 'worker']);
+export type TicketWaitingOn = z.infer<typeof TicketWaitingOn>;
+
+/**
+ * Where one run of a block is: `queued` until a worker picks its job up, `running`, `waiting`
+ * on a person, `passed` with one of its outputs, `failed` (a library block's Failed output),
+ * `stuck` until a person decides, and `stopped` with the ticket.
+ */
+export const NodeRunStatus = z.enum([
+    'queued',
+    'running',
+    'waiting',
+    'passed',
+    'failed',
+    'stuck',
+    'stopped',
+]);
+export type NodeRunStatus = z.infer<typeof NodeRunStatus>;
+
+/** Why a ticket is stuck or stopped. */
+export const TicketReasonCode = z.enum([
+    /** A wire that goes back was followed more times than its max. */
+    'loopLimit',
+    /** A condition's expression could not be worked out. */
+    'conditionError',
+    /** The worker stopped reporting on a job. */
+    'lostJob',
+    /** An agent finished with an output the block does not have, or without its fields. */
+    'invalidOutput',
+    /** The worker could not run an agent. */
+    'jobFailed',
+    /** A block finished with an output no wire leaves from: the ticket stops there. */
+    'unwiredOutput',
+    /** A person stopped the ticket. */
+    'stoppedByPerson',
+]);
+export type TicketReasonCode = z.infer<typeof TicketReasonCode>;
+
+/** Why a ticket is stuck or stopped, with what the web app says it with. */
+export const TicketReason = z.object({
+    code: TicketReasonCode,
+    nodeId: z.string().nullable(),
+    nodeTitle: z.string().nullable(),
+    /** The output it is about (`unwiredOutput`, `invalidOutput`, `loopLimit`). */
+    output: z.string().nullable(),
+    /** `loopLimit`: where the wire goes back to, how often it was followed and its max. */
+    targetTitle: z.string().nullable(),
+    count: z.number().int().nullable(),
+    max: z.number().int().nullable(),
+    /** `conditionError`, `jobFailed`, `invalidOutput`: what went wrong, in plain words. */
+    message: z.string().nullable(),
+    /** `stoppedByPerson`: who stopped it. */
+    by: z.string().nullable(),
+});
+export type TicketReason = z.infer<typeof TicketReason>;
+
+/** The data a block hands on: its output's fields by name. */
+export const OutputData = z.record(z.string(), z.json());
+export type OutputData = z.infer<typeof OutputData>;
+
+/** One run of one block on a ticket, as the engine keeps it. */
+export const NodeRunRecord = z.object({
+    id: z.uuid(),
+    nodeId: PipelineNodeId,
+    kind: PipelineNodeKind,
+    /** The block's title (`Done` for a Done block). */
+    title: z.string(),
+    /** 1 for the block's first run on the ticket, then 2, 3… */
+    attempt: z.number().int().positive(),
+    status: NodeRunStatus,
+    startedAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime().nullable(),
+    /** The output it finished with; null while it runs. */
+    output: z.string().nullable(),
+    data: OutputData.nullable(),
+    /** What went wrong, in plain words. */
+    error: z.string().nullable(),
+    /** Agents: what the run cost, in US dollars, and how many turns it took. */
+    costUsd: z.number().min(0).nullable(),
+    turns: z.number().int().min(0).nullable(),
+    /** Agents: the `claude` session, so a later job can resume it. */
+    sessionId: z.string().nullable(),
+    /** Agents: the notes it left for its next run on the ticket. */
+    notes: z.string().nullable(),
+    /** The worker job that runs it (agents and library blocks). */
+    jobId: z.uuid().nullable(),
+    /** The Inbox item it waits on (a person's question, a stuck ticket). */
+    inboxItemId: z.uuid().nullable(),
+    /** Who answered it or picked its output, by name. */
+    decidedBy: z.string().nullable(),
+});
+export type NodeRunRecord = z.infer<typeof NodeRunRecord>;
+
+/** Where a ticket is in its pipeline: the engine's whole state, stored on the ticket. */
+export const TicketRunState = z.object({
+    status: TicketStatus,
+    waitingOn: TicketWaitingOn.nullable(),
+    reason: TicketReason.nullable(),
+    /** The block the ticket is at; null before it starts. */
+    currentNodeId: z.string().nullable(),
+    /** How many times each wire that goes back was followed, by the wire's id. */
+    loops: z.record(z.string(), z.number().int().min(0)),
+    /** Every run of a block, in the order they started. */
+    runs: z.array(NodeRunRecord),
+});
+export type TicketRunState = z.infer<typeof TicketRunState>;
+
+/**
+ * The library items a ticket runs with, copied when it starts: the agents and the library
+ * blocks its pipeline uses, the agents' skills and the blocks they may call as tools. Blocks
+ * name the worker secrets they read; their values never reach Landed.
+ */
+export const TicketLibrary = z.object({
+    agents: z.array(Agent),
+    skills: z.array(Skill),
+    blocks: z.array(Block),
+});
+export type TicketLibrary = z.infer<typeof TicketLibrary>;
+
+export const TicketTitle = z.string().trim().min(1).max(MAX_TICKET_TITLE_LENGTH);
+
+/** `POST /api/workspaces/:workspaceId/projects/:projectId/tickets`: creates and starts it. */
+export const CreateTicketInput = z.object({
+    title: TicketTitle,
+    description: z.string().trim().max(MAX_TICKET_DESCRIPTION_LENGTH),
+});
+export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
+
+/** The id people see: the project's key and the ticket's number, `WEB-12`. */
+export const ticketKeyOf = (projectKey: string, number: number): string =>
+    `${projectKey}-${number}`;
+
+/** The Git branch a ticket's work happens on: `landed/WEB-12`. */
+export const ticketBranchOf = (projectKey: string, number: number): string =>
+    `landed/${ticketKeyOf(projectKey, number)}`;
+
+/** One ticket in a list. */
+export const TicketSummary = z.object({
+    id: TicketId,
+    projectId: ProjectId,
+    /** Starts at 1 in each project. */
+    number: z.number().int().positive(),
+    /** `WEB-12`. */
+    key: z.string(),
+    title: z.string(),
+    status: TicketStatus,
+    waitingOn: TicketWaitingOn.nullable(),
+    /** The title of the block it is at; null before it starts. */
+    currentNodeTitle: z.string().nullable(),
+    createdByName: z.string(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime().nullable(),
+});
+export type TicketSummary = z.infer<typeof TicketSummary>;
+
+/** `GET /api/workspaces/:workspaceId/projects/:projectId/tickets`, newest first. */
+export const TicketList = z.object({ tickets: z.array(TicketSummary) });
+export type TicketList = z.infer<typeof TicketList>;
+
+/** `?status=` of the ticket list: one status, or every ticket when absent. */
+export const TicketListQuery = z.object({ status: TicketStatus.optional() });
+export type TicketListQuery = z.infer<typeof TicketListQuery>;
+
+/** One output of a block on the ticket's map, with its fields. */
+export const TicketNodeOutput = z.object({
+    key: z.string(),
+    label: z.string(),
+    fields: z.array(z.string()),
+    tone: z.enum(['output', 'passed', 'failed']),
+});
+export type TicketNodeOutput = z.infer<typeof TicketNodeOutput>;
+
+/** One block of the ticket's pipeline, as the ticket page draws it. */
+export const TicketNode = z.object({
+    id: PipelineNodeId,
+    kind: PipelineNodeKind,
+    title: z.string(),
+    /** Library blocks: `http` or `script`. */
+    blockKind: z.enum(['http', 'script']).nullable(),
+    outputs: z.array(TicketNodeOutput),
+});
+export type TicketNode = z.infer<typeof TicketNode>;
+
+/** One run of a block, as the ticket page shows it: the record with its job's live state. */
+export const NodeRunView = NodeRunRecord.extend({
+    /** The job's last status line ("Running npm test"). */
+    statusLine: z.string().nullable(),
+    /** The last lines of the job's log. */
+    logTail: z.array(z.string()),
+});
+export type NodeRunView = z.infer<typeof NodeRunView>;
+
+/** One wire that goes back: how often it was followed and its max. */
+export const TicketLoop = z.object({
+    edgeId: z.string(),
+    sourceTitle: z.string(),
+    targetTitle: z.string(),
+    count: z.number().int().min(0),
+    max: z.number().int().min(0),
+});
+export type TicketLoop = z.infer<typeof TicketLoop>;
+
+/** `GET /api/workspaces/:workspaceId/projects/:projectId/tickets/:number`. */
+export const TicketDetail = TicketSummary.extend({
+    description: z.string(),
+    /** `landed/WEB-12`. */
+    branch: z.string(),
+    workerId: WorkerId.nullable(),
+    pipelineVersion: z.number().int().min(0),
+    /** The ticket's pipeline, as it started, block by block in the map's order. */
+    nodes: z.array(TicketNode),
+    graph: PipelineGraph,
+    currentNodeId: z.string().nullable(),
+    reason: TicketReason.nullable(),
+    runs: z.array(NodeRunView),
+    loops: z.array(TicketLoop),
+    /** What its agents cost so far, in US dollars. */
+    costUsd: z.number().min(0),
+    /** Its Inbox items that wait on a person, oldest first. */
+    openInboxItemIds: z.array(z.uuid()),
+});
+export type TicketDetail = z.infer<typeof TicketDetail>;
+
+/**
+ * The codes the ticket endpoints answer with besides the shared ones and `ProjectNotFound`:
+ * `TicketNotFound` (404); `PipelineNotReady` (422) when the project's pipeline is not saved or
+ * has problems; `ProjectNeedsWorker` (422) when the project has no worker; `TicketNotStuck`
+ * (409) for a retry of a ticket that is not stuck; `TicketFinished` (409) for an action on a
+ * ticket that is done or stopped.
+ */
+export const TicketErrorCode = z.enum([
+    'TicketNotFound',
+    'PipelineNotReady',
+    'ProjectNeedsWorker',
+    'TicketNotStuck',
+    'TicketFinished',
+]);
+export type TicketErrorCode = z.infer<typeof TicketErrorCode>;

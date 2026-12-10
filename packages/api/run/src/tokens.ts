@@ -1,0 +1,10 @@
+// Injection tokens for run's ports, so the API binds each port to one adapter
+// (nestjs-conventions §5). Plain symbols: this package does not depend on Nest.
+export const RUN_TRANSACTION = Symbol('run.RunTransaction');
+export const TICKET_REPOSITORY = Symbol('run.TicketRepository');
+export const JOB_REPOSITORY = Symbol('run.JobRepository');
+export const INBOX_REPOSITORY = Symbol('run.InboxRepository');
+export const RUN_PROJECTS = Symbol('run.Projects');
+export const RUN_PIPELINES = Symbol('run.Pipelines');
+export const RUN_LIBRARY = Symbol('run.Library');
+export const RUN_PEOPLE = Symbol('run.People');

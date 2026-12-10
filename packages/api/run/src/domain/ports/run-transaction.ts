@@ -1,0 +1,23 @@
+import type { InboxRepository } from './inbox.repository';
+import type { JobRepository } from './job.repository';
+import type { TicketRepository } from './ticket.repository';
+
+/** The stores one run of work reads and writes through. */
+export interface RunScope {
+    readonly tickets: TicketRepository;
+    readonly jobs: JobRepository;
+    readonly inbox: InboxRepository;
+}
+
+/**
+ * Runs work as one transaction. Work under one key (a ticket's id, a project's id) takes turns,
+ * so two events for one ticket never interleave and two tickets of a project never get one
+ * number.
+ */
+export interface RunTransaction {
+    /**
+     * Waits for any other run under `key`, then runs `work` in one transaction: resolves with
+     * what it resolved with once its writes are kept, or rejects and keeps none of them.
+     */
+    runLocked<T>(key: string, work: (scope: RunScope) => Promise<T>): Promise<T>;
+}

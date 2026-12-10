@@ -1,0 +1,754 @@
+import { FAILED_OUTPUT_KEY } from '../library/block.schema';
+import {
+    loopEdgeIds,
+    nodeOutputs,
+    nodeTitle,
+    refsIn,
+    START_OUTPUT_KEY,
+    START_REF_TITLE,
+    CONDITION_NO_KEY,
+    CONDITION_YES_KEY,
+    type NodeOutput,
+    type PipelineCatalog,
+} from '../pipeline/pipeline-rules';
+import {
+    PipelineNodeKind,
+    type AgentNode,
+    type PipelineGraph,
+    type PipelineNode,
+} from '../pipeline/pipeline.schema';
+import {
+    ConditionExpressionError,
+    evaluateCondition,
+    type ExpressionValue,
+} from './condition-expression';
+import type { QuestionSuggestion } from './inbox.schema';
+import {
+    NodeRunStatus,
+    TicketReasonCode,
+    TicketStatus,
+    TicketWaitingOn,
+    type NodeRunRecord,
+    type OutputData,
+    type TicketReason,
+    type TicketRunState,
+} from './ticket.schema';
+
+// The engine that moves a ticket through its pipeline, as one pure function:
+// `advanceTicket(graph, state, event, context) → { state, effects }`. It reads no database and
+// no clock: the caller passes the time, a source of ids, the ticket and its library catalog,
+// then stores the new state and carries out the effects (a job for the project's worker, an
+// Inbox item, closing the ticket's other Inbox items, cancelling its jobs).
+//
+// Start goes on at once. Agent and library blocks get a job, with their `@refs` resolved from
+// the outputs of earlier blocks. Conditions are worked out here (condition-expression.ts); one
+// that fails leaves the ticket stuck. Person blocks get an Inbox question and the ticket waits.
+// An output with a wire goes on to its target; a wire that goes back counts, and once it was
+// followed more than its max the ticket is stuck. An output without a wire stops the ticket,
+// and Done finishes it.
+
+/** What the engine needs besides the map and the state. */
+export interface EngineContext {
+    /** Now, as an ISO 8601 instant. */
+    readonly now: string;
+    /** A new unique id (a UUID) for a run or an Inbox item. */
+    readonly newId: () => string;
+    /** The ticket's library, for library blocks' outputs. */
+    readonly catalog: PipelineCatalog;
+    /** The ticket itself: what `@Ticket.title` and `@Ticket.description` read. */
+    readonly ticket: { readonly title: string; readonly description: string };
+}
+
+/** Something that happened to a ticket. */
+export type EngineEvent =
+    | { readonly type: 'start' }
+    /** A worker claimed the job of the run. */
+    | { readonly type: 'jobClaimed'; readonly runId: string }
+    /** The agent of the run asked a person; `inboxItemId` is the question's Inbox item. */
+    | {
+          readonly type: 'jobAsked';
+          readonly runId: string;
+          readonly question: string;
+          readonly suggestions: readonly QuestionSuggestion[];
+      }
+    /** A person answered the agent's question; the job goes on. */
+    | { readonly type: 'jobAnswered'; readonly runId: string; readonly by: string }
+    | {
+          readonly type: 'jobFinished';
+          readonly runId: string;
+          readonly output: string;
+          readonly data: OutputData;
+          readonly costUsd: number | null;
+          readonly turns: number | null;
+          readonly sessionId: string | null;
+          readonly notes: string | null;
+      }
+    | {
+          readonly type: 'jobFailed';
+          readonly runId: string;
+          readonly error: string;
+          readonly costUsd: number | null;
+          readonly turns: number | null;
+      }
+    | { readonly type: 'jobLost'; readonly runId: string }
+    /** A person answered a person block's question with one of its outputs. */
+    | {
+          readonly type: 'personAnswered';
+          readonly runId: string;
+          readonly output: string;
+          readonly data: OutputData;
+          readonly by: string;
+      }
+    /** A person runs the stuck block again. */
+    | { readonly type: 'retry'; readonly by: string }
+    /** A person picks the stuck block's output; a wire back is followed whatever its max. */
+    | {
+          readonly type: 'continue';
+          readonly output: string;
+          readonly data: OutputData;
+          readonly by: string;
+      }
+    | { readonly type: 'stop'; readonly by: string };
+
+/** A job to create for the project's worker. */
+export interface CreateJobEffect {
+    readonly type: 'createJob';
+    readonly runId: string;
+    readonly nodeId: string;
+    readonly attempt: number;
+    /** Agents: by reference as written; library blocks: by input name. */
+    readonly inputs: Readonly<Record<string, ExpressionValue>>;
+    /** Agents: the task instructions with their references filled in. */
+    readonly task: string | null;
+    /** Agents that read them: the notes of the block's last run on the ticket. */
+    readonly lastRunNotes: string | null;
+}
+
+/** An Inbox item to open. */
+export interface OpenInboxEffect {
+    readonly type: 'openInbox';
+    readonly itemId: string;
+    readonly itemType: 'question' | 'stuck';
+    readonly runId: string | null;
+    readonly nodeId: string;
+    readonly source: 'person' | 'agent' | null;
+    readonly question: string | null;
+    readonly suggestions: readonly QuestionSuggestion[];
+    readonly reason: TicketReason | null;
+}
+
+export type EngineEffect =
+    | CreateJobEffect
+    | OpenInboxEffect
+    /** The ticket's open Inbox items are no longer needed. */
+    | { readonly type: 'closeInbox' }
+    /** The ticket's jobs that are not over are no longer needed. */
+    | { readonly type: 'cancelJobs' }
+    /** The agent's question was answered: the answer goes onto its job. */
+    | { readonly type: 'answerJob'; readonly runId: string };
+
+/** What an event did: the new state and what to carry out; `ignored` when it changed nothing. */
+export interface EngineResult {
+    readonly state: TicketRunState;
+    readonly effects: readonly EngineEffect[];
+    readonly ignored: boolean;
+}
+
+/** The state of a ticket that has not started. */
+export function initialRunState(): TicketRunState {
+    return {
+        status: TicketStatus.enum.waiting,
+        waitingOn: TicketWaitingOn.enum.worker,
+        reason: null,
+        currentNodeId: null,
+        loops: {},
+        runs: [],
+    };
+}
+
+/** The most blocks one event may pass through, a guard against a map that never stops. */
+const MAX_STEPS = 500;
+
+/** A reason with every field but those given empty. */
+export function reasonOf(code: TicketReasonCode, fields: Partial<TicketReason> = {}): TicketReason {
+    return {
+        code,
+        nodeId: null,
+        nodeTitle: null,
+        output: null,
+        targetTitle: null,
+        count: null,
+        max: null,
+        message: null,
+        by: null,
+        ...fields,
+    };
+}
+
+/** The title a run shows: the block's, or "Done". */
+const runTitleOf = (node: PipelineNode): string =>
+    nodeTitle(node) ?? (node.kind === PipelineNodeKind.enum.done ? 'Done' : node.id);
+
+/** The value text placeholders show: a string as is, anything else as JSON. */
+export const textOf = (value: ExpressionValue | undefined): string =>
+    value === undefined || value === null
+        ? ''
+        : typeof value === 'string'
+          ? value
+          : JSON.stringify(value);
+
+/** Whether a run still waits for something to happen. */
+export const isRunActive = (status: NodeRunRecord['status']): boolean =>
+    status === NodeRunStatus.enum.queued ||
+    status === NodeRunStatus.enum.running ||
+    status === NodeRunStatus.enum.waiting;
+
+/** The fields an output needs that `data` lacks (missing, null or an empty string). */
+export function missingFieldsOf(output: NodeOutput, data: OutputData): string[] {
+    return output.fields.filter((field) => {
+        const value = data[field];
+        return value === undefined || value === null || value === '';
+    });
+}
+
+/** Moves a ticket on by one event. */
+export function advanceTicket(
+    graph: PipelineGraph,
+    state: TicketRunState,
+    event: EngineEvent,
+    context: EngineContext,
+): EngineResult {
+    return new Engine(graph, state, context).apply(event);
+}
+
+class Engine {
+    private readonly state: {
+        status: TicketRunState['status'];
+        waitingOn: TicketRunState['waitingOn'];
+        reason: TicketRunState['reason'];
+        currentNodeId: string | null;
+        loops: Record<string, number>;
+        runs: NodeRunRecord[];
+    };
+    private readonly effects: EngineEffect[] = [];
+    private readonly nodes: ReadonlyMap<string, PipelineNode>;
+    private readonly loopIds: ReadonlySet<string>;
+    private steps = 0;
+
+    constructor(
+        private readonly graph: PipelineGraph,
+        state: TicketRunState,
+        private readonly context: EngineContext,
+    ) {
+        this.state = {
+            status: state.status,
+            waitingOn: state.waitingOn,
+            reason: state.reason,
+            currentNodeId: state.currentNodeId,
+            loops: { ...state.loops },
+            runs: state.runs.map((run) => ({ ...run })),
+        };
+        this.nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+        this.loopIds = loopEdgeIds(graph);
+    }
+
+    apply(event: EngineEvent): EngineResult {
+        const applied = this.dispatch(event);
+        return { state: { ...this.state }, effects: this.effects, ignored: !applied };
+    }
+
+    /** Carries the event out; false when it does not apply to the ticket as it is. */
+    private dispatch(event: EngineEvent): boolean {
+        const finished =
+            this.state.status === TicketStatus.enum.done ||
+            this.state.status === TicketStatus.enum.stopped;
+        if (finished) return false;
+        switch (event.type) {
+            case 'start': {
+                if (this.state.runs.length > 0) return false;
+                const start = this.graph.nodes.find(
+                    ({ kind }) => kind === PipelineNodeKind.enum.start,
+                );
+                if (start === undefined) {
+                    this.stop(reasonOf(TicketReasonCode.enum.unwiredOutput));
+                    return true;
+                }
+                this.enter(start);
+                return true;
+            }
+            case 'jobClaimed': {
+                const run = this.activeRun(event.runId);
+                if (run === null || run.status !== NodeRunStatus.enum.queued) return false;
+                run.status = NodeRunStatus.enum.running;
+                this.setStatus(TicketStatus.enum.running, null);
+                return true;
+            }
+            case 'jobAsked': {
+                const run = this.activeRun(event.runId);
+                if (run === null) return false;
+                run.status = NodeRunStatus.enum.waiting;
+                run.inboxItemId = this.context.newId();
+                this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.person);
+                this.effects.push({
+                    type: 'openInbox',
+                    itemId: run.inboxItemId,
+                    itemType: 'question',
+                    runId: run.id,
+                    nodeId: run.nodeId,
+                    source: 'agent',
+                    question: event.question,
+                    suggestions: event.suggestions,
+                    reason: null,
+                });
+                return true;
+            }
+            case 'jobAnswered': {
+                const run = this.activeRun(event.runId);
+                if (run === null || run.status !== NodeRunStatus.enum.waiting) return false;
+                run.status = NodeRunStatus.enum.running;
+                run.inboxItemId = null;
+                this.setStatus(TicketStatus.enum.running, null);
+                this.effects.push({ type: 'answerJob', runId: run.id });
+                return true;
+            }
+            case 'jobFinished':
+                return this.jobFinished(event);
+            case 'jobFailed': {
+                const run = this.activeRun(event.runId);
+                const node = run === null ? undefined : this.nodes.get(run.nodeId);
+                if (run === null || node === undefined) return false;
+                run.costUsd = event.costUsd;
+                run.turns = event.turns;
+                if (node.kind === PipelineNodeKind.enum.block) {
+                    this.finishRun(run, FAILED_OUTPUT_KEY, { error: event.error });
+                    run.error = event.error;
+                    this.follow(node, FAILED_OUTPUT_KEY, false);
+                    return true;
+                }
+                this.stick(
+                    run,
+                    reasonOf(TicketReasonCode.enum.jobFailed, {
+                        nodeId: node.id,
+                        nodeTitle: run.title,
+                        message: event.error,
+                    }),
+                    event.error,
+                );
+                return true;
+            }
+            case 'jobLost': {
+                const run = this.activeRun(event.runId);
+                if (run === null) return false;
+                this.stick(
+                    run,
+                    reasonOf(TicketReasonCode.enum.lostJob, {
+                        nodeId: run.nodeId,
+                        nodeTitle: run.title,
+                    }),
+                    'The worker stopped reporting on this job.',
+                );
+                this.effects.push({ type: 'cancelJobs' });
+                return true;
+            }
+            case 'personAnswered': {
+                const run = this.activeRun(event.runId);
+                const node = run === null ? undefined : this.nodes.get(run.nodeId);
+                if (run === null || node?.kind !== PipelineNodeKind.enum.person) return false;
+                if (!node.outputs.some(({ key }) => key === event.output)) return false;
+                this.finishRun(run, event.output, event.data);
+                run.decidedBy = event.by;
+                run.inboxItemId = null;
+                this.follow(node, event.output, false);
+                return true;
+            }
+            case 'retry': {
+                const node = this.stuckNode();
+                if (node === null) return false;
+                this.effects.push({ type: 'closeInbox' }, { type: 'cancelJobs' });
+                this.state.reason = null;
+                this.enter(node);
+                return true;
+            }
+            case 'continue':
+                return this.continueAlong(event);
+            case 'stop': {
+                const current = this.currentRun();
+                if (
+                    current !== null &&
+                    (isRunActive(current.status) || current.status === 'stuck')
+                ) {
+                    current.status = NodeRunStatus.enum.stopped;
+                    current.finishedAt = this.context.now;
+                }
+                this.stop(reasonOf(TicketReasonCode.enum.stoppedByPerson, { by: event.by }));
+                return true;
+            }
+        }
+    }
+
+    private jobFinished(event: Extract<EngineEvent, { type: 'jobFinished' }>): boolean {
+        const run = this.activeRun(event.runId);
+        const node = run === null ? undefined : this.nodes.get(run.nodeId);
+        if (run === null || node === undefined) return false;
+        run.costUsd = event.costUsd;
+        run.turns = event.turns;
+        run.sessionId = event.sessionId;
+        run.notes = event.notes;
+        const output = nodeOutputs(node, this.context.catalog).find(
+            ({ key }) => key === event.output,
+        );
+        const missing = output === undefined ? [] : missingFieldsOf(output, event.data);
+        if (output !== undefined && missing.length === 0) {
+            this.finishRun(run, output.key, event.data);
+            this.follow(node, output.key, false);
+            return true;
+        }
+        const message =
+            output === undefined
+                ? `It finished with "${event.output}", which is not one of the block's outputs.`
+                : `It finished with "${output.label}" without ${missing.join(', ')}.`;
+        if (node.kind === PipelineNodeKind.enum.block) {
+            this.finishRun(run, FAILED_OUTPUT_KEY, { error: message });
+            run.error = message;
+            this.follow(node, FAILED_OUTPUT_KEY, false);
+            return true;
+        }
+        run.output = output?.key ?? null;
+        run.data = event.data;
+        this.stick(
+            run,
+            reasonOf(TicketReasonCode.enum.invalidOutput, {
+                nodeId: node.id,
+                nodeTitle: run.title,
+                output: event.output,
+                message,
+            }),
+            message,
+        );
+        return true;
+    }
+
+    private continueAlong(event: Extract<EngineEvent, { type: 'continue' }>): boolean {
+        const node = this.stuckNode();
+        if (node === null) return false;
+        const output = nodeOutputs(node, this.context.catalog).find(
+            ({ key }) => key === event.output,
+        );
+        if (output === undefined) return false;
+        this.effects.push({ type: 'closeInbox' }, { type: 'cancelJobs' });
+        this.state.reason = null;
+        const run = this.currentRun();
+        if (run !== null && run.nodeId === node.id && run.status === NodeRunStatus.enum.stuck) {
+            this.finishRun(run, output.key, event.data);
+            run.error = null;
+        } else if (run !== null && run.nodeId === node.id) {
+            // A run that finished before its wire back was used up: the person's pick replaces it.
+            run.output = output.key;
+            run.data = { ...event.data };
+            run.status =
+                output.key === FAILED_OUTPUT_KEY
+                    ? NodeRunStatus.enum.failed
+                    : NodeRunStatus.enum.passed;
+        }
+        if (run !== null) run.decidedBy = event.by;
+        this.follow(node, output.key, true);
+        return true;
+    }
+
+    /** The run with this id, when it is the ticket's current one and still waits for its job. */
+    private activeRun(runId: string): NodeRunRecord | null {
+        const run = this.currentRun();
+        if (run === null || run.id !== runId || !isRunActive(run.status)) return null;
+        return run;
+    }
+
+    /** The last run of the block the ticket is at. */
+    private currentRun(): NodeRunRecord | null {
+        for (let index = this.state.runs.length - 1; index >= 0; index -= 1) {
+            const run = this.state.runs[index];
+            if (run !== undefined && run.nodeId === this.state.currentNodeId) return run;
+        }
+        return null;
+    }
+
+    /** The block a stuck ticket is at; null when the ticket is not stuck. */
+    private stuckNode(): PipelineNode | null {
+        if (this.state.status !== TicketStatus.enum.stuck) return null;
+        return this.nodes.get(this.state.currentNodeId ?? '') ?? null;
+    }
+
+    private setStatus(status: TicketRunState['status'], waitingOn: TicketRunState['waitingOn']) {
+        this.state.status = status;
+        this.state.waitingOn = waitingOn;
+    }
+
+    private finishRun(run: NodeRunRecord, output: string, data: OutputData): void {
+        run.output = output;
+        run.data = { ...data };
+        run.status =
+            output === FAILED_OUTPUT_KEY && this.nodes.get(run.nodeId)?.kind === 'block'
+                ? NodeRunStatus.enum.failed
+                : NodeRunStatus.enum.passed;
+        run.finishedAt = this.context.now;
+    }
+
+    /**
+     * Leaves the ticket stuck at its block, with an Inbox item; `markRun` false keeps the run's
+     * own status (a run that finished, whose wire back was used up).
+     */
+    private stick(
+        run: NodeRunRecord | null,
+        reason: TicketReason,
+        error: string | null,
+        markRun = true,
+    ): void {
+        if (run !== null && markRun) {
+            run.status = NodeRunStatus.enum.stuck;
+            run.error = error;
+            run.finishedAt = this.context.now;
+        }
+        this.state.reason = reason;
+        this.setStatus(TicketStatus.enum.stuck, null);
+        const itemId = this.context.newId();
+        if (run !== null) run.inboxItemId = itemId;
+        this.effects.push({
+            type: 'openInbox',
+            itemId,
+            itemType: 'stuck',
+            runId: run?.id ?? null,
+            nodeId: reason.nodeId ?? this.state.currentNodeId ?? '',
+            source: null,
+            question: null,
+            suggestions: [],
+            reason,
+        });
+    }
+
+    private stop(reason: TicketReason): void {
+        this.state.reason = reason;
+        this.setStatus(TicketStatus.enum.stopped, null);
+        this.effects.push({ type: 'closeInbox' }, { type: 'cancelJobs' });
+    }
+
+    /** Starts a new run of the block. */
+    private newRun(node: PipelineNode, status: NodeRunRecord['status']): NodeRunRecord {
+        const attempt = this.state.runs.filter(({ nodeId }) => nodeId === node.id).length + 1;
+        const run: NodeRunRecord = {
+            id: this.context.newId(),
+            nodeId: node.id,
+            kind: node.kind,
+            title: runTitleOf(node),
+            attempt,
+            status,
+            startedAt: this.context.now,
+            finishedAt: null,
+            output: null,
+            data: null,
+            error: null,
+            costUsd: null,
+            turns: null,
+            sessionId: null,
+            notes: null,
+            jobId: null,
+            inboxItemId: null,
+            decidedBy: null,
+        };
+        this.state.runs.push(run);
+        this.state.currentNodeId = node.id;
+        return run;
+    }
+
+    /** Leaves `node` along `output`: to the wire's target, or stops when there is none. */
+    private follow(node: PipelineNode, output: string, beyondMax: boolean): void {
+        const edge = this.graph.edges.find(
+            ({ source, sourceOutput, target }) =>
+                source === node.id && sourceOutput === output && this.nodes.has(target),
+        );
+        const target = edge === undefined ? undefined : this.nodes.get(edge.target);
+        if (edge === undefined || target === undefined) {
+            this.stop(
+                reasonOf(TicketReasonCode.enum.unwiredOutput, {
+                    nodeId: node.id,
+                    nodeTitle: runTitleOf(node),
+                    output,
+                }),
+            );
+            return;
+        }
+        if (this.loopIds.has(edge.id)) {
+            const count = (this.state.loops[edge.id] ?? 0) + 1;
+            this.state.loops[edge.id] = count;
+            const max = edge.maxLoops ?? 0;
+            if (count > max && !beyondMax) {
+                this.stick(
+                    this.currentRun(),
+                    reasonOf(TicketReasonCode.enum.loopLimit, {
+                        nodeId: node.id,
+                        nodeTitle: runTitleOf(node),
+                        output,
+                        targetTitle: runTitleOf(target),
+                        count,
+                        max,
+                    }),
+                    null,
+                    false,
+                );
+                return;
+            }
+        }
+        this.enter(target);
+    }
+
+    /** Arrives at a block: runs it here, or hands it to a worker or a person. */
+    private enter(node: PipelineNode): void {
+        this.steps += 1;
+        if (this.steps > MAX_STEPS) {
+            this.stick(
+                this.currentRun(),
+                reasonOf(TicketReasonCode.enum.conditionError, {
+                    nodeId: node.id,
+                    nodeTitle: runTitleOf(node),
+                    message: 'The ticket went round the map too many times without stopping.',
+                }),
+                null,
+                false,
+            );
+            return;
+        }
+        switch (node.kind) {
+            case PipelineNodeKind.enum.start: {
+                const run = this.newRun(node, NodeRunStatus.enum.running);
+                this.finishRun(run, START_OUTPUT_KEY, {
+                    title: this.context.ticket.title,
+                    description: this.context.ticket.description,
+                });
+                this.follow(node, START_OUTPUT_KEY, false);
+                return;
+            }
+            case PipelineNodeKind.enum.done: {
+                const run = this.newRun(node, NodeRunStatus.enum.passed);
+                run.finishedAt = this.context.now;
+                this.state.reason = null;
+                this.setStatus(TicketStatus.enum.done, null);
+                this.effects.push({ type: 'closeInbox' });
+                return;
+            }
+            case PipelineNodeKind.enum.agent: {
+                const run = this.newRun(node, NodeRunStatus.enum.queued);
+                this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
+                this.effects.push({
+                    type: 'createJob',
+                    runId: run.id,
+                    nodeId: node.id,
+                    attempt: run.attempt,
+                    inputs: Object.fromEntries(
+                        node.inputs.map((ref) => [ref, this.valueOfRef(ref) ?? null]),
+                    ),
+                    task: this.fill(node.instructions),
+                    lastRunNotes: node.lastRunNotes ? this.lastNotesOf(node, run) : null,
+                });
+                return;
+            }
+            case PipelineNodeKind.enum.block: {
+                const run = this.newRun(node, NodeRunStatus.enum.queued);
+                this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
+                this.effects.push({
+                    type: 'createJob',
+                    runId: run.id,
+                    nodeId: node.id,
+                    attempt: run.attempt,
+                    inputs: Object.fromEntries(
+                        node.inputs.map(({ name, value }) => [name, this.fill(value)]),
+                    ),
+                    task: null,
+                    lastRunNotes: null,
+                });
+                return;
+            }
+            case PipelineNodeKind.enum.person: {
+                const run = this.newRun(node, NodeRunStatus.enum.waiting);
+                run.inboxItemId = this.context.newId();
+                this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.person);
+                this.effects.push({
+                    type: 'openInbox',
+                    itemId: run.inboxItemId,
+                    itemType: 'question',
+                    runId: run.id,
+                    nodeId: node.id,
+                    source: 'person',
+                    question: this.fill(node.question),
+                    suggestions: [],
+                    reason: null,
+                });
+                return;
+            }
+            case PipelineNodeKind.enum.condition: {
+                const run = this.newRun(node, NodeRunStatus.enum.running);
+                let answer: boolean;
+                try {
+                    answer = evaluateCondition(node.expression, (title, field) =>
+                        this.valueOf(title, field),
+                    );
+                } catch (error) {
+                    const message =
+                        error instanceof ConditionExpressionError
+                            ? error.message
+                            : 'The expression could not be worked out.';
+                    this.stick(
+                        run,
+                        reasonOf(TicketReasonCode.enum.conditionError, {
+                            nodeId: node.id,
+                            nodeTitle: node.title,
+                            message,
+                        }),
+                        message,
+                    );
+                    return;
+                }
+                const output = answer ? CONDITION_YES_KEY : CONDITION_NO_KEY;
+                this.finishRun(run, output, {});
+                this.follow(node, output, false);
+                return;
+            }
+        }
+    }
+
+    /** The notes of the block's last run on the ticket before `current`, if any. */
+    private lastNotesOf(node: AgentNode, current: NodeRunRecord): string | null {
+        const earlier = this.state.runs.filter(
+            (run) => run.nodeId === node.id && run.id !== current.id && run.notes !== null,
+        );
+        return earlier[earlier.length - 1]?.notes ?? null;
+    }
+
+    /** The value `@<title>.<field>` names: the field of the block's latest output that has it. */
+    private valueOf(title: string, field: string): ExpressionValue | undefined {
+        const wanted = title.trim().toLowerCase();
+        if (wanted === START_REF_TITLE.toLowerCase()) {
+            if (field === 'title') return this.context.ticket.title;
+            if (field === 'description') return this.context.ticket.description;
+        }
+        for (let index = this.state.runs.length - 1; index >= 0; index -= 1) {
+            const run = this.state.runs[index];
+            if (run === undefined || run.data === null) continue;
+            if (run.title.trim().toLowerCase() !== wanted) continue;
+            const value = run.data[field];
+            if (value !== undefined) return value as ExpressionValue;
+        }
+        return undefined;
+    }
+
+    private valueOfRef(ref: string): ExpressionValue | undefined {
+        const [match] = refsIn(ref);
+        return match === undefined ? undefined : this.valueOf(match.title, match.field);
+    }
+
+    /** A text with every reference replaced by its value (empty when it has none yet). */
+    private fill(text: string): string {
+        let filled = text;
+        for (const { ref, title, field } of refsIn(text)) {
+            filled = filled.split(ref).join(textOf(this.valueOf(title, field)));
+        }
+        return filled;
+    }
+}

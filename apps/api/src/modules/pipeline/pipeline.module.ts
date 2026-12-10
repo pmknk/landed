@@ -89,6 +89,8 @@ import { PipelineUsesController } from './http/pipeline-uses.controller';
             ) => new SavePipeline({ pipelines, projects, workspaces, library, clock }),
         },
     ],
+    // The run context reads a project's pipeline when a ticket starts.
+    exports: [GetPipeline],
 })
 export class PipelineModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

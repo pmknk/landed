@@ -1,0 +1,100 @@
+import { DomainError } from '@landed/kernel';
+
+/** A ticket the workspace does not have, or a caller who is not its member. */
+export class TicketNotFound extends DomainError {
+    override readonly name = 'TicketNotFound';
+
+    constructor() {
+        super('There is no such ticket.');
+    }
+}
+
+/** The project's pipeline is not saved yet, or it breaks the rules: no ticket can start. */
+export class PipelineNotReady extends DomainError {
+    override readonly name = 'PipelineNotReady';
+
+    constructor() {
+        super("The project's pipeline must be saved, without problems, before a ticket runs.");
+    }
+}
+
+/** The project has no worker: its tickets have nowhere to run. */
+export class ProjectNeedsWorker extends DomainError {
+    override readonly name = 'ProjectNeedsWorker';
+
+    constructor() {
+        super('The project needs a worker before its tickets can run.');
+    }
+}
+
+/** Retry asked of a ticket that is not stuck. */
+export class TicketNotStuck extends DomainError {
+    override readonly name = 'TicketNotStuck';
+
+    constructor() {
+        super('Only a stuck ticket can run its block again.');
+    }
+}
+
+/** An action on a ticket that is done or stopped. */
+export class TicketFinished extends DomainError {
+    override readonly name = 'TicketFinished';
+
+    constructor() {
+        super('The ticket is done or stopped.');
+    }
+}
+
+/** An Inbox item the workspace does not have, or a caller who is not its member. */
+export class InboxItemNotFound extends DomainError {
+    override readonly name = 'InboxItemNotFound';
+
+    constructor() {
+        super('There is no such Inbox item.');
+    }
+}
+
+/** An Inbox item that someone already answered, or that its ticket left behind. */
+export class InboxItemClosed extends DomainError {
+    override readonly name = 'InboxItemClosed';
+
+    constructor() {
+        super('Someone already answered it, or its ticket moved on.');
+    }
+}
+
+/** An answer without an output the block has, without that output's fields, or without text. */
+export class InvalidAnswer extends DomainError {
+    override readonly name = 'InvalidAnswer';
+
+    constructor() {
+        super('The answer does not match the question.');
+    }
+}
+
+/** A job that does not exist, or belongs to another worker. */
+export class JobNotFound extends DomainError {
+    override readonly name = 'JobNotFound';
+
+    constructor() {
+        super('There is no such job for this worker.');
+    }
+}
+
+/** A report on a job that is finished, failed, lost or cancelled. */
+export class JobOver extends DomainError {
+    override readonly name = 'JobOver';
+
+    constructor() {
+        super('The job is over.');
+    }
+}
+
+/** A save lost a race with another one. */
+export class ConcurrencyError extends DomainError {
+    override readonly name = 'ConcurrencyError';
+
+    constructor() {
+        super('It was changed meanwhile; load it again and retry.');
+    }
+}

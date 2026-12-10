@@ -1,0 +1,25 @@
+import type { TicketLibrary } from '@landed/contracts';
+import type { ListAgents, ListBlocks, ListSkills } from '@landed/library';
+import type { Library } from '../../domain/ports/library';
+
+/**
+ * Run's `Library` port on library's public `ListAgents`, `ListSkills` and `ListBlocks`: a
+ * ticket copies the items its pipeline uses when it starts. Blocks carry the names of the
+ * worker secrets they read, never a value.
+ */
+export class LibrarySourceAcl implements Library {
+    constructor(
+        private readonly listAgents: ListAgents,
+        private readonly listSkills: ListSkills,
+        private readonly listBlocks: ListBlocks,
+    ) {}
+
+    async contentsOf(userId: string, workspaceId: string): Promise<TicketLibrary> {
+        const [{ agents }, { skills }, { blocks }] = await Promise.all([
+            this.listAgents.execute({ userId, workspaceId }),
+            this.listSkills.execute({ userId, workspaceId }),
+            this.listBlocks.execute({ userId, workspaceId }),
+        ]);
+        return { agents, skills, blocks };
+    }
+}
