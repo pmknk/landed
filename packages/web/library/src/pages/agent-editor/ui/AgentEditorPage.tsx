@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
+import { blockQueries } from '../../../entities/block';
 import { skillQueries } from '../../../entities/skill';
 import { DeleteAgentButton } from '../../../features/delete-agent';
 import { AgentEditor } from '../../../features/edit-agent';
@@ -44,6 +45,7 @@ export function AgentEditorPage({ workspaceId, agentId }: AgentEditorPageProps) 
         staleTime: Infinity,
     });
     const skills = useQuery(skillQueries.list(api, workspaceId));
+    const blocks = useQuery(blockQueries.list(api, workspaceId));
     const name = agent.data?.name;
     useDocumentTitle(name ? t('agent.title', { name }) : t('agents.title'));
     usePageBreadcrumb(
@@ -56,13 +58,14 @@ export function AgentEditorPage({ workspaceId, agentId }: AgentEditorPageProps) 
     );
     const back = () => void navigate({ to: WorkspacePath.Agents });
 
-    if (agent.data && skills.data) {
+    if (agent.data && skills.data && blocks.data) {
         return (
             <AgentEditor
                 key={`${agent.data.id}:${loadCount}`}
                 workspaceId={workspaceId}
                 agent={agent.data}
                 skills={skills.data.skills}
+                blocks={blocks.data.blocks}
                 canEdit={canEdit}
                 onCancel={back}
                 onReload={() => {
@@ -91,12 +94,13 @@ export function AgentEditorPage({ workspaceId, agentId }: AgentEditorPageProps) 
             </div>
         );
     }
-    if (agent.isError || skills.isError) {
+    if (agent.isError || skills.isError || blocks.isError) {
         return (
             <LoadFailed
                 onRetry={() => {
                     void agent.refetch();
                     void skills.refetch();
+                    void blocks.refetch();
                 }}
             />
         );

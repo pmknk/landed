@@ -1,6 +1,6 @@
 {
     "failed": "That didn't work. Try again.",
-    "readOnly": "Only an Owner or an Admin can change agents and skills.",
+    "readOnly": "Only an Owner or an Admin can change agents, skills and blocks.",
     "soon": "Soon",
     "close": "Close",
     "cancel": "Cancel",
@@ -108,7 +108,6 @@
         "askPersonText": "Built in · every agent has it",
         "askPersonEffect": "Pauses, goes on after the answer",
         "addFromBlocks": "Add from Blocks",
-        "blocksNext": "Blocks come next.",
         "subAgents": "Sub-agents",
         "subAgentsText": "Helpers it starts by itself. They get the same rights and count toward the same limits.",
         "subAgentsToggle": "Let it start helper agents",
@@ -134,7 +133,11 @@
         "stepTask": "…step task…",
         "deleteTitle": "Delete {{name}}?",
         "deleteText": "Steps can't pick it any more. This can't be undone.",
-        "deleted": "{{name}} deleted"
+        "deleted": "{{name}} deleted",
+        "unknownBlock": "A block it lists as a tool was deleted. Remove it and save again.",
+        "toolNoDescription": "No description: add one so the agent knows when to call it.",
+        "noToolsToAdd": "Every block agents may call is added.",
+        "noToolsYet": "No block can be a tool yet. Make one in Blocks."
     },
     "skills": {
         "title": "Skills – Landed",
@@ -244,6 +247,209 @@
         "deleteText": "Agents that use it stop using it. This can't be undone.",
         "deleted": "{{name}} deleted"
     },
+    "blocks": {
+        "title": "Blocks – Landed",
+        "heading": "Blocks",
+        "intro": "Pieces you build pipelines from. Put a block on a pipeline map, or give it to an agent as a tool. Blocks run on your workers.",
+        "new": "New block",
+        "builtIn": "Built in",
+        "builtInText": "Every workspace has these. They can't be changed.",
+        "builtInBadge": "Built in",
+        "comesWithPipelines": "Comes with pipelines",
+        "builtIns": {
+            "agent": {
+                "name": "Agent",
+                "text": "An agent does a step's task on the worker.",
+                "inOut": "task → Done · Failed"
+            },
+            "person": {
+                "name": "Ask a person",
+                "text": "Any agent can ask a question. The run pauses until someone answers in Inbox.",
+                "inOut": "question, options → answer"
+            },
+            "condition": {
+                "name": "Condition",
+                "text": "Picks the next block by an earlier block's output.",
+                "inOut": "value → Yes · No"
+            },
+            "subPipeline": {
+                "name": "Sub-pipeline",
+                "text": "Blocks in a fixed order, with conditions, used as one block.",
+                "inOut": "inputs → outputs"
+            }
+        },
+        "yours": "Your blocks",
+        "kind": "Kind",
+        "all": "All",
+        "api": "API",
+        "script": "Script",
+        "scripts": "Script",
+        "tableCaption": "Blocks in {{workspace}}",
+        "block": "Block",
+        "inOut": "In → out",
+        "gives": "gives",
+        "tool": "Tool",
+        "toolBadge": "Tool",
+        "usedIn": "Used in",
+        "usedInCount_zero": "No pipeline yet",
+        "usedInCount_one": "{{count}} pipeline",
+        "usedInCount_other": "{{count}} pipelines",
+        "empty": {
+            "heading": "No blocks yet",
+            "text": "Make an API request from a curl command, or a script that runs on the worker."
+        },
+        "how": {
+            "map": "As a block on the map",
+            "mapText": "The agent before it has finished. The block runs on its own and its outputs pick the next block.",
+            "tool": "As a tool of an agent",
+            "toolText": "The agent calls it while it works and gets the result back. It picks a tool by its description.",
+            "secrets": "Secrets stay on workers",
+            "secretsText": "API blocks read tokens from the worker. Landed only knows a secret's name, never its value."
+        }
+    },
+    "newBlock": {
+        "title": "New block",
+        "description": "Build it once, then use it on maps and as a tool for agents.",
+        "kind": "What kind",
+        "http": "API request",
+        "httpText": "Any HTTP API. Start from a curl command.",
+        "script": "Script",
+        "scriptText": "Bash, Node or Python. Runs on the worker.",
+        "mcp": "Tool from an MCP server",
+        "mcpText": "A tool from an MCP server on the worker.",
+        "subPipeline": "Sub-pipeline",
+        "subPipelineText": "Blocks in a fixed order, with conditions.",
+        "curl": "Paste a curl command",
+        "optional": "(optional)",
+        "curlPlaceholder": "curl https://api.example.com/items/{id} -H \"Authorization: Bearer $TOKEN\"",
+        "curlHint": "Landed fills in the method, URL, headers and body. {name} becomes an input. Tokens become worker secrets; they are not saved in the block.",
+        "curlRead_one": "{{count}} header.",
+        "curlRead_other": "{{count}} headers.",
+        "curlInputs": "Inputs: {{names}}.",
+        "curlSecret": "The token becomes the secret <code>{{secret}}</code>. Set it on each worker with <code>landed secret set {{secret}}</code>.",
+        "curlError": {
+            "notCurl": "This isn't a curl command: it should start with curl.",
+            "unclosedQuote": "A quote isn't closed. Check the command and paste it again.",
+            "noUrl": "The command has no URL."
+        },
+        "httpName": "New API request",
+        "scriptName": "New script",
+        "scriptCode": "#!/usr/bin/env bash\nset -euo pipefail\n\n# Inputs are environment variables: $LANDED_IN_<NAME>.\n# JSON written to $LANDED_OUTPUT becomes the output's fields.\necho '{}' > \"$LANDED_OUTPUT\"\n",
+        "okLabel": "OK",
+        "create": "Create block",
+        "created": "{{name}} created"
+    },
+    "block": {
+        "title": "{{name}} – Blocks – Landed",
+        "eyebrowHttp": "API request block",
+        "eyebrowScript": "Script block",
+        "version": "v{{version}}",
+        "cancel": "Cancel",
+        "save": "Save block",
+        "saving": "Saving…",
+        "saved": "Block saved",
+        "delete": "Delete block",
+        "notFound": "This block doesn't exist, or it was deleted.",
+        "backToBlocks": "Back to Blocks",
+        "conflict": "Someone else saved this block while you edited it. Reload to see their change; your edits here are kept until then.",
+        "reload": "Reload",
+        "invalid": "Check the marked fields.",
+        "about": "About",
+        "aboutText": "The name shows on maps. Agents pick a tool by when to use it.",
+        "name": "Name",
+        "whenToUse": "When to use it",
+        "whenToUseHint": "An agent reads this to decide when to call the block.",
+        "inputs": "Inputs",
+        "inputsHttpText": "What the caller passes in. Use them as {name} in the request.",
+        "inputsScriptText": "The script gets them as environment variables.",
+        "inputName": "Name",
+        "inputDescription": "What to pass",
+        "inputRequired": "Required",
+        "inputNameOf": "Name of input {{index}}",
+        "inputDescriptionOf": "What to pass as {{name}}",
+        "inputDescriptionPlaceholder": "What the caller should pass",
+        "inputRequiredOf": "Required ({{name}})",
+        "noInputs": "No inputs.",
+        "addInput": "Add input",
+        "request": "Request",
+        "requestText": "Runs on the worker, so it reaches internal hosts the worker reaches.",
+        "method": "Method",
+        "url": "URL",
+        "missingInputs": "Not inputs yet:",
+        "headers": "Headers",
+        "headerNameOf": "Name of header {{index}}",
+        "headerValueOf": "Value of {{name}}",
+        "headerPrefixOf": "Text before the secret in {{name}}",
+        "headerSecretOf": "Secret for {{name}}",
+        "headerUseSecret": "Read {{name}} from a worker secret",
+        "addHeader": "Add header",
+        "timeLimit": "Time limit (s)",
+        "retries": "Retries",
+        "body": "Body",
+        "noBody": "No body for {{method}}.",
+        "script": "Script",
+        "scriptText": "Runs on the worker, in the ticket's branch folder.",
+        "language": "Language",
+        "languages": {
+            "bash": "Bash",
+            "node": "Node",
+            "python": "Python",
+            "repo-file": "File in the repo"
+        },
+        "repoPath": "File in the repository",
+        "repoPathHint": "From the repository root. The worker runs it as it is, so it needs its #! line.",
+        "code": "Code",
+        "runsIn": "Runs in",
+        "branchFolder": "The ticket's branch folder",
+        "outputNote": "Inputs are environment variables, like <code>$LANDED_IN_FILE</code> for an input named file. JSON the script writes to <code>$LANDED_OUTPUT</code> fills the output's fields.",
+        "outputs": "Outputs",
+        "outputsHttpText": "Pick the output by the status code. Take fields from the JSON answer with a JSONPath.",
+        "outputsScriptText": "Pick the output by the exit code. Fields come from the JSON the script writes to $LANDED_OUTPUT.",
+        "outputLabelOf": "Name of output {{index}}",
+        "whenStatus": "status",
+        "whenExit": "exit code",
+        "fieldsOf": "Fields of {{name}}",
+        "fieldNameOf": "Name of field {{index}} of {{output}}",
+        "fieldPathOf": "JSONPath of {{name}}",
+        "fieldKeyOf": "JSON key of {{name}}",
+        "addField": "Add field",
+        "newOutput": "Output {{count}}",
+        "addOutput": "Add output",
+        "failed": "Failed",
+        "failedHttp": "any other status, a timeout or no answer",
+        "failedScript": "any other exit code or the time limit",
+        "builtIn": "built in",
+        "failedStatus": "response status",
+        "failedError": "response body",
+        "failedLog": "last 200 lines of output",
+        "useAs": "Use as",
+        "useOnMap": "Block on a pipeline map",
+        "useOnMapText": "Every block can go on a map. Pipelines come later.",
+        "useAsTool": "Tool an agent can call",
+        "useAsToolText": "Agents you give it to call it as <code>{{tool}}</code>.",
+        "rail": "Test run and use",
+        "testRun": "Test run",
+        "testRunText": "Runs on a worker — comes with tickets.",
+        "testRunButton": "Run on the worker",
+        "useIt": "Use it",
+        "useItMap": "As a map block",
+        "useItMapText": "Put it on a pipeline map; its outputs pick the next block. Comes with pipelines.",
+        "useItTool": "As an agent tool",
+        "useItToolText": "Add it in an agent's Tools. The agent calls <code>{{tool}}</code>.",
+        "useItToolOff": "Not offered to agents. Turn on \"Tool an agent can call\".",
+        "usedIn": "Used in",
+        "asTool": "as a tool",
+        "usedInEmpty": "No pipeline or agent uses this block yet.",
+        "secrets": "Secrets on workers",
+        "secretsText": "Set each one on every worker with <code>landed secret set</code>. Landed only keeps the names, never the values.",
+        "notChecked": "Not checked yet",
+        "noSecrets": "This block reads no secret.",
+        "whoCanChange": "Who can change scripts",
+        "whoCanChangeText": "A script runs on the worker with its user's rights. Only Owners and Admins can create or edit blocks.",
+        "deleteTitle": "Delete {{name}}?",
+        "deleteText": "Agents that call it as a tool stop using it. This can't be undone.",
+        "deleted": "{{name}} deleted"
+    },
     "errors": {
         "name": {
             "too_small": "Give it a name.",
@@ -288,6 +494,86 @@
             "custom": "Each path once, and never SKILL.md.",
             "too_small": "Give the file a path.",
             "too_big": "The file is too long."
+        },
+        "block": {
+            "name": {
+                "too_small": "Give it a name.",
+                "too_big": "Use fewer characters.",
+                "invalid_format": "Use lower-case letters, digits and underscores, starting with a letter.",
+                "duplicateInput": "Each input needs its own name.",
+                "duplicateField": "Each field of an output needs its own name."
+            },
+            "description": {
+                "too_big": "Use fewer characters."
+            },
+            "label": {
+                "too_small": "Give the output a name.",
+                "too_big": "Use fewer characters.",
+                "duplicateOutput": "Each output needs its own name.",
+                "reservedOutput": "Failed is the built-in output. Pick another name.",
+                "invalid_format": "Start the name with a letter."
+            },
+            "key": {
+                "invalid_format": "Start the name with a letter.",
+                "too_small": "Give the output a name."
+            },
+            "when": {
+                "invalid_format": "Use a status code like 200, or a class like 4xx.",
+                "invalid_value": "Use an exit code from 0 to 255, or other."
+            },
+            "source": {
+                "too_small": "Say where the value comes from.",
+                "jsonPath": "Use a JSONPath, starting with $.",
+                "too_big": "Use fewer characters."
+            },
+            "url": {
+                "invalid_format": "Use a full URL, starting with https://.",
+                "too_small": "Type the URL.",
+                "too_big": "Use fewer characters."
+            },
+            "secret": {
+                "invalid_format": "Use upper-case letters, digits and underscores, e.g. JIRA_TOKEN.",
+                "too_small": "Name the secret."
+            },
+            "value": {
+                "invalid_format": "One line only.",
+                "invalid_union": "One line only."
+            },
+            "body": {
+                "too_big": "The body is too long."
+            },
+            "code": {
+                "codeRequired": "Write the script.",
+                "too_big": "The script is too long."
+            },
+            "path": {
+                "pathRequired": "Give the file's path.",
+                "invalid_format": "Use a path inside the repository, like scripts/check.sh.",
+                "custom": "Use a path inside the repository."
+            },
+            "timeoutSeconds": {
+                "too_small": "At least 1 second.",
+                "too_big": "That's longer than allowed.",
+                "invalid_type": "Type a whole number of seconds.",
+                "not_multiple_of": "Type a whole number of seconds."
+            },
+            "retries": {
+                "too_small": "At least 0.",
+                "too_big": "At most 5.",
+                "invalid_type": "Type a whole number."
+            },
+            "inputs": {
+                "too_big": "Use fewer inputs."
+            },
+            "outputs": {
+                "too_big": "Use fewer outputs."
+            },
+            "headers": {
+                "too_big": "Use fewer headers."
+            },
+            "fields": {
+                "too_big": "Use fewer fields."
+            }
         }
     }
 }

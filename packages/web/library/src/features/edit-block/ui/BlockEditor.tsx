@@ -1,0 +1,646 @@
+import { Link } from '@tanstack/react-router';
+import {
+    HttpMethod,
+    ScriptLanguage,
+    blockToolName,
+    placeholdersOf,
+    secretsOf,
+    type Agent,
+    type Block,
+} from '@landed/contracts';
+import {
+    Alert,
+    AlertDescription,
+    Badge,
+    Button,
+    Checkbox,
+    Field,
+    Input,
+    SegmentedControl,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@landed/design-system';
+import { ApiError, useAnnounce } from '@landed/web-shell';
+import { Bot, Play, ShieldAlert } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { BlockIcon } from '../../../entities/block';
+import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
+import { Code } from '../../../shared/ui/Code';
+import { EditorSection } from '../../../shared/ui/EditorSection';
+import { RailCard } from '../../../shared/ui/RailCard';
+import { CODE_TEXTAREA, TEXTAREA } from '../../../shared/ui/text-styles';
+import { useUpdateBlock } from '../api/update-block.mutation';
+import {
+    blockErrorsOf,
+    draftOf,
+    refusalsOf,
+    updateOf,
+    type BlockDraft,
+    type BlockErrors,
+} from '../model/block-draft';
+import { AddButton } from './AddButton';
+import { HeadersField } from './HeadersField';
+import { InputsField } from './InputsField';
+import { OutputsField } from './OutputsField';
+
+const FORBIDDEN = 403;
+const CONFLICT = 409;
+const UNPROCESSABLE = 422;
+
+/** Why the last save failed, when it did. */
+type Failure = 'invalid' | 'conflict' | 'notAllowed' | 'failed';
+
+const FAILURE_MESSAGE: Record<Failure, string> = {
+    invalid: 'block.invalid',
+    conflict: 'block.conflict',
+    notAllowed: 'readOnly',
+    failed: 'failed',
+};
+
+/** The methods that send no body. */
+const NO_BODY: readonly HttpMethod[] = [HttpMethod.enum.GET, HttpMethod.enum.DELETE];
+
+export interface BlockEditorProps {
+    readonly workspaceId: string;
+    /** The block as last loaded. */
+    readonly block: Block;
+    /** The workspace's agents, for "Used in". */
+    readonly agents: readonly Agent[];
+    /** Only an Owner or an Admin may change it; anyone else sees it read-only. */
+    readonly canEdit: boolean;
+    /** Leaves the editor without saving. */
+    readonly onCancel: () => void;
+    /** Loads the block again, after someone else saved it. */
+    readonly onReload: () => void;
+    /** More actions in the header, e.g. Delete. */
+    readonly headerActions?: ReactNode;
+}
+
+/**
+ * A block's editor: its kind's tile, "HTTP request block" or "Script block", its name and
+ * version, Cancel and "Save block"; then About (name, when to use it), Inputs, the Request
+ * (method, URL, headers, time limit, retries, body) or the Script (language, code or repository
+ * file, time limit), Outputs and Use as; beside them, a test run (with tickets), how it is
+ * used, where, and the worker secrets an HTTP block reads. Save checks the draft with the API's
+ * schema and marks refused fields; it saves on the version that was loaded, so a save after
+ * someone else's is refused with "Reload". A Member sees it read-only.
+ */
+export function BlockEditor({
+    workspaceId,
+    block,
+    agents,
+    canEdit,
+    onCancel,
+    onReload,
+    headerActions,
+}: BlockEditorProps) {
+    const { t } = useTranslation(LIBRARY_NAMESPACE);
+    const announce = useAnnounce();
+    const update = useUpdateBlock(workspaceId, block.id);
+    const [saved, setSaved] = useState(block);
+    const [draft, setDraft] = useState<BlockDraft>(() => draftOf(block));
+    const [errors, setErrors] = useState<BlockErrors>({});
+    const [failure, setFailure] = useState<Failure | null>(null);
+    const failureRef = useRef<HTMLDivElement>(null);
+    const titleId = useId();
+    const readOnly = !canEdit;
+    const http = draft.kind === 'http';
+    const usedBy = agents.filter((agent) => agent.tools.includes(block.id));
+
+    function change<K extends keyof BlockDraft>(key: K, value: BlockDraft[K]): void {
+        setDraft((current) => ({ ...current, [key]: value }));
+        if (Object.keys(errors).some((path) => path === key || path.startsWith(`${key}.`))) {
+            setErrors((current) =>
+                Object.fromEntries(
+                    Object.entries(current).filter(
+                        ([path]) => path !== key && !path.startsWith(`${key}.`),
+                    ),
+                ),
+            );
+        }
+    }
+
+    function fail(reason: Failure): void {
+        setFailure(reason);
+        requestAnimationFrame(() => failureRef.current?.focus());
+    }
+
+    async function save(): Promise<void> {
+        if (update.isPending || readOnly) return;
+        setFailure(null);
+        const parsed = updateOf(draft, saved.version);
+        if (!parsed.success) {
+            setErrors(blockErrorsOf(refusalsOf(parsed.error)));
+            fail('invalid');
+            return;
+        }
+        setErrors({});
+        try {
+            const next = await update.mutateAsync(parsed.data);
+            setSaved(next);
+            setDraft(draftOf(next));
+            announce(t('block.saved'), { snackbar: 'ok' });
+        } catch (error) {
+            if (!(error instanceof ApiError)) return fail('failed');
+            if (error.status === CONFLICT) return fail('conflict');
+            if (error.status === FORBIDDEN) return fail('notAllowed');
+            if (error.status === UNPROCESSABLE && error.fieldIssues.length > 0) {
+                setErrors(blockErrorsOf(error.fieldIssues));
+                return fail('invalid');
+            }
+            fail('failed');
+        }
+    }
+
+    // Placeholders the request uses that are not inputs yet, to add as inputs.
+    const inputNames = new Set(draft.inputs.map(({ name }) => name));
+    const missingInputs = http
+        ? [
+              ...new Set(
+                  [
+                      draft.request.url,
+                      draft.request.body,
+                      ...draft.request.headers.flatMap(({ value }) =>
+                          typeof value === 'string' ? [value] : [],
+                      ),
+                  ].flatMap(placeholdersOf),
+              ),
+          ].filter((name) => !inputNames.has(name))
+        : [];
+    const secrets = secretsOf(draft.request.headers).filter((name) => name !== '');
+    const toolName = blockToolName(draft.name);
+
+    return (
+        <form
+            noValidate
+            aria-labelledby={titleId}
+            onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+            }}
+            className="grid gap-x-8 gap-y-6 min-[75rem]:grid-cols-[minmax(0,1fr)_19rem]"
+        >
+            <header className="flex flex-wrap items-center gap-4 border-b border-line pb-5 min-[75rem]:col-span-2">
+                <BlockIcon look={saved.kind} size="lg" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <span
+                        className={`text-caption font-semibold tracking-[0.06em] uppercase ${http ? 'text-ok-text' : 'text-muted-foreground'}`}
+                    >
+                        {http ? t('block.eyebrowHttp') : t('block.eyebrowScript')}
+                    </span>
+                    <div className="flex flex-wrap items-baseline gap-2">
+                        <h1
+                            id={titleId}
+                            className="text-h1 tracking-[-0.015em] [overflow-wrap:anywhere]"
+                        >
+                            {saved.name}
+                        </h1>
+                        <Badge>{t('block.version', { version: saved.version })}</Badge>
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    {headerActions}
+                    <Button type="button" variant="secondary" onClick={onCancel}>
+                        {t('block.cancel')}
+                    </Button>
+                    {canEdit && (
+                        <Button
+                            type="submit"
+                            loading={update.isPending}
+                            loadingLabel={t('block.saving')}
+                        >
+                            {t('block.save')}
+                        </Button>
+                    )}
+                </div>
+            </header>
+
+            <div className="flex min-w-0 flex-col">
+                {readOnly && (
+                    <Alert className="mb-4">
+                        <AlertDescription>{t('readOnly')}</AlertDescription>
+                    </Alert>
+                )}
+                {failure && (
+                    <div ref={failureRef} tabIndex={-1} className="mb-4 outline-none">
+                        <Alert variant="err" role="alert">
+                            <AlertDescription className="flex flex-wrap items-center gap-3">
+                                <span className="flex-1">{t(FAILURE_MESSAGE[failure])}</span>
+                                {failure === 'conflict' && (
+                                    <Button type="button" variant="secondary" onClick={onReload}>
+                                        {t('block.reload')}
+                                    </Button>
+                                )}
+                            </AlertDescription>
+                        </Alert>
+                    </div>
+                )}
+
+                <EditorSection title={t('block.about')} text={t('block.aboutText')}>
+                    <Field label={t('block.name')} error={errors['name']}>
+                        <Input
+                            value={draft.name}
+                            readOnly={readOnly}
+                            autoComplete="off"
+                            onChange={(event) => change('name', event.target.value)}
+                        />
+                    </Field>
+                    <Field
+                        label={t('block.whenToUse')}
+                        description={t('block.whenToUseHint')}
+                        error={errors['description']}
+                    >
+                        <textarea
+                            rows={2}
+                            value={draft.description}
+                            readOnly={readOnly}
+                            className={TEXTAREA}
+                            onChange={(event) => change('description', event.target.value)}
+                        />
+                    </Field>
+                </EditorSection>
+
+                <EditorSection
+                    title={t('block.inputs')}
+                    text={http ? t('block.inputsHttpText') : t('block.inputsScriptText')}
+                >
+                    <InputsField
+                        kind={draft.kind}
+                        inputs={draft.inputs}
+                        onChange={(inputs) => change('inputs', inputs)}
+                        readOnly={readOnly}
+                        errors={errors}
+                    />
+                </EditorSection>
+
+                {http ? (
+                    <EditorSection title={t('block.request')} text={t('block.requestText')}>
+                        <div className="flex flex-col gap-1.5">
+                            <div className="flex flex-wrap gap-2">
+                                <Select
+                                    value={draft.request.method}
+                                    disabled={readOnly}
+                                    onValueChange={(method) =>
+                                        change('request', {
+                                            ...draft.request,
+                                            method: HttpMethod.parse(method),
+                                        })
+                                    }
+                                >
+                                    <SelectTrigger aria-label={t('block.method')} className="w-28">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {HttpMethod.options.map((method) => (
+                                            <SelectItem key={method} value={method}>
+                                                {method}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <Input
+                                    aria-label={t('block.url')}
+                                    aria-invalid={errors['request.url'] ? true : undefined}
+                                    value={draft.request.url}
+                                    readOnly={readOnly}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    className="min-w-60 flex-1 font-mono"
+                                    onChange={(event) =>
+                                        change('request', {
+                                            ...draft.request,
+                                            url: event.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            {errors['request.url'] && (
+                                <p role="alert" className="text-small text-err-text">
+                                    {errors['request.url']}
+                                </p>
+                            )}
+                            {missingInputs.length > 0 && !readOnly && (
+                                <div className="flex flex-wrap items-center gap-x-2 text-small text-muted-foreground">
+                                    {t('block.missingInputs')}
+                                    {missingInputs.map((name) => (
+                                        <AddButton
+                                            key={name}
+                                            label={`{${name}}`}
+                                            onClick={() =>
+                                                change('inputs', [
+                                                    ...draft.inputs,
+                                                    { name, description: '', required: true },
+                                                ])
+                                            }
+                                        />
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                            <h3 className="font-medium">{t('block.headers')}</h3>
+                            <HeadersField
+                                headers={draft.request.headers}
+                                onChange={(headers) =>
+                                    change('request', { ...draft.request, headers })
+                                }
+                                readOnly={readOnly}
+                                errors={errors}
+                            />
+                        </div>
+                        <div className="flex flex-wrap items-start gap-4">
+                            <Field
+                                label={t('block.timeLimit')}
+                                error={errors['request.timeoutSeconds']}
+                                className="w-32"
+                            >
+                                <Input
+                                    inputMode="numeric"
+                                    value={draft.request.timeoutSeconds}
+                                    readOnly={readOnly}
+                                    autoComplete="off"
+                                    onChange={(event) =>
+                                        change('request', {
+                                            ...draft.request,
+                                            timeoutSeconds: event.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label={t('block.retries')}
+                                error={errors['request.retries']}
+                                className="w-24"
+                            >
+                                <Input
+                                    inputMode="numeric"
+                                    value={draft.request.retries}
+                                    readOnly={readOnly}
+                                    autoComplete="off"
+                                    onChange={(event) =>
+                                        change('request', {
+                                            ...draft.request,
+                                            retries: event.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                        </div>
+                        {NO_BODY.includes(draft.request.method) ? (
+                            <p className="text-small text-muted-foreground">
+                                {t('block.noBody', { method: draft.request.method })}
+                            </p>
+                        ) : (
+                            <Field label={t('block.body')} error={errors['request.body']}>
+                                <textarea
+                                    rows={6}
+                                    value={draft.request.body}
+                                    readOnly={readOnly}
+                                    spellCheck={false}
+                                    className={CODE_TEXTAREA}
+                                    onChange={(event) =>
+                                        change('request', {
+                                            ...draft.request,
+                                            body: event.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                        )}
+                    </EditorSection>
+                ) : (
+                    <EditorSection title={t('block.script')} text={t('block.scriptText')}>
+                        <SegmentedControl
+                            legend={t('block.language')}
+                            legendHidden
+                            className="self-start"
+                            value={draft.script.language}
+                            onValueChange={(language) =>
+                                change('script', {
+                                    ...draft.script,
+                                    language: ScriptLanguage.parse(language),
+                                })
+                            }
+                            options={ScriptLanguage.options.map((language) => ({
+                                value: language,
+                                label: t(`block.languages.${language}`),
+                                disabled: readOnly && language !== draft.script.language,
+                            }))}
+                        />
+                        {draft.script.language === 'repo-file' ? (
+                            <Field
+                                label={t('block.repoPath')}
+                                description={t('block.repoPathHint')}
+                                error={errors['script.path']}
+                            >
+                                <Input
+                                    value={draft.script.path}
+                                    readOnly={readOnly}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    placeholder="scripts/check-migrations.sh"
+                                    className="font-mono"
+                                    onChange={(event) =>
+                                        change('script', {
+                                            ...draft.script,
+                                            path: event.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                        ) : (
+                            <Field
+                                label={t('block.code')}
+                                labelHidden
+                                error={errors['script.code']}
+                            >
+                                <textarea
+                                    rows={14}
+                                    value={draft.script.code}
+                                    readOnly={readOnly}
+                                    spellCheck={false}
+                                    className={CODE_TEXTAREA}
+                                    onChange={(event) =>
+                                        change('script', {
+                                            ...draft.script,
+                                            code: event.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                        )}
+                        <div className="flex flex-wrap items-start gap-4">
+                            <Field
+                                label={t('block.timeLimit')}
+                                error={errors['script.timeoutSeconds']}
+                                className="w-32"
+                            >
+                                <Input
+                                    inputMode="numeric"
+                                    value={draft.script.timeoutSeconds}
+                                    readOnly={readOnly}
+                                    autoComplete="off"
+                                    onChange={(event) =>
+                                        change('script', {
+                                            ...draft.script,
+                                            timeoutSeconds: event.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                                <span className="text-label font-medium">{t('block.runsIn')}</span>
+                                <p className="flex min-h-8 items-center rounded-ctl border border-line bg-surface px-3 text-text-2">
+                                    {t('block.branchFolder')}
+                                </p>
+                            </div>
+                        </div>
+                        <p className="text-small text-muted-foreground">
+                            <Trans
+                                t={t}
+                                i18nKey="block.outputNote"
+                                components={{ code: <Code /> }}
+                            />
+                        </p>
+                    </EditorSection>
+                )}
+
+                <EditorSection
+                    title={t('block.outputs')}
+                    text={http ? t('block.outputsHttpText') : t('block.outputsScriptText')}
+                >
+                    <OutputsField
+                        kind={draft.kind}
+                        outputs={draft.outputs}
+                        onChange={(outputs) => change('outputs', outputs)}
+                        readOnly={readOnly}
+                        errors={errors}
+                    />
+                </EditorSection>
+
+                <EditorSection title={t('block.useAs')}>
+                    <Checkbox
+                        checked
+                        disabled
+                        label={t('block.useOnMap')}
+                        description={t('block.useOnMapText')}
+                    />
+                    <Checkbox
+                        checked={draft.usableAsTool}
+                        disabled={readOnly}
+                        onChange={(event) => change('usableAsTool', event.target.checked)}
+                        label={t('block.useAsTool')}
+                        description={
+                            <Trans
+                                t={t}
+                                i18nKey="block.useAsToolText"
+                                values={{ tool: toolName }}
+                                components={{ code: <Code /> }}
+                            />
+                        }
+                    />
+                </EditorSection>
+            </div>
+
+            <aside aria-label={t('block.rail')} className="flex min-w-0 flex-col gap-4">
+                <RailCard title={t('block.testRun')}>
+                    <p className="text-small text-muted-foreground">{t('block.testRunText')}</p>
+                    <Button type="button" variant="secondary" disabled className="self-start">
+                        <Play aria-hidden="true" className="size-3.5!" />
+                        {t('block.testRunButton')}
+                    </Button>
+                </RailCard>
+                <RailCard title={t('block.useIt')}>
+                    <dl className="flex flex-col gap-2.5 text-small">
+                        <div className="flex flex-col gap-0.5">
+                            <dt className="font-medium">{t('block.useItMap')}</dt>
+                            <dd className="text-muted-foreground">{t('block.useItMapText')}</dd>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                            <dt className="font-medium">{t('block.useItTool')}</dt>
+                            <dd className="text-muted-foreground">
+                                {draft.usableAsTool ? (
+                                    <Trans
+                                        t={t}
+                                        i18nKey="block.useItToolText"
+                                        values={{ tool: toolName }}
+                                        components={{ code: <Code /> }}
+                                    />
+                                ) : (
+                                    t('block.useItToolOff')
+                                )}
+                            </dd>
+                        </div>
+                    </dl>
+                </RailCard>
+                <RailCard title={t('block.usedIn')}>
+                    {usedBy.length > 0 ? (
+                        <ul className="flex flex-col gap-2">
+                            {usedBy.map((agent) => (
+                                <li key={agent.id} className="flex items-center gap-2">
+                                    <Bot aria-hidden="true" className="size-4 text-warn-text" />
+                                    <Link
+                                        to="/agents/$agentId"
+                                        params={{ agentId: agent.id }}
+                                        className="text-link underline underline-offset-3"
+                                    >
+                                        {agent.name}
+                                    </Link>
+                                    <span className="text-small text-muted-foreground">
+                                        {t('block.asTool')}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-small text-muted-foreground">{t('block.usedInEmpty')}</p>
+                    )}
+                </RailCard>
+                {http ? (
+                    <RailCard title={t('block.secrets')}>
+                        <p className="text-small text-muted-foreground">
+                            <Trans
+                                t={t}
+                                i18nKey="block.secretsText"
+                                components={{ code: <Code /> }}
+                            />
+                        </p>
+                        {secrets.length > 0 ? (
+                            <ul className="flex flex-col gap-2.5">
+                                {secrets.map((name) => (
+                                    <li key={name} className="flex flex-col gap-1">
+                                        <span className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-mono text-mono-sm font-semibold">
+                                                {name}
+                                            </span>
+                                            <Badge>{t('block.notChecked')}</Badge>
+                                        </span>
+                                        <code className="rounded-ctl bg-code-bg px-2 py-1 font-mono text-[0.6875rem] text-code-text [overflow-wrap:anywhere]">
+                                            landed secret set {name}
+                                        </code>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="text-small text-muted-foreground">
+                                {t('block.noSecrets')}
+                            </p>
+                        )}
+                    </RailCard>
+                ) : (
+                    <section className="flex flex-col gap-2 rounded-box border border-warn/40 bg-warn-bg px-4 py-3.5">
+                        <h2 className="flex items-center gap-2 text-body font-semibold">
+                            <ShieldAlert aria-hidden="true" className="size-4 text-warn-text" />
+                            {t('block.whoCanChange')}
+                        </h2>
+                        <p className="text-small text-text-2">{t('block.whoCanChangeText')}</p>
+                    </section>
+                )}
+            </aside>
+        </form>
+    );
+}

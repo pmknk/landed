@@ -5,8 +5,9 @@ import { WorkspaceFrame } from '@landed/web-workspace';
 
 /**
  * The workspace frame around every page of a user with a workspace: `/`, `/projects`,
- * `/agents`, `/skills`, `/workers` and `/settings` and the pages below them, drawn once. Sign out belongs to web-auth and reaches the frame's
- * account menu through its account slot, as a menu item (ADR 0017). The shown workspace goes
+ * `/agents`, `/skills`, `/blocks`, `/workers` and `/settings` and the pages below them, drawn
+ * once. Sign out belongs to web-auth and reaches the frame's account menu through its account
+ * slot, as a menu item (ADR 0017). The shown workspace goes
  * into the route context, so every page of the frame reads it from there.
  */
 export const Route = createFileRoute('/_authenticated/_workspace')({

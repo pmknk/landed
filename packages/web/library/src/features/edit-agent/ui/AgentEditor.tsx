@@ -5,7 +5,9 @@ import {
     InternetAccess,
     LibraryErrorCode,
     SiteHost,
+    blockToolNames,
     type Agent,
+    type Block,
     type Skill,
 } from '@landed/contracts';
 import {
@@ -19,7 +21,7 @@ import {
     Switch,
 } from '@landed/design-system';
 import { ApiError, useAnnounce } from '@landed/web-shell';
-import { Layers, Plus, UserRound } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { AgentIcon } from '../../../entities/agent';
@@ -34,19 +36,21 @@ import { useUpdateAgent } from '../api/update-agent.mutation';
 import { draftOf, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
 import { AgentCommandPreview } from './AgentCommandPreview';
 import { AgentSkillsField } from './AgentSkillsField';
+import { AgentToolsField } from './AgentToolsField';
 
 const FORBIDDEN = 403;
 const CONFLICT = 409;
 const UNPROCESSABLE = 422;
 
 /** Why the last save failed, when it did. */
-type Failure = 'invalid' | 'conflict' | 'notAllowed' | 'unknownSkill' | 'failed';
+type Failure = 'invalid' | 'conflict' | 'notAllowed' | 'unknownSkill' | 'unknownBlock' | 'failed';
 
 const FAILURE_MESSAGE: Record<Failure, string> = {
     invalid: 'agent.invalid',
     conflict: 'agent.conflict',
     notAllowed: 'readOnly',
     unknownSkill: 'agent.unknownSkill',
+    unknownBlock: 'agent.unknownBlock',
     failed: 'failed',
 };
 
@@ -58,6 +62,8 @@ export interface AgentEditorProps {
     readonly agent: Agent;
     /** The workspace's skills, to pick from. */
     readonly skills: readonly Skill[];
+    /** The workspace's blocks, to pick tools from. */
+    readonly blocks: readonly Block[];
     /** Only an Owner or an Admin may change it; anyone else sees it read-only. */
     readonly canEdit: boolean;
     /** Leaves the editor without saving. */
@@ -80,6 +86,7 @@ export function AgentEditor({
     workspaceId,
     agent,
     skills,
+    blocks,
     canEdit,
     onCancel,
     onReload,
@@ -100,7 +107,6 @@ export function AgentEditor({
         commands: useId(),
         internet: useId(),
         tools: useId(),
-        blocksNote: useId(),
         subAgents: useId(),
     };
     const readOnly = !canEdit;
@@ -135,6 +141,7 @@ export function AgentEditor({
             if (error.status === CONFLICT) return fail('conflict');
             if (error.status === FORBIDDEN) return fail('notAllowed');
             if (error.code === LibraryErrorCode.enum.UnknownSkill) return fail('unknownSkill');
+            if (error.code === LibraryErrorCode.enum.UnknownBlock) return fail('unknownBlock');
             if (error.status === UNPROCESSABLE && error.fieldIssues.length > 0) {
                 setErrors(
                     Object.fromEntries(
@@ -434,25 +441,13 @@ export function AgentEditor({
                                     {t('agent.askPersonEffect')}
                                 </span>
                             </li>
+                            <AgentToolsField
+                                toolIds={draft.tools}
+                                blocks={blocks}
+                                onChange={(tools) => change('tools', tools)}
+                                readOnly={readOnly}
+                            />
                         </ul>
-                        <div className="flex flex-wrap items-center gap-3">
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled
-                                aria-describedby={ids.blocksNote}
-                            >
-                                <Plus aria-hidden="true" className="size-3.5!" />
-                                {t('agent.addFromBlocks')}
-                            </Button>
-                            <span
-                                id={ids.blocksNote}
-                                className="inline-flex items-center gap-1.5 text-small text-muted-foreground"
-                            >
-                                <Layers aria-hidden="true" className="size-3.5" />
-                                {t('agent.blocksNext')}
-                            </span>
-                        </div>
                     </CanUseGroup>
 
                     <CanUseGroup
@@ -535,7 +530,12 @@ export function AgentEditor({
                 <RailCard title={t('agent.usedIn')}>
                     <p className="text-small text-muted-foreground">{t('agent.usedInEmpty')}</p>
                 </RailCard>
-                <AgentCommandPreview settings={previewOf(draft)} />
+                <AgentCommandPreview
+                    settings={previewOf(draft)}
+                    toolNames={blockToolNames(
+                        draft.tools.flatMap((id) => blocks.filter((block) => block.id === id)),
+                    )}
+                />
             </aside>
         </form>
     );

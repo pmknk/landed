@@ -1,5 +1,5 @@
-// The library package's messages: the Agents and Skills pages, their editors and the New agent
-// and New skill dialogs.
+// The library package's messages: the Agents, Skills and Blocks pages, their editors and the New
+// agent, New skill and New block dialogs.
 import type { MessageBundle } from '@landed/web-shell';
 import en from './locales/en/library.json';
 
