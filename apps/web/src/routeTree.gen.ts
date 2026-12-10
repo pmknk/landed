@@ -18,6 +18,10 @@ import { Route as AuthenticatedWorkspaceProjectsRouteImport } from './routes/_au
 import { Route as AuthenticatedWorkspaceSettingsRouteImport } from './routes/_authenticated/_workspace/settings'
 import { Route as AuthenticatedWorkspaceWorkersRouteImport } from './routes/_authenticated/_workspace/workers'
 import { Route as AuthenticatedOnboardingWorkspaceRouteImport } from './routes/_authenticated/onboarding/workspace'
+import { Route as AuthenticatedWorkspaceAgentsIndexRouteImport } from './routes/_authenticated/_workspace/agents.index'
+import { Route as AuthenticatedWorkspaceAgentsAgentIdRouteImport } from './routes/_authenticated/_workspace/agents.$agentId'
+import { Route as AuthenticatedWorkspaceSkillsIndexRouteImport } from './routes/_authenticated/_workspace/skills.index'
+import { Route as AuthenticatedWorkspaceSkillsSkillIdRouteImport } from './routes/_authenticated/_workspace/skills.$skillId'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -67,6 +71,30 @@ const AuthenticatedOnboardingWorkspaceRoute =
     path: '/onboarding/workspace',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedWorkspaceAgentsIndexRoute =
+  AuthenticatedWorkspaceAgentsIndexRouteImport.update({
+    id: '/agents/',
+    path: '/agents/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceAgentsAgentIdRoute =
+  AuthenticatedWorkspaceAgentsAgentIdRouteImport.update({
+    id: '/agents/$agentId',
+    path: '/agents/$agentId',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceSkillsIndexRoute =
+  AuthenticatedWorkspaceSkillsIndexRouteImport.update({
+    id: '/skills/',
+    path: '/skills/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceSkillsSkillIdRoute =
+  AuthenticatedWorkspaceSkillsSkillIdRouteImport.update({
+    id: '/skills/$skillId',
+    path: '/skills/$skillId',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedWorkspaceIndexRoute
@@ -76,6 +104,10 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
+  '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
+  '/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
+  '/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
+  '/skills/': typeof AuthenticatedWorkspaceSkillsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthenticatedWorkspaceIndexRoute
@@ -85,6 +117,10 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
+  '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
+  '/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
+  '/agents': typeof AuthenticatedWorkspaceAgentsIndexRoute
+  '/skills': typeof AuthenticatedWorkspaceSkillsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -97,6 +133,10 @@ export interface FileRoutesById {
   '/_authenticated/_workspace/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/_authenticated/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/_authenticated/_workspace/': typeof AuthenticatedWorkspaceIndexRoute
+  '/_authenticated/_workspace/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
+  '/_authenticated/_workspace/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
+  '/_authenticated/_workspace/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
+  '/_authenticated/_workspace/skills/': typeof AuthenticatedWorkspaceSkillsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -108,6 +148,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/workers'
     | '/onboarding/workspace'
+    | '/agents/$agentId'
+    | '/skills/$skillId'
+    | '/agents/'
+    | '/skills/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -117,6 +161,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/workers'
     | '/onboarding/workspace'
+    | '/agents/$agentId'
+    | '/skills/$skillId'
+    | '/agents'
+    | '/skills'
   id:
     | '__root__'
     | '/_authenticated'
@@ -128,6 +176,10 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace/workers'
     | '/_authenticated/onboarding/workspace'
     | '/_authenticated/_workspace/'
+    | '/_authenticated/_workspace/agents/$agentId'
+    | '/_authenticated/_workspace/skills/$skillId'
+    | '/_authenticated/_workspace/agents/'
+    | '/_authenticated/_workspace/skills/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -201,6 +253,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOnboardingWorkspaceRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/_workspace/agents/': {
+      id: '/_authenticated/_workspace/agents/'
+      path: '/agents'
+      fullPath: '/agents/'
+      preLoaderRoute: typeof AuthenticatedWorkspaceAgentsIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/agents/$agentId': {
+      id: '/_authenticated/_workspace/agents/$agentId'
+      path: '/agents/$agentId'
+      fullPath: '/agents/$agentId'
+      preLoaderRoute: typeof AuthenticatedWorkspaceAgentsAgentIdRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/skills/': {
+      id: '/_authenticated/_workspace/skills/'
+      path: '/skills'
+      fullPath: '/skills/'
+      preLoaderRoute: typeof AuthenticatedWorkspaceSkillsIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/skills/$skillId': {
+      id: '/_authenticated/_workspace/skills/$skillId'
+      path: '/skills/$skillId'
+      fullPath: '/skills/$skillId'
+      preLoaderRoute: typeof AuthenticatedWorkspaceSkillsSkillIdRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
   }
 }
 
@@ -209,6 +289,10 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceSettingsRoute: typeof AuthenticatedWorkspaceSettingsRoute
   AuthenticatedWorkspaceWorkersRoute: typeof AuthenticatedWorkspaceWorkersRoute
   AuthenticatedWorkspaceIndexRoute: typeof AuthenticatedWorkspaceIndexRoute
+  AuthenticatedWorkspaceAgentsAgentIdRoute: typeof AuthenticatedWorkspaceAgentsAgentIdRoute
+  AuthenticatedWorkspaceSkillsSkillIdRoute: typeof AuthenticatedWorkspaceSkillsSkillIdRoute
+  AuthenticatedWorkspaceAgentsIndexRoute: typeof AuthenticatedWorkspaceAgentsIndexRoute
+  AuthenticatedWorkspaceSkillsIndexRoute: typeof AuthenticatedWorkspaceSkillsIndexRoute
 }
 
 const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
@@ -217,6 +301,14 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
     AuthenticatedWorkspaceSettingsRoute: AuthenticatedWorkspaceSettingsRoute,
     AuthenticatedWorkspaceWorkersRoute: AuthenticatedWorkspaceWorkersRoute,
     AuthenticatedWorkspaceIndexRoute: AuthenticatedWorkspaceIndexRoute,
+    AuthenticatedWorkspaceAgentsAgentIdRoute:
+      AuthenticatedWorkspaceAgentsAgentIdRoute,
+    AuthenticatedWorkspaceSkillsSkillIdRoute:
+      AuthenticatedWorkspaceSkillsSkillIdRoute,
+    AuthenticatedWorkspaceAgentsIndexRoute:
+      AuthenticatedWorkspaceAgentsIndexRoute,
+    AuthenticatedWorkspaceSkillsIndexRoute:
+      AuthenticatedWorkspaceSkillsIndexRoute,
   }
 
 const AuthenticatedWorkspaceRouteWithChildren =
