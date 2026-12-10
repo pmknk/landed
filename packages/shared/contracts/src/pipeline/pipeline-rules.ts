@@ -1,0 +1,461 @@
+import type { AgentTemplate } from '../library/agent.schema';
+import { FAILED_OUTPUT_KEY, type BlockKind } from '../library/block.schema';
+import {
+    DEFAULT_PIPELINE_LOOPS,
+    PipelineNodeKind,
+    type PipelineEdge,
+    type PipelineGraph,
+    type PipelineNode,
+    type PipelineProblem,
+} from './pipeline.schema';
+
+// The rules of a pipeline map, as pure functions: the web app checks a map with them before it
+// saves, and the API checks it again before it stores it. Nothing here reads a database: what
+// the workspace's library holds is passed in as a `PipelineCatalog`.
+
+/** The title the Start block is referred to by: `@Ticket.title`. */
+export const START_REF_TITLE = 'Ticket';
+/** The Start block's one output. */
+export const START_OUTPUT_KEY = 'ticket';
+/** A condition's outputs. */
+export const CONDITION_YES_KEY = 'yes';
+export const CONDITION_NO_KEY = 'no';
+/** A person block's outputs when it is added. */
+export const PERSON_ANSWERED_KEY = 'answered';
+export const PERSON_CANCEL_KEY = 'cancel';
+
+/** What the rules need to know of a library block. A contract `Block` is one. */
+export interface CatalogBlock {
+    readonly name: string;
+    readonly kind: BlockKind;
+    readonly usableAsTool: boolean;
+    readonly inputs: readonly { readonly name: string }[];
+    readonly outputs: readonly {
+        readonly key: string;
+        readonly label: string;
+        readonly fields: readonly { readonly name: string }[];
+    }[];
+}
+
+/** What the workspace's library holds, for the rules: its agents' ids and its blocks by id. */
+export interface PipelineCatalog {
+    readonly agentIds: ReadonlySet<string>;
+    readonly blocks: ReadonlyMap<string, CatalogBlock>;
+}
+
+/**
+ * How an output is drawn: `output` for an agent's, a person's or a condition's, `passed` for a
+ * library block's own, `failed` for the built-in Failed output.
+ */
+export type PipelineOutputTone = 'output' | 'passed' | 'failed';
+
+/** One output of a block on the map, whatever its kind. */
+export interface NodeOutput {
+    readonly key: string;
+    readonly label: string;
+    readonly fields: readonly string[];
+    readonly tone: PipelineOutputTone;
+}
+
+/** The outputs a block has on the map, in the order its ports are drawn. */
+export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeOutput[] {
+    switch (node.kind) {
+        case PipelineNodeKind.enum.start:
+            return [
+                {
+                    key: START_OUTPUT_KEY,
+                    label: START_REF_TITLE,
+                    fields: ['title', 'description'],
+                    tone: 'output',
+                },
+            ];
+        case PipelineNodeKind.enum.done:
+            return [];
+        case PipelineNodeKind.enum.agent:
+        case PipelineNodeKind.enum.person:
+            return node.outputs.map((output) => ({
+                key: output.key,
+                label: output.label,
+                fields: output.fields.map(({ name }) => name),
+                tone: 'output',
+            }));
+        case PipelineNodeKind.enum.condition:
+            return [
+                { key: CONDITION_NO_KEY, label: 'No', fields: [], tone: 'output' },
+                { key: CONDITION_YES_KEY, label: 'Yes', fields: [], tone: 'output' },
+            ];
+        case PipelineNodeKind.enum.block: {
+            const block = catalog.blocks.get(node.blockId);
+            const own: NodeOutput[] = (block?.outputs ?? []).map((output) => ({
+                key: output.key,
+                label: output.label,
+                fields: output.fields.map(({ name }) => name),
+                tone: 'passed',
+            }));
+            return [
+                { key: FAILED_OUTPUT_KEY, label: 'Failed', fields: ['error'], tone: 'failed' },
+                ...own,
+            ];
+        }
+    }
+}
+
+/** The title other blocks refer to a block by; null for Done, which hands nothing on. */
+export function nodeTitle(node: PipelineNode): string | null {
+    if (node.kind === PipelineNodeKind.enum.start) return START_REF_TITLE;
+    if (node.kind === PipelineNodeKind.enum.done) return null;
+    return node.title;
+}
+
+/** One `@<title>.<field>` reference in a text. */
+export interface PipelineRefMatch {
+    /** As written, e.g. `@Write spec.spec`. */
+    readonly ref: string;
+    readonly title: string;
+    readonly field: string;
+}
+
+const REF_PATTERN = /@([^@.\s][^@.\r\n]*?)\.([a-z][a-z0-9_]*)/g;
+
+/** The references in a text, each once, in order. */
+export function refsIn(text: string): PipelineRefMatch[] {
+    const seen = new Set<string>();
+    const refs: PipelineRefMatch[] = [];
+    for (const match of text.matchAll(REF_PATTERN)) {
+        const title = (match[1] ?? '').trim();
+        const field = match[2] ?? '';
+        const ref = `@${title}.${field}`;
+        if (title === '' || seen.has(ref)) continue;
+        seen.add(ref);
+        refs.push({ ref, title, field });
+    }
+    return refs;
+}
+
+/** The reference to a block's output field, as the map writes it. */
+export const refTo = (title: string, field: string): string => `@${title}.${field}`;
+
+/** The texts of a block that may hold references. */
+export function nodeTexts(node: PipelineNode): string[] {
+    switch (node.kind) {
+        case PipelineNodeKind.enum.agent:
+            return [node.instructions, ...node.inputs];
+        case PipelineNodeKind.enum.person:
+            return [node.question];
+        case PipelineNodeKind.enum.block:
+            return node.inputs.map(({ value }) => value);
+        case PipelineNodeKind.enum.condition:
+            return [node.expression];
+        default:
+            return [];
+    }
+}
+
+/** The wires whose two ends are on the map, by source block, in the map's order. */
+function outgoing(graph: PipelineGraph): Map<string, PipelineEdge[]> {
+    const ids = new Set(graph.nodes.map(({ id }) => id));
+    const bySource = new Map<string, PipelineEdge[]>();
+    for (const edge of graph.edges) {
+        if (!ids.has(edge.source) || !ids.has(edge.target)) continue;
+        const list = bySource.get(edge.source) ?? [];
+        list.push(edge);
+        bySource.set(edge.source, list);
+    }
+    return bySource;
+}
+
+/** The blocks a wire path from `from` reaches, `from` itself included. */
+export function reachableFrom(graph: PipelineGraph, from: string): Set<string> {
+    const bySource = outgoing(graph);
+    const seen = new Set<string>([from]);
+    const queue = [from];
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+        for (const edge of bySource.get(id) ?? []) {
+            if (seen.has(edge.target)) continue;
+            seen.add(edge.target);
+            queue.push(edge.target);
+        }
+    }
+    return seen;
+}
+
+/**
+ * The blocks that come before `nodeId`: those with a wire path of at least one wire to it. A
+ * block on a loop comes before itself.
+ */
+export function upstreamOf(graph: PipelineGraph, nodeId: string): Set<string> {
+    const byTarget = new Map<string, string[]>();
+    for (const edges of outgoing(graph).values()) {
+        for (const edge of edges) {
+            byTarget.set(edge.target, [...(byTarget.get(edge.target) ?? []), edge.source]);
+        }
+    }
+    const seen = new Set<string>();
+    const queue = [nodeId];
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+        for (const source of byTarget.get(id) ?? []) {
+            if (seen.has(source)) continue;
+            seen.add(source);
+            queue.push(source);
+        }
+    }
+    return seen;
+}
+
+/**
+ * The ids of the wires that go back: walking the map depth first from Start (then from any
+ * block Start does not reach), in the order of the wires, a wire to a block still on the walked
+ * path goes back to an ancestor.
+ */
+export function loopEdgeIds(graph: PipelineGraph): Set<string> {
+    const bySource = outgoing(graph);
+    const state = new Map<string, 'open' | 'done'>();
+    const loops = new Set<string>();
+    const walk = (root: string) => {
+        if (state.has(root)) return;
+        const stack: { id: string; next: number }[] = [{ id: root, next: 0 }];
+        state.set(root, 'open');
+        while (stack.length > 0) {
+            const top = stack[stack.length - 1];
+            if (top === undefined) break;
+            const edges = bySource.get(top.id) ?? [];
+            const edge = edges[top.next];
+            if (edge === undefined) {
+                state.set(top.id, 'done');
+                stack.pop();
+                continue;
+            }
+            top.next += 1;
+            const seen = state.get(edge.target);
+            if (seen === 'open') loops.add(edge.id);
+            else if (seen === undefined) {
+                state.set(edge.target, 'open');
+                stack.push({ id: edge.target, next: 0 });
+            }
+        }
+    };
+    const starts = graph.nodes.filter(({ kind }) => kind === PipelineNodeKind.enum.start);
+    starts.forEach(({ id }) => walk(id));
+    graph.nodes.forEach(({ id }) => walk(id));
+    return loops;
+}
+
+/** Everything wrong with a map, in a stable order; empty when it may be saved. */
+export function pipelineProblems(
+    graph: PipelineGraph,
+    catalog: PipelineCatalog,
+): PipelineProblem[] {
+    const problems: PipelineProblem[] = [];
+    const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+
+    const starts = graph.nodes.filter(({ kind }) => kind === PipelineNodeKind.enum.start);
+    if (starts.length === 0) problems.push({ code: 'noStart' });
+    starts.slice(1).forEach(({ id }) => problems.push({ code: 'manyStarts', nodeId: id }));
+
+    // Wires: both ends on the map, from an output the block has, one target per output.
+    const targetsOf = new Map<string, number>();
+    for (const edge of graph.edges) {
+        const source = byId.get(edge.source);
+        if (source === undefined || !byId.has(edge.target)) {
+            problems.push({ code: 'unknownNode', edgeId: edge.id, nodeId: edge.source });
+            continue;
+        }
+        if (!nodeOutputs(source, catalog).some(({ key }) => key === edge.sourceOutput)) {
+            problems.push({
+                code: 'unknownOutput',
+                edgeId: edge.id,
+                nodeId: edge.source,
+                output: edge.sourceOutput,
+            });
+            continue;
+        }
+        const key = `${edge.source}\u0000${edge.sourceOutput}`;
+        const count = (targetsOf.get(key) ?? 0) + 1;
+        targetsOf.set(key, count);
+        if (count === 2) {
+            problems.push({
+                code: 'outputManyTargets',
+                edgeId: edge.id,
+                nodeId: edge.source,
+                output: edge.sourceOutput,
+            });
+        }
+    }
+
+    // Every block reachable from the one Start.
+    const start = starts[0];
+    if (start !== undefined) {
+        const reached = reachableFrom(graph, start.id);
+        for (const node of graph.nodes) {
+            if (!reached.has(node.id) && node.kind !== PipelineNodeKind.enum.start) {
+                problems.push({ code: 'unreachable', nodeId: node.id });
+            }
+        }
+    }
+
+    // What the library holds.
+    for (const node of graph.nodes) {
+        if (node.kind === PipelineNodeKind.enum.agent) {
+            if (node.agentId === null) problems.push({ code: 'agentMissing', nodeId: node.id });
+            else if (!catalog.agentIds.has(node.agentId)) {
+                problems.push({ code: 'unknownAgent', nodeId: node.id });
+            }
+            node.extraTools
+                .filter((id) => !catalog.blocks.has(id))
+                .forEach(() => problems.push({ code: 'unknownBlock', nodeId: node.id }));
+        }
+        if (node.kind === PipelineNodeKind.enum.block && !catalog.blocks.has(node.blockId)) {
+            problems.push({ code: 'unknownBlock', nodeId: node.id });
+        }
+    }
+
+    // One block per title, so references name one block.
+    const byTitle = new Map<string, PipelineNode[]>();
+    for (const node of graph.nodes) {
+        const title = nodeTitle(node)?.trim().toLowerCase();
+        if (title === undefined) continue;
+        byTitle.set(title, [...(byTitle.get(title) ?? []), node]);
+    }
+    for (const nodes of byTitle.values()) {
+        nodes.slice(1).forEach(({ id, kind }) =>
+            problems.push({
+                code: 'duplicateTitle',
+                nodeId: kind === PipelineNodeKind.enum.start ? (nodes[0]?.id ?? id) : id,
+            }),
+        );
+    }
+
+    // References: to a block that comes before, and a field one of its outputs has.
+    for (const node of graph.nodes) {
+        const refs = refsIn(nodeTexts(node).join('\n'));
+        if (refs.length === 0) continue;
+        const upstream = upstreamOf(graph, node.id);
+        for (const { ref, title, field } of refs) {
+            const matches = byTitle.get(title.toLowerCase()) ?? [];
+            const target = matches[0];
+            if (target === undefined) {
+                problems.push({ code: 'unknownRef', nodeId: node.id, ref });
+            } else if (!upstream.has(target.id)) {
+                problems.push({ code: 'refNotUpstream', nodeId: node.id, ref });
+            } else if (!nodeOutputs(target, catalog).some(({ fields }) => fields.includes(field))) {
+                problems.push({ code: 'unknownField', nodeId: node.id, ref });
+            }
+        }
+    }
+
+    // A wire that goes back has a "max" of at least 1.
+    const loops = loopEdgeIds(graph);
+    for (const edge of graph.edges) {
+        if (loops.has(edge.id) && (edge.maxLoops === null || edge.maxLoops < 1)) {
+            problems.push({
+                code: 'loopMax',
+                edgeId: edge.id,
+                nodeId: edge.source,
+                output: edge.sourceOutput,
+            });
+        }
+    }
+    return problems;
+}
+
+/** What the default pipeline needs of the workspace's agents. */
+export interface DefaultPipelineAgent {
+    readonly id: string;
+    readonly template: AgentTemplate | null;
+}
+
+/** The vertical distance between two blocks of the default pipeline, in map units. */
+const DEFAULT_ROW = 170;
+
+/**
+ * The map a project starts with until its pipeline is saved: New ticket → Write spec → Write
+ * code → Review code → Done, where "Needs fixes" goes back to Write code at most twice. Each
+ * agent block runs the workspace's copy of the Landed agent for it, when it has one; otherwise
+ * its agent is left to pick.
+ */
+export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): PipelineGraph {
+    const agentOf = (template: AgentTemplate) =>
+        agents.find((agent) => agent.template === template)?.id ?? null;
+    const row = (index: number) => ({ x: 0, y: index * DEFAULT_ROW });
+    return {
+        nodes: [
+            { id: 'start', kind: PipelineNodeKind.enum.start, position: { x: 60, y: 0 } },
+            {
+                id: 'write-spec',
+                kind: PipelineNodeKind.enum.agent,
+                position: row(1),
+                title: 'Write spec',
+                agentId: agentOf('spec-writer'),
+                instructions:
+                    'Write the spec for this ticket: what changes for the user, acceptance criteria and the files to change.',
+                inputs: ['@Ticket.title', '@Ticket.description'],
+                lastRunNotes: false,
+                extraTools: [],
+                outputs: [
+                    {
+                        key: 'ready',
+                        label: 'Ready',
+                        fields: [{ name: 'spec', description: 'The spec, in Markdown.' }],
+                    },
+                ],
+            },
+            {
+                id: 'write-code',
+                kind: PipelineNodeKind.enum.agent,
+                position: row(2),
+                title: 'Write code',
+                agentId: agentOf('coder'),
+                instructions:
+                    'Implement the spec on the ticket branch and keep the tests passing. Commit when done.',
+                inputs: ['@Write spec.spec'],
+                lastRunNotes: true,
+                extraTools: [],
+                outputs: [
+                    {
+                        key: 'done',
+                        label: 'Done',
+                        fields: [
+                            { name: 'summary', description: 'What changed, in a few lines.' },
+                            { name: 'files', description: 'How many files changed.' },
+                        ],
+                    },
+                ],
+            },
+            {
+                id: 'review-code',
+                kind: PipelineNodeKind.enum.agent,
+                position: row(3),
+                title: 'Review code',
+                agentId: agentOf('reviewer'),
+                instructions:
+                    'Review the change against the spec. Approve it, or say what needs fixing.',
+                inputs: ['@Write spec.spec', '@Write code.summary'],
+                lastRunNotes: false,
+                extraTools: [],
+                outputs: [
+                    {
+                        key: 'needs_fixes',
+                        label: 'Needs fixes',
+                        fields: [{ name: 'notes', description: 'What to fix.' }],
+                    },
+                    { key: 'approved', label: 'Approved', fields: [] },
+                ],
+            },
+            { id: 'done', kind: PipelineNodeKind.enum.done, position: { x: 95, y: row(4).y } },
+        ],
+        edges: [
+            edge('start', START_OUTPUT_KEY, 'write-spec'),
+            edge('write-spec', 'ready', 'write-code'),
+            edge('write-code', 'done', 'review-code'),
+            {
+                ...edge('review-code', 'needs_fixes', 'write-code'),
+                maxLoops: DEFAULT_PIPELINE_LOOPS,
+            },
+            edge('review-code', 'approved', 'done'),
+        ],
+    };
+}
+
+function edge(source: string, sourceOutput: string, target: string): PipelineEdge {
+    return { id: `${source}--${sourceOutput}`, source, sourceOutput, target, maxLoops: null };
+}

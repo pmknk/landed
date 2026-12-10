@@ -4,6 +4,7 @@ import { ConfigModule } from './common/config/config.module';
 import { HealthController } from './health/health.controller';
 import { IdentityModule } from './modules/identity/identity.module';
 import { LibraryModule } from './modules/library/library.module';
+import { PipelineModule } from './modules/pipeline/pipeline.module';
 import { ProjectModule } from './modules/project/project.module';
 import { WorkerModule } from './modules/worker/worker.module';
 import { WorkspaceModule } from './modules/workspace/workspace.module';
@@ -18,6 +19,7 @@ import { WorkspaceModule } from './modules/workspace/workspace.module';
         WorkerModule,
         LibraryModule,
         ProjectModule,
+        PipelineModule,
     ],
     controllers: [HealthController],
 })

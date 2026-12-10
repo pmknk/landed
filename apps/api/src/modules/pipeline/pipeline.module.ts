@@ -1,0 +1,97 @@
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import type { Clock } from '@landed/kernel';
+import { ListAgents, ListBlocks } from '@landed/library';
+import {
+    DrizzlePipelineRepository,
+    GetPipeline,
+    LibraryCatalogAcl,
+    ListPipelineUses,
+    PIPELINE_LIBRARY,
+    PIPELINE_PROJECTS,
+    PIPELINE_REPOSITORY,
+    PIPELINE_WORKSPACES,
+    ProjectDirectoryAcl,
+    SavePipeline,
+    WorkspaceRolesAcl,
+    type Library,
+    type PipelineRepository,
+    type Projects,
+    type Workspaces,
+} from '@landed/pipeline';
+import { GetProject, ListProjects } from '@landed/project';
+import { ListMembershipsOfUser } from '@landed/workspace';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middleware';
+import { CLOCK, DATABASE } from '../../common/tokens';
+import { LibraryModule } from '../library/library.module';
+import { ProjectModule } from '../project/project.module';
+import { WorkspaceModule } from '../workspace/workspace.module';
+import { PipelineController } from './http/pipeline.controller';
+import { PipelineUsesController } from './http/pipeline-uses.controller';
+
+/**
+ * Wires the pipeline context: each project's pipeline over HTTP (JSON bodies only), and which
+ * pipeline blocks use the library's agents and blocks. The project is read through project's
+ * public API, the role through workspace's, and the agents and blocks through library's.
+ */
+@Module({
+    imports: [WorkspaceModule, ProjectModule, LibraryModule],
+    controllers: [PipelineController, PipelineUsesController],
+    providers: [
+        {
+            provide: PIPELINE_REPOSITORY,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzlePipelineRepository(db),
+        },
+        {
+            provide: PIPELINE_WORKSPACES,
+            inject: [ListMembershipsOfUser],
+            useFactory: (list: ListMembershipsOfUser) => new WorkspaceRolesAcl(list),
+        },
+        {
+            provide: PIPELINE_PROJECTS,
+            inject: [GetProject, ListProjects],
+            useFactory: (get: GetProject, list: ListProjects) => new ProjectDirectoryAcl(get, list),
+        },
+        {
+            provide: PIPELINE_LIBRARY,
+            inject: [ListAgents, ListBlocks],
+            useFactory: (agents: ListAgents, blocks: ListBlocks) =>
+                new LibraryCatalogAcl(agents, blocks),
+        },
+        {
+            provide: GetPipeline,
+            inject: [PIPELINE_REPOSITORY, PIPELINE_PROJECTS],
+            useFactory: (pipelines: PipelineRepository, projects: Projects) =>
+                new GetPipeline({ pipelines, projects }),
+        },
+        {
+            provide: ListPipelineUses,
+            inject: [PIPELINE_REPOSITORY, PIPELINE_PROJECTS],
+            useFactory: (pipelines: PipelineRepository, projects: Projects) =>
+                new ListPipelineUses({ pipelines, projects }),
+        },
+        {
+            provide: SavePipeline,
+            inject: [
+                PIPELINE_REPOSITORY,
+                PIPELINE_PROJECTS,
+                PIPELINE_WORKSPACES,
+                PIPELINE_LIBRARY,
+                CLOCK,
+            ],
+            useFactory: (
+                pipelines: PipelineRepository,
+                projects: Projects,
+                workspaces: Workspaces,
+                library: Library,
+                clock: Clock,
+            ) => new SavePipeline({ pipelines, projects, workspaces, library, clock }),
+        },
+    ],
+})
+export class PipelineModule implements NestModule {
+    configure(consumer: MiddlewareConsumer): void {
+        consumer.apply(JsonBodyOnlyMiddleware).forRoutes(PipelineController);
+    }
+}

@@ -3,11 +3,13 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import {
     AuthErrorCode,
     LibraryErrorCode,
+    PipelineErrorCode,
     ProjectErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
 } from '@landed/contracts';
 import { SignInThrottled } from '@landed/identity';
+import { InvalidPipeline } from '@landed/pipeline';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
@@ -31,6 +33,7 @@ interface DomainErrorAnswer {
         | WorkerErrorCode
         | LibraryErrorCode
         | ProjectErrorCode
+        | PipelineErrorCode
         | GenericErrorCode;
 }
 
@@ -133,13 +136,26 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: ProjectErrorCode.enum.UnknownWorker,
     },
+    // A Member asked to save a pipeline: only an Owner or an Admin may.
+    NotAllowedToEditPipeline: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkspaceErrorCode.enum.NotAllowedForRole,
+    },
+    // A pipeline map that breaks the rules; the body also lists its `problems`.
+    InvalidPipeline: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: PipelineErrorCode.enum.InvalidPipeline,
+    },
     // A save that lost a race the use case did not settle itself: the client may retry.
     ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },
 } as const satisfies Readonly<Record<string, DomainErrorAnswer>>;
 
 const ANSWERS: Readonly<Record<string, DomainErrorAnswer | undefined>> = DOMAIN_ERROR_ANSWERS;
 
-/** Maps domain errors to HTTP once (nestjs-conventions §5): the status and `{ code }`. */
+/**
+ * Maps domain errors to HTTP once (nestjs-conventions §5): the status and `{ code }`, plus the
+ * `problems` of an `InvalidPipeline`.
+ */
 @Catch(DomainError)
 export class DomainErrorFilter extends BaseExceptionFilter {
     override catch(error: DomainError, host: ArgumentsHost): void {
@@ -154,6 +170,10 @@ export class DomainErrorFilter extends BaseExceptionFilter {
         }
         if (answer.code === undefined) {
             res.end();
+            return;
+        }
+        if (error instanceof InvalidPipeline) {
+            res.json({ code: answer.code, problems: error.problems });
             return;
         }
         res.json({ code: answer.code });

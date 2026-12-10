@@ -89,6 +89,7 @@ import { ProjectsController } from './http/projects.controller';
                 new DeleteProject({ projects, workspaces }),
         },
     ],
+    exports: [GetProject, ListProjects],
 })
 export class ProjectModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

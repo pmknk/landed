@@ -199,6 +199,7 @@ import { SkillsController } from './http/skills.controller';
             ) => new DeleteBlock({ blocks, agents, workspaces, clock }),
         },
     ],
+    exports: [ListAgents, ListBlocks],
 })
 export class LibraryModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {
