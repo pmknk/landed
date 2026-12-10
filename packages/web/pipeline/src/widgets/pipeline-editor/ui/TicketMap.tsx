@@ -227,7 +227,7 @@ function LoadedTicketMap({
             <TooltipProvider>
                 <div
                     style={WIRE_VARIABLES}
-                    className="relative h-[30rem] overflow-hidden rounded-[14px] border border-line bg-background"
+                    className={`relative overflow-hidden rounded-[14px] border border-line bg-background ${open === null ? 'h-[30rem]' : 'h-[40rem]'}`}
                 >
                     <MapContext.Provider value={mapContext}>
                         <MapCanvas

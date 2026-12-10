@@ -40,7 +40,7 @@ export function LabelsInput({ id, value, onChange, describedBy }: LabelsInputPro
     return (
         <div className="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-ctl border border-control bg-background px-2 py-1.5 focus-within:border-indicator focus-within:shadow-focus-control">
             {value.length > 0 && (
-                <ul aria-label={t('newTicket.labels')} className="contents">
+                <ul aria-label={t('newTicket.labelsAdded')} className="contents">
                     {value.map((label) => (
                         <li
                             key={label}

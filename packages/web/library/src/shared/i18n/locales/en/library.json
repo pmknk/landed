@@ -385,7 +385,11 @@
     "flow": {
         "title": "{{name}} – Flows – Landed",
         "notFound": "This flow doesn't exist, or it was deleted.",
-        "backToFlows": "Back to Flows"
+        "backToFlows": "Back to Flows",
+        "delete": "Delete flow",
+        "deleted": "{{name}} deleted",
+        "deleteTitle": "Delete {{name}}?",
+        "deleteText": "Maps and flows that use it show it as missing until you pick another flow. This can't be undone."
     },
     "block": {
         "title": "{{name}} – Blocks – Landed",

@@ -1,7 +1,9 @@
 import {
     PipelineNodeKind,
     agentNodeRules,
+    nodeTitle,
     type NodeOutput,
+    type PipelineGraph,
     type PipelineNode,
     type BlockKind,
     type PipelineOutputTone,
@@ -141,8 +143,10 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
                     nodeId={node.id}
                     title={node.title}
                     flow={flow}
+                    outputs={outputs}
                     selected={selected}
                     invalid={problems.length > 0}
+                    current={trailState === 'current'}
                 />
             ) : (
                 <Card
@@ -551,7 +555,24 @@ function AgentSummary({ node }: { readonly node: Extract<PipelineNode, { kind: '
     );
 }
 
-/** "Open", which opens a flow block in place to show its map. */
+/** The titles of a flow's blocks, from its Input node along each first wire. */
+function flowPathOf(graph: PipelineGraph): string[] {
+    const titles: string[] = [];
+    const seen = new Set<string>();
+    let at = graph.nodes.find(({ kind }) => kind === PipelineNodeKind.enum.input)?.id;
+    while (at !== undefined && !seen.has(at)) {
+        seen.add(at);
+        const node = graph.nodes.find(({ id }) => id === at);
+        const title = node === undefined ? null : nodeTitle(node);
+        if (title) titles.push(title);
+        at = graph.edges.find(
+            (edge) => edge.source === at && edge.sourceOutput !== 'failed',
+        )?.target;
+    }
+    return titles;
+}
+
+/** "Open", which opens a flow block in place to show its map, after its blocks' titles. */
 function FlowSummary({ node }: { readonly node: Extract<PipelineNode, { kind: 'block' }> }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const map = useMap();
@@ -560,7 +581,7 @@ function FlowSummary({ node }: { readonly node: Extract<PipelineNode, { kind: 'b
     return (
         <div className="flex items-center gap-2 px-3 pb-2">
             <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground">
-                {flow.name}
+                {flowPathOf(flow.graph).join(' → ')}
             </span>
             <button
                 type="button"

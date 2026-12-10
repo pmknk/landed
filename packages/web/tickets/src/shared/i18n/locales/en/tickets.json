@@ -77,7 +77,8 @@
         "saveDraft": "Save as draft",
         "save": "Save draft",
         "saved": "{{key}} is saved.",
-        "createdDraft": "{{key}} is saved as a draft. Start it when it is ready."
+        "createdDraft": "{{key}} is saved as a draft. Start it when it is ready.",
+        "labelsAdded": "Labels added"
     },
     "errors": {
         "title": {

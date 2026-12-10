@@ -3,6 +3,7 @@ import {
     PipelineNodeKind,
     loopEdgeIds,
     nodeTitle,
+    type NodeOutput,
     type PipelineGraph,
     type PipelineNode,
 } from '@landed/contracts';
@@ -21,7 +22,7 @@ const CARD = { width: 176, height: 50 } as const;
 const PILL = { width: 150, height: 30 } as const;
 /** The frame's padding around the flow's map, and its header's height. */
 const PAD = 20;
-const HEADER = 44;
+const HEADER = 52;
 /** The narrowest an opened flow is. */
 const MIN_WIDTH = 420;
 
@@ -100,14 +101,20 @@ export function MapFlowOpen({
     nodeId,
     title,
     flow,
+    outputs,
     selected,
     invalid,
+    current = false,
 }: {
     readonly nodeId: string;
     readonly title: string;
     readonly flow: MapFlow;
+    /** The flow block's outputs, along the bottom like a card's. */
+    readonly outputs: readonly NodeOutput[];
     readonly selected: boolean;
     readonly invalid: boolean;
+    /** On a ticket's map: the ticket is inside this flow now. */
+    readonly current?: boolean;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const map = useMap();
@@ -116,9 +123,11 @@ export function MapFlowOpen({
     const loops = loopEdgeIds(flow.graph);
     const border = invalid
         ? 'border-err'
-        : selected
-          ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_12%,transparent)]'
-          : 'border-line-3';
+        : current
+          ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_10%,transparent)]'
+          : selected
+            ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_12%,transparent)]'
+            : 'border-line-3';
     const trail = map.trail;
     const innerId = (id: string) => `${nodeId}/${id}`;
     const takenOf = (source: string, output: string) =>
@@ -131,17 +140,23 @@ export function MapFlowOpen({
             className={`flex cursor-pointer flex-col rounded-[16px] border-2 border-dashed bg-[color-mix(in_oklab,var(--bg)_82%,transparent)] ${border}`}
         >
             <div className="flex items-center gap-2 px-3" style={{ height: HEADER }}>
-                <span
-                    className={`text-[0.625rem] font-semibold tracking-[0.06em] whitespace-nowrap uppercase ${look.eyebrow}`}
-                >
-                    {t('flowOpen.eyebrow')}
+                <span className="flex min-w-0 flex-1 flex-col leading-4">
+                    <span
+                        className={`truncate text-[0.625rem] font-semibold tracking-[0.06em] uppercase ${look.eyebrow}`}
+                    >
+                        {t('flowOpen.eyebrow')} ·{' '}
+                        {t('flowOpen.blocks', { count: blockCountOf(flow.graph) })}
+                    </span>
+                    <span className="truncate text-[0.875rem] leading-5 font-semibold">
+                        {title}
+                        {flow.name !== title && (
+                            <span className="font-normal text-muted-foreground">
+                                {' '}
+                                · {flow.name}
+                            </span>
+                        )}
+                    </span>
                 </span>
-                <span className="truncate text-[0.875rem] font-semibold">{title}</span>
-                <span className="text-[0.6875rem] whitespace-nowrap text-muted-foreground">
-                    {flow.name !== title ? `${flow.name} · ` : ''}
-                    {t('flowOpen.blocks', { count: blockCountOf(flow.graph) })}
-                </span>
-                <span className="flex-1" />
                 <Button asChild variant="secondary" size="sm" className="nodrag h-7 text-[0.75rem]">
                     <Link
                         to="/flows/$flowId"
@@ -171,7 +186,7 @@ export function MapFlowOpen({
             <div
                 role="group"
                 aria-label={t('flowOpen.graphLabel', { name: flow.name })}
-                className="relative mx-auto mb-4"
+                className="relative mx-auto mb-3"
                 style={{ width: width + 4, height: height + 8 }}
             >
                 <svg
@@ -222,9 +237,30 @@ export function MapFlowOpen({
                     ))}
                 </ul>
             </div>
+            <div className="flex h-7 border-t border-dashed border-line-3">
+                {outputs.map((output) => (
+                    <span
+                        key={output.key}
+                        className={`flex min-w-0 flex-1 items-center justify-center gap-1 px-1 text-[0.6875rem] font-semibold whitespace-nowrap ${OUTPUT_TONE[output.tone]}`}
+                    >
+                        <span
+                            aria-hidden="true"
+                            className="size-1.5 flex-none rounded-full bg-current"
+                        />
+                        <span className="truncate">{output.label}</span>
+                    </span>
+                ))}
+            </div>
         </div>
     );
 }
+
+/** Each output tone's label colour, as on a block's card. */
+const OUTPUT_TONE: Record<NodeOutput['tone'], string> = {
+    output: 'text-info-text',
+    passed: 'text-ok-text',
+    failed: 'text-err-text',
+};
 
 /** How many blocks a flow's map holds, its Input and Output nodes left out. */
 const blockCountOf = (graph: PipelineGraph): number =>

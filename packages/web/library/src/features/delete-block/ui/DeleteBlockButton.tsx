@@ -19,16 +19,18 @@ import { useDeleteBlock } from '../api/delete-block.mutation';
 
 export interface DeleteBlockButtonProps {
     readonly workspaceId: string;
-    readonly block: { readonly id: string; readonly name: string };
+    readonly block: { readonly id: string; readonly name: string; readonly kind?: string };
     /** Once it is gone, e.g. to go back to the list. */
     readonly onDeleted: () => void;
 }
 
 /**
- * "Delete block" and its confirmation. Deleting keeps the dialog open until the API answers;
+ * "Delete block" (a flow's: "Delete flow") and its confirmation. Deleting keeps the dialog open until the API answers;
  * then a snackbar says so. A failure says so in a snackbar.
  */
 export function DeleteBlockButton({ workspaceId, block, onDeleted }: DeleteBlockButtonProps) {
+    // A flow is named a flow in every word of it.
+    const noun = block.kind === 'subpipeline' ? 'flow' : 'block';
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const announce = useAnnounce();
     const remove = useDeleteBlock(workspaceId);
@@ -39,7 +41,7 @@ export function DeleteBlockButton({ workspaceId, block, onDeleted }: DeleteBlock
         try {
             await remove.mutateAsync(block.id);
             setOpen(false);
-            announce(t('block.deleted', { name: block.name }), { snackbar: 'ok' });
+            announce(t(`${noun}.deleted`, { name: block.name }), { snackbar: 'ok' });
             onDeleted();
         } catch {
             announce(t('failed'), { snackbar: 'err' });
@@ -51,15 +53,15 @@ export function DeleteBlockButton({ workspaceId, block, onDeleted }: DeleteBlock
             <AlertDialogTrigger asChild>
                 <Button type="button" variant="ghost" className="text-err-text">
                     <Trash2 aria-hidden="true" className="size-3.5!" />
-                    {t('block.delete')}
+                    {t(`${noun}.delete`)}
                 </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
-                        {t('block.deleteTitle', { name: block.name })}
+                        {t(`${noun}.deleteTitle`, { name: block.name })}
                     </AlertDialogTitle>
-                    <AlertDialogDescription>{t('block.deleteText')}</AlertDialogDescription>
+                    <AlertDialogDescription>{t(`${noun}.deleteText`)}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
@@ -71,7 +73,7 @@ export function DeleteBlockButton({ workspaceId, block, onDeleted }: DeleteBlock
                             void confirm();
                         }}
                     >
-                        {t('block.delete')}
+                        {t(`${noun}.delete`)}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
