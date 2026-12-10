@@ -1,24 +1,32 @@
 import {
     DEFAULT_MAIN_BRANCH,
     MAX_PROJECT_REPOSITORIES,
+    MAX_REPOSITORY_KEY_LENGTH,
     repositoryKeyFromFolder,
+    type ProjectSettings,
     type RepositoryUse,
+    type WorkerSummary,
 } from '@landed/contracts';
 import { Button, Field, Input } from '@landed/design-system';
-import { Plus, Workflow, X } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { useAnnounce } from '@landed/web-shell';
+import { CircleAlert, Plus, Workflow, X } from 'lucide-react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, type UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import type { ProjectSettings } from '@landed/contracts';
 import { PROJECTS_NAMESPACE } from '../i18n/projects-messages';
+import { folderName } from '../lib/folder-name';
 import {
     repositoriesErrorOf,
     repositoryErrorOf,
     type ProjectFormValues,
 } from '../lib/project-form';
+import type { PickFolderEnd } from '../lib/usePickFolder';
+import { ChooseFolderButton } from './ChooseFolderButton';
+
+type ProjectForm = UseFormReturn<ProjectFormValues, unknown, ProjectSettings>;
 
 export interface RepositoriesFieldProps {
-    readonly form: UseFormReturn<ProjectFormValues, unknown, ProjectSettings>;
+    readonly form: ProjectForm;
     /** Whether the person may change them; read-only otherwise. */
     readonly canEdit: boolean;
     /** Told of every change, e.g. to clear a failed save's message. */
@@ -30,6 +38,9 @@ export interface RepositoriesFieldProps {
      * cannot be removed, and the blocks are listed with it.
      */
     readonly uses?: readonly RepositoryUse[];
+    /** For "Choose folder": the workspace, and the worker whose folder dialog opens. */
+    readonly workspaceId: string;
+    readonly worker: WorkerSummary | undefined;
 }
 
 /** A key from the folder that no other repository of the list has: `api`, then `api-2`… */
@@ -42,11 +53,33 @@ function freeKey(folder: string, taken: ReadonlySet<string>): string {
     }
 }
 
+/** What a folder dialog left to say under a repository's folder. */
+type PickNotice =
+    | { readonly kind: 'notGit' }
+    | { readonly kind: 'repoRoot'; readonly root: string; readonly mainBranch: string | null }
+    | { readonly kind: 'noDisplay' | 'timedOut' | 'offline' }
+    | { readonly kind: 'failed'; readonly error: string | null };
+
+/** What a dialog's end leaves to say; null when there is nothing (picked a repository, or cancelled). */
+function noticeOf(end: PickFolderEnd): PickNotice | null {
+    if (end.kind !== 'pick') return end;
+    const { outcome, folder } = end.pick;
+    if (outcome === 'cancelled') return null;
+    if (outcome !== 'picked') return { kind: outcome };
+    if (folder === null) return { kind: 'failed', error: null };
+    if (folder.gitRepo) return null;
+    if (folder.repoRoot !== null) {
+        return { kind: 'repoRoot', root: folder.repoRoot, mainBranch: folder.mainBranch };
+    }
+    return { kind: 'notGit' };
+}
+
 /**
- * A project's repositories, one card each: its folder on the worker, its key (suggested from
- * the folder until it is typed), an optional name, its main branch, and whether it is the
- * primary one (a radio across the cards). A repository the pipeline uses cannot be removed:
- * the blocks that use it are listed instead.
+ * A project's repositories, one card each: its folder on the worker (typed, or chosen in the
+ * worker's own folder dialog), an optional name, its main branch, and whether it is the
+ * primary one (a radio across the cards). Its key comes from the folder's name and is shown
+ * as small text under its title, with "Edit" to rename it. A repository the pipeline uses
+ * cannot be removed: the blocks that use it are listed instead.
  */
 export function RepositoriesField({
     form,
@@ -54,14 +87,23 @@ export function RepositoriesField({
     onChange,
     onPrimaryFolder,
     uses = [],
+    workspaceId,
+    worker,
 }: RepositoriesFieldProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const radioName = useId();
     const repositories = useFieldArray({ control: form.control, name: 'repositories' });
     const values = form.watch('repositories');
     const { errors } = form.formState;
-    // The cards whose key the person typed: those keys no longer follow the folder.
-    const keyTyped = useRef(new Set<string>());
+    // The cards whose key no longer follows the folder: renamed by the person, or saved before.
+    const [keyFixed] = useState(
+        () =>
+            new Set(
+                repositories.fields
+                    .filter((_, at) => (values[at]?.key ?? '') !== '')
+                    .map(({ id }) => id),
+            ),
+    );
     const listError = repositoriesErrorOf(errors);
 
     const setPrimary = (index: number) => {
@@ -74,7 +116,7 @@ export function RepositoriesField({
     const followFolder = (index: number, id: string, folder: string) => {
         onChange();
         if (values[index]?.primary) onPrimaryFolder?.(folder);
-        if (keyTyped.current.has(id)) return;
+        if (keyFixed.has(id)) return;
         const taken = new Set(values.filter((_, at) => at !== index).map(({ key }) => key));
         form.setValue(`repositories.${index}.key`, freeKey(folder, taken), { shouldDirty: true });
     };
@@ -87,138 +129,33 @@ export function RepositoriesField({
                     const key = value?.key ?? '';
                     const usedBy = uses.filter(({ repositoryKey }) => repositoryKey === key);
                     const nodes = [...new Set(usedBy.map(({ nodeTitle }) => nodeTitle))].join(', ');
-                    const label = t('repositories.repository', { index: index + 1 });
                     return (
-                        <li
+                        <RepositoryCard
                             key={field.id}
-                            aria-label={label}
-                            className="flex flex-col gap-3 rounded-ctl border border-line bg-background p-3.5"
-                        >
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                                <span className="font-mono text-mono-sm text-muted-foreground">
-                                    {key || t('repositories.untitled')}
-                                </span>
-                                <label className="flex items-center gap-2 text-small text-text-2">
-                                    <input
-                                        type="radio"
-                                        name={radioName}
-                                        className="size-4 accent-link"
-                                        checked={value?.primary === true}
-                                        disabled={!canEdit}
-                                        onChange={() => setPrimary(index)}
-                                        aria-describedby={`${radioName}-primary-hint`}
-                                    />
-                                    {t('repositories.primary')}
-                                </label>
-                                {usedBy.length > 0 && (
-                                    <span className="flex min-w-0 items-center gap-1.5 text-small text-muted-foreground">
-                                        <Workflow aria-hidden="true" className="size-3.5" />
-                                        {t('repositories.usedBy', { nodes })}
-                                    </span>
-                                )}
-                                {canEdit && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        className="ml-auto size-8 p-0 text-muted-foreground"
-                                        disabled={
-                                            usedBy.length > 0 || repositories.fields.length === 1
-                                        }
-                                        title={
-                                            usedBy.length > 0
-                                                ? t('repositories.usedByLabel', { nodes })
-                                                : undefined
-                                        }
-                                        aria-label={
-                                            usedBy.length > 0
-                                                ? t('repositories.usedByLabel', { nodes })
-                                                : t('repositories.remove', {
-                                                      key: key || index + 1,
-                                                  })
-                                        }
-                                        onClick={() => {
-                                            onChange();
-                                            const wasPrimary = value?.primary === true;
-                                            keyTyped.current.delete(field.id);
-                                            repositories.remove(index);
-                                            if (wasPrimary) {
-                                                form.setValue('repositories.0.primary', true, {
-                                                    shouldDirty: true,
-                                                });
-                                            }
-                                        }}
-                                    >
-                                        <X aria-hidden="true" />
-                                    </Button>
-                                )}
-                            </div>
-                            <Field
-                                label={t('repositories.folder')}
-                                error={repositoryErrorOf(errors, index, 'folder')}
-                            >
-                                <Input
-                                    type="text"
-                                    autoComplete="off"
-                                    spellCheck={false}
-                                    className="font-mono text-mono"
-                                    placeholder={t('repositories.folderPlaceholder')}
-                                    {...form.register(`repositories.${index}.folder`, {
-                                        onChange: (event: { target: { value: string } }) =>
-                                            followFolder(index, field.id, event.target.value),
-                                    })}
-                                />
-                            </Field>
-                            <div className="grid items-start gap-3 min-[30rem]:grid-cols-3">
-                                <Field
-                                    label={t('repositories.key')}
-                                    error={repositoryErrorOf(errors, index, 'key')}
-                                >
-                                    <Input
-                                        type="text"
-                                        autoComplete="off"
-                                        spellCheck={false}
-                                        maxLength={30}
-                                        className="font-mono text-mono"
-                                        {...form.register(`repositories.${index}.key`, {
-                                            setValueAs: (typed: string) => typed.toLowerCase(),
-                                            onChange: () => {
-                                                onChange();
-                                                keyTyped.current.add(field.id);
-                                            },
-                                        })}
-                                    />
-                                </Field>
-                                <Field
-                                    label={t('repositories.name')}
-                                    error={repositoryErrorOf(errors, index, 'name')}
-                                >
-                                    <Input
-                                        type="text"
-                                        autoComplete="off"
-                                        maxLength={60}
-                                        placeholder={t('repositories.namePlaceholder')}
-                                        {...form.register(`repositories.${index}.name`, {
-                                            onChange,
-                                        })}
-                                    />
-                                </Field>
-                                <Field
-                                    label={t('repositories.mainBranch')}
-                                    error={repositoryErrorOf(errors, index, 'mainBranch')}
-                                >
-                                    <Input
-                                        type="text"
-                                        autoComplete="off"
-                                        spellCheck={false}
-                                        className="font-mono text-mono"
-                                        {...form.register(`repositories.${index}.mainBranch`, {
-                                            onChange,
-                                        })}
-                                    />
-                                </Field>
-                            </div>
-                        </li>
+                            form={form}
+                            index={index}
+                            canEdit={canEdit}
+                            radioName={radioName}
+                            nodes={usedBy.length > 0 ? nodes : null}
+                            removable={repositories.fields.length > 1}
+                            workspaceId={workspaceId}
+                            worker={worker}
+                            onChange={onChange}
+                            onFolder={(folder) => followFolder(index, field.id, folder)}
+                            onKeyRenamed={() => keyFixed.add(field.id)}
+                            onPrimary={() => setPrimary(index)}
+                            onRemove={() => {
+                                onChange();
+                                const wasPrimary = value?.primary === true;
+                                keyFixed.delete(field.id);
+                                repositories.remove(index);
+                                if (wasPrimary) {
+                                    form.setValue('repositories.0.primary', true, {
+                                        shouldDirty: true,
+                                    });
+                                }
+                            }}
+                        />
                     );
                 })}
             </ul>
@@ -255,5 +192,370 @@ export function RepositoriesField({
                     <p className="text-small text-muted-foreground">{t('repositories.max')}</p>
                 ))}
         </div>
+    );
+}
+
+interface RepositoryCardProps {
+    readonly form: ProjectForm;
+    readonly index: number;
+    readonly canEdit: boolean;
+    readonly radioName: string;
+    /** The pipeline's blocks that use it, by title; null when none do. */
+    readonly nodes: string | null;
+    readonly removable: boolean;
+    readonly workspaceId: string;
+    readonly worker: WorkerSummary | undefined;
+    readonly onChange: () => void;
+    readonly onFolder: (folder: string) => void;
+    readonly onKeyRenamed: () => void;
+    readonly onPrimary: () => void;
+    readonly onRemove: () => void;
+}
+
+/** One repository: its title and key, its folder (with "Choose folder"), name and branch. */
+function RepositoryCard({
+    form,
+    index,
+    canEdit,
+    radioName,
+    nodes,
+    removable,
+    workspaceId,
+    worker,
+    onChange,
+    onFolder,
+    onKeyRenamed,
+    onPrimary,
+    onRemove,
+}: RepositoryCardProps) {
+    const { t } = useTranslation(PROJECTS_NAMESPACE);
+    const announce = useAnnounce();
+    const [notice, setNotice] = useState<PickNotice | null>(null);
+    const value = form.watch(`repositories.${index}`);
+    const { errors } = form.formState;
+    const title =
+        value.name.trim() ||
+        folderName(value.folder) ||
+        t('repositories.repository', { index: index + 1 });
+    const workerName = worker?.name ?? '';
+
+    /** Fills the folder and its main branch, and the name when it is empty. */
+    const fill = (path: string, mainBranch: string | null) => {
+        const options = { shouldDirty: true, shouldValidate: form.formState.isSubmitted };
+        form.setValue(`repositories.${index}.folder`, path, options);
+        onFolder(path);
+        if (mainBranch !== null) {
+            form.setValue(`repositories.${index}.mainBranch`, mainBranch, options);
+        }
+        if (form.getValues(`repositories.${index}.name`).trim() === '') {
+            form.setValue(`repositories.${index}.name`, folderName(path), options);
+        }
+        announce(t('chooseFolder.picked', { path }));
+    };
+
+    const onPickEnd = (end: PickFolderEnd) => {
+        if (end.kind === 'pick' && end.pick.folder !== null) {
+            fill(end.pick.folder.path, end.pick.folder.mainBranch);
+        }
+        setNotice(noticeOf(end));
+    };
+
+    return (
+        <li
+            aria-label={title}
+            className="flex flex-col gap-3 rounded-ctl border border-line bg-background p-3.5"
+        >
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-label text-foreground">{title}</span>
+                    <RepositoryKey
+                        form={form}
+                        index={index}
+                        canEdit={canEdit}
+                        onRenamed={() => {
+                            onChange();
+                            onKeyRenamed();
+                        }}
+                    />
+                </div>
+                <label className="flex min-h-8 items-center gap-2 text-small text-text-2">
+                    <input
+                        type="radio"
+                        name={radioName}
+                        className="size-4 accent-link"
+                        checked={value.primary}
+                        disabled={!canEdit}
+                        onChange={onPrimary}
+                        aria-describedby={`${radioName}-primary-hint`}
+                    />
+                    {t('repositories.primary')}
+                </label>
+                {canEdit && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="size-8 p-0 text-muted-foreground"
+                        disabled={nodes !== null || !removable}
+                        title={
+                            nodes !== null ? t('repositories.usedByLabel', { nodes }) : undefined
+                        }
+                        aria-label={
+                            nodes !== null
+                                ? t('repositories.usedByLabel', { nodes })
+                                : t('repositories.remove', { key: value.key || index + 1 })
+                        }
+                        onClick={onRemove}
+                    >
+                        <X aria-hidden="true" />
+                    </Button>
+                )}
+            </div>
+            {nodes !== null && (
+                <span className="flex min-w-0 items-center gap-1.5 text-small text-muted-foreground">
+                    <Workflow aria-hidden="true" className="size-3.5" />
+                    {t('repositories.usedBy', { nodes })}
+                </span>
+            )}
+            <div className="flex flex-col gap-2">
+                <Field
+                    label={t('repositories.folder')}
+                    error={repositoryErrorOf(errors, index, 'folder')}
+                    labelAction={
+                        canEdit ? (
+                            <ChooseFolderButton
+                                workspaceId={workspaceId}
+                                worker={worker}
+                                repositoryLabel={title}
+                                onEnd={onPickEnd}
+                            />
+                        ) : undefined
+                    }
+                >
+                    <Input
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="font-mono text-mono"
+                        placeholder={t('repositories.folderPlaceholder')}
+                        {...form.register(`repositories.${index}.folder`, {
+                            onChange: (event: { target: { value: string } }) => {
+                                setNotice(null);
+                                onFolder(event.target.value);
+                            },
+                        })}
+                    />
+                </Field>
+                {notice !== null && (
+                    <PickNoticeLine
+                        notice={notice}
+                        workerName={workerName}
+                        onUseRoot={(root, mainBranch) => {
+                            setNotice(null);
+                            fill(root, mainBranch);
+                        }}
+                    />
+                )}
+            </div>
+            <div className="grid items-start gap-3 min-[30rem]:grid-cols-2">
+                <Field
+                    label={t('repositories.name')}
+                    error={repositoryErrorOf(errors, index, 'name')}
+                >
+                    <Input
+                        type="text"
+                        autoComplete="off"
+                        maxLength={60}
+                        placeholder={t('repositories.namePlaceholder')}
+                        {...form.register(`repositories.${index}.name`, { onChange })}
+                    />
+                </Field>
+                <Field
+                    label={t('repositories.mainBranch')}
+                    error={repositoryErrorOf(errors, index, 'mainBranch')}
+                >
+                    <Input
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="font-mono text-mono"
+                        {...form.register(`repositories.${index}.mainBranch`, { onChange })}
+                    />
+                </Field>
+            </div>
+        </li>
+    );
+}
+
+/**
+ * The repository's key as small text ("Used in conditions and scripts as `web`") with "Edit",
+ * which opens a small field to rename it. A refused key keeps the field open with its message.
+ */
+function RepositoryKey({
+    form,
+    index,
+    canEdit,
+    onRenamed,
+}: {
+    readonly form: ProjectForm;
+    readonly index: number;
+    readonly canEdit: boolean;
+    readonly onRenamed: () => void;
+}) {
+    const { t } = useTranslation(PROJECTS_NAMESPACE);
+    const [editing, setEditing] = useState(false);
+    const editButton = useRef<HTMLButtonElement>(null);
+    const input = useRef<HTMLInputElement | null>(null);
+    const hintId = useId();
+    const key = form.watch(`repositories.${index}.key`);
+    // "Edit" moves the focus into the key's field once.
+    useEffect(() => {
+        if (editing) input.current?.focus();
+    }, [editing]);
+    const error = repositoryErrorOf(form.formState.errors, index, 'key');
+
+    const close = () => {
+        setEditing(false);
+        requestAnimationFrame(() => editButton.current?.focus());
+    };
+
+    if ((editing || error !== undefined) && canEdit) {
+        const { ref, ...field } = form.register(`repositories.${index}.key`, {
+            setValueAs: (typed: string) => typed.toLowerCase(),
+            onChange: onRenamed,
+        });
+        return (
+            <div className="mt-1 flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-end gap-2">
+                    <Field label={t('repositories.key')} error={error} className="min-w-0">
+                        <Input
+                            type="text"
+                            autoComplete="off"
+                            spellCheck={false}
+                            maxLength={MAX_REPOSITORY_KEY_LENGTH}
+                            className="w-60 max-w-full font-mono text-mono"
+                            aria-describedby={hintId}
+                            ref={(element) => {
+                                ref(element);
+                                input.current = element;
+                            }}
+                            {...field}
+                            onKeyDown={(event) => {
+                                if (event.key !== 'Enter' && event.key !== 'Escape') return;
+                                event.preventDefault();
+                                if (error === undefined) close();
+                            }}
+                        />
+                    </Field>
+                    {error === undefined && (
+                        <Button type="button" variant="secondary" size="sm" onClick={close}>
+                            {t('repositories.keyDone')}
+                        </Button>
+                    )}
+                </div>
+                <p id={hintId} className="text-small text-muted-foreground">
+                    {t('repositories.keyHint')}
+                </p>
+            </div>
+        );
+    }
+    return (
+        <p className="flex flex-wrap items-center gap-x-1.5 text-small text-muted-foreground">
+            {key === '' ? (
+                t('repositories.keyFromFolder')
+            ) : (
+                <span>
+                    {t('repositories.keyUsedAs')}{' '}
+                    <code className="font-mono text-mono-sm text-text-2">{key}</code>
+                </span>
+            )}
+            {canEdit && key !== '' && (
+                <Button
+                    ref={editButton}
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="text-small"
+                    aria-label={t('repositories.keyEdit', { key })}
+                    onClick={() => setEditing(true)}
+                >
+                    {t('repositories.keyEditShort')}
+                </Button>
+            )}
+        </p>
+    );
+}
+
+/** What the folder dialog left to say: not a repository, its root to use, or why it failed. */
+function PickNoticeLine({
+    notice,
+    workerName,
+    onUseRoot,
+}: {
+    readonly notice: PickNotice;
+    readonly workerName: string;
+    readonly onUseRoot: (root: string, mainBranch: string | null) => void;
+}) {
+    const { t } = useTranslation(PROJECTS_NAMESPACE);
+    if (notice.kind === 'repoRoot') {
+        return (
+            <div
+                role="status"
+                className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ctl border border-line bg-muted-bg px-3 py-2 text-small text-text-2"
+            >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span>{t('chooseFolder.insideRepo')}</span>
+                    <span className="text-foreground">
+                        {t('chooseFolder.useRoot')}{' '}
+                        <code className="font-mono text-mono-sm">
+                            <PathWithBreaks path={notice.root} />
+                        </code>
+                        ?
+                    </span>
+                </span>
+                <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onUseRoot(notice.root, notice.mainBranch)}
+                >
+                    {t('chooseFolder.useRootButton')}
+                </Button>
+            </div>
+        );
+    }
+    const message =
+        notice.kind === 'notGit'
+            ? t('chooseFolder.notGit')
+            : notice.kind === 'failed'
+              ? notice.error === null
+                  ? t('chooseFolder.failed', { worker: workerName })
+                  : t('chooseFolder.failedWith', { worker: workerName, error: notice.error })
+              : t(
+                    notice.kind === 'offline'
+                        ? 'chooseFolder.offlineNow'
+                        : `chooseFolder.${notice.kind}`,
+                    { worker: workerName },
+                );
+    return (
+        <p role="alert" className="flex items-start gap-1.5 text-small text-err-text">
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            <span>{message}</span>
+        </p>
+    );
+}
+
+/** A path that may wrap after each separator, never inside a folder's name. */
+function PathWithBreaks({ path }: { readonly path: string }) {
+    const parts = path.split(/(?<=[\\/])/);
+    return (
+        <>
+            {parts.map((part, at) => (
+                <Fragment key={at}>
+                    {part}
+                    {at < parts.length - 1 && <wbr />}
+                </Fragment>
+            ))}
+        </>
     );
 }

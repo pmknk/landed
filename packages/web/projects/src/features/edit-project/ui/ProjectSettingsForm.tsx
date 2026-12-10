@@ -247,6 +247,8 @@ export function ProjectSettingsForm({
                     <SettingsSectionBody>
                         <RepositoriesField
                             form={form}
+                            workspaceId={workspaceId}
+                            worker={workers.find(({ id }) => id === form.watch('workerId'))}
                             canEdit={canEdit}
                             onChange={clear}
                             uses={repositoryUses}

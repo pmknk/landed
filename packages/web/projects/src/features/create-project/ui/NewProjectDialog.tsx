@@ -32,7 +32,8 @@ import { apiFieldError, fieldErrorOf, useProjectForm } from '../../../shared/lib
 import { RepositoriesField } from '../../../shared/ui/RepositoriesField';
 import { WorkerSelect } from '../../../shared/ui/WorkerSelect';
 import { useCreateProject } from '../api/create-project.mutation';
-import { folderName, suggestProjectKey } from '../model/suggest-key';
+import { folderName } from '../../../shared/lib/folder-name';
+import { suggestProjectKey } from '../model/suggest-key';
 
 /** The dialog's sections: a padded body, then the footer on a line. */
 const BODY = 'flex flex-col gap-4 px-5 py-[1.125rem]';
@@ -185,6 +186,7 @@ function NewProjectForm({
     });
     const { errors } = form.formState;
     const key = form.watch('key');
+    const workerId = form.watch('workerId');
 
     function followName(name: string): void {
         if (keyTyped.current) return;
@@ -250,6 +252,8 @@ function NewProjectForm({
                     </p>
                     <RepositoriesField
                         form={form}
+                        workspaceId={workspaceId}
+                        worker={workers.find(({ id }) => id === workerId)}
                         canEdit
                         onChange={() => setFailed(false)}
                         onPrimaryFolder={(folder) => {

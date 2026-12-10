@@ -51,9 +51,9 @@
         "folderHint": "The absolute path of the repository's folder on that machine.",
         "checkLater": "Landed checks each folder on the worker when tickets run: that it exists, is a Git repository and has its main branch.",
         "name": "Name",
-        "key": "Key",
-        "keyHint": "2 to 6 capital letters, the start of each ticket id: {{key}}-1.",
-        "keyHintEmpty": "2 to 6 capital letters, the start of each ticket id, e.g. PAY-1.",
+        "key": "Ticket prefix",
+        "keyHint": "Tickets are numbered {{key}}-1, {{key}}-2…",
+        "keyHintEmpty": "Tickets are numbered WEB-1, WEB-2… 2 to 6 capital letters.",
         "mainBranch": "Main branch",
         "mainBranchHint": "Tickets start from it and land on it.",
         "create": "Create project",
@@ -83,7 +83,7 @@
         "heading": "Settings",
         "intro": "Where {{name}} lives and how its tickets are named.",
         "general": "General",
-        "generalText": "The name, key and description everyone sees.",
+        "generalText": "The name, ticket prefix and description everyone sees.",
         "repository": "Worker",
         "repositoryText": "The worker where the agents and the commands run.",
         "ticketTypes": "Ticket types",
@@ -125,10 +125,10 @@
             "too_big": "Enter a name of at most 60 characters."
         },
         "key": {
-            "too_small": "Enter a key of 2 to 6 capital letters.",
-            "too_big": "Enter a key of at most 6 capital letters.",
+            "too_small": "Enter a ticket prefix of 2 to 6 capital letters.",
+            "too_big": "Enter a ticket prefix of at most 6 capital letters.",
             "invalid_format": "Use only capital letters A to Z.",
-            "taken": "Another project already has this key."
+            "taken": "Another project already has this ticket prefix."
         },
         "workerId": {
             "invalid_format": "Pick a worker.",
@@ -181,8 +181,8 @@
         "repository": "Repository {{index}}",
         "folder": "Folder on the worker",
         "folderPlaceholder": "/home/you/code/payments-api",
-        "key": "Key",
-        "keyHint": "Lower-case, e.g. api. Blocks refer to it by this key.",
+        "key": "Repository key",
+        "keyHint": "Lower-case letters, digits and -. Conditions, scripts, LANDED_REPO_<KEY> and the ticket's folder use it.",
         "name": "Name",
         "namePlaceholder": "Optional",
         "mainBranch": "Main branch",
@@ -195,6 +195,28 @@
         "usedBy": "Used by {{nodes}}",
         "usedByLabel": "Can't be removed: used by {{nodes}} in the pipeline",
         "inUse": "Blocks of the pipeline still use a repository you removed: {{uses}}. Change those blocks first, or keep the repository.",
-        "untitled": "repository"
+        "untitled": "repository",
+        "keyUsedAs": "Used in conditions and scripts as",
+        "keyFromFolder": "Gets a key for conditions and scripts from its folder's name.",
+        "keyEdit": "Edit the key {{key}}",
+        "keyEditShort": "Edit",
+        "keyDone": "Done"
+    },
+    "chooseFolder": {
+        "finder": "Choose in Finder…",
+        "folder": "Choose folder…",
+        "label": "{{label}} for {{repository}}",
+        "waiting": "Waiting for the dialog on {{worker}}…",
+        "offline": "Start the worker to choose a folder",
+        "picked": "Folder {{path}} chosen",
+        "notGit": "Not a Git repository. Choose the repository's folder, or run git init there.",
+        "insideRepo": "This folder is inside a Git repository.",
+        "useRoot": "Use the repository root",
+        "useRootButton": "Use the root",
+        "noDisplay": "{{worker}} has no display to show a folder dialog on. Type the path instead.",
+        "timedOut": "No folder was chosen within 5 minutes.",
+        "failed": "The folder dialog didn't open on {{worker}}. Type the path instead.",
+        "failedWith": "The folder dialog didn't open on {{worker}}: {{error}}",
+        "offlineNow": "{{worker}} is offline. Start the worker to choose a folder."
     }
 }
