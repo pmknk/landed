@@ -137,6 +137,8 @@ export class CreateTestRun {
             block: null,
             repositories: null,
             runIn: null,
+            push: null,
+            ciPoll: null,
         };
         const testRun = {
             id: at.testRunId,

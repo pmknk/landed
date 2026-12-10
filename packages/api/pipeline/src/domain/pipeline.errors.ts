@@ -30,3 +30,12 @@ export class ConcurrencyError extends DomainError {
         super('It was changed by someone else; load it again and retry.');
     }
 }
+
+/** A webhook the project does not have. */
+export class WaitHookNotFound extends DomainError {
+    override readonly name = 'WaitHookNotFound';
+
+    constructor() {
+        super('There is no such webhook.');
+    }
+}

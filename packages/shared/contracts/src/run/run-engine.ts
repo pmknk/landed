@@ -11,6 +11,12 @@ import {
     START_REF_TITLE,
     CONDITION_NO_KEY,
     CONDITION_YES_KEY,
+    PUSH_OUTPUT_PUSHED,
+    WAIT_OUTPUT_DONE,
+    WAIT_OUTPUT_PASSED,
+    WAIT_OUTPUT_TIMED_OUT,
+    WAIT_PAYLOAD_FIELD,
+    isFailedOutput,
     type NodeOutput,
     type PipelineCatalog,
 } from '../pipeline/pipeline-rules';
@@ -23,7 +29,10 @@ import {
     type PipelineEdge,
     type PipelineGraph,
     type PipelineNode,
+    type WaitNode,
 } from '../pipeline/pipeline.schema';
+import { CiPollResult } from './job.schema';
+import { evaluateJsonCondition, evaluateJsonPath } from './json-path';
 import {
     ConditionExpressionError,
     evaluateCondition,
@@ -36,9 +45,12 @@ import {
     TicketStatus,
     TicketWaitingOn,
     hasRepoChanges,
+    PushedBranch,
     type NodeRunRecord,
     MAX_RUN_EVENTS,
     type RepoChange,
+    type WaitState,
+    type WaitTarget,
     type OutputData,
     type RunEvent,
     type TicketReason,
@@ -57,6 +69,14 @@ import {
 // An output with a wire goes on to its target; a wire that goes back counts, and once it was
 // followed more than its max the ticket is stuck. An output without a wire stops the ticket,
 // and Done finishes it.
+//
+// A Push & PR block gets a job; when it pushed, the ticket keeps each repository's pushed branch
+// and pull request. A Wait block waits with no job running: the run records when Landed looks
+// at it next (`wait.wakeAt`), and the caller's scheduler sends `wake` then. A CI wait creates a
+// short poll job at each look (unless the worker is offline: polls pause), and finishes Passed
+// or Failed once every pushed repository's runs are completed; a webhook wait finishes when a
+// call names the ticket (`hookReceived`); a timer finishes Done at its time. CI and webhook
+// waits finish Timed out at their deadline.
 //
 // A flow (a sub-pipeline) on the map runs inline, within the ticket: its blocks join the map as
 // `<flow>/<block>` (`runGraphOf`), its run starts, then its Input node hands on the flow's
@@ -129,6 +149,8 @@ export interface EngineContext {
         readonly labels?: readonly string[];
         /** The keys of its repositories: what `@Ticket.repos` reads. */
         readonly repos?: readonly string[];
+        /** Its id, `WEB-12`: what `@Ticket.key` reads. */
+        readonly key?: string;
     };
 }
 
@@ -191,7 +213,17 @@ export type EngineEvent =
           readonly data: OutputData;
           readonly by: string;
       }
-    | { readonly type: 'stop'; readonly by: string };
+    | { readonly type: 'stop'; readonly by: string }
+    /**
+     * The time a waiting Wait block asked to be looked at came (`wait.wakeAt`): it times out,
+     * polls CI again, or notes that the worker is offline (`workerOnline`).
+     */
+    | { readonly type: 'wake'; readonly workerOnline: boolean }
+    /** A signed webhook call named the ticket, which waits on a webhook. */
+    | { readonly type: 'hookReceived'; readonly payload: unknown };
+
+/** How many polls of a CI wait may fail in a row before the ticket is stuck. */
+export const MAX_WAIT_POLL_FAILURES = 3;
 
 /** A job to create for the project's worker. */
 export interface CreateJobEffect {
@@ -207,6 +239,8 @@ export interface CreateJobEffect {
     readonly lastRunNotes: string | null;
     /** Agents entered by a wire back that continues the session: the session to resume. */
     readonly resumeSessionId: string | null;
+    /** A CI wait's poll: the pushed commits it looks at. */
+    readonly waitTargets?: readonly WaitTarget[];
 }
 
 /** An Inbox item to open. */
@@ -249,6 +283,7 @@ export function initialRunState(): TicketRunState {
         loops: {},
         runs: [],
         repoChanges: [],
+        pullRequests: [],
     };
 }
 
@@ -316,6 +351,7 @@ class Engine {
         loops: Record<string, number>;
         runs: NodeRunRecord[];
         repoChanges: RepoChange[];
+        pullRequests: PushedBranch[];
     };
     private readonly effects: EngineEffect[] = [];
     private readonly nodes: ReadonlyMap<string, PipelineNode>;
@@ -338,6 +374,7 @@ class Engine {
             loops: { ...state.loops },
             runs: state.runs.map((run) => ({ ...run })),
             repoChanges: [...state.repoChanges],
+            pullRequests: [...state.pullRequests],
         };
         this.nodes = new Map(this.graph.nodes.map((node) => [node.id, node]));
         this.loopIds = loopEdgeIds(this.graph);
@@ -370,6 +407,7 @@ class Engine {
             }
             case 'jobClaimed': {
                 const run = this.activeRun(event.runId);
+                // A wait's poll job: the ticket goes on waiting.
                 if (run === null || run.status !== NodeRunStatus.enum.queued) return false;
                 run.status = NodeRunStatus.enum.running;
                 this.setStatus(TicketStatus.enum.running, null);
@@ -415,10 +453,18 @@ class Engine {
                 const run = this.activeRun(event.runId);
                 const node = run === null ? undefined : this.nodes.get(run.nodeId);
                 if (run === null || node === undefined) return false;
+                if (node.kind === PipelineNodeKind.enum.wait)
+                    return this.pollFailed(run, event.error);
                 run.costUsd = event.costUsd;
                 run.turns = event.turns;
                 if (event.sessionId) run.sessionId = event.sessionId;
                 this.noteRepoChanges(run, event.repoChanges);
+                if (node.kind === PipelineNodeKind.enum.push) {
+                    this.finishRun(run, FAILED_OUTPUT_KEY, { error: event.error, repo: null });
+                    run.error = event.error;
+                    this.follow(node, FAILED_OUTPUT_KEY, false);
+                    return true;
+                }
                 if (node.kind === PipelineNodeKind.enum.block) {
                     this.finishRun(run, FAILED_OUTPUT_KEY, { error: event.error });
                     run.error = event.error;
@@ -440,6 +486,11 @@ class Engine {
             case 'jobLost': {
                 const run = this.activeRun(event.runId);
                 if (run === null) return false;
+                if (run.wait !== null) {
+                    // A lost poll: the wait looks again at its next time.
+                    run.wait = { ...run.wait, pollOut: false };
+                    return true;
+                }
                 this.stick(
                     run,
                     reasonOf(TicketReasonCode.enum.lostJob, {
@@ -472,6 +523,10 @@ class Engine {
             }
             case 'continue':
                 return this.continueAlong(event);
+            case 'wake':
+                return this.wake(event.workerOnline);
+            case 'hookReceived':
+                return this.hookReceived(event.payload);
             case 'stop': {
                 const current = this.currentRun();
                 if (
@@ -498,6 +553,7 @@ class Engine {
         const run = this.activeRun(event.runId);
         const node = run === null ? undefined : this.nodes.get(run.nodeId);
         if (run === null || node === undefined) return false;
+        if (node.kind === PipelineNodeKind.enum.wait) return this.polled(node, run, event.data);
         run.costUsd = event.costUsd;
         run.turns = event.turns;
         run.sessionId = event.sessionId;
@@ -509,6 +565,9 @@ class Engine {
         const missing = output === undefined ? [] : missingFieldsOf(output, event.data);
         if (output !== undefined && missing.length === 0) {
             this.finishRun(run, output.key, event.data);
+            if (node.kind === PipelineNodeKind.enum.push && output.key === PUSH_OUTPUT_PUSHED) {
+                this.notePushed(event.data);
+            }
             this.follow(node, output.key, false);
             return true;
         }
@@ -516,8 +575,14 @@ class Engine {
             output === undefined
                 ? `It finished with "${event.output}", which is not one of the block's outputs.`
                 : `It finished with "${output.label}" without ${missing.join(', ')}.`;
-        if (node.kind === PipelineNodeKind.enum.block) {
-            this.finishRun(run, FAILED_OUTPUT_KEY, { error: message });
+        if (node.kind === PipelineNodeKind.enum.block || node.kind === PipelineNodeKind.enum.push) {
+            this.finishRun(
+                run,
+                FAILED_OUTPUT_KEY,
+                node.kind === PipelineNodeKind.enum.push
+                    ? { error: message, repo: null }
+                    : { error: message },
+            );
             run.error = message;
             this.follow(node, FAILED_OUTPUT_KEY, false);
             return true;
@@ -554,10 +619,9 @@ class Engine {
             // A run that finished before its wire back was used up: the person's pick replaces it.
             run.output = output.key;
             run.data = { ...event.data };
-            run.status =
-                output.key === FAILED_OUTPUT_KEY
-                    ? NodeRunStatus.enum.failed
-                    : NodeRunStatus.enum.passed;
+            run.status = isFailedOutput(node, output.key)
+                ? NodeRunStatus.enum.failed
+                : NodeRunStatus.enum.passed;
         }
         if (run !== null) run.decidedBy = event.by;
         this.follow(node, output.key, true);
@@ -604,13 +668,15 @@ class Engine {
     }
 
     private finishRun(run: NodeRunRecord, output: string, data: OutputData): void {
+        const node = this.nodes.get(run.nodeId);
         run.output = output;
         run.data = { ...data };
         run.status =
-            output === FAILED_OUTPUT_KEY && this.nodes.get(run.nodeId)?.kind === 'block'
+            node !== undefined && isFailedOutput(node, output)
                 ? NodeRunStatus.enum.failed
                 : NodeRunStatus.enum.passed;
         run.finishedAt = this.context.now;
+        if (run.wait !== null) run.wait = { ...run.wait, pollOut: false };
     }
 
     /**
@@ -675,6 +741,7 @@ class Engine {
             decidedBy: null,
             events: [],
             repoChanges: null,
+            wait: null,
         };
         this.state.runs.push(run);
         this.state.currentNodeId = node.id;
@@ -762,6 +829,7 @@ class Engine {
             case PipelineNodeKind.enum.start: {
                 const run = this.newRun(node, NodeRunStatus.enum.running);
                 this.finishRun(run, START_OUTPUT_KEY, {
+                    key: this.context.ticket.key ?? '',
                     title: this.context.ticket.title,
                     description: this.context.ticket.description,
                     type: this.context.ticket.type ?? null,
@@ -878,6 +946,27 @@ class Engine {
                 this.follow(node, output, false);
                 return;
             }
+            case PipelineNodeKind.enum.push: {
+                const run = this.newRun(node, NodeRunStatus.enum.queued);
+                this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
+                this.effects.push({
+                    type: 'createJob',
+                    runId: run.id,
+                    nodeId: node.id,
+                    attempt: run.attempt,
+                    inputs: {
+                        title: this.fill(node.prTitle, node.id).trim(),
+                        body: this.fill(node.prBody, node.id),
+                    },
+                    task: null,
+                    lastRunNotes: null,
+                    resumeSessionId: null,
+                });
+                return;
+            }
+            case PipelineNodeKind.enum.wait:
+                this.enterWait(node);
+                return;
             case PipelineNodeKind.enum.input: {
                 // Entered by its sub-pipeline only (`enterSub`).
                 return;
@@ -886,6 +975,235 @@ class Engine {
                 this.leaveSub(node);
                 return;
         }
+    }
+
+    /** A time `seconds` after now, as an ISO 8601 instant. */
+    private later(seconds: number): string {
+        return new Date(Date.parse(this.context.now) + seconds * 1000).toISOString();
+    }
+
+    /** The earlier of two ISO 8601 instants. */
+    private static earlier(a: string, b: string): string {
+        return Date.parse(a) <= Date.parse(b) ? a : b;
+    }
+
+    /**
+     * Arrives at a Wait block: the ticket waits, with no job, until the run's `wakeAt`. A CI
+     * wait waits on the branches the ticket pushed last and looks at them at once; one with
+     * nothing pushed is stuck.
+     */
+    private enterWait(node: WaitNode): void {
+        const run = this.newRun(node, NodeRunStatus.enum.waiting);
+        this.setStatus(TicketStatus.enum.waiting, node.mode);
+        const deadlineAt = this.later(
+            node.mode === 'timer' ? node.timerSeconds : node.timeoutSeconds,
+        );
+        const targets: WaitTarget[] = this.state.pullRequests.map(
+            ({ repo, branch, headSha, remote }) => ({ repo, branch, sha: headSha, remote }),
+        );
+        run.wait = {
+            mode: node.mode,
+            deadlineAt,
+            wakeAt: node.mode === 'ci' ? this.context.now : deadlineAt,
+            targets: node.mode === 'ci' ? targets : [],
+            runs: [],
+            polls: 0,
+            pollOut: false,
+            failures: 0,
+            lastError: null,
+            workerOffline: false,
+            hookToken: node.mode === 'webhook' ? node.hookToken : null,
+        };
+        if (node.mode === 'ci' && targets.length === 0) {
+            const message = 'Nothing was pushed to wait for: put a Push & PR block before it.';
+            this.stick(
+                run,
+                reasonOf(TicketReasonCode.enum.waitFailed, {
+                    nodeId: node.id,
+                    nodeTitle: node.title,
+                    message,
+                }),
+                message,
+            );
+        }
+    }
+
+    /** The Wait block the ticket waits at, and its run; null when it waits on nothing else. */
+    private waitingRun(): { node: WaitNode; run: NodeRunRecord; wait: WaitState } | null {
+        if (this.state.status !== TicketStatus.enum.waiting) return null;
+        const run = this.currentRun();
+        const node = this.nodes.get(this.state.currentNodeId ?? '');
+        if (run === null || node?.kind !== PipelineNodeKind.enum.wait) return null;
+        if (run.status !== NodeRunStatus.enum.waiting || run.wait === null) return null;
+        return { node, run, wait: run.wait };
+    }
+
+    /**
+     * The wait's time came: past its deadline it times out (its poll job, if out, is cancelled);
+     * a timer is done; a CI wait polls when no poll is out and the worker is online, and looks
+     * again a poll interval later either way.
+     */
+    private wake(workerOnline: boolean): boolean {
+        const waiting = this.waitingRun();
+        if (waiting === null) return false;
+        const { node, run, wait } = waiting;
+        const now = this.context.now;
+        if (Date.parse(now) >= Date.parse(wait.deadlineAt)) {
+            if (wait.pollOut) this.effects.push({ type: 'cancelJobs' });
+            if (node.mode === 'timer') {
+                this.finishRun(run, WAIT_OUTPUT_DONE, {});
+                this.follow(node, WAIT_OUTPUT_DONE, false);
+                return true;
+            }
+            this.finishRun(
+                run,
+                WAIT_OUTPUT_TIMED_OUT,
+                node.mode === 'ci' ? { runs: wait.runs.map(runSummaryOf) } : {},
+            );
+            this.follow(node, WAIT_OUTPUT_TIMED_OUT, false);
+            return true;
+        }
+        if (node.mode !== 'ci') {
+            run.wait = { ...wait, wakeAt: wait.deadlineAt };
+            return true;
+        }
+        const next = Engine.earlier(this.later(node.pollSeconds), wait.deadlineAt);
+        if (wait.pollOut || !workerOnline) {
+            run.wait = { ...wait, workerOffline: !workerOnline, wakeAt: next };
+            return true;
+        }
+        run.wait = {
+            ...wait,
+            workerOffline: false,
+            pollOut: true,
+            polls: wait.polls + 1,
+            wakeAt: next,
+        };
+        this.effects.push({
+            type: 'createJob',
+            runId: run.id,
+            nodeId: node.id,
+            attempt: run.attempt,
+            inputs: {},
+            task: null,
+            lastRunNotes: null,
+            resumeSessionId: null,
+            waitTargets: wait.targets,
+        });
+        return true;
+    }
+
+    /**
+     * A poll's answer: the runs it saw. Once every pushed repository has runs and all are
+     * completed, the wait finishes Passed (each succeeded or was skipped) or Failed, with the
+     * failed jobs and their log; otherwise it looks again a poll interval later.
+     */
+    private polled(node: WaitNode, run: NodeRunRecord, data: OutputData): boolean {
+        const wait = run.wait;
+        if (wait === null) return false;
+        const parsed = CiPollResult.safeParse(data);
+        if (!parsed.success)
+            return this.pollFailed(
+                run,
+                'The worker answered the poll with data Landed cannot read.',
+            );
+        const { runs, failedJobs, log } = parsed.data;
+        const completed = runs.every(({ status }) => status === 'completed');
+        const everyRepo = wait.targets.every(({ repo }) => runs.some((one) => one.repo === repo));
+        run.wait = {
+            ...wait,
+            runs,
+            pollOut: false,
+            failures: 0,
+            lastError: null,
+            wakeAt: Engine.earlier(this.later(node.pollSeconds), wait.deadlineAt),
+        };
+        if (runs.length === 0 || !completed || !everyRepo) return true;
+        const passed = runs.every(({ conclusion }) => OK_CONCLUSIONS.has(conclusion ?? ''));
+        const summary = runs.map(runSummaryOf);
+        if (passed) {
+            this.finishRun(run, WAIT_OUTPUT_PASSED, { runs: summary });
+            this.follow(node, WAIT_OUTPUT_PASSED, false);
+            return true;
+        }
+        this.finishRun(run, FAILED_OUTPUT_KEY, {
+            runs: summary,
+            failedJobs: failedJobs.map((job) => ({ ...job })),
+            log,
+        });
+        this.follow(node, FAILED_OUTPUT_KEY, false);
+        return true;
+    }
+
+    /**
+     * A poll failed: the wait looks again a poll interval later; after
+     * `MAX_WAIT_POLL_FAILURES` in a row the ticket is stuck, for a person to retry.
+     */
+    private pollFailed(run: NodeRunRecord, error: string): boolean {
+        const wait = run.wait;
+        const node = this.nodes.get(run.nodeId);
+        if (wait === null || node?.kind !== PipelineNodeKind.enum.wait) return false;
+        const failures = wait.failures + 1;
+        run.wait = {
+            ...wait,
+            pollOut: false,
+            failures,
+            lastError: error,
+            wakeAt: Engine.earlier(this.later(node.pollSeconds), wait.deadlineAt),
+        };
+        if (failures < MAX_WAIT_POLL_FAILURES) return true;
+        const message = `Could not read CI ${failures} times in a row: ${error}`;
+        this.stick(
+            run,
+            reasonOf(TicketReasonCode.enum.waitFailed, {
+                nodeId: node.id,
+                nodeTitle: node.title,
+                message,
+            }),
+            message,
+        );
+        return true;
+    }
+
+    /**
+     * A webhook call that named the ticket: the first output whose condition holds for the
+     * payload, else Failed, with the payload and the fields read from it.
+     */
+    private hookReceived(payload: unknown): boolean {
+        const waiting = this.waitingRun();
+        if (waiting === null || waiting.node.mode !== 'webhook') return false;
+        const { node, run } = waiting;
+        const holds = (expression: string) => {
+            try {
+                return evaluateJsonCondition(payload, expression);
+            } catch {
+                return false;
+            }
+        };
+        const output =
+            node.branches.find(({ expression }) => holds(expression))?.key ?? FAILED_OUTPUT_KEY;
+        const data: OutputData = { [WAIT_PAYLOAD_FIELD]: jsonOf(payload) };
+        for (const field of node.fields) {
+            let value: unknown;
+            try {
+                value = evaluateJsonPath(payload, field.path);
+            } catch {
+                value = undefined;
+            }
+            data[field.name] = jsonOf(value);
+        }
+        this.finishRun(run, output, data);
+        this.follow(node, output, false);
+        return true;
+    }
+
+    /** Keeps each repository's branch a Push & PR block pushed, with its pull request. */
+    private notePushed(data: OutputData): void {
+        const parsed = PushedBranch.array().safeParse(data['prs']);
+        if (!parsed.success) return;
+        const byRepo = new Map(this.state.pullRequests.map((one) => [one.repo, one]));
+        for (const pushed of parsed.data) byRepo.set(pushed.repo, pushed);
+        this.state.pullRequests = [...byRepo.values()];
     }
 
     /**
@@ -992,6 +1310,7 @@ class Engine {
             if (field === 'type') return this.context.ticket.type ?? null;
             if (field === 'labels') return [...(this.context.ticket.labels ?? [])];
             if (field === 'repos') return [...(this.context.ticket.repos ?? [])];
+            if (field === 'key') return this.context.ticket.key ?? '';
             if (field === CHANGED_REPOS_FIELD) {
                 return this.state.repoChanges.filter(hasRepoChanges).map(({ key }) => key);
             }
@@ -1044,4 +1363,28 @@ class Engine {
         if (only !== undefined && only.ref === trimmed) return this.valueOfRef(trimmed, nodeId);
         return this.fill(text, nodeId);
     }
+}
+
+/** The conclusions a CI wait counts as passed. */
+const OK_CONCLUSIONS: ReadonlySet<string> = new Set(['success', 'skipped', 'neutral']);
+
+/** A CI run as a wait hands it on: `{ repo, name, url, conclusion }`. */
+const runSummaryOf = ({ repo, name, url, conclusion }: CiRunLike) => ({
+    repo,
+    name,
+    url,
+    conclusion,
+});
+
+interface CiRunLike {
+    readonly repo: string;
+    readonly name: string;
+    readonly url: string;
+    readonly conclusion: string | null;
+}
+
+/** A value read from a webhook's payload, as JSON data (undefined becomes null). */
+function jsonOf(value: unknown): OutputData[string] {
+    if (value === undefined) return null;
+    return JSON.parse(JSON.stringify(value)) as OutputData[string];
 }

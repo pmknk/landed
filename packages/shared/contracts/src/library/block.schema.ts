@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { PipelineGraph } from '../pipeline/pipeline.schema';
-import { BlockId, BlockName } from './block-base';
+import { BlockId, BlockName, SecretName } from './block-base';
+
+export { SecretName } from './block-base';
 
 // Block contracts shared by the web app and the API. A block is a reusable pipeline piece: an
 // HTTP request, a script, a tool of an MCP server (all three run on a worker), or a
@@ -41,18 +43,6 @@ export const DEFAULT_SUBPIPELINE_TOOL_SECONDS = 600;
  */
 export const BlockKind = z.enum(['http', 'script', 'mcp', 'subpipeline']);
 export type BlockKind = z.infer<typeof BlockKind>;
-
-/**
- * A worker secret's name, as `landed secret set <NAME>` sets it: upper-case letters, digits and
- * underscores, starting with a letter.
- */
-export const SecretName = z
-    .string()
-    .trim()
-    .min(1)
-    .max(64)
-    .regex(/^[A-Z][A-Z0-9_]*$/);
-export type SecretName = z.infer<typeof SecretName>;
 
 /** The key of the output every block has: any other answer, a time-out or no answer. */
 export const FAILED_OUTPUT_KEY = 'failed';

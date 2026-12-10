@@ -1,6 +1,11 @@
-import { isSecretValue, type HttpBlock, type HttpOutput, type OutputData } from '@landed/contracts';
+import {
+    evaluateJsonPath,
+    isSecretValue,
+    type HttpBlock,
+    type HttpOutput,
+    type OutputData,
+} from '@landed/contracts';
 import { failedResult, inputText, type BlockResult, type BlockRunContext } from './block-result';
-import { evaluateJsonPath } from './json-path';
 
 // Runs an HTTP block: fills its `{input}` placeholders, reads its secret headers from the
 // worker's secrets, sends the request with its time limit and retries (network errors and 5xx

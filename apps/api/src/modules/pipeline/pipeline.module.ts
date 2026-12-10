@@ -2,20 +2,29 @@ import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common
 import type { Clock } from '@landed/kernel';
 import { ListAgents, ListBlocks } from '@landed/library';
 import {
+    CreateWaitHook,
+    CryptoWaitHookSecrets,
     DrizzlePipelineRepository,
+    DrizzleWaitHookRepository,
+    GetWaitHookSecret,
     GetPipeline,
     LibraryCatalogAcl,
     ListPipelineUses,
     PIPELINE_LIBRARY,
     PIPELINE_PROJECTS,
     PIPELINE_REPOSITORY,
+    PIPELINE_WAIT_HOOK_SECRETS,
+    PIPELINE_WAIT_HOOKS,
     PIPELINE_WORKSPACES,
     ProjectDirectoryAcl,
+    RevealWaitHook,
     SavePipeline,
     WorkspaceRolesAcl,
     type Library,
     type PipelineRepository,
     type Projects,
+    type WaitHookRepository,
+    type WaitHookSecrets,
     type Workspaces,
 } from '@landed/pipeline';
 import { GetProject, ListProjects } from '@landed/project';
@@ -88,9 +97,38 @@ import { PipelineUsesController } from './http/pipeline-uses.controller';
                 clock: Clock,
             ) => new SavePipeline({ pipelines, projects, workspaces, library, clock }),
         },
+        {
+            provide: PIPELINE_WAIT_HOOKS,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleWaitHookRepository(db),
+        },
+        { provide: PIPELINE_WAIT_HOOK_SECRETS, useFactory: () => new CryptoWaitHookSecrets() },
+        ...[CreateWaitHook, RevealWaitHook].map((useCase) => ({
+            provide: useCase,
+            inject: [
+                PIPELINE_WAIT_HOOKS,
+                PIPELINE_WAIT_HOOK_SECRETS,
+                PIPELINE_PROJECTS,
+                PIPELINE_WORKSPACES,
+                CLOCK,
+            ],
+            useFactory: (
+                hooks: WaitHookRepository,
+                secrets: WaitHookSecrets,
+                projects: Projects,
+                workspaces: Workspaces,
+                clock: Clock,
+            ) => new useCase({ hooks, secrets, projects, workspaces, clock }),
+        })),
+        {
+            provide: GetWaitHookSecret,
+            inject: [PIPELINE_WAIT_HOOKS],
+            useFactory: (hooks: WaitHookRepository) => new GetWaitHookSecret({ hooks }),
+        },
     ],
-    // The run context reads a project's pipeline when a ticket starts.
-    exports: [GetPipeline],
+    // The run context reads a project's pipeline when a ticket starts, and a Wait block's
+    // webhook secret when a call comes in.
+    exports: [GetPipeline, GetWaitHookSecret],
 })
 export class PipelineModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

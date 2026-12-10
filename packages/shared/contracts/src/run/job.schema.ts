@@ -8,10 +8,18 @@ import {
 } from '../library/agent.schema';
 import { Block, McpServer } from '../library/block.schema';
 import { Skill, SkillSettings } from '../library/skill.schema';
-import { PipelineOutput, RunNodeId } from '../pipeline/pipeline.schema';
+import { PipelineOutput, PushRepositories, RunNodeId } from '../pipeline/pipeline.schema';
 import { ProjectId, ProjectRepository } from '../project/project.schema';
 import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
-import { OutputData, RepoChange, RunEvent, TicketId } from './ticket.schema';
+import {
+    CiFailedJob,
+    CiRun,
+    OutputData,
+    RepoChange,
+    RunEvent,
+    TicketId,
+    WaitTarget,
+} from './ticket.schema';
 import { JobWrite } from './write-spec.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
@@ -68,9 +76,10 @@ export const MAX_JOB_NOTES_LENGTH = 20_000;
 export const MAX_JOB_ERROR_LENGTH = 20_000;
 
 /**
- * What a job runs: an agent with `claude -p`, an HTTP, script or MCP block; for test runs also
- * a skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`), the
- * worker's folder dialog (`pickFolder`) or "Help me write" on a text field (`write`).
+ * What a job runs: an agent with `claude -p`, an HTTP, script or MCP block, a Push & PR block
+ * (`push`) or one look at the CI runs a Wait block waits on (`ciPoll`); for test runs also a
+ * skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`), the worker's
+ * folder dialog (`pickFolder`) or "Help me write" on a text field (`write`).
  */
 export const JobKind = z.enum([
     'agent',
@@ -81,6 +90,8 @@ export const JobKind = z.enum([
     'listTools',
     'pickFolder',
     'write',
+    'push',
+    'ciPoll',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -187,6 +198,56 @@ export const AgentJobSpec = z.object({
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 
+/**
+ * The work of a Push & PR block: which repositories (`changed`, `all`, or the `picked` keys),
+ * the remote, whether it opens a pull request and as a draft, its title and body with every
+ * `@ref` filled in, and the worker secret it reads when `gh` cannot be used.
+ */
+export const PushJobSpec = z.object({
+    repositories: PushRepositories,
+    repositoryKeys: z.array(z.string()),
+    remote: z.string(),
+    openPr: z.boolean(),
+    draft: z.boolean(),
+    title: z.string(),
+    body: z.string(),
+    tokenSecret: z.string(),
+});
+export type PushJobSpec = z.infer<typeof PushJobSpec>;
+
+/** The output a Push & PR job finishes with when it pushed, and when there was nothing to push. */
+export const PUSH_PUSHED_KEY = 'pushed';
+export const PUSH_NOTHING_KEY = 'nothing';
+
+/**
+ * One look at a CI wait's runs: the pushed commits, by repository, the workflows it waits for
+ * (every one when empty) and the worker secret it reads when `gh` cannot be used.
+ */
+export const CiPollSpec = z.object({
+    targets: z.array(WaitTarget).min(1),
+    workflows: z.array(z.string()),
+    tokenSecret: z.string(),
+});
+export type CiPollSpec = z.infer<typeof CiPollSpec>;
+
+/** The output a `ciPoll` job finishes with, and its data: a `CiPollResult`. */
+export const CI_POLL_OUTPUT = 'polled';
+
+/** The longest failed-job log a CI poll hands on, in lines. */
+export const MAX_CI_LOG_LINES = 200;
+
+/**
+ * What one look at CI saw: every run on the pushed commits (of the workflows waited for) and,
+ * once all are completed and some failed, the failed jobs and the tail of their logs, with
+ * secret values masked.
+ */
+export const CiPollResult = z.object({
+    runs: z.array(CiRun).max(500),
+    failedJobs: z.array(CiFailedJob).max(500).default([]),
+    log: z.string().max(100_000).default(''),
+});
+export type CiPollResult = z.infer<typeof CiPollResult>;
+
 /** What a test run tests, as its job carries it. */
 export const JobTestRun = z.object({
     id: z.uuid(),
@@ -240,6 +301,10 @@ export const WorkerJob = z.object({
      * null for the primary repository. A key the project does not have fails the job.
      */
     runIn: z.string().nullable().default(null),
+    /** For `push` jobs. */
+    push: PushJobSpec.nullable().default(null),
+    /** For `ciPoll` jobs. */
+    ciPoll: CiPollSpec.nullable().default(null),
 });
 export type WorkerJob = z.infer<typeof WorkerJob>;
 

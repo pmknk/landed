@@ -2,7 +2,9 @@ import {
     Bot,
     Check,
     GitBranch,
+    GitPullRequest,
     Globe,
+    Hourglass,
     Layers,
     LogOut,
     Play,
@@ -23,6 +25,8 @@ export type NodeLook =
     | 'http'
     | 'tool'
     | 'condition'
+    | 'push'
+    | 'wait'
     | 'subPipeline'
     | 'mcp'
     | 'subpipeline'
@@ -42,6 +46,8 @@ export const NODE_LOOK: Record<
     http: { icon: Globe, tile: 'bg-ok-bg text-ok-text', eyebrow: 'text-ok-text' },
     tool: { icon: Wrench, tile: 'bg-tile-4 text-tile-4-text', eyebrow: 'text-tile-4-text' },
     condition: { icon: GitBranch, tile: 'bg-mod-bg text-mod-text', eyebrow: 'text-mod-text' },
+    push: { icon: GitPullRequest, tile: 'bg-tile-2 text-tile-2-text', eyebrow: 'text-tile-2-text' },
+    wait: { icon: Hourglass, tile: 'bg-tile-3 text-tile-3-text', eyebrow: 'text-tile-3-text' },
     subPipeline: { icon: Layers, tile: 'bg-tile-1 text-tile-1-text', eyebrow: 'text-tile-1-text' },
     // Library blocks by their kind, and a sub-pipeline's own ends.
     mcp: { icon: Wrench, tile: 'bg-tile-4 text-tile-4-text', eyebrow: 'text-tile-4-text' },

@@ -67,8 +67,21 @@ export const tickets = pgTable(
         /** When its current run started; null for a draft (and for rows from before drafts). */
         startedAt: instant('started_at'),
         finishedAt: instant('finished_at'),
+        /**
+         * While it waits at a Wait block: when Landed looks at it next (a CI poll, or the time
+         * out), and the webhook token it waits on a call to. Both repeat `run`, for the wait
+         * scheduler and the webhook; null otherwise.
+         */
+        wakeAt: instant('wake_at'),
+        waitHook: text('wait_hook'),
     },
     (table) => [
+        index('tickets_wake_at_index')
+            .on(table.wakeAt)
+            .where(sql`${table.wakeAt} is not null`),
+        index('tickets_wait_hook_index')
+            .on(table.waitHook)
+            .where(sql`${table.waitHook} is not null`),
         uniqueIndex('tickets_project_number_unique')
             .on(table.projectId, table.number)
             .where(sql`${table.kind} <> 'child'`),

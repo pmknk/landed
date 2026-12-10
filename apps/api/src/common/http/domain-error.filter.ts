@@ -9,6 +9,7 @@ import {
     ProjectErrorCode,
     TestRunErrorCode,
     TicketErrorCode,
+    WaitHookErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
 } from '@landed/contracts';
@@ -44,6 +45,7 @@ interface DomainErrorAnswer {
         | InboxErrorCode
         | JobErrorCode
         | TestRunErrorCode
+        | WaitHookErrorCode
         | GenericErrorCode;
 }
 
@@ -227,6 +229,21 @@ export const DOMAIN_ERROR_ANSWERS = {
     WorkerOffline: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: TestRunErrorCode.enum.WorkerOffline,
+    },
+    // A Wait block's webhook token that no block has.
+    WaitHookNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: WaitHookErrorCode.enum.WaitHookNotFound,
+    },
+    // A webhook call whose `X-Landed-Signature` is missing or wrong.
+    InvalidSignature: {
+        status: HttpStatus.UNAUTHORIZED,
+        code: WaitHookErrorCode.enum.InvalidSignature,
+    },
+    // A correctly signed webhook call whose body is not JSON.
+    InvalidPayload: {
+        status: HttpStatus.BAD_REQUEST,
+        code: WaitHookErrorCode.enum.InvalidPayload,
     },
     // A task for an agent the workspace does not have.
     UnknownTaskAgent: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.AgentNotFound },

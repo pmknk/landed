@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 // The pipeline context's tables only. No foreign key to project's projects: a context never
 // reads another's tables, so a pipeline's project is checked through project's public API when
@@ -22,4 +22,21 @@ export const pipelines = pgTable(
         updatedAt: instant('updated_at').notNull(),
     },
     (table) => [index('pipelines_workspace_id_index').on(table.workspaceId)],
+);
+
+/**
+ * The webhooks of Wait blocks: the token in a block's URL, the secret its calls are signed
+ * with (HMAC-SHA256, checked by the run context), and the project it was made for.
+ */
+export const waitHooks = pgTable(
+    'wait_hooks',
+    {
+        token: text('token').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        projectId: uuid('project_id').notNull(),
+        secret: text('secret').notNull(),
+        createdBy: uuid('created_by').notNull(),
+        createdAt: instant('created_at').notNull(),
+    },
+    (table) => [index('wait_hooks_project_index').on(table.workspaceId, table.projectId)],
 );

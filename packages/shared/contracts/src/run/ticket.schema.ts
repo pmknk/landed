@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Agent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
-import { PipelineGraph, PipelineNodeKind, RunNodeId } from '../pipeline/pipeline.schema';
+import { PipelineGraph, PipelineNodeKind, RunNodeId, WaitMode } from '../pipeline/pipeline.schema';
 import { ProjectId, ProjectRepository, TicketTypeName } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 
@@ -35,8 +35,11 @@ export type TicketStatus = z.infer<typeof TicketStatus>;
 export const isTicketFinished = (status: TicketStatus): boolean =>
     status === TicketStatus.enum.done || status === TicketStatus.enum.stopped;
 
-/** Who a waiting ticket waits on. */
-export const TicketWaitingOn = z.enum(['person', 'worker']);
+/**
+ * What a waiting ticket waits on: a person, the worker, or a Wait block — CI, a webhook call or
+ * a timer — with no process running.
+ */
+export const TicketWaitingOn = z.enum(['person', 'worker', 'ci', 'webhook', 'timer']);
 export type TicketWaitingOn = z.infer<typeof TicketWaitingOn>;
 
 /**
@@ -73,6 +76,8 @@ export const TicketReasonCode = z.enum([
     'stoppedByPerson',
     /** The pipeline has no block wired to its entry point: the ticket stops at once. */
     'noBlocks',
+    /** A Wait block could not wait: nothing was pushed, or CI could not be read. */
+    'waitFailed',
 ]);
 export type TicketReasonCode = z.infer<typeof TicketReasonCode>;
 
@@ -168,6 +173,76 @@ export type RepoChange = z.infer<typeof RepoChange>;
 export const hasRepoChanges = (change: RepoChange): boolean =>
     change.files > 0 || change.commits > 0;
 
+/**
+ * A repository's branch a Push & PR block pushed, and its pull request (null when it opened
+ * none): what a CI wait waits on, and what the ticket's Repositories panel links to.
+ */
+export const PushedBranch = z.object({
+    /** The repository's key in the project. */
+    repo: z.string().max(40),
+    /** `landed/WEB-12`. */
+    branch: z.string().max(300),
+    /** The commit it pushed. */
+    headSha: z.string().regex(/^[0-9a-f]{7,64}$/),
+    /** The remote it pushed to (`origin`). */
+    remote: z.string().max(100).default('origin'),
+    url: z.string().max(2000).nullable(),
+    number: z.number().int().positive().nullable(),
+});
+export type PushedBranch = z.infer<typeof PushedBranch>;
+
+/** One GitHub Actions run on a pushed commit, as a CI wait saw it. */
+export const CiRun = z.object({
+    repo: z.string().max(40),
+    name: z.string().max(300),
+    url: z.string().max(2000),
+    /** `queued`, `in_progress`, `completed`… */
+    status: z.string().max(40),
+    /** Once completed: `success`, `failure`, `cancelled`, `skipped`… */
+    conclusion: z.string().max(40).nullable(),
+});
+export type CiRun = z.infer<typeof CiRun>;
+
+/** A job of a failed run: what a fixing agent reads. */
+export const CiFailedJob = z.object({
+    repo: z.string().max(40),
+    workflow: z.string().max(300),
+    job: z.string().max(300),
+    url: z.string().max(2000),
+});
+export type CiFailedJob = z.infer<typeof CiFailedJob>;
+
+/** A commit a CI wait waits on: a repository's pushed branch. */
+export const WaitTarget = z.object({
+    repo: z.string().max(40),
+    branch: z.string().max(300),
+    sha: z.string().max(64),
+    remote: z.string().max(100),
+});
+export type WaitTarget = z.infer<typeof WaitTarget>;
+
+/**
+ * A Wait block's run while it waits, as the engine keeps it: when it times out, when Landed
+ * looks at it next (`wakeAt`: a poll, or the time out), and for CI the commits it waits on, the
+ * runs the last poll saw, whether a poll job is out, how many polls failed in a row and whether
+ * the worker was offline at the last look (polls are paused then).
+ */
+export const WaitState = z.object({
+    mode: WaitMode,
+    deadlineAt: z.iso.datetime(),
+    wakeAt: z.iso.datetime(),
+    targets: z.array(WaitTarget).default([]),
+    runs: z.array(CiRun).default([]),
+    polls: z.number().int().min(0).default(0),
+    pollOut: z.boolean().default(false),
+    failures: z.number().int().min(0).default(0),
+    lastError: z.string().max(2000).nullable().default(null),
+    workerOffline: z.boolean().default(false),
+    /** Webhook: its URL's token, by which a call finds the ticket. */
+    hookToken: z.string().nullable().default(null),
+});
+export type WaitState = z.infer<typeof WaitState>;
+
 /** One run of one block on a ticket, as the engine keeps it. */
 export const NodeRunRecord = z.object({
     id: z.uuid(),
@@ -203,6 +278,8 @@ export const NodeRunRecord = z.object({
     events: z.array(RunEvent).default([]),
     /** Agents and scripts: each repository's changes after the job; null before it reported. */
     repoChanges: z.array(RepoChange).nullable().default(null),
+    /** Wait blocks: what it waits on, while it waits and as it ended. */
+    wait: WaitState.nullable().default(null),
 });
 export type NodeRunRecord = z.infer<typeof NodeRunRecord>;
 
@@ -219,6 +296,8 @@ export const TicketRunState = z.object({
     runs: z.array(NodeRunRecord),
     /** Each repository's changes on the ticket's branch, as the last job that reported saw them. */
     repoChanges: z.array(RepoChange).default([]),
+    /** Each repository's branch a Push & PR block pushed last, with its pull request. */
+    pullRequests: z.array(PushedBranch).default([]),
 });
 export type TicketRunState = z.infer<typeof TicketRunState>;
 
@@ -387,6 +466,8 @@ export const TicketNode = z.object({
     title: z.string(),
     /** Library blocks: `http`, `script`, `mcp` or `subpipeline`. */
     blockKind: BlockKind.nullable(),
+    /** Wait blocks: what they wait for. */
+    waitMode: WaitMode.nullable().default(null),
     /** Sub-pipelines: how many blocks their map has, Input and Output nodes left out. */
     blockCount: z.number().int().min(0).nullable().default(null),
     outputs: z.array(TicketNodeOutput),
@@ -449,6 +530,8 @@ export const TicketDetail = TicketSummary.extend({
     repositories: z.array(ProjectRepository).default([]),
     /** Each repository's changes on its branch, as the last job that reported saw them. */
     repoChanges: z.array(RepoChange).default([]),
+    /** Each repository's branch a Push & PR block pushed, with its pull request. */
+    pullRequests: z.array(PushedBranch).default([]),
     pipelineVersion: z.number().int().min(0),
     /** The ticket's pipeline, as it started, block by block in the map's order. */
     nodes: z.array(TicketNode),

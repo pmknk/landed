@@ -16,8 +16,10 @@ import type { Ticket } from '../../domain/ticket/ticket.aggregate';
  * and the branch, the repositories an agent works in or the one a script runs in, the block's resolved inputs and, for an agent, the agent, its skills, its tools,
  * the task, the outputs, its last notes, its limits, its milestones with their rules and the
  * checks before it hands off, and the session to resume — all from the copy the ticket started
- * with. Blocks carry the names of the secrets they read, never a value. Null when the block
- * cannot run (its agent or block is missing from the copy).
+ * with. A Push & PR block's job carries its settings with the pull request's title and body
+ * filled in; a CI wait's poll job the pushed commits it looks at. Blocks carry the names of the
+ * secrets they read, never a value. Null when the block cannot run (its agent or block is
+ * missing from the copy).
  */
 export function jobPayloadOf(
     ticket: Ticket,
@@ -49,6 +51,8 @@ export function jobPayloadOf(
         testRun: null,
         repositories: null,
         runIn: null,
+        push: null,
+        ciPoll: null,
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
         const agent = library.agents.find(({ id }) => id === node.agentId);
@@ -99,6 +103,47 @@ export function jobPayloadOf(
                 resumeSessionId: effect.resumeSessionId,
             },
             block: null,
+        };
+    }
+    if (node?.kind === PipelineNodeKind.enum.push) {
+        const text = (name: string) => {
+            const value = effect.inputs[name];
+            return typeof value === 'string' ? value : '';
+        };
+        return {
+            ...common,
+            inputs: {},
+            kind: JobKind.enum.push,
+            node: { id: node.id, title: node.title },
+            agent: null,
+            block: null,
+            push: {
+                repositories: node.repositories,
+                repositoryKeys: [...node.repositoryKeys],
+                remote: node.remote,
+                openPr: node.openPr,
+                draft: node.draft,
+                title: text('title') || `${ticket.key}: ${ticket.title}`,
+                body: text('body'),
+                tokenSecret: node.tokenSecret,
+            },
+        };
+    }
+    if (node?.kind === PipelineNodeKind.enum.wait) {
+        const targets = effect.waitTargets ?? [];
+        if (node.mode !== 'ci' || targets.length === 0) return null;
+        return {
+            ...common,
+            inputs: {},
+            kind: JobKind.enum.ciPoll,
+            node: { id: node.id, title: node.title },
+            agent: null,
+            block: null,
+            ciPoll: {
+                targets: targets.map((target) => ({ ...target })),
+                workflows: [...node.workflows],
+                tokenSecret: node.tokenSecret,
+            },
         };
     }
     if (node?.kind === PipelineNodeKind.enum.block) {

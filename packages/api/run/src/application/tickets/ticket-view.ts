@@ -96,6 +96,7 @@ export function detailOf(
         workerId: ticket.workerId,
         repositories: ticket.repositories.map((repository) => ({ ...repository })),
         repoChanges: [...run.repoChanges],
+        pullRequests: [...run.pullRequests],
         pipelineVersion: ticket.pipelineVersion,
         nodes: runGraph.nodes.map((node) => ({
             id: node.id,
@@ -103,6 +104,7 @@ export function detailOf(
             title: titles.get(node.id) ?? node.id,
             blockKind: blockOf(node)?.kind ?? null,
             blockCount: blockCountOf(node),
+            waitMode: node.kind === PipelineNodeKind.enum.wait ? node.mode : null,
             outputs: nodeOutputs(node, catalog).map(({ key, label, fields, tone }) => ({
                 key,
                 label,

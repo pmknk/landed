@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Put } from '@nestjs/common';
-import { GetPipeline, SavePipeline } from '@landed/pipeline';
-import { SavePipelineInput, type Pipeline } from '@landed/contracts';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common';
+import { CreateWaitHook, GetPipeline, RevealWaitHook, SavePipeline } from '@landed/pipeline';
+import { SavePipelineInput, type Pipeline, type WaitHook } from '@landed/contracts';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
@@ -14,6 +14,8 @@ export class PipelineController {
     constructor(
         private readonly getPipeline: GetPipeline,
         private readonly savePipeline: SavePipeline,
+        private readonly createWaitHook: CreateWaitHook,
+        private readonly revealWaitHook: RevealWaitHook,
     ) {}
 
     /** The saved pipeline; `graph: null` at version 0 while none is saved. */
@@ -39,5 +41,30 @@ export class PipelineController {
         @Body(new ZodValidationPipe(SavePipelineInput)) pipeline: SavePipelineInput,
     ): Promise<Pipeline> {
         return this.savePipeline.execute({ userId, workspaceId, projectId, pipeline });
+    }
+
+    /**
+     * Makes a webhook for a Wait block (Owner or Admin): a new random token for its URL and the
+     * secret its calls are signed with. The block keeps the token when the pipeline is saved.
+     */
+    @Post('wait-hooks')
+    @HttpCode(HttpStatus.CREATED)
+    createHook(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+    ): Promise<WaitHook> {
+        return this.createWaitHook.execute({ userId, workspaceId, projectId });
+    }
+
+    /** A Wait block's webhook secret again (Owner or Admin); 404 `WaitHookNotFound`. */
+    @Get('wait-hooks/:token')
+    revealHook(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('token') token: string,
+    ): Promise<WaitHook> {
+        return this.revealWaitHook.execute({ userId, workspaceId, projectId, token });
     }
 }

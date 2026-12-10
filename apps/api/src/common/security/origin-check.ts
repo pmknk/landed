@@ -36,13 +36,19 @@ export function checkOrigin(
 const WORKER_API_PATH = '/api/worker-api/';
 
 /**
+ * Wait blocks' webhooks: called by CI with an HMAC signature of the body, never with a cookie,
+ * so another origin gains nothing there.
+ */
+const WAIT_HOOKS_PATH = '/api/hooks/wait/';
+
+/**
  * Express middleware that refuses a state-changing request from another origin with `403`
  * `{ code: 'Forbidden' }` and `no-store`, before its body is read or a route runs. The worker
- * API is not checked.
+ * API and the Wait blocks' webhooks are not checked.
  */
 export function originCheck(publicUrl: string): RequestHandler {
     return (req: Request, res: Response, next: NextFunction): void => {
-        if (req.path.startsWith(WORKER_API_PATH)) {
+        if (req.path.startsWith(WORKER_API_PATH) || req.path.startsWith(WAIT_HOOKS_PATH)) {
             next();
             return;
         }

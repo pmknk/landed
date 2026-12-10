@@ -1,10 +1,12 @@
 import {
+    CI_POLL_OUTPUT,
     JobFailInput,
     JobFinishInput,
     JobProgressInput,
     JobQuestionInput,
     missingFieldsOf,
     nodeOutputs,
+    PipelineNodeKind,
     type JobFinishAnswer,
     type JobQuestionAnswer,
     type WorkerJobState,
@@ -167,8 +169,11 @@ export class FinishJob {
             );
             if (tested) return { accepted: true, unknownOutput: false, missingFields: [] };
             const node = ticket?.runGraph.nodes.find(({ id }) => id === job.payload.node.id);
+            // A Wait block's poll answers with the runs it saw, not with one of its outputs.
+            const poll =
+                node?.kind === PipelineNodeKind.enum.wait && finish.output === CI_POLL_OUTPUT;
             const output =
-                node === undefined || ticket === null
+                node === undefined || ticket === null || poll
                     ? undefined
                     : nodeOutputs(node, ticket.catalog).find(({ key }) => key === finish.output);
             const missingFields = output === undefined ? [] : missingFieldsOf(output, finish.data);
@@ -191,8 +196,8 @@ export class FinishJob {
                 );
             }
             return {
-                accepted: output !== undefined && missingFields.length === 0,
-                unknownOutput: output === undefined,
+                accepted: poll || (output !== undefined && missingFields.length === 0),
+                unknownOutput: !poll && output === undefined,
                 missingFields,
             };
         });

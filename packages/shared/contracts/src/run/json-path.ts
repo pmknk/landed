@@ -1,5 +1,6 @@
-// A small, safe JSONPath subset for HTTP block fields: `$`, `.name`, `['name']`, `[0]`, `[*]`
-// and `.*`. No filters or scripts. A path with a wildcard gives an array of what it found.
+// A small, safe JSONPath subset shared by the worker (HTTP block fields) and the API (the
+// Wait block's webhook): `$`, `.name`, `['name']`, `[0]`, `[*]` and `.*`. No filters or scripts.
+// A path with a wildcard gives an array of what it found.
 
 type Step =
     | { readonly kind: 'key'; readonly key: string }
@@ -61,4 +62,44 @@ export function evaluateJsonPath(root: unknown, path: string): unknown {
         values = next;
     }
     return many ? values : values[0];
+}
+
+/**
+ * A webhook condition (`$.conclusion == "success"`, `$.status != "failed"`, or a path alone,
+ * true when what it finds is truthy): one JSONPath, then optionally `==` or `!=` and a JSON
+ * literal (a string in double quotes, a number, `true`, `false` or `null`). Throws on a
+ * condition outside this form.
+ */
+export function evaluateJsonCondition(root: unknown, condition: string): boolean {
+    const text = condition.trim();
+    const match = /^(\$\S*)\s*(?:(==|!=)\s*(.+))?$/.exec(text);
+    if (match === null) throw new Error(`${condition} is not a condition ($.path == "value")`);
+    const found = evaluateJsonPath(root, match[1] ?? '$');
+    if (match[2] === undefined) {
+        return !(
+            found === undefined ||
+            found === null ||
+            found === false ||
+            found === '' ||
+            found === 0
+        );
+    }
+    let literal: unknown;
+    try {
+        literal = JSON.parse(match[3] ?? '');
+    } catch {
+        throw new Error(`${match[3] ?? ''} is not a JSON value ("text", 1, true, null)`);
+    }
+    const same = JSON.stringify(found ?? null) === JSON.stringify(literal);
+    return match[2] === '==' ? same : !same;
+}
+
+/** Whether a webhook condition has the form `evaluateJsonCondition` reads. */
+export function isJsonCondition(condition: string): boolean {
+    try {
+        evaluateJsonCondition({}, condition);
+        return true;
+    } catch {
+        return false;
+    }
 }

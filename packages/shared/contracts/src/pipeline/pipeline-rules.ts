@@ -9,6 +9,7 @@ import {
 } from '../library/agent.schema';
 import { FAILED_OUTPUT_KEY, type BlockKind } from '../library/block.schema';
 import { parseConditionExpression, type ConditionAst } from '../run/condition-expression';
+import { isJsonCondition, parseJsonPath } from '../run/json-path';
 import type { BlockInput, SubPipelineOutput } from '../library/block.schema';
 import {
     DEFAULT_PIPELINE_LOOPS,
@@ -19,6 +20,15 @@ import {
     type PipelineGraph,
     type PipelineNode,
     type PipelineProblem,
+    type PushNode,
+    type WaitNode,
+    DEFAULT_GITHUB_TOKEN_SECRET,
+    DEFAULT_PR_BODY,
+    DEFAULT_PR_TITLE,
+    DEFAULT_PUSH_REMOTE,
+    DEFAULT_WAIT_POLL_SECONDS,
+    DEFAULT_WAIT_TIMEOUT_SECONDS,
+    DEFAULT_WAIT_TIMER_SECONDS,
     TICKET_FOLDER,
 } from './pipeline.schema';
 
@@ -35,11 +45,12 @@ export const INPUT_REF_TITLE = 'Input';
 /** A sub-pipeline's Input node's one output. */
 export const INPUT_OUTPUT_KEY = 'input';
 /**
- * The fields the Start block hands on: `@Ticket.title`, `@Ticket.type`…; `repos` lists the
- * keys of the ticket's repositories, `changedRepos` those with changes on the ticket's branch
- * so far.
+ * The fields the Start block hands on: `@Ticket.title`, `@Ticket.type`…; `key` is the ticket's
+ * id (`WEB-12`), `repos` lists the keys of the ticket's repositories, `changedRepos` those with
+ * changes on the ticket's branch so far.
  */
 export const START_FIELDS = [
+    'key',
     'title',
     'description',
     'type',
@@ -59,6 +70,21 @@ export const CONDITION_NO_KEY = 'no';
 export const CONDITION_OTHER_KEY = 'other';
 /** A flow block whose flow is not picked yet: its one output, where the flow's outputs go. */
 export const FLOW_NEXT_KEY = 'next';
+/** A Push & PR block's outputs: it pushed, there was nothing to push, or it failed. */
+export const PUSH_OUTPUT_PUSHED = 'pushed';
+export const PUSH_OUTPUT_NOTHING = 'nothing';
+/** The fields a Push & PR block hands on when it pushed, and when it failed. */
+export const PUSH_PUSHED_FIELDS = ['prs', 'branches'] as const;
+export const PUSH_FAILED_FIELDS = ['error', 'repo'] as const;
+/** A Wait block's outputs: CI passed or failed, the wait timed out, or the timer is done. */
+export const WAIT_OUTPUT_PASSED = 'passed';
+export const WAIT_OUTPUT_TIMED_OUT = 'timed_out';
+export const WAIT_OUTPUT_DONE = 'done';
+/** The fields a CI wait hands on when it is over, and those it has when it failed. */
+export const WAIT_CI_FIELDS = ['runs'] as const;
+export const WAIT_CI_FAILED_FIELDS = ['runs', 'failedJobs', 'log'] as const;
+/** The field every webhook output hands on: the whole payload. */
+export const WAIT_PAYLOAD_FIELD = 'payload';
 /** A person block's outputs when it is added. */
 export const PERSON_ANSWERED_KEY = 'answered';
 export const PERSON_CANCEL_KEY = 'cancel';
@@ -189,6 +215,24 @@ export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeO
                 { key: CONDITION_NO_KEY, label: 'No', fields: [], tone: 'output' },
                 { key: CONDITION_YES_KEY, label: 'Yes', fields: [], tone: 'output' },
             ];
+        case PipelineNodeKind.enum.push:
+            return [
+                {
+                    key: PUSH_OUTPUT_PUSHED,
+                    label: 'Pushed',
+                    fields: [...PUSH_PUSHED_FIELDS],
+                    tone: 'passed',
+                },
+                { key: PUSH_OUTPUT_NOTHING, label: 'Nothing to push', fields: [], tone: 'output' },
+                {
+                    key: FAILED_OUTPUT_KEY,
+                    label: 'Failed',
+                    fields: [...PUSH_FAILED_FIELDS],
+                    tone: 'failed',
+                },
+            ];
+        case PipelineNodeKind.enum.wait:
+            return waitOutputs(node);
         case PipelineNodeKind.enum.block: {
             if (node.blockId === null) {
                 return [{ key: FLOW_NEXT_KEY, label: 'Next', fields: [], tone: 'output' }];
@@ -208,9 +252,65 @@ export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeO
     }
 }
 
+/**
+ * A Wait block's outputs: CI's Passed, Failed and Timed out; a webhook's own outputs, then
+ * Failed (no condition held) and Timed out; a timer's Done.
+ */
+export function waitOutputs(node: WaitNode): NodeOutput[] {
+    const timedOut: NodeOutput = {
+        key: WAIT_OUTPUT_TIMED_OUT,
+        label: 'Timed out',
+        fields: node.mode === 'ci' ? [...WAIT_CI_FIELDS] : [],
+        tone: 'failed',
+    };
+    switch (node.mode) {
+        case 'ci':
+            return [
+                {
+                    key: WAIT_OUTPUT_PASSED,
+                    label: 'Passed',
+                    fields: [...WAIT_CI_FIELDS],
+                    tone: 'passed',
+                },
+                {
+                    key: FAILED_OUTPUT_KEY,
+                    label: 'Failed',
+                    fields: [...WAIT_CI_FAILED_FIELDS],
+                    tone: 'failed',
+                },
+                timedOut,
+            ];
+        case 'webhook': {
+            const fields = [WAIT_PAYLOAD_FIELD, ...node.fields.map(({ name }) => name)];
+            return [
+                ...node.branches.map(
+                    ({ key, label }): NodeOutput => ({ key, label, fields, tone: 'passed' }),
+                ),
+                { key: FAILED_OUTPUT_KEY, label: 'Failed', fields, tone: 'failed' },
+                timedOut,
+            ];
+        }
+        case 'timer':
+            return [{ key: WAIT_OUTPUT_DONE, label: 'Done', fields: [], tone: 'passed' }];
+    }
+}
+
+/** Whether a run that finished with `output` counts as failed on the timeline. */
+export function isFailedOutput(node: PipelineNode, output: string): boolean {
+    if (node.kind === PipelineNodeKind.enum.wait) {
+        return output === FAILED_OUTPUT_KEY || output === WAIT_OUTPUT_TIMED_OUT;
+    }
+    return (
+        output === FAILED_OUTPUT_KEY &&
+        (node.kind === PipelineNodeKind.enum.block || node.kind === PipelineNodeKind.enum.push)
+    );
+}
+
 /** Whether a block runs a job that may change the ticket's repositories: an agent or a script. */
 export function changesRepositories(node: PipelineNode, catalog: PipelineCatalog): boolean {
-    if (node.kind === PipelineNodeKind.enum.agent) return true;
+    if (node.kind === PipelineNodeKind.enum.agent || node.kind === PipelineNodeKind.enum.push) {
+        return true;
+    }
     return (
         node.kind === PipelineNodeKind.enum.block &&
         node.blockId !== null &&
@@ -298,6 +398,9 @@ export function repositoryUsesOf(graph: PipelineGraph): NodeRepositoryUse[] {
             const expressions = [node.expression, ...node.branches.map((b) => b.expression)];
             return of(expressions.flatMap(repositoryKeysInExpression), node.title);
         }
+        if (node.kind === PipelineNodeKind.enum.push && node.repositories === 'picked') {
+            return of(node.repositoryKeys, node.title);
+        }
         return [];
     });
 }
@@ -353,6 +456,8 @@ export function nodeTexts(node: PipelineNode): string[] {
             return node.branches.length > 0
                 ? node.branches.map(({ expression }) => expression)
                 : [node.expression];
+        case PipelineNodeKind.enum.push:
+            return [node.prTitle, node.prBody];
         default:
             return [];
     }
@@ -621,7 +726,9 @@ function mapProblems(
         if (
             sub?.toolSafe === true &&
             (node.kind === PipelineNodeKind.enum.agent ||
-                node.kind === PipelineNodeKind.enum.person)
+                node.kind === PipelineNodeKind.enum.person ||
+                node.kind === PipelineNodeKind.enum.push ||
+                node.kind === PipelineNodeKind.enum.wait)
         ) {
             problems.push({ code: 'notToolSafe', nodeId: node.id });
         }
@@ -751,6 +858,19 @@ function mapProblems(
         }
     }
 
+    // Built-in blocks: a push with repositories to push, a CI wait after a push, a webhook wait
+    // with its URL and conditions that read.
+    for (const node of graph.nodes) {
+        if (
+            node.kind === PipelineNodeKind.enum.push &&
+            node.repositories === 'picked' &&
+            node.repositoryKeys.length === 0
+        ) {
+            problems.push({ code: 'pushNoRepositories', nodeId: node.id });
+        }
+        if (node.kind === PipelineNodeKind.enum.wait) problems.push(...waitProblems(graph, node));
+    }
+
     // Agent blocks: milestones, rules and checks that fit the agent, the blocks and the outputs.
     for (const node of graph.nodes) {
         if (node.kind !== PipelineNodeKind.enum.agent) continue;
@@ -767,6 +887,49 @@ function mapProblems(
                 nodeId: edge.source,
                 output: edge.sourceOutput,
             });
+        }
+    }
+    return problems;
+}
+
+/** What is wrong with a Wait block: a CI wait needs a push before it, a webhook its URL. */
+function waitProblems(graph: PipelineGraph, node: WaitNode): PipelineProblem[] {
+    if (node.mode === 'ci') {
+        const upstream = upstreamOf(graph, node.id);
+        const pushed = graph.nodes.some(
+            (one) => one.kind === PipelineNodeKind.enum.push && upstream.has(one.id),
+        );
+        return pushed ? [] : [{ code: 'waitNeedsPush', nodeId: node.id }];
+    }
+    if (node.mode !== 'webhook') return [];
+    const problems: PipelineProblem[] = [];
+    if (node.hookToken === null) problems.push({ code: 'waitHook', nodeId: node.id });
+    if (parseJsonPath(node.matchPath) === null) {
+        problems.push({ code: 'waitHook', nodeId: node.id, ref: node.matchPath });
+    }
+    for (const branch of node.branches) {
+        if (!isJsonCondition(branch.expression)) {
+            problems.push({
+                code: 'waitHook',
+                nodeId: node.id,
+                output: branch.key,
+                ref: branch.expression,
+            });
+        }
+    }
+    const keys = node.branches.map(({ key }) => key);
+    keys.forEach((key, index) => {
+        if (
+            key === FAILED_OUTPUT_KEY ||
+            key === WAIT_OUTPUT_TIMED_OUT ||
+            keys.indexOf(key) !== index
+        ) {
+            problems.push({ code: 'duplicateBranch', nodeId: node.id, output: key });
+        }
+    });
+    for (const field of node.fields) {
+        if (parseJsonPath(field.path) === null) {
+            problems.push({ code: 'waitHook', nodeId: node.id, ref: field.path });
         }
     }
     return problems;
@@ -1021,8 +1184,8 @@ export function hasBlockAfterStart(graph: PipelineGraph): boolean {
     );
 }
 
-/** The starter maps offered from "Start from a template": `simple` or `triage`. */
-export type StarterPipeline = 'simple' | 'triage';
+/** The starter maps offered from "Start from a template": `simple`, `triage` or `codeCi`. */
+export type StarterPipeline = 'simple' | 'triage' | 'codeCi';
 
 /**
  * The "Triage and flows" starter: New ticket → "Type?", a condition on `@Ticket.type` with
@@ -1098,6 +1261,145 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
             edge('bug-flow', FLOW_NEXT_KEY, 'done'),
             edge('feature-flow', FLOW_NEXT_KEY, 'done'),
             edge('triage', 'triaged', 'done'),
+        ],
+    };
+}
+
+/** A Push & PR block as it is added: changed repositories, a draft pull request. */
+export function newPushNode(
+    id: string,
+    position: PipelineNode['position'],
+    title: string,
+): PushNode {
+    return {
+        id,
+        kind: PipelineNodeKind.enum.push,
+        position,
+        title,
+        repositories: 'changed',
+        repositoryKeys: [],
+        remote: DEFAULT_PUSH_REMOTE,
+        openPr: true,
+        draft: true,
+        prTitle: DEFAULT_PR_TITLE,
+        prBody: DEFAULT_PR_BODY,
+        tokenSecret: DEFAULT_GITHUB_TOKEN_SECRET,
+    };
+}
+
+/** A Wait block as it is added: waiting for CI, polling every 30 s for up to an hour. */
+export function newWaitNode(
+    id: string,
+    position: PipelineNode['position'],
+    title: string,
+): WaitNode {
+    return {
+        id,
+        kind: PipelineNodeKind.enum.wait,
+        position,
+        title,
+        mode: 'ci',
+        workflows: [],
+        pollSeconds: DEFAULT_WAIT_POLL_SECONDS,
+        timeoutSeconds: DEFAULT_WAIT_TIMEOUT_SECONDS,
+        tokenSecret: DEFAULT_GITHUB_TOKEN_SECRET,
+        hookToken: null,
+        matchPath: '$.branch',
+        branches: [
+            { key: WAIT_OUTPUT_PASSED, label: 'Passed', expression: '$.conclusion == "success"' },
+        ],
+        fields: [],
+        timerSeconds: DEFAULT_WAIT_TIMER_SECONDS,
+    };
+}
+
+/**
+ * The "Code + CI" starter: When → Write code → Push & PR → Wait for CI; Passed → Review →
+ * Done, Failed → Fix CI (which reads the failed jobs and their log) → back to Push & PR, at
+ * most 3 times. Agents run the workspace's copy of the Landed agent for them when it has one;
+ * otherwise they are left to pick.
+ */
+export function codeCiPipelineGraph(agents: readonly DefaultPipelineAgent[]): PipelineGraph {
+    const agentOf = (template: AgentTemplate) =>
+        agents.find((agent) => agent.template === template)?.id ?? null;
+    const agentNode = (
+        id: string,
+        title: string,
+        position: PipelineNode['position'],
+        agentId: string | null,
+        instructions: string,
+        inputs: string[],
+        outputs: AgentNode['outputs'],
+    ): AgentNode => ({
+        id,
+        kind: PipelineNodeKind.enum.agent,
+        position,
+        title,
+        agentId,
+        instructions,
+        inputs,
+        lastRunNotes: true,
+        extraTools: [],
+        milestones: [],
+        rules: [],
+        checks: [],
+        repositories: null,
+        outputs,
+    });
+    const done = (summary: string) => [
+        { key: 'done', label: 'Done', fields: [{ name: 'summary', description: summary }] },
+    ];
+    return {
+        nodes: [
+            {
+                id: 'start',
+                kind: PipelineNodeKind.enum.start,
+                position: { x: 60, y: 0 },
+                trigger: 'ticketCreated',
+            },
+            agentNode(
+                'write-code',
+                'Write code',
+                { x: 0, y: DEFAULT_ROW },
+                agentOf('coder'),
+                'Implement the ticket on the ticket branch and keep the tests passing. Commit when done.',
+                ['@Ticket.title', '@Ticket.description'],
+                done('What changed, in a few lines.'),
+            ),
+            newPushNode('push', { x: -20, y: 2 * DEFAULT_ROW }, 'Push & PR'),
+            newWaitNode('wait-ci', { x: -20, y: 3 * DEFAULT_ROW }, 'Wait for CI'),
+            agentNode(
+                'review',
+                'Review',
+                { x: -200, y: 4 * DEFAULT_ROW + 20 },
+                agentOf('reviewer'),
+                'CI passed. Review the change on the pull request and say whether it is ready.',
+                ['@Write code.summary', '@Push & PR.prs'],
+                done('The review, in a few lines.'),
+            ),
+            agentNode(
+                'fix-ci',
+                'Fix CI',
+                { x: 260, y: 4 * DEFAULT_ROW + 20 },
+                agentOf('coder'),
+                'CI failed on the pushed branch. Read the failed jobs and their log, fix the cause and commit.',
+                ['@Wait for CI.failedJobs', '@Wait for CI.log'],
+                done('What was fixed, in a few lines.'),
+            ),
+            {
+                id: 'done',
+                kind: PipelineNodeKind.enum.done,
+                position: { x: -105, y: 5 * DEFAULT_ROW + 60 },
+            },
+        ],
+        edges: [
+            edge('start', START_OUTPUT_KEY, 'write-code'),
+            edge('write-code', 'done', 'push'),
+            edge('push', PUSH_OUTPUT_PUSHED, 'wait-ci'),
+            edge('wait-ci', WAIT_OUTPUT_PASSED, 'review'),
+            edge('wait-ci', FAILED_OUTPUT_KEY, 'fix-ci'),
+            { ...edge('fix-ci', 'done', 'push'), maxLoops: 3 },
+            edge('review', 'done', 'done'),
         ],
     };
 }

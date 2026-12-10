@@ -289,6 +289,31 @@ export class Ticket {
         return runGraphOf(this.props.graph, this.catalog);
     }
 
+    /** The Wait block's run the ticket waits at; null when it waits on nothing of the kind. */
+    private get waitingRun(): NodeRunRecord | null {
+        const run = this.props.run;
+        if (run.status !== TicketStatus.enum.waiting) return null;
+        const current = run.runs.filter(({ nodeId }) => nodeId === run.currentNodeId).at(-1);
+        return current !== undefined && current.status === 'waiting' && current.wait !== null
+            ? current
+            : null;
+    }
+
+    /**
+     * When Landed should look at the ticket next, while it waits at a Wait block: a CI poll,
+     * or the time out; null otherwise. The wait scheduler sends `wake` then.
+     */
+    get wakeAt(): Date | null {
+        const wait = this.waitingRun?.wait;
+        return wait === undefined || wait === null ? null : new Date(wait.wakeAt);
+    }
+
+    /** The webhook token the ticket waits on a call to; null when it waits on none. */
+    get waitHook(): string | null {
+        const wait = this.waitingRun?.wait;
+        return wait?.mode === 'webhook' ? wait.hookToken : null;
+    }
+
     /** The run with this id. */
     runOf(runId: string): NodeRunRecord | undefined {
         return this.props.run.runs.find(({ id }) => id === runId);
@@ -312,6 +337,7 @@ export class Ticket {
                 type: this.props.type,
                 labels: this.props.labels,
                 repos: this.props.repositories.map(({ key }) => key),
+                key: this.key,
             },
         });
         if (result.ignored) return { effects: [], ignored: true };

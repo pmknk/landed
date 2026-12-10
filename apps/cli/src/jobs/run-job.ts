@@ -11,6 +11,7 @@ import {
 import type { SecretMask } from '../shared/secret-mask';
 import { WorkerApiError, WorkerApiFailure, type WorkerApiClient } from '../worker/api-client';
 import { runAgentJob } from './agent/run-agent';
+import { runCiPollJob } from './ci-poll';
 import type { BlockRunContext } from './block-result';
 import { runHttpBlock } from './http-block';
 import type { JobContext, JobOutcome } from './job-context';
@@ -23,6 +24,7 @@ import {
     runMcpBlock,
 } from './mcp-block';
 import { runPickFolder } from './pick-folder';
+import { runPushJob } from './push';
 import { runScriptBlock } from './script-block';
 import { runSkillPick } from './skill-pick';
 import { runWriteHelp } from './write-help';
@@ -37,7 +39,7 @@ import {
 } from './workspace';
 
 // Runs one claimed job to its end: the ticket's worktrees, then the agent or the block, then
-// for an agent or a script each repository's changes since its main branch, with a heartbeat
+// for an agent, a script or a push each repository's changes since its main branch, with a heartbeat
 // every 30 s, the job's state read every 5 s (a stopped job's child is killed at
 // once), and its log streamed in batches. It finishes or fails the job on Landed, unless
 // Landed stopped it.
@@ -126,7 +128,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
     let outcome: JobOutcome;
     let workspace: Workspace | undefined;
     let before: RepoStates | null = null;
-    const reportsChanges = job.kind === 'agent' || job.kind === 'script';
+    const reportsChanges = job.kind === 'agent' || job.kind === 'script' || job.kind === 'push';
     try {
         workspace = await prepareWorkspace(job, (line) => reporter.log(line));
         if (reportsChanges) before = await repoStates(workspace);
@@ -229,6 +231,8 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'listTools') return listTools(job, context);
     if (job.kind === 'pickFolder') return runPickFolder(context);
     if (job.kind === 'write') return runWriteHelp(context, job);
+    if (job.kind === 'push') return runPushJob(context, job);
+    if (job.kind === 'ciPoll') return runCiPollJob(context, job);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {

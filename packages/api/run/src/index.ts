@@ -32,6 +32,10 @@ export {
     ReportJobProgress,
 } from './application/worker-jobs/report-on-job.use-case';
 export { SweepLostJobs } from './application/worker-jobs/sweep-lost-jobs.use-case';
+export { ReceiveWaitHook } from './application/waits/receive-wait-hook.use-case';
+export { WakeWaitingTickets } from './application/waits/wake-waiting-tickets.use-case';
+export type { WaitHooks } from './domain/ports/wait-hooks';
+export { WaitHooksAcl } from './infrastructure/acl/wait-hooks.acl';
 export type { CallingWorker } from './application/worker-jobs/worker-job-access';
 export {
     ChildRunNotFound,
@@ -39,6 +43,9 @@ export {
     InboxItemClosed,
     InboxItemNotFound,
     InvalidAnswer,
+    InvalidPayload,
+    InvalidSignature,
+    WaitHookNotFound,
     JobNotFound,
     JobOver,
     PipelineNotReady,
@@ -81,6 +88,7 @@ export {
     RUN_PIPELINES,
     RUN_PROJECTS,
     RUN_TRANSACTION,
+    RUN_WAIT_HOOKS,
     RUN_WORKERS,
     TEST_RUN_REPOSITORY,
     TICKET_REPOSITORY,

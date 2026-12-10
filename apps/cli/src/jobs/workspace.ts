@@ -18,8 +18,9 @@ import { childEnv } from '../shared/child-process';
 // repository's main branch on first use and reused afterwards. `<landed home>` is `~/.landed`,
 // or `LANDED_HOME`. The worktrees' metadata lives in each repository's `.git`, and `.landed/`
 // (an agent's run folder in its worktree) is kept out of git through `.git/info/exclude`, never
-// the repository's `.gitignore`. Only the ticket's own `landed/…` branch is ever made; nothing
-// is pushed and no other branch is touched.
+// the repository's `.gitignore`. Only the ticket's own `landed/…` branch is ever made, and no
+// other branch is touched. Nothing is pushed here: only a Push & PR block pushes, and only the
+// ticket's branch (push.ts).
 //
 // A test run never touches a ticket's branch: it runs in a new temporary folder, or in a
 // throwaway ticket folder `tickets/test-<id>/` on `landed/test-<id>` branches, and both are
@@ -112,7 +113,8 @@ async function primaryRepoFolder(
     };
 }
 
-async function git(cwd: string, args: readonly string[]): Promise<string> {
+/** Runs git in `cwd` without prompts; its trimmed stdout, or a `WorkspaceError` with stderr. */
+export async function git(cwd: string, args: readonly string[]): Promise<string> {
     try {
         const { stdout } = await run('git', [...args], {
             cwd,
@@ -134,7 +136,8 @@ async function git(cwd: string, args: readonly string[]): Promise<string> {
     }
 }
 
-async function succeeds(cwd: string, args: readonly string[]): Promise<boolean> {
+/** Whether git exits 0 in `cwd`. */
+export async function succeeds(cwd: string, args: readonly string[]): Promise<boolean> {
     try {
         await git(cwd, args);
         return true;

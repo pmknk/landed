@@ -10,6 +10,12 @@ export interface TicketFilter {
     readonly label?: string | undefined;
 }
 
+/** A ticket whose Wait block's time came. */
+export interface DueTicket {
+    readonly id: string;
+    readonly workspaceId: string;
+}
+
 /** Stores tickets. */
 export interface TicketRepository {
     /** Stores a new ticket. */
@@ -38,6 +44,12 @@ export interface TicketRepository {
 
     /** The tickets with these ids, of any workspace. */
     listByIds(ticketIds: readonly string[]): Promise<Ticket[]>;
+
+    /** The tickets waiting at a Wait block whose time came by `now`, the earliest first. */
+    listDue(now: Date, limit: number): Promise<DueTicket[]>;
+
+    /** The waiting tickets whose Wait block waits on a call to the webhook with this token. */
+    listWaitingOnHook(token: string): Promise<Ticket[]>;
 
     /** The number the project's next ticket gets: 1 more than its highest, 1 for its first. */
     nextNumber(projectId: string): Promise<number>;

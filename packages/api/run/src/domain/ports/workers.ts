@@ -5,4 +5,10 @@ export interface Workers {
      * worker context's `WorkerNotFound` for a worker of another workspace.
      */
     isOnline(userId: string, workspaceId: string, workerId: string): Promise<boolean>;
+
+    /**
+     * Whether the workspace's worker is online now, for Landed's own background work (the wait
+     * scheduler); false for a worker the workspace does not have.
+     */
+    isOnlineNow(workspaceId: string, workerId: string): Promise<boolean>;
 }

@@ -5,9 +5,13 @@ import {
     TicketLibrary,
     TicketRunState,
 } from '@landed/contracts';
-import { and, desc, eq, gt, inArray, max, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lte, max, ne, notInArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { TicketFilter, TicketRepository } from '../../domain/ports/ticket.repository';
+import type {
+    DueTicket,
+    TicketFilter,
+    TicketRepository,
+} from '../../domain/ports/ticket.repository';
 import { Ticket, type TicketKindOf, type TicketParent } from '../../domain/ticket/ticket.aggregate';
 import type { RunDatabase } from './database';
 import { tickets } from './schema';
@@ -79,6 +83,8 @@ function changedRow(ticket: Ticket) {
         updatedAt: ticket.updatedAt,
         startedAt: ticket.startedAt,
         finishedAt: ticket.finishedAt,
+        wakeAt: ticket.wakeAt,
+        waitHook: ticket.waitHook,
     };
 }
 
@@ -189,6 +195,23 @@ export class DrizzleTicketRepository implements TicketRepository {
             .select()
             .from(tickets)
             .where(inArray(tickets.id, [...ticketIds]));
+        return rows.map(toDomain);
+    }
+
+    async listDue(now: Date, limit: number): Promise<DueTicket[]> {
+        return this.db
+            .select({ id: tickets.id, workspaceId: tickets.workspaceId })
+            .from(tickets)
+            .where(lte(tickets.wakeAt, now))
+            .orderBy(asc(tickets.wakeAt))
+            .limit(limit);
+    }
+
+    async listWaitingOnHook(token: string): Promise<Ticket[]> {
+        const rows = await this.db
+            .select()
+            .from(tickets)
+            .where(and(eq(tickets.waitHook, token), eq(tickets.status, 'waiting')));
         return rows.map(toDomain);
     }
 

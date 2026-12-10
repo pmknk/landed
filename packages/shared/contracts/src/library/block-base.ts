@@ -19,3 +19,15 @@ export const BlockName = z
     .max(40)
     .regex(/^[a-z][a-z0-9_]*$/);
 export type BlockName = z.infer<typeof BlockName>;
+
+/**
+ * A worker secret's name, as `landed secret set <NAME>` sets it: upper-case letters, digits and
+ * underscores, starting with a letter.
+ */
+export const SecretName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Z][A-Z0-9_]*$/);
+export type SecretName = z.infer<typeof SecretName>;

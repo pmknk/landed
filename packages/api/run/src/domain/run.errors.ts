@@ -161,3 +161,30 @@ export class UnknownTaskAgent extends DomainError {
         super('There is no such agent.');
     }
 }
+
+/** A webhook call to a token no Wait block has. */
+export class WaitHookNotFound extends DomainError {
+    override readonly name = 'WaitHookNotFound';
+
+    constructor() {
+        super('There is no such webhook.');
+    }
+}
+
+/** A webhook call whose signature is missing or does not match its body. */
+export class InvalidSignature extends DomainError {
+    override readonly name = 'InvalidSignature';
+
+    constructor() {
+        super('The signature does not match the body.');
+    }
+}
+
+/** A webhook call whose body is not JSON. */
+export class InvalidPayload extends DomainError {
+    override readonly name = 'InvalidPayload';
+
+    constructor() {
+        super('The body is not JSON.');
+    }
+}

@@ -22,3 +22,4 @@ export * from './run/test-run.schema';
 export * from './run/write-spec.schema';
 export * from './run/write-help.schema';
 export * from './run/ad-hoc-graphs';
+export * from './run/json-path';

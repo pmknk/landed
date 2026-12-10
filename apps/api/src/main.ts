@@ -5,7 +5,8 @@ import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 
 async function bootstrap(): Promise<void> {
-    const app = configureApp(await NestFactory.create(AppModule));
+    // The raw body is kept for the Wait block's webhook, whose signature is over its bytes.
+    const app = configureApp(await NestFactory.create(AppModule, { rawBody: true }));
     app.enableShutdownHooks();
     // PORT is what a hosting platform sets; LANDED_API_PORT is the local port from .env.
     const port = Number(process.env['PORT'] || process.env['LANDED_API_PORT'] || 3000);

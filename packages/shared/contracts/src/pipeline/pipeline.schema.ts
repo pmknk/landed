@@ -6,7 +6,7 @@ import {
     MAX_AGENT_RULE_LIST_LENGTH,
     Milestone,
 } from '../library/agent.schema';
-import { BlockId, BlockName } from '../library/block-base';
+import { BlockId, BlockName, SecretName } from '../library/block-base';
 import { MAX_PROJECT_REPOSITORIES, ProjectId, RepositoryKey } from '../project/project.schema';
 
 // Pipeline contracts shared by the web app and the API. Every project has one pipeline: a map
@@ -64,7 +64,8 @@ export type PipelineEdgeId = z.infer<typeof PipelineEdgeId>;
 /**
  * What a block on the map is. `start` and `done` are fixed; `block` is a library block (a
  * sub-pipeline too). A sub-pipeline's own map starts at `input` and ends at an `output`
- * instead; those two are only on a sub-pipeline's map.
+ * instead; those two are only on a sub-pipeline's map. `push` ("Push & open PR") and `wait`
+ * ("Wait") are built in: they are not library blocks.
  */
 export const PipelineNodeKind = z.enum([
     'start',
@@ -75,6 +76,8 @@ export const PipelineNodeKind = z.enum([
     'condition',
     'input',
     'output',
+    'push',
+    'wait',
 ]);
 export type PipelineNodeKind = z.infer<typeof PipelineNodeKind>;
 
@@ -281,6 +284,148 @@ export const OutputNode = z.object({
 });
 export type OutputNode = z.infer<typeof OutputNode>;
 
+/** Which repositories a Push & PR block pushes: those with changes, all, or the picked ones. */
+export const PushRepositories = z.enum(['changed', 'all', 'picked']);
+export type PushRepositories = z.infer<typeof PushRepositories>;
+
+/** A git remote's name (`origin`). */
+export const GitRemoteName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/);
+export type GitRemoteName = z.infer<typeof GitRemoteName>;
+
+/** The remote a Push & PR block pushes to when it is added. */
+export const DEFAULT_PUSH_REMOTE = 'origin';
+/** The worker secret a GitHub call reads when `gh` is not there or not signed in. */
+export const DEFAULT_GITHUB_TOKEN_SECRET = 'GITHUB_TOKEN';
+/** A pull request's title and body when a Push & PR block is added, with `@refs`. */
+export const DEFAULT_PR_TITLE = '@Ticket.key: @Ticket.title';
+export const DEFAULT_PR_BODY = '@Ticket.description\n\n---\nMade by Landed for @Ticket.key.';
+/** The longest pull request title template. */
+export const MAX_PR_TITLE_LENGTH = 300;
+
+/**
+ * "Push & open PR", built in: on the worker, for each repository it pushes, it commits what is
+ * not committed yet ("<KEY>-<n>: <title>"), pushes only the ticket's branch
+ * (`git push <remote> landed/<KEY>-<n>:landed/<KEY>-<n>`, never forced), then opens or updates
+ * the pull request into the repository's main branch: with `gh` when it is installed and
+ * signed in, otherwise with GitHub's REST API and the worker secret `tokenSecret`. Nothing else
+ * in Landed pushes.
+ */
+export const PushNode = z.object({
+    ...nodeShape,
+    kind: z.literal(PipelineNodeKind.enum.push),
+    title: PipelineTitle,
+    repositories: PushRepositories.default('changed'),
+    /** `picked`: the repositories it pushes, by key. */
+    repositoryKeys: z.array(RepositoryKey).max(MAX_PROJECT_REPOSITORIES).default([]),
+    remote: GitRemoteName.default(DEFAULT_PUSH_REMOTE),
+    openPr: z.boolean().default(true),
+    draft: z.boolean().default(true),
+    /** The pull request's title and body, with `@refs`. */
+    prTitle: z.string().max(MAX_PR_TITLE_LENGTH).default(DEFAULT_PR_TITLE),
+    prBody: z.string().max(MAX_PIPELINE_TEXT_LENGTH).default(DEFAULT_PR_BODY),
+    /** The worker secret with a GitHub token, read when `gh` cannot be used. */
+    tokenSecret: SecretName.default(DEFAULT_GITHUB_TOKEN_SECRET),
+});
+export type PushNode = z.infer<typeof PushNode>;
+
+/**
+ * What a Wait block waits for: the GitHub Actions runs on the commits a Push & PR block pushed
+ * (`ci`), a call to its webhook (`webhook`), or some time (`timer`).
+ */
+export const WaitMode = z.enum(['ci', 'webhook', 'timer']);
+export type WaitMode = z.infer<typeof WaitMode>;
+
+/** How often a CI wait polls, at least and when it is added, in seconds. */
+export const MIN_WAIT_POLL_SECONDS = 10;
+export const DEFAULT_WAIT_POLL_SECONDS = 30;
+/** How long a CI or webhook wait waits before it times out, when it is added, in seconds. */
+export const DEFAULT_WAIT_TIMEOUT_SECONDS = 60 * 60;
+/** The shortest wait, and the longest. */
+export const MIN_WAIT_SECONDS = 10;
+export const MAX_WAIT_SECONDS = 7 * 24 * 60 * 60;
+/** How long a timer waits when it is added, in seconds. */
+export const DEFAULT_WAIT_TIMER_SECONDS = 10 * 60;
+
+/**
+ * A Wait block's webhook token: the random part of its URL (`/api/hooks/wait/<token>`), made by
+ * the API with the secret its calls are signed with.
+ */
+export const WaitHookToken = z
+    .string()
+    .min(20)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/);
+export type WaitHookToken = z.infer<typeof WaitHookToken>;
+
+/** One output of a webhook wait: its key and label, and the condition on the payload that picks it. */
+export const WaitHookBranch = z.object({
+    key: BlockName,
+    label: z.string().trim().min(1).max(40),
+    /** `$.conclusion == "success"`: a JSONPath, then `==` or `!=` and a JSON value. */
+    expression: z.string().trim().max(MAX_PIPELINE_EXPRESSION_LENGTH),
+});
+export type WaitHookBranch = z.infer<typeof WaitHookBranch>;
+
+/** One field a webhook wait hands on, read from the payload by a JSONPath. */
+export const WaitHookField = z.object({
+    name: BlockName,
+    path: z.string().trim().min(1).max(200),
+});
+export type WaitHookField = z.infer<typeof WaitHookField>;
+
+/**
+ * "Wait", built in: the ticket waits with no process running. `ci` polls the GitHub Actions
+ * runs of the commits the ticket pushed, with a short poll job every `pollSeconds`, scheduled by
+ * Landed; `webhook` waits for a signed call to its URL that names the ticket; `timer` waits
+ * `timerSeconds`. CI and webhook waits time out after `timeoutSeconds`.
+ */
+export const WaitNode = z.object({
+    ...nodeShape,
+    kind: z.literal(PipelineNodeKind.enum.wait),
+    title: PipelineTitle,
+    mode: WaitMode.default('ci'),
+    /** CI: the workflows to wait for, by name; empty for every run on the commit. */
+    workflows: z.array(z.string().trim().min(1).max(100)).max(MAX_PIPELINE_LIST_LENGTH).default([]),
+    pollSeconds: z
+        .number()
+        .int()
+        .min(MIN_WAIT_POLL_SECONDS)
+        .max(3600)
+        .default(DEFAULT_WAIT_POLL_SECONDS),
+    timeoutSeconds: z
+        .number()
+        .int()
+        .min(MIN_WAIT_SECONDS)
+        .max(MAX_WAIT_SECONDS)
+        .default(DEFAULT_WAIT_TIMEOUT_SECONDS),
+    /** CI: the worker secret with a GitHub token, read when `gh` cannot be used. */
+    tokenSecret: SecretName.default(DEFAULT_GITHUB_TOKEN_SECRET),
+    /** Webhook: its URL's token; null until the API made one. */
+    hookToken: WaitHookToken.nullable().default(null),
+    /** Webhook: where the payload names the ticket, its branch or its key. */
+    matchPath: z.string().trim().min(1).max(200).default('$.branch'),
+    /** Webhook: its outputs, the first whose condition holds; Failed when none does. */
+    branches: z
+        .array(WaitHookBranch)
+        .max(MAX_PIPELINE_LIST_LENGTH)
+        .default([{ key: 'passed', label: 'Passed', expression: '$.conclusion == "success"' }]),
+    /** Webhook: the fields it hands on, read from the payload. */
+    fields: z.array(WaitHookField).max(MAX_PIPELINE_LIST_LENGTH).default([]),
+    /** Timer: how long it waits. */
+    timerSeconds: z
+        .number()
+        .int()
+        .min(MIN_WAIT_SECONDS)
+        .max(MAX_WAIT_SECONDS)
+        .default(DEFAULT_WAIT_TIMER_SECONDS),
+});
+export type WaitNode = z.infer<typeof WaitNode>;
+
 export const PipelineNode = z.discriminatedUnion('kind', [
     StartNode,
     DoneNode,
@@ -290,6 +435,8 @@ export const PipelineNode = z.discriminatedUnion('kind', [
     ConditionNode,
     InputNode,
     OutputNode,
+    PushNode,
+    WaitNode,
 ]);
 export type PipelineNode = z.infer<typeof PipelineNode>;
 
@@ -439,6 +586,12 @@ export const PipelineProblemCode = z.enum([
     'notToolSafe',
     /** An agent or a script block that names a repository the project does not have. */
     'unknownRepository',
+    /** A CI wait with no Push & PR block before it. */
+    'waitNeedsPush',
+    /** A webhook wait without its URL yet, or a webhook condition that does not read. */
+    'waitHook',
+    /** A Push & PR block set to picked repositories without any. */
+    'pushNoRepositories',
 ]);
 export type PipelineProblemCode = z.infer<typeof PipelineProblemCode>;
 
@@ -490,3 +643,29 @@ export type PipelineUseList = z.infer<typeof PipelineUseList>;
  */
 export const PipelineErrorCode = z.enum(['InvalidPipeline']);
 export type PipelineErrorCode = z.infer<typeof PipelineErrorCode>;
+
+/**
+ * `POST /api/workspaces/:workspaceId/projects/:projectId/pipeline/wait-hooks` (a new one, for a
+ * Wait block set to webhook, or to replace its URL) and `GET …/wait-hooks/:token` (to show its
+ * secret again): a webhook's token and the secret its calls are signed with. Owners and Admins
+ * only.
+ */
+export const WaitHook = z.object({ token: WaitHookToken, secret: z.string().min(1) });
+export type WaitHook = z.infer<typeof WaitHook>;
+
+/** Where a webhook wait is called: `<Landed's address>/api/hooks/wait/<token>`. */
+export const WAIT_HOOK_PATH = '/api/hooks/wait/';
+/** The header a webhook call is signed in: `sha256=<hex HMAC-SHA256 of the body>`. */
+export const WAIT_HOOK_SIGNATURE_HEADER = 'X-Landed-Signature';
+
+/** The answer to a webhook call: how many waiting tickets it matched and moved on. */
+export const WaitHookAnswer = z.object({ matched: z.number().int().min(0) });
+export type WaitHookAnswer = z.infer<typeof WaitHookAnswer>;
+
+/**
+ * The codes a webhook call is refused with: `WaitHookNotFound` (404) for a token no Wait block
+ * has, `InvalidSignature` (401) for a body whose signature does not match its secret, and
+ * `InvalidPayload` (400) for a body that is not JSON.
+ */
+export const WaitHookErrorCode = z.enum(['WaitHookNotFound', 'InvalidSignature', 'InvalidPayload']);
+export type WaitHookErrorCode = z.infer<typeof WaitHookErrorCode>;

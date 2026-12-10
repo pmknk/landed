@@ -2,9 +2,9 @@ import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common
 import { GetCurrentSession } from '@landed/identity';
 import type { Clock, IdGenerator } from '@landed/kernel';
 import { ListAgents, ListBlocks, ListSkills } from '@landed/library';
-import { GetPipeline } from '@landed/pipeline';
+import { GetPipeline, GetWaitHookSecret } from '@landed/pipeline';
 import { GetProject } from '@landed/project';
-import { ListWorkers } from '@landed/worker';
+import { GetWorkerStatus, ListWorkers } from '@landed/worker';
 import {
     ActOnInboxItem,
     ActOnTicket,
@@ -24,8 +24,13 @@ import {
     StartChildRun,
     StopChildRun,
     DrizzleTestRunRepository,
+    RUN_WAIT_HOOKS,
     RUN_WORKERS,
+    ReceiveWaitHook,
     TEST_RUN_REPOSITORY,
+    WaitHooksAcl,
+    WakeWaitingTickets,
+    type WaitHooks,
     WorkerStatusAcl,
     type Workers,
     DrizzleInboxRepository,
@@ -77,7 +82,9 @@ import { TasksController } from './http/tasks.controller';
 import { TestRunsController } from './http/test-runs.controller';
 import { WriteHelpController } from './http/write-help.controller';
 import { TicketsController } from './http/tickets.controller';
+import { WaitHooksController } from './http/wait-hooks.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
+import { WaitScheduler } from './wait-scheduler';
 import { LostJobSweeper } from './lost-job-sweeper';
 
 /** The engine's own dependencies, which every use case that moves a ticket takes. */
@@ -90,12 +97,14 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
  * and the worker job protocol for workers (authenticated by worker's `WorkerTokenGuard`). A
  * ticket reads its project through project's public API, its pipeline through pipeline's,
  * its library items through library's, and people's names through identity's. Lost jobs are
- * swept once a minute.
+ * swept once a minute; waiting tickets are woken every two seconds, and a Wait block's public
+ * webhook moves the tickets waiting on it.
  */
 @Module({
     imports: [IdentityModule, WorkerModule, LibraryModule, ProjectModule, PipelineModule],
     controllers: [
         TicketsController,
+        WaitHooksController,
         TasksController,
         InboxController,
         TestRunsController,
@@ -131,8 +140,14 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_WORKERS,
-            inject: [ListWorkers],
-            useFactory: (list: ListWorkers) => new WorkerStatusAcl(list),
+            inject: [ListWorkers, GetWorkerStatus],
+            useFactory: (list: ListWorkers, status: GetWorkerStatus) =>
+                new WorkerStatusAcl(list, status),
+        },
+        {
+            provide: RUN_WAIT_HOOKS,
+            inject: [GetWaitHookSecret],
+            useFactory: (getSecret: GetWaitHookSecret) => new WaitHooksAcl(getSecret),
         },
         {
             provide: RUN_PROJECTS,
@@ -395,7 +410,30 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
             inject: [JOB_REPOSITORY],
             useFactory: (jobs: JobRepository) => new GetJobState({ jobs }),
         },
+        {
+            provide: WakeWaitingTickets,
+            inject: [...ENGINE, TICKET_REPOSITORY, RUN_WORKERS],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                tickets: TicketRepository,
+                workers: Workers,
+            ) => new WakeWaitingTickets({ ...engineOf(transaction, clock, ids), tickets, workers }),
+        },
+        {
+            provide: ReceiveWaitHook,
+            inject: [...ENGINE, TICKET_REPOSITORY, RUN_WAIT_HOOKS],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                tickets: TicketRepository,
+                hooks: WaitHooks,
+            ) => new ReceiveWaitHook({ ...engineOf(transaction, clock, ids), tickets, hooks }),
+        },
         LostJobSweeper,
+        WaitScheduler,
     ],
 })
 export class RunModule implements NestModule {
