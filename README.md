@@ -35,15 +35,23 @@ Connect this machine to a workspace (the token comes from the web app's "Connect
 npm run landed -- worker --token landed_wk_… --host http://localhost:4200
 ```
 
-A project has one or more git repositories on its worker, one of them primary. The worker keeps
-each ticket's work in its own folder, with a worktree of every repository on the ticket's branch:
+A project is a process: a name, a ticket prefix, a pipeline and ticket types. It may name
+default repositories (the first is primary), or none for work without code (QA, support, ops).
+Repositories belong to the workspace (the Repositories page): each has a key, a main branch and
+the folder it is cloned in on each worker. A step that needs a repository runs on a worker that
+has it; a ticket stays on the worker of its first such step. Steps without repositories (an
+HTTP block, an agent with "None") run on any online worker that has the secrets they read.
+
+The worker keeps each ticket's work in its own folder, with a worktree of each repository a step
+used, on the ticket's branch:
 
 ```text
 ~/.landed/                 # or LANDED_HOME
 └── tickets/
     ├── WEB-12/            # $LANDED_TICKET_DIR for the ticket's script blocks
     │   ├── api/           # worktree of the repository keyed "api", branch landed/WEB-12
-    │   └── web/           # $LANDED_REPO_WEB
+    │   ├── web/           # $LANDED_REPO_WEB
+    │   └── _work/         # where a step without repositories runs
     └── test-<id>/         # a test run's worktrees, removed with their branches afterwards
 ```
 

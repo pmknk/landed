@@ -9,16 +9,33 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
 - `apps/web`: React + Vite app. `src/main.tsx` mounts `src/app.tsx`.
 - `apps/cli`: the `landed` command. `landed worker --token … --host …` (or `LANDED_TOKEN`,
   `LANDED_HOST`, `LANDED_API`) connects this machine to a workspace: says hello, sends
-  heartbeats and runs its jobs one at a time (`src/jobs`: a ticket folder
-  `<landed home>/tickets/<KEY>-<n>/` with a git worktree per project repository in
-  `<repoKey>/` on branch `landed/<KEY>-<n>`, test runs in `tickets/test-<id>/`, removed after;
-  `<landed home>` is `~/.landed` or `LANDED_HOME`; agents with `claude -p`, HTTP and script
-  blocks; "Choose folder" opens this machine's folder dialog: osascript, zenity/kdialog or
-  PowerShell; "Help me write" (`write` jobs) runs one `claude -p` with no tools, or read-only
-  Read/Grep/Glob in the project's primary repository folder) until
-  SIGINT/SIGTERM. `landed secret set|list|unset` keeps the worker's secrets in
-  `~/.config/landed/secrets.json`; `landed mcp-tools` is the MCP server `claude` starts for an
-  agent's block tools and `ask_person`. Run it from a checkout with `npm run landed -- worker …`.
+  heartbeats (each with the names of its secrets, never their values, and whether `gh` is
+  signed in) and runs its jobs one at a time (`src/jobs`: a ticket folder
+  `<landed home>/tickets/<KEY>-<n>/`, made by the first job; a git worktree of a repository in
+  `<repoKey>/` on branch `landed/<KEY>-<n>` is made only when a job first needs that
+  repository; a job with no repository runs in `_work/`; test runs in `tickets/test-<id>/`,
+  removed after; `<landed home>` is `~/.landed` or `LANDED_HOME`; agents with `claude -p`,
+  HTTP and script blocks; "Choose folder" opens this machine's folder dialog: osascript,
+  zenity/kdialog or PowerShell, and reads the folder's `origin`; "Help me write" (`write`
+  jobs) runs one `claude -p` with no tools, or read-only Read/Grep/Glob in the primary
+  repository's folder) until SIGINT/SIGTERM. `landed secret set|list|unset` keeps the
+  worker's secrets in `~/.config/landed/secrets.json`; `landed mcp-tools` is the MCP server
+  `claude` starts for an agent's block tools and `ask_person`. Run it from a checkout with
+  `npm run landed -- worker …`.
+- Projects and repositories: a project is a process (name, ticket prefix, pipeline, ticket
+  types) with an optional ordered list of default repositories (`repository_ids`, the first
+  primary; none is fine for work without code). Repositories are workspace resources
+  (`packages/api/project`, `/repositories` in the web app): a key, a name, a main branch, an
+  optional remote URL and a folder per worker (`locations`). Pipeline and flow blocks refer to
+  them by key; an agent or script block picks its repositories with `repos` (project
+  defaults, specific, from the ticket, from data `@ref`, or none).
+- Job claiming (`packages/api/run/src/application/worker-jobs/claim-job.use-case.ts`): a job
+  records its `needs` (repository keys, secret names, GitHub). A worker may claim a job for it
+  (a test run, a write-help or pick-folder job, or a job of a ticket pinned to it) or a job for
+  no worker whose needs it has. A ticket is pinned to the worker of its first job that needs a
+  repository; until then such a job goes first to the oldest suitable online worker that also
+  has all of the ticket's repositories. A pinned ticket's job whose repository has no folder on
+  its worker fails with a message that names both.
 - Pushing is never implicit. Only the built-in **Push & PR** block (`push` jobs,
   `apps/cli/src/jobs/push.ts`) pushes: it commits what is uncommitted as `<KEY>-<n>: <title>`,
   runs `git push <remote> landed/<KEY>-<n>:landed/<KEY>-<n>` (never forced, never another
@@ -32,8 +49,8 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   `POST /api/hooks/wait/<token>` (`X-Landed-Signature: sha256=<HMAC of the body>`, secret in
   pipeline's `wait_hooks`). CI and webhook waits time out.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
-- `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`), wired in
-  `apps/api/src/modules`.
+- `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
+  `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.
 - Root config: `nx.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.prettierrc`.
 
 Build, serve and lint targets are inferred by the Nx plugins in `nx.json` (webpack for api, cli and
