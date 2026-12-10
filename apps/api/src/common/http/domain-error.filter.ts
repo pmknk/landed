@@ -1,14 +1,19 @@
 import { Catch, HttpStatus, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
-import { AuthErrorCode, WorkerErrorCode, WorkspaceErrorCode } from '@landed/contracts';
+import {
+    AuthErrorCode,
+    LibraryErrorCode,
+    WorkerErrorCode,
+    WorkspaceErrorCode,
+} from '@landed/contracts';
 import { SignInThrottled } from '@landed/identity';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
 
 /**
- * The codes the API answers outside `AuthErrorCode`, `WorkspaceErrorCode` and
- * `WorkerErrorCode`: the web shows its generic error for them.
+ * The codes the API answers outside `AuthErrorCode`, `WorkspaceErrorCode`, `WorkerErrorCode`
+ * and `LibraryErrorCode`: the web shows its generic error for them.
  */
 export const GenericErrorCode = {
     Conflict: 'Conflict',
@@ -19,7 +24,12 @@ export type GenericErrorCode = (typeof GenericErrorCode)[keyof typeof GenericErr
 /** How the API answers one domain error: its status and, unless the body is empty, its code. */
 interface DomainErrorAnswer {
     readonly status: HttpStatus;
-    readonly code?: AuthErrorCode | WorkspaceErrorCode | WorkerErrorCode | GenericErrorCode;
+    readonly code?:
+        | AuthErrorCode
+        | WorkspaceErrorCode
+        | WorkerErrorCode
+        | LibraryErrorCode
+        | GenericErrorCode;
 }
 
 /**
@@ -76,6 +86,21 @@ export const DOMAIN_ERROR_ANSWERS = {
     InvalidWorkerToken: {
         status: HttpStatus.UNAUTHORIZED,
         code: WorkerErrorCode.enum.InvalidWorkerToken,
+    },
+    // An agent or a skill the workspace does not have, or a caller who is not its member.
+    AgentNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.AgentNotFound },
+    SkillNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.SkillNotFound },
+    // A Member asked to change an agent or a skill: only an Owner or an Admin may.
+    NotAllowedToEditLibrary: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkspaceErrorCode.enum.NotAllowedForRole,
+    },
+    // Another skill of the workspace has the folder name.
+    SkillFolderTaken: { status: HttpStatus.CONFLICT, code: LibraryErrorCode.enum.SkillFolderTaken },
+    // An agent that lists a skill the workspace does not have.
+    UnknownSkill: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.UnknownSkill,
     },
     // A save that lost a race the use case did not settle itself: the client may retry.
     ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },

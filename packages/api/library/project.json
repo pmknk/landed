@@ -1,0 +1,13 @@
+{
+    "name": "library-context",
+    "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+    "sourceRoot": "packages/api/library/src",
+    "projectType": "library",
+    "tags": ["type:context", "context:library"],
+    "targets": {
+        "lint": {},
+        "typecheck": {
+            "options": { "command": "tsc -p tsconfig.lib.json --noEmit" }
+        }
+    }
+}

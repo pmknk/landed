@@ -17,7 +17,7 @@ import { Pool } from 'pg';
  * when it is scaffolded; until its first migration exists it is skipped, since drizzle's
  * migrator refuses a folder without a journal.
  */
-const CONTEXTS = ['identity', 'workspace', 'worker'];
+const CONTEXTS = ['identity', 'workspace', 'worker', 'library'];
 
 /** The advisory lock key every run of this command takes on the database. */
 const MIGRATION_LOCK = 'landed:db:migrate';

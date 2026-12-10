@@ -1,0 +1,125 @@
+import type { Clock } from '@landed/kernel';
+import type { AgentSettings, AgentTemplate } from '@landed/contracts';
+
+/** Everything an agent holds, as it is stored. */
+interface AgentState {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly settings: AgentSettings;
+    readonly template: AgentTemplate | null;
+    readonly version: number;
+    readonly createdAt: Date;
+    readonly updatedAt: Date;
+}
+
+/** A deep copy, so no caller can change an agent's lists behind its back. */
+function copyOf(settings: AgentSettings): AgentSettings {
+    return {
+        ...settings,
+        commands: [...settings.commands],
+        sites: [...settings.sites],
+        tools: [...settings.tools],
+        skillIds: [...settings.skillIds],
+    };
+}
+
+/** Each entry once, in the order first given. */
+const unique = (values: readonly string[]): string[] => [...new Set(values)];
+
+/** The settings as kept: the lists without repeats. */
+function normalized(settings: AgentSettings): AgentSettings {
+    return {
+        ...copyOf(settings),
+        commands: unique(settings.commands),
+        sites: unique(settings.sites),
+        tools: unique(settings.tools),
+        skillIds: unique(settings.skillIds),
+    };
+}
+
+/**
+ * A role a pipeline step runs: its instructions, model, what it can use on the worker, its
+ * skills and limits. Its settings are checked by the contract's schema before they reach it.
+ * Every save makes a new version; an agent copied from a Landed agent keeps its template.
+ */
+export class Agent {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly template: AgentTemplate | null;
+    private _settings: AgentSettings;
+    private _version: number;
+    private readonly createdAtMs: number;
+    private updatedAtMs: number;
+
+    private constructor(state: AgentState) {
+        this.id = state.id;
+        this.workspaceId = state.workspaceId;
+        this.template = state.template;
+        this._settings = copyOf(state.settings);
+        this._version = state.version;
+        this.createdAtMs = state.createdAt.getTime();
+        this.updatedAtMs = state.updatedAt.getTime();
+    }
+
+    /** A new agent of the workspace, at version 1. */
+    static create(props: {
+        id: string;
+        workspaceId: string;
+        settings: AgentSettings;
+        template: AgentTemplate | null;
+        clock: Clock;
+    }): Agent {
+        const now = props.clock.now();
+        return new Agent({
+            id: props.id,
+            workspaceId: props.workspaceId,
+            settings: normalized(props.settings),
+            template: props.template,
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+        });
+    }
+
+    /** An agent as it was stored; for repositories only, so no rule is checked. */
+    static restore(state: AgentState): Agent {
+        return new Agent(state);
+    }
+
+    get settings(): AgentSettings {
+        return copyOf(this._settings);
+    }
+
+    get version(): number {
+        return this._version;
+    }
+
+    get createdAt(): Date {
+        return new Date(this.createdAtMs);
+    }
+
+    get updatedAt(): Date {
+        return new Date(this.updatedAtMs);
+    }
+
+    /** New settings, as the next version. */
+    update(settings: AgentSettings, clock: Clock): void {
+        this._settings = normalized(settings);
+        this._version += 1;
+        this.updatedAtMs = clock.now().getTime();
+    }
+
+    /** Whether it lists the skill. */
+    usesSkill(skillId: string): boolean {
+        return this._settings.skillIds.includes(skillId);
+    }
+
+    /** The skill was deleted: the agent stops listing it, as the next version. */
+    dropSkill(skillId: string, clock: Clock): void {
+        if (!this.usesSkill(skillId)) return;
+        this.update(
+            { ...this._settings, skillIds: this._settings.skillIds.filter((id) => id !== skillId) },
+            clock,
+        );
+    }
+}

@@ -3,12 +3,20 @@ import { CommonModule } from './common/common.module';
 import { ConfigModule } from './common/config/config.module';
 import { HealthController } from './health/health.controller';
 import { IdentityModule } from './modules/identity/identity.module';
+import { LibraryModule } from './modules/library/library.module';
 import { WorkerModule } from './modules/worker/worker.module';
 import { WorkspaceModule } from './modules/workspace/workspace.module';
 
 // Imports common/ and one module per bounded context as they are added (nestjs-conventions).
 @Module({
-    imports: [ConfigModule, CommonModule, IdentityModule, WorkspaceModule, WorkerModule],
+    imports: [
+        ConfigModule,
+        CommonModule,
+        IdentityModule,
+        WorkspaceModule,
+        WorkerModule,
+        LibraryModule,
+    ],
     controllers: [HealthController],
 })
 export class AppModule {}
