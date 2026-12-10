@@ -200,7 +200,9 @@
         "keyFromFolder": "Gets a key for conditions and scripts from its folder's name.",
         "keyEdit": "Edit the key {{key}}",
         "keyEditShort": "Edit",
-        "keyDone": "Done"
+        "keyDone": "Done",
+        "expand": "Show {{title}}",
+        "collapse": "Hide {{title}}"
     },
     "chooseFolder": {
         "finder": "Choose in Finder…",

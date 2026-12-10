@@ -9,7 +9,7 @@ import {
 } from '@landed/contracts';
 import { Button, Field, Input } from '@landed/design-system';
 import { useAnnounce } from '@landed/web-shell';
-import { CircleAlert, Plus, Workflow, X } from 'lucide-react';
+import { ChevronRight, CircleAlert, Plus, Workflow, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, type UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -238,6 +238,16 @@ function RepositoryCard({
         folderName(value.folder) ||
         t('repositories.repository', { index: index + 1 });
     const workerName = worker?.name ?? '';
+    const detailsId = useId();
+    // A new repository opens to be filled; a saved one shows as one line until opened.
+    const [open, setOpen] = useState(() => value.folder.trim() === '');
+    const hasError = (['folder', 'name', 'mainBranch', 'key'] as const).some(
+        (name) => repositoryErrorOf(errors, index, name) !== undefined,
+    );
+    // A repository with a problem opens so its message can be seen.
+    useEffect(() => {
+        if (hasError) setOpen(true);
+    }, [hasError]);
 
     /** Fills the folder and its main branch, and the name when it is empty. */
     const fill = (path: string, mainBranch: string | null) => {
@@ -266,8 +276,41 @@ function RepositoryCard({
             className="flex flex-col gap-3 rounded-ctl border border-line bg-background p-3.5"
         >
             <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="-ms-1 size-8 shrink-0 p-0 text-muted-foreground"
+                    aria-expanded={open}
+                    aria-controls={detailsId}
+                    aria-label={t(open ? 'repositories.collapse' : 'repositories.expand', {
+                        title,
+                    })}
+                    onClick={() => setOpen((wasOpen) => !wasOpen)}
+                >
+                    <ChevronRight
+                        aria-hidden="true"
+                        className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+                    />
+                </Button>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-label text-foreground">{title}</span>
+                    <button
+                        type="button"
+                        className="min-w-0 cursor-pointer truncate text-start text-label text-foreground"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        onClick={() => setOpen((wasOpen) => !wasOpen)}
+                    >
+                        {title}
+                    </button>
+                    {!open && value.folder.trim() !== '' && (
+                        <span className="flex min-w-0 gap-1.5 font-mono text-mono-sm text-muted-foreground">
+                            <span className="min-w-0 truncate" title={value.folder}>
+                                {value.folder}
+                            </span>
+                            <span className="shrink-0">· {value.mainBranch}</span>
+                        </span>
+                    )}
                     <RepositoryKey
                         form={form}
                         index={index}
@@ -317,71 +360,73 @@ function RepositoryCard({
                     {t('repositories.usedBy', { nodes })}
                 </span>
             )}
-            <div className="flex flex-col gap-2">
-                <Field
-                    label={t('repositories.folder')}
-                    error={repositoryErrorOf(errors, index, 'folder')}
-                    labelAction={
-                        canEdit ? (
-                            <ChooseFolderButton
-                                workspaceId={workspaceId}
-                                worker={worker}
-                                repositoryLabel={title}
-                                onEnd={onPickEnd}
-                            />
-                        ) : undefined
-                    }
-                >
-                    <Input
-                        type="text"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="font-mono text-mono"
-                        placeholder={t('repositories.folderPlaceholder')}
-                        {...form.register(`repositories.${index}.folder`, {
-                            onChange: (event: { target: { value: string } }) => {
+            <div id={detailsId} hidden={!open} className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2">
+                    <Field
+                        label={t('repositories.folder')}
+                        error={repositoryErrorOf(errors, index, 'folder')}
+                        labelAction={
+                            canEdit ? (
+                                <ChooseFolderButton
+                                    workspaceId={workspaceId}
+                                    worker={worker}
+                                    repositoryLabel={title}
+                                    onEnd={onPickEnd}
+                                />
+                            ) : undefined
+                        }
+                    >
+                        <Input
+                            type="text"
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="font-mono text-mono"
+                            placeholder={t('repositories.folderPlaceholder')}
+                            {...form.register(`repositories.${index}.folder`, {
+                                onChange: (event: { target: { value: string } }) => {
+                                    setNotice(null);
+                                    onFolder(event.target.value);
+                                },
+                            })}
+                        />
+                    </Field>
+                    {notice !== null && (
+                        <PickNoticeLine
+                            notice={notice}
+                            workerName={workerName}
+                            onUseRoot={(root, mainBranch) => {
                                 setNotice(null);
-                                onFolder(event.target.value);
-                            },
-                        })}
-                    />
-                </Field>
-                {notice !== null && (
-                    <PickNoticeLine
-                        notice={notice}
-                        workerName={workerName}
-                        onUseRoot={(root, mainBranch) => {
-                            setNotice(null);
-                            fill(root, mainBranch);
-                        }}
-                    />
-                )}
-            </div>
-            <div className="grid items-start gap-3 min-[30rem]:grid-cols-2">
-                <Field
-                    label={t('repositories.name')}
-                    error={repositoryErrorOf(errors, index, 'name')}
-                >
-                    <Input
-                        type="text"
-                        autoComplete="off"
-                        maxLength={60}
-                        placeholder={t('repositories.namePlaceholder')}
-                        {...form.register(`repositories.${index}.name`, { onChange })}
-                    />
-                </Field>
-                <Field
-                    label={t('repositories.mainBranch')}
-                    error={repositoryErrorOf(errors, index, 'mainBranch')}
-                >
-                    <Input
-                        type="text"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="font-mono text-mono"
-                        {...form.register(`repositories.${index}.mainBranch`, { onChange })}
-                    />
-                </Field>
+                                fill(root, mainBranch);
+                            }}
+                        />
+                    )}
+                </div>
+                <div className="grid items-start gap-3 min-[30rem]:grid-cols-2">
+                    <Field
+                        label={t('repositories.name')}
+                        error={repositoryErrorOf(errors, index, 'name')}
+                    >
+                        <Input
+                            type="text"
+                            autoComplete="off"
+                            maxLength={60}
+                            placeholder={t('repositories.namePlaceholder')}
+                            {...form.register(`repositories.${index}.name`, { onChange })}
+                        />
+                    </Field>
+                    <Field
+                        label={t('repositories.mainBranch')}
+                        error={repositoryErrorOf(errors, index, 'mainBranch')}
+                    >
+                        <Input
+                            type="text"
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="font-mono text-mono"
+                            {...form.register(`repositories.${index}.mainBranch`, { onChange })}
+                        />
+                    </Field>
+                </div>
             </div>
         </li>
     );
