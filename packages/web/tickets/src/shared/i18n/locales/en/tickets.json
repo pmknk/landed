@@ -86,7 +86,8 @@
         "about": "About this ticket",
         "description": "Ticket",
         "notFound": "This project has no ticket with this number.",
-        "backToTickets": "Back to the tickets"
+        "backToTickets": "Back to the tickets",
+        "costTotal": "cost {{cost}}"
     },
     "details": {
         "heading": "Details",
@@ -159,7 +160,7 @@
         "whatNow": "What now?",
         "retry": "One more try at {{node}}",
         "retryHint": "Runs the block again; agents get their notes from the last run.",
-        "pickOutput": "Pick {{node}}'s output yourself",
+        "pickOutput": "Pick the output of {{node}} yourself",
         "pickOutputHint": "The ticket continues along it, past any limit.",
         "output": "Output",
         "continueTicket": "Continue",

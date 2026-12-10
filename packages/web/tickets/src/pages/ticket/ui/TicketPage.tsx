@@ -114,7 +114,9 @@ function TicketView({
                                   })
                                 : null,
                             ticket.costUsd > 0
-                                ? t('ticket.cost', { cost: usd(ticket.costUsd, i18n.language) })
+                                ? t(ticket.finishedAt ? 'ticket.costTotal' : 'ticket.cost', {
+                                      cost: usd(ticket.costUsd, i18n.language),
+                                  })
                                 : null,
                         ]
                             .filter((part) => part !== null)

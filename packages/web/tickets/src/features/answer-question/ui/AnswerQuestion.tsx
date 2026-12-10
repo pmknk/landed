@@ -127,14 +127,16 @@ export function AnswerQuestion({ workspaceId, item, onAnswered }: AnswerQuestion
                     )}
                 </>
             )}
-            <Field label={fromAgent ? t('answer.ownWords') : t('answer.note')}>
-                <textarea
-                    rows={3}
-                    className={TEXTAREA}
-                    value={text}
-                    onChange={(event) => setText(event.target.value)}
-                />
-            </Field>
+            {(fromAgent || chosen?.fields.length === 0) && (
+                <Field label={fromAgent ? t('answer.ownWords') : t('answer.note')}>
+                    <textarea
+                        rows={3}
+                        className={TEXTAREA}
+                        value={text}
+                        onChange={(event) => setText(event.target.value)}
+                    />
+                </Field>
+            )}
             {problem !== null && (
                 <p role="alert" className="text-small text-err-text">
                     {problem}
