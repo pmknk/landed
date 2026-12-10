@@ -13,7 +13,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@landed/design-system';
-import { ChevronDown, GitBranch, LayoutTemplate, Workflow } from 'lucide-react';
+import { ChevronDown, GitBranch, GitPullRequest, LayoutTemplate, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
@@ -21,6 +21,7 @@ import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 const TEMPLATES = [
     { value: 'simple', icon: Workflow },
     { value: 'triage', icon: GitBranch },
+    { value: 'codeCi', icon: GitPullRequest },
 ] as const satisfies readonly { readonly value: StarterPipeline; readonly icon: unknown }[];
 
 export interface TemplateMenuProps {
@@ -31,7 +32,8 @@ export interface TemplateMenuProps {
 
 /**
  * "Start from a template", at the end of the Add toolbar: Simple (Write spec → Write code →
- * Review → Done) or Triage and flows. Picking one replaces the map, unsaved until the person
+ * Review → Done), Triage and flows, or Code + CI (Write code → Push & PR → Wait for CI →
+ * Review, with Fix CI looping back to Push & PR). Picking one replaces the map, unsaved until the person
  * saves; a map with unsaved changes asks first.
  */
 export function TemplateMenu({ dirty, onPick }: TemplateMenuProps) {

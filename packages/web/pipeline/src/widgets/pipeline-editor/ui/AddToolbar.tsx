@@ -12,6 +12,8 @@ export type AddChoice =
     | 'http'
     | 'mcp'
     | 'condition'
+    | 'push'
+    | 'wait'
     | 'subpipeline'
     | 'done'
     | 'output'
@@ -24,6 +26,8 @@ const PIPELINE_ENTRIES: readonly { readonly look: NodeLook; readonly choice: Add
     { look: 'http', choice: 'http' },
     { look: 'tool', choice: 'mcp' },
     { look: 'condition', choice: 'condition' },
+    { look: 'push', choice: 'push' },
+    { look: 'wait', choice: 'wait' },
     { look: 'subPipeline', choice: 'subpipeline' },
     { look: 'done', choice: 'done' },
 ];
@@ -44,9 +48,9 @@ const CHIP =
     'inline-flex h-6.5 items-center gap-1.5 rounded-[7px] border border-line bg-background ps-0.5 pe-2 text-[0.75rem] font-medium whitespace-nowrap transition-colors hover:bg-surface focus-visible:shadow-focus focus-visible:outline-none';
 
 /**
- * "Add": Agent, Person, Script, API, Tool, Condition, Flow and Done; then "From Blocks", and
+ * "Add": Agent, Person, Script, API, Tool, Condition, Push & PR, Wait, Flow and Done; then "From Blocks", and
  * `end` at the far end (a project's map: "Start from a template"). On a flow's map, Output
- * takes Done's place.
+ * takes Done's place, and Push & PR and Wait are not offered (a flow runs as a tool too).
  */
 export function AddToolbar({
     onAdd,

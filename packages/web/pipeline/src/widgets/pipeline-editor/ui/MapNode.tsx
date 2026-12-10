@@ -495,6 +495,8 @@ function Card({
                     )}
                 </span>
             </div>
+            {(node.kind === PipelineNodeKind.enum.push ||
+                node.kind === PipelineNodeKind.enum.wait) && <BuiltInSummary node={node} />}
             {node.kind === PipelineNodeKind.enum.agent && <Calls node={node} />}
             {node.kind === PipelineNodeKind.enum.agent && <AgentSummary node={node} />}
             {node.kind === PipelineNodeKind.enum.block && block?.kind === 'subpipeline' && (
@@ -567,6 +569,10 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
                       : t(`kind.${block.kind}`);
     } else if (node.kind === PipelineNodeKind.enum.condition) {
         text = t('kind.condition');
+    } else if (node.kind === PipelineNodeKind.enum.push) {
+        text = t('map.pushEyebrow', { remote: node.remote });
+    } else if (node.kind === PipelineNodeKind.enum.wait) {
+        text = t(`map.waitEyebrow.${node.mode}`);
     }
     return (
         <span
@@ -576,6 +582,43 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
         >
             {text}
         </span>
+    );
+}
+
+/** Whole minutes, or minutes with one decimal. */
+const minutesOf = (seconds: number): number => Math.round((seconds / 60) * 10) / 10;
+
+/**
+ * What a Push & PR block pushes and whether it opens a pull request; what a Wait block waits
+ * for and how long.
+ */
+function BuiltInSummary({
+    node,
+}: {
+    readonly node: Extract<PipelineNode, { kind: 'push' | 'wait' }>;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    let text: string;
+    if (node.kind === PipelineNodeKind.enum.push) {
+        const which = t(`map.pushRepos.${node.repositories}`, {
+            count: node.repositoryKeys.length,
+        });
+        text = `${which} · ${
+            node.openPr ? t(node.draft ? 'map.pushDraftPr' : 'map.pushPr') : t('map.pushNoPr')
+        }`;
+    } else if (node.mode === 'timer') {
+        text = t('map.waitTimer', { minutes: minutesOf(node.timerSeconds) });
+    } else {
+        const timeout = t('map.waitTimeout', { minutes: minutesOf(node.timeoutSeconds) });
+        text =
+            node.mode === 'ci'
+                ? `${t('map.waitPoll', { seconds: node.pollSeconds })} · ${timeout}`
+                : `${node.matchPath} · ${timeout}`;
+    }
+    return (
+        <div className="px-3 pb-2">
+            <span className="block truncate text-[0.6875rem] text-muted-foreground">{text}</span>
+        </div>
     );
 }
 

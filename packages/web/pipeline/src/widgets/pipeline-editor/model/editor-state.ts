@@ -10,6 +10,7 @@ import {
     PipelineNodeKind,
     loopEdgeIds,
     nodeTitle,
+    waitOutputs,
     type AgentNode,
     type Block,
     type ConditionBranch,
@@ -24,6 +25,7 @@ import {
     type PipelineOutput,
     type PipelinePosition,
     type ReturnMode,
+    type WaitNode,
 } from '@landed/contracts';
 import type { Node, NodeChangeset } from '@xyflow/react';
 
@@ -298,6 +300,32 @@ export function setBranches(
     const updated = updateNode(state, nodeId, (node) =>
         node.kind === PipelineNodeKind.enum.condition ? { ...node, branches: [...branches] } : node,
     );
+    const edges = updated.graph.edges.flatMap((edge) => {
+        if (edge.source !== nodeId) return [edge];
+        const key = renamed.get(edge.sourceOutput) ?? edge.sourceOutput;
+        if (!keys.has(key)) return [];
+        return [{ ...edge, sourceOutput: key, id: edgeIdOf(nodeId, key) }];
+    });
+    return { ...updated, graph: withLoopMaxes({ ...updated.graph, edges }) };
+}
+
+/**
+ * Changes a Wait block: its mode, or its webhook outputs (`renamed` carries a renamed output's
+ * wire). The wires of outputs it no longer has are removed.
+ */
+export function setWait(
+    state: EditorState,
+    nodeId: string,
+    update: (node: WaitNode) => WaitNode,
+    renamed: ReadonlyMap<string, string> = new Map(),
+): EditorState {
+    let keys = new Set<string>();
+    const updated = updateNode(state, nodeId, (node) => {
+        if (node.kind !== PipelineNodeKind.enum.wait) return node;
+        const changed = update(node);
+        keys = new Set(waitOutputs(changed).map(({ key }) => key));
+        return changed;
+    });
     const edges = updated.graph.edges.flatMap((edge) => {
         if (edge.source !== nodeId) return [edge];
         const key = renamed.get(edge.sourceOutput) ?? edge.sourceOutput;

@@ -13,6 +13,9 @@ import {
     emptyPipelineGraph,
     loopEdgeIds,
     triagePipelineGraph,
+    codeCiPipelineGraph,
+    newPushNode,
+    newWaitNode,
     nodeOutputs,
     pipelineProblems,
     type Agent,
@@ -76,6 +79,7 @@ import {
     newDoneNode,
     newOutputNode,
     newLibraryBlockNode,
+    newNodeId,
     newPersonNode,
     pickFlow,
     removeNode,
@@ -83,6 +87,7 @@ import {
     setLoopMax,
     setReturnMode,
     setBranches,
+    setWait,
     setOutputs,
     updateNode,
     wireOutput,
@@ -98,6 +103,7 @@ import { type MapWire } from './MapEdge';
 import { MapCanvas } from './MapCanvas';
 import { openWidthOf } from './MapNode';
 import { shiftsFor, type OpenBlock, type Shift } from './open-shifts';
+import type { WaitHookPlace } from './WaitSettings';
 import { TemplateMenu } from './TemplateMenu';
 import { wiresOf } from './wires';
 
@@ -147,9 +153,11 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
                     graph={
                         template === 'triage'
                             ? triagePipelineGraph(agents.data.agents)
-                            : template === 'simple'
-                              ? defaultPipelineGraph(agents.data.agents)
-                              : (pipeline.data.graph ?? emptyPipelineGraph())
+                            : template === 'codeCi'
+                              ? codeCiPipelineGraph(agents.data.agents)
+                              : template === 'simple'
+                                ? defaultPipelineGraph(agents.data.agents)
+                                : (pipeline.data.graph ?? emptyPipelineGraph())
                     }
                     fromTemplate={template !== null}
                     onTemplate={setTemplate}
@@ -237,6 +245,7 @@ function LoadedPipeline({
             repositories={repositories}
             readOnly={!canEdit}
             writeHelp={{ workspaceId, preferredWorkerId: workerId }}
+            waitHooks={{ workspaceId, projectId }}
             startDirty={fromTemplate}
             toolbarEnd={({ dirty }) => (
                 <TemplateMenu
@@ -344,6 +353,8 @@ export interface MapEditorProps {
     readonly startDirty?: boolean;
     /** Where "Help me write" on the blocks' text fields runs; without it, it is not offered. */
     readonly writeHelp?: WriteHelpPlace;
+    /** Where a Wait block's webhook is made: the project; unset on a flow's map. */
+    readonly waitHooks?: WaitHookPlace;
     /** What the Add toolbar ends with, e.g. "Start from a template". */
     readonly toolbarEnd?: (state: { readonly dirty: boolean }) => ReactNode;
 }
@@ -370,6 +381,7 @@ export function MapEditor({
     startDirty = false,
     toolbarEnd,
     writeHelp,
+    waitHooks,
 }: MapEditorProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const announce = useAnnounce();
@@ -672,9 +684,13 @@ export function MapEditor({
                   ? newPersonNode({ position, title: uniqueTitleOf(t('toolbar.person')) })
                   : choice === 'condition'
                     ? newConditionNode({ position, title: uniqueTitleOf(t('toolbar.condition')) })
-                    : choice === 'output'
-                      ? newOutputNode(position, subOutputs?.[0]?.key ?? 'done')
-                      : newDoneNode(position);
+                    : choice === 'push'
+                      ? newPushNode(newNodeId('push'), position, uniqueTitleOf(t('toolbar.push')))
+                      : choice === 'wait'
+                        ? newWaitNode(newNodeId('wait'), position, uniqueTitleOf(t('toolbar.wait')))
+                        : choice === 'output'
+                          ? newOutputNode(position, subOutputs?.[0]?.key ?? 'done')
+                          : newDoneNode(position);
         change((current) => addNode(current, node));
         announce(t('added', { name: labelOf(node) }));
     };
@@ -830,6 +846,7 @@ export function MapEditor({
                                 blocks={blocks}
                                 repositories={repositories}
                                 writeHelp={writeHelp}
+                                waitHooks={waitHooks}
                                 outputs={outputsOf(selected)}
                                 outputsOf={outputsOf}
                                 loops={loops}
@@ -865,6 +882,11 @@ export function MapEditor({
                                 onBranches={(branches, renamed) =>
                                     change((current) =>
                                         setBranches(current, selected.id, branches, renamed),
+                                    )
+                                }
+                                onWait={(update, renamed) =>
+                                    change((current) =>
+                                        setWait(current, selected.id, update, renamed),
                                     )
                                 }
                                 onRemove={() => {

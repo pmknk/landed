@@ -48,8 +48,10 @@ import { keyOf, uniqueKey } from '../model/editor-state';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
+import { PushSettings } from './PushSettings';
 import { AgentRepositoriesField, RunInRepositoryField } from './RepositoryFields';
 import { TEXTAREA } from './text-styles';
+import { WaitSettings, type WaitChange, type WaitHookPlace } from './WaitSettings';
 
 export interface InspectorProps {
     readonly node: PipelineNode;
@@ -86,6 +88,10 @@ export interface InspectorProps {
     readonly repositories?: readonly ProjectRepository[];
     /** Where "Help me write" runs: the workspace, and the project's worker first. */
     readonly writeHelp?: WriteHelpPlace;
+    /** Where a Wait block's webhook is made: the map's project; undefined on a flow's map. */
+    readonly waitHooks?: WaitHookPlace;
+    /** Changes a Wait block, keeping the wires of the outputs it still has. */
+    readonly onWait?: WaitChange;
 }
 
 /** Where "Help me write" on a map's text fields runs. */
@@ -283,6 +289,26 @@ export function Inspector(props: InspectorProps) {
                     branches={node.branches}
                     readOnly={readOnly}
                     onBranches={props.onBranches}
+                />
+            )}
+            {node.kind === PipelineNodeKind.enum.push && (
+                <PushSettings
+                    node={node}
+                    repositories={props.repositories}
+                    readOnly={readOnly}
+                    onChange={(update) =>
+                        onChange((one) =>
+                            one.kind === PipelineNodeKind.enum.push ? update(one) : one,
+                        )
+                    }
+                />
+            )}
+            {node.kind === PipelineNodeKind.enum.wait && props.onWait && (
+                <WaitSettings
+                    node={node}
+                    readOnly={readOnly}
+                    place={props.waitHooks}
+                    onWait={props.onWait}
                 />
             )}
             {node.kind === PipelineNodeKind.enum.done && (

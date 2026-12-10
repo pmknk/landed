@@ -55,7 +55,10 @@
         "flowCycle": "{{node}} holds this flow itself, directly or through another flow. A flow can't hold itself.",
         "flowTooDeep": "{{node}}: flows nest one level only — the main map holds flows, and a flow holds flows that hold none.",
         "duplicateBranch": "{{node}}: two outputs are called {{output}}, or one is called Other. Give each output its own name.",
-        "unknownRepository": "{{node}} uses the repository {{ref}}, which the project doesn't have."
+        "unknownRepository": "{{node}} uses the repository {{ref}}, which the project doesn't have.",
+        "waitNeedsPush": "{{node}} waits for CI on what a Push & PR block pushed, but no Push & PR block comes before it.",
+        "waitHook": "{{node}}: make its webhook URL, and check its JSONPaths and conditions.",
+        "pushNoRepositories": "{{node}}: pick at least one repository to push."
     },
     "map": {
         "label": "Pipeline map",
@@ -85,7 +88,9 @@
             "block": "Block {{name}}",
             "condition": "Condition {{name}}",
             "input": "{{name}}: where the flow starts",
-            "output": "{{name}}: the flow finishes"
+            "output": "{{name}}: the flow finishes",
+            "push": "Push & PR block {{name}}",
+            "wait": "Wait block {{name}}"
         },
         "summaryTools_one": "{{count}} tool",
         "summaryTools_other": "{{count}} tools",
@@ -113,7 +118,25 @@
             "jira": "Ticket from Jira"
         },
         "soon": "Soon",
-        "emptyHint": "Add the first block from the toolbar and connect it to When"
+        "emptyHint": "Add the first block from the toolbar and connect it to When",
+        "pushEyebrow": "Push & PR · {{remote}}",
+        "waitEyebrow": {
+            "ci": "Wait · CI",
+            "webhook": "Wait · Webhook",
+            "timer": "Wait · Timer"
+        },
+        "pushRepos": {
+            "changed": "Changed repositories",
+            "all": "All repositories",
+            "picked_one": "{{count}} repository",
+            "picked_other": "{{count}} repositories"
+        },
+        "pushDraftPr": "draft PR",
+        "pushPr": "PR",
+        "pushNoPr": "no PR",
+        "waitTimer": "waits {{minutes}} min",
+        "waitTimeout": "times out after {{minutes}} min",
+        "waitPoll": "checks every {{seconds}} s"
     },
     "kind": {
         "person": "Person",
@@ -121,7 +144,9 @@
         "http": "API",
         "script": "Script",
         "mcp": "Tool",
-        "subpipeline": "Flow"
+        "subpipeline": "Flow",
+        "push": "Push & PR",
+        "wait": "Wait"
     },
     "model": {
         "opus": "Opus",
@@ -138,6 +163,8 @@
         "http": "API",
         "tool": "Tool",
         "condition": "Condition",
+        "push": "Push & PR",
+        "wait": "Wait",
         "subPipeline": "Flow",
         "done": "Done",
         "start": "When",
@@ -195,7 +222,9 @@
             "mcp": "Tool block",
             "subpipeline": "Flow",
             "input": "Input",
-            "output": "Output"
+            "output": "Output",
+            "push": "Push & PR",
+            "wait": "Wait"
         },
         "close": "Close the block's settings",
         "title": "Title",
@@ -297,6 +326,67 @@
             "key": "Repository key",
             "text": "Where the script runs. $LANDED_TICKET_DIR and $LANDED_REPO_<KEY> point at every repository.",
             "flowText": "A flow runs in any project: a key the ticket's project doesn't have fails the job."
+        },
+        "push": {
+            "text": "Commits what is uncommitted, then pushes the ticket's branch landed/<KEY>-<n> and nothing else. It never force-pushes: if the remote branch has other commits, it fails.",
+            "repositories": "Repositories",
+            "repositoriesOption": {
+                "changed": "Changed repositories",
+                "all": "All repositories",
+                "picked": "Pick repositories"
+            },
+            "picked": "Repositories to push",
+            "remote": "Remote",
+            "remoteText": "The git remote it pushes to, as named in each repository.",
+            "openPr": "Open a pull request",
+            "draft": "As a draft",
+            "prTitle": "Pull request title",
+            "prBase": "Into each repository's main branch. @refs are filled in.",
+            "prBody": "Pull request description",
+            "tokenSecret": "GitHub token secret",
+            "tokenSecretText": "Used only when gh isn't installed or signed in on the worker: the worker secret with a GitHub token."
+        },
+        "wait": {
+            "mode": "Wait for",
+            "modes": {
+                "ci": "CI",
+                "webhook": "Webhook",
+                "timer": "Timer"
+            },
+            "modeText": {
+                "ci": "Waits for the GitHub Actions runs on the commits a Push & PR block pushed. Landed checks with a short job on the worker; nothing runs in between.",
+                "webhook": "Waits for a signed call to this block's URL that names the ticket, e.g. from a CI step.",
+                "timer": "Waits some time, then goes on with Done."
+            },
+            "workflows": "Workflows",
+            "workflowsText": "Their names, separated by commas. Leave empty to wait for every run on the commit.",
+            "allWorkflows": "All workflows",
+            "poll": "Check every (seconds)",
+            "pollText": "At least 10 seconds.",
+            "tokenSecretText": "Used only when gh isn't installed or signed in on the worker.",
+            "timeout": "Time out after (minutes)",
+            "timeoutText": "Then it goes on with Timed out.",
+            "timer": "Wait (minutes)",
+            "hook": "Webhook URL",
+            "noHook": "No URL yet. Make one, then save the pipeline.",
+            "makeHook": "Make URL",
+            "regenerate": "Make a new URL",
+            "showSecret": "Show secret",
+            "copyUrl": "Copy URL",
+            "copySecret": "Copy secret",
+            "hookFailed": "Couldn't reach Landed for the webhook. Try again.",
+            "signText": "Sign each call: {{header}}: sha256=<HMAC-SHA256 of the body with the secret>.",
+            "saveText": "Save the pipeline to use this URL. The old URL stops working.",
+            "reachable": "CI must be able to reach Landed at this address. GitHub can't reach localhost: use an address on the internet, or a tunnel.",
+            "matchPath": "Ticket in payload",
+            "matchPathText": "The JSONPath whose value is the ticket's branch (landed/WEB-12) or key.",
+            "branches": "Outputs",
+            "branchesText": "The first output whose condition holds is taken, e.g. $.conclusion == \"success\". Failed when none holds.",
+            "fields": "Fields",
+            "fieldsText": "Read from the payload and handed on with every output, with the whole payload.",
+            "fieldName": "Field {{index}} name",
+            "fieldPath": "Field {{index}} JSONPath",
+            "removeField": "Remove field {{index}}"
         }
     },
     "usedIn": {
@@ -403,6 +493,8 @@
         "simpleText": "Write spec → Write code → Review → Done.",
         "triage": "Triage and flows",
         "triageText": "A condition on the ticket's type sends Bugs and Features to their own flows; anything else goes to a Triage agent.",
+        "codeCi": "Code + CI",
+        "codeCiText": "Write code → Push & PR → Wait for CI → Review. A failed CI goes to Fix CI and back to Push & PR, up to 3 times.",
         "replaceTitle": "Replace the map with “{{name}}”?",
         "replaceText": "Your unsaved changes to the map are lost. Nothing is saved until you save the pipeline.",
         "replace": "Replace the map",
