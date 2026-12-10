@@ -13,7 +13,7 @@ import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { useMap } from '../model/map-context';
 import type { MapFlowNode } from '../model/editor-state';
-import { MapAgentOpen, OPEN_AGENT_WIDTH } from './MapAgentOpen';
+import { MapAgentOpen, OPEN_AGENT_WIDTH, openPortLeft } from './MapAgentOpen';
 
 /** A block's card width on the map, in map units. */
 export function cardWidth(node: PipelineNode, outputs: number, open = false): number {
@@ -109,7 +109,9 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
                 <Port
                     key={output.key}
                     output={output}
-                    left={portLeft(index, outputs.length)}
+                    left={
+                        open ? openPortLeft(index, outputs.length) : portLeft(index, outputs.length)
+                    }
                     wired={wired.has(output.key)}
                     showStops={node.kind !== PipelineNodeKind.enum.start}
                     connectable={!map.readOnly}

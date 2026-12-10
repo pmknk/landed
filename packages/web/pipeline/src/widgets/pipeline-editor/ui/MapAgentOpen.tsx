@@ -18,6 +18,14 @@ import { useMap } from '../model/map-context';
 /** An opened agent block's width on the map, in map units. */
 export const OPEN_AGENT_WIDTH = 820;
 
+/** Where the check card sits across an opened block: its left edge and its width, in map units. */
+const CHECK_LEFT = 2 + 12 + 280 + 16;
+const CHECK_WIDTH = OPEN_AGENT_WIDTH - CHECK_LEFT - 14;
+
+/** Where output `index` of `count` sits on an opened block: under the check card's output. */
+export const openPortLeft = (index: number, count: number): string =>
+    `${CHECK_LEFT + ((index + 0.5) / count) * CHECK_WIDTH}px`;
+
 const SMALL_CAPS = 'text-[0.625rem] font-semibold tracking-[0.06em] uppercase';
 
 /**
@@ -154,7 +162,7 @@ export function MapAgentOpen({
                             <div key={rule.id} className="flex items-center gap-2">
                                 <MilestoneChip
                                     milestone={milestone ?? rule.milestone}
-                                    className="w-36"
+                                    className="w-44"
                                 />
                                 <ArrowRight
                                     aria-hidden="true"
@@ -166,7 +174,7 @@ export function MapAgentOpen({
                     })}
                     {ruleless.map((milestone) => (
                         <div key={milestone.key} className="flex items-center gap-2">
-                            <MilestoneChip milestone={milestone} className="w-36" />
+                            <MilestoneChip milestone={milestone} className="w-44" />
                             <ArrowRight
                                 aria-hidden="true"
                                 className="size-3.5 flex-none text-faint"

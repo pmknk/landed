@@ -202,11 +202,24 @@ export function VersionsPanel<T extends { readonly version: number }>({
     );
 }
 
+/** A value with its objects' keys in one order, as the database may keep them in another. */
+function canonical(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value !== null && typeof value === 'object') {
+        return Object.fromEntries(
+            Object.keys(value)
+                .sort()
+                .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
+        );
+    }
+    return value;
+}
+
 /** A setting's value as text, to compare and show: text as it is, the rest as JSON. */
 function textOf(value: unknown): string {
     if (value === undefined || value === null) return '';
     if (typeof value === 'string') return value;
-    return JSON.stringify(value, null, 2);
+    return JSON.stringify(canonical(value), null, 2);
 }
 
 /**
@@ -225,7 +238,7 @@ function VersionDiff({
     readonly currentVersion: number;
 }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
-    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    const keys = [...new Set([...Object.keys(after), ...Object.keys(before)])].filter(
         (key) => !META_KEYS.has(key),
     );
     const changed = keys.filter((key) => textOf(before[key]) !== textOf(after[key]));

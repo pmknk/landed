@@ -58,7 +58,7 @@ export function TicketMap(props: TicketMapProps) {
     const agents = useQuery(agentQueries.list(api, props.workspaceId));
     const blocks = useQuery(blockQueries.list(api, props.workspaceId));
     if (!agents.data || !blocks.data) {
-        return <span aria-hidden="true" className="m-skel h-[26rem] w-full rounded-card" />;
+        return <span aria-hidden="true" className="m-skel h-[30rem] w-full rounded-card" />;
     }
     return (
         <ReactFlowProvider>
@@ -151,7 +151,7 @@ function LoadedTicketMap({
             <TooltipProvider>
                 <div
                     style={WIRE_VARIABLES}
-                    className="relative h-[26rem] overflow-hidden rounded-[14px] border border-line bg-background"
+                    className="relative h-[30rem] overflow-hidden rounded-[14px] border border-line bg-background"
                 >
                     <MapContext.Provider value={mapContext}>
                         <MapCanvas
