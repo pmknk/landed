@@ -101,6 +101,8 @@ import { WorkersController } from './http/workers.controller';
         },
         WorkerTokenGuard,
     ],
+    // The project context checks a project's worker through worker's public API.
+    exports: [ListWorkers],
 })
 export class WorkerModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

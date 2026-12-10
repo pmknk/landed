@@ -8,3 +8,4 @@ export * from './library/claude-command';
 export * from './library/curl-import';
 export * from './library/library.errors';
 export * from './library/skill.schema';
+export * from './project/project.schema';

@@ -3,6 +3,7 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import {
     AuthErrorCode,
     LibraryErrorCode,
+    ProjectErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
 } from '@landed/contracts';
@@ -12,8 +13,8 @@ import type { Response } from 'express';
 import { HttpHeader } from './http-header';
 
 /**
- * The codes the API answers outside `AuthErrorCode`, `WorkspaceErrorCode`, `WorkerErrorCode`
- * and `LibraryErrorCode`: the web shows its generic error for them.
+ * The codes the API answers outside `AuthErrorCode`, `WorkspaceErrorCode`, `WorkerErrorCode`,
+ * `LibraryErrorCode` and `ProjectErrorCode`: the web shows its generic error for them.
  */
 export const GenericErrorCode = {
     Conflict: 'Conflict',
@@ -29,6 +30,7 @@ interface DomainErrorAnswer {
         | WorkspaceErrorCode
         | WorkerErrorCode
         | LibraryErrorCode
+        | ProjectErrorCode
         | GenericErrorCode;
 }
 
@@ -113,6 +115,23 @@ export const DOMAIN_ERROR_ANSWERS = {
     BlockKindChanged: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: LibraryErrorCode.enum.BlockKindChanged,
+    },
+    // A project the workspace does not have, or a caller who is not its member.
+    ProjectNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: ProjectErrorCode.enum.ProjectNotFound,
+    },
+    // A Member asked to change a project: only an Owner or an Admin may.
+    NotAllowedToEditProjects: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkspaceErrorCode.enum.NotAllowedForRole,
+    },
+    // Another project of the workspace has the key.
+    ProjectKeyTaken: { status: HttpStatus.CONFLICT, code: ProjectErrorCode.enum.ProjectKeyTaken },
+    // A project on a worker the workspace does not have (never had, or it was deleted).
+    UnknownWorker: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: ProjectErrorCode.enum.UnknownWorker,
     },
     // A save that lost a race the use case did not settle itself: the client may retry.
     ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },

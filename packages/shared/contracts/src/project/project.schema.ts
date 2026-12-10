@@ -1,0 +1,121 @@
+import { z } from 'zod';
+import { WorkerId } from '../worker/worker.schema';
+
+// Project contracts shared by the web app and the API. A project is a repository folder on one
+// of the workspace's workers; each of its tickets will run through the project's pipeline.
+// Schemas set no messages: every refusal is identified by its zod issue code, path and params.
+
+export const ProjectId = z.uuid();
+export type ProjectId = z.infer<typeof ProjectId>;
+
+/** The longest project name, counted after trimming. */
+export const MAX_PROJECT_NAME_LENGTH = 60;
+/** The shortest and longest project key. */
+export const MIN_PROJECT_KEY_LENGTH = 2;
+export const MAX_PROJECT_KEY_LENGTH = 6;
+/** The longest folder path, counted after trimming. */
+export const MAX_PROJECT_FOLDER_LENGTH = 1024;
+/** The longest main branch name. */
+export const MAX_PROJECT_BRANCH_LENGTH = 255;
+/** The longest description, counted after trimming. */
+export const MAX_PROJECT_DESCRIPTION_LENGTH = 500;
+/** The main branch a new project starts with. */
+export const DEFAULT_MAIN_BRANCH = 'main';
+
+export const ProjectName = z.string().trim().min(1).max(MAX_PROJECT_NAME_LENGTH);
+
+/**
+ * The project's key, the start of its ticket ids (`PAY-142`): 2 to 6 upper-case letters,
+ * unique in the workspace.
+ */
+export const ProjectKey = z
+    .string()
+    .trim()
+    .min(MIN_PROJECT_KEY_LENGTH)
+    .max(MAX_PROJECT_KEY_LENGTH)
+    .regex(/^[A-Z]+$/);
+export type ProjectKey = z.infer<typeof ProjectKey>;
+
+/**
+ * The repository folder on the worker, as an absolute path: `/…` on Linux and macOS, `C:\…`
+ * or `C:/…` on Windows. No `.` or `..` segment, so the path names one folder as written.
+ */
+export const ProjectFolder = z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_PROJECT_FOLDER_LENGTH)
+    .regex(/^(\/|[A-Za-z]:[\\/])/)
+    .refine((path) => Array.from(path).every((char) => char.charCodeAt(0) >= 0x20), {
+        params: { reason: 'control' },
+    })
+    .refine((path) => path.split(/[\\/]/).every((part) => part !== '.' && part !== '..'), {
+        params: { reason: 'relativeSegment' },
+    });
+export type ProjectFolder = z.infer<typeof ProjectFolder>;
+
+/**
+ * The branch tickets start from and land on, a Git branch name: letters, digits, `.`, `_`,
+ * `-` and `/`, no `..`, `//`, leading `/` or `-`, trailing `/` or `.lock`.
+ */
+export const ProjectBranch = z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_PROJECT_BRANCH_LENGTH)
+    .regex(/^(?![/-])(?!.*\/\/)(?!.*\.\.)(?!.*\/$)(?!.*\.lock$)[A-Za-z0-9._/-]+$/);
+export type ProjectBranch = z.infer<typeof ProjectBranch>;
+
+/** Everything a person sets on a project. */
+export const ProjectSettings = z.object({
+    name: ProjectName,
+    key: ProjectKey,
+    /** The worker the project's tickets run on: one of the workspace's workers. */
+    workerId: WorkerId,
+    folder: ProjectFolder,
+    mainBranch: ProjectBranch,
+    description: z.string().trim().max(MAX_PROJECT_DESCRIPTION_LENGTH),
+});
+export type ProjectSettings = z.infer<typeof ProjectSettings>;
+
+/** One project of a workspace. */
+export const Project = ProjectSettings.extend({
+    id: ProjectId,
+    /**
+     * The worker it runs on; null once that worker was deleted: the project then needs a
+     * worker before its tickets can run.
+     */
+    workerId: WorkerId.nullable(),
+    /** Starts at 1 and goes up by one on every save. */
+    version: z.number().int().positive(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+});
+export type Project = z.infer<typeof Project>;
+
+/** `GET /api/workspaces/:workspaceId/projects`, by name. */
+export const ProjectList = z.object({ projects: z.array(Project) });
+export type ProjectList = z.infer<typeof ProjectList>;
+
+/** `POST /api/workspaces/:workspaceId/projects`. */
+export const CreateProjectInput = ProjectSettings;
+export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
+
+/**
+ * `PUT /api/workspaces/:workspaceId/projects/:projectId`: every setting, and the version the
+ * person edited; a save on any other version is refused with `409`.
+ */
+export const UpdateProjectInput = ProjectSettings.extend({
+    version: z.number().int().positive(),
+});
+export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
+
+/**
+ * The codes the project endpoints answer with besides the shared ones: `ProjectNotFound` (404)
+ * for a project the workspace does not have, or a caller who is not its member;
+ * `ProjectKeyTaken` (409) for a key another project of the workspace has; `UnknownWorker`
+ * (422) for a worker the workspace does not have. A Member who asks to change a project is
+ * refused with `NotAllowedForRole` (403), and a save on a stale version with `Conflict` (409).
+ */
+export const ProjectErrorCode = z.enum(['ProjectNotFound', 'ProjectKeyTaken', 'UnknownWorker']);
+export type ProjectErrorCode = z.infer<typeof ProjectErrorCode>;
