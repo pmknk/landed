@@ -5,6 +5,7 @@ import type {
     PipelineCatalog,
     PipelineGraph,
     PipelineNode,
+    StartTrigger,
 } from '@landed/contracts';
 import { createContext, useContext } from 'react';
 
@@ -40,6 +41,8 @@ export interface MapContextValue {
     readonly onAddRule?: (nodeId: string) => void;
     /** On a sub-pipeline's map: its outputs' labels, by key, for its Output nodes. */
     readonly subOutputLabels?: ReadonlyMap<string, string>;
+    /** A trigger picked on the entry point ("When"); without it, the trigger is only shown. */
+    readonly onStartTrigger?: (trigger: StartTrigger) => void;
     /** A ticket's way through the map, on the ticket page. */
     readonly trail?: MapTrail;
 }

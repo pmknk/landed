@@ -1,5 +1,6 @@
 import {
     PipelineNodeKind,
+    StartTrigger,
     agentNodeRules,
     nodeTitle,
     type NodeOutput,
@@ -8,10 +9,17 @@ import {
     type BlockKind,
     type PipelineOutputTone,
 } from '@landed/contracts';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@landed/design-system';
 import { subPipelineBlockCount } from '@landed/web-library';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { CircleAlert, Maximize2 } from 'lucide-react';
-import { memo, type CSSProperties, type ReactNode } from 'react';
+import { memo, useId, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
@@ -42,7 +50,7 @@ export function cardWidth(
     if (openWidth !== null) return openWidth;
     switch (node.kind) {
         case PipelineNodeKind.enum.start:
-            return 180;
+            return 220;
         case PipelineNodeKind.enum.done:
             return 110;
         case PipelineNodeKind.enum.input:
@@ -81,7 +89,7 @@ const SIDE_HANDLE = '!size-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent';
 /**
  * One block of the map, drawn as in the design: its tile, kind and title, what an agent may
  * call, and its outputs as ports along the bottom, each with "stops" while no wire leaves it.
- * New ticket and Done are pills. A block with problems is outlined in red.
+ * The entry point ("When") is a small card with its trigger; Done is a pill. A block with problems is outlined in red.
  */
 export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlowNode>) {
     const map = useMap();
@@ -120,7 +128,12 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
             {node.kind !== PipelineNodeKind.enum.start &&
                 node.kind !== PipelineNodeKind.enum.input && <TargetHandles />}
             {node.kind === PipelineNodeKind.enum.start ? (
-                <StartPill selected={selected} invalid={problems.length > 0} />
+                <EntryCard
+                    node={node}
+                    selected={selected}
+                    invalid={problems.length > 0}
+                    trail={trailState}
+                />
             ) : node.kind === PipelineNodeKind.enum.input ? (
                 <InputPill selected={selected} invalid={problems.length > 0} />
             ) : node.kind === PipelineNodeKind.enum.output ? (
@@ -263,23 +276,91 @@ function Port({
     );
 }
 
-function StartPill({
+/** The triggers the entry point offers; only "Ticket created" works for now. */
+const SOON_TRIGGERS = ['labelAdded', 'jira'] as const;
+
+/**
+ * The entry point: "When" and what starts a ticket, a select with "Ticket created" (the one
+ * trigger for now; the others are listed as coming soon). Read-only, it says the trigger.
+ */
+function EntryCard({
+    node,
     selected,
     invalid,
+    trail,
 }: {
+    readonly node: Extract<PipelineNode, { kind: 'start' }>;
     readonly selected: boolean;
     readonly invalid: boolean;
+    readonly trail?: TrailState | undefined;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
+    const labelId = useId();
     const Icon = NODE_LOOK.start.icon;
+    const trigger = node.trigger ?? StartTrigger.enum.ticketCreated;
+    const border = trail
+        ? TRAIL_BORDER[trail]
+        : invalid
+          ? 'border-err shadow-[0_0_0_3px_color-mix(in_oklab,var(--err)_14%,transparent)]'
+          : selected
+            ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent),0_6px_16px_-4px_#0f10111a]'
+            : 'border-[color-mix(in_oklab,var(--primary)_45%,var(--line))] shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_10%,transparent),0_6px_16px_-4px_#0f101114]';
+    const editable = !map.readOnly && map.onStartTrigger !== undefined;
     return (
         <div
-            className={`flex h-11 items-center justify-center gap-1.5 rounded-full border bg-primary text-[0.875rem] font-semibold text-primary-foreground shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_14%,transparent),0_6px_16px_-4px_color-mix(in_oklab,var(--primary)_45%,transparent)] ${
-                invalid ? 'border-err' : 'border-primary'
-            } ${selected ? 'outline-2 outline-offset-2 outline-primary' : ''}`}
+            className={`flex cursor-pointer flex-col gap-2 rounded-[12px] border bg-background px-3 pt-2.5 pb-3 ${border}`}
         >
-            <Icon aria-hidden="true" className="size-4" strokeWidth={1.9} />
-            {t('map.newTicket')}
+            <span className="flex items-center gap-2">
+                <span
+                    aria-hidden="true"
+                    className={`inline-flex size-6 flex-none items-center justify-center rounded-[7px] ${NODE_LOOK.start.tile}`}
+                >
+                    <Icon className="size-3.5" strokeWidth={1.9} />
+                </span>
+                <span id={labelId} className="text-[0.875rem] leading-5 font-semibold">
+                    {t('map.when')}
+                </span>
+            </span>
+            {editable ? (
+                <Select
+                    value={trigger}
+                    onValueChange={(value) => {
+                        const parsed = StartTrigger.safeParse(value);
+                        if (parsed.success) map.onStartTrigger?.(parsed.data);
+                    }}
+                >
+                    <SelectTrigger
+                        inputSize="sm"
+                        aria-labelledby={labelId}
+                        aria-description={t('map.whenLabel')}
+                        className="nodrag nopan"
+                    >
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {StartTrigger.options.map((option) => (
+                            <SelectItem key={option} value={option}>
+                                {t(`map.trigger.${option}`)}
+                            </SelectItem>
+                        ))}
+                        {SOON_TRIGGERS.map((option) => (
+                            <SelectItem key={option} value={option} disabled>
+                                <span className="inline-flex items-center gap-2">
+                                    {t(`map.trigger.${option}`)}
+                                    <span className="rounded-full bg-muted-bg px-1.5 text-[0.6875rem] font-medium text-muted-foreground">
+                                        {t('map.soon')}
+                                    </span>
+                                </span>
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            ) : (
+                <span className="flex h-7 items-center rounded-ctl border border-line bg-surface px-2.5 text-small text-text-2">
+                    {t(`map.trigger.${trigger}`)}
+                </span>
+            )}
         </div>
     );
 }

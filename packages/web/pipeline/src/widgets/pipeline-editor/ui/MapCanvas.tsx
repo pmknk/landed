@@ -19,6 +19,12 @@ const EDGE_TYPES = { [MAP_EDGE_TYPE]: MapEdge };
 
 /** The zoom the map opens at, at most: 100%, as in the design. */
 const FIT_VIEW = { padding: 32, maxZoom: 1 } as const;
+/** A map with only its entry point: at 100%, centred near the top, room below for blocks. */
+const FIT_LONE_VIEW = {
+    padding: { top: '48px', bottom: '80%', x: '10%' },
+    maxZoom: 1,
+    minZoom: 1,
+} as const;
 
 export interface MapCanvasProps {
     readonly nodes: MapFlowNode[];
@@ -29,6 +35,8 @@ export interface MapCanvasProps {
     readonly onConnect: (source: string, output: string, target: string) => void;
     readonly isValidConnection: (source: string, target: string) => boolean;
     readonly onSelect: (nodeId: string | null) => void;
+    /** A hint on the canvas, under the blocks (e.g. on a map with only its entry point). */
+    readonly hint?: string | null;
 }
 
 /**
@@ -44,6 +52,7 @@ export function MapCanvas({
     onConnect,
     isValidConnection,
     onSelect,
+    hint = null,
 }: MapCanvasProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const valid: IsValidConnection<MapWire> = (connection) =>
@@ -72,12 +81,19 @@ export function MapCanvas({
             minZoom={0.3}
             maxZoom={1.6}
             fitView
-            fitViewOptions={FIT_VIEW}
+            fitViewOptions={nodes.length === 1 ? FIT_LONE_VIEW : FIT_VIEW}
             proOptions={{ hideAttribution: true }}
             aria-label={t('map.label')}
             className="pipeline-map"
         >
             <Background gap={20} size={1.3} color="var(--line-2)" bgColor="var(--surface)" />
+            {hint !== null && (
+                <Panel position="top-center" className="pointer-events-none !mt-44">
+                    <p className="max-w-80 rounded-box border border-dashed border-line-3 bg-background/90 px-4 py-3 text-center text-small text-text-2">
+                        {hint}
+                    </p>
+                </Panel>
+            )}
             <Panel position="bottom-left" className="!m-3">
                 <ZoomControls />
             </Panel>

@@ -53,7 +53,12 @@ export function taskGraphOf(input: {
 }): PipelineGraph {
     const comment = refTo(TASK_REVIEW_TITLE, TASK_COMMENT_FIELD);
     const nodes: PipelineGraph['nodes'] = [
-        { id: 'start', kind: PipelineNodeKind.enum.start, position: at(0, 0) },
+        {
+            id: 'start',
+            kind: PipelineNodeKind.enum.start,
+            position: at(0, 0),
+            trigger: 'ticketCreated',
+        },
         {
             id: TASK_AGENT_NODE_ID,
             kind: PipelineNodeKind.enum.agent,
@@ -135,7 +140,12 @@ export function childRunGraphOf(input: {
 }): PipelineGraph {
     return {
         nodes: [
-            { id: 'start', kind: PipelineNodeKind.enum.start, position: at(0, 0) },
+            {
+                id: 'start',
+                kind: PipelineNodeKind.enum.start,
+                position: at(0, 0),
+                trigger: 'ticketCreated',
+            },
             {
                 id: CHILD_RUN_NODE_ID,
                 kind: PipelineNodeKind.enum.block,

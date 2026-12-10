@@ -1,4 +1,5 @@
 import { Layers } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
@@ -43,15 +44,18 @@ const CHIP =
     'inline-flex h-6.5 items-center gap-1.5 rounded-[7px] border border-line bg-background ps-0.5 pe-2 text-[0.75rem] font-medium whitespace-nowrap transition-colors hover:bg-surface focus-visible:shadow-focus focus-visible:outline-none';
 
 /**
- * "Add": Agent, Person, Script, API, Tool, Condition, Flow and Done; then "From Blocks". On a
- * flow's map, Output takes Done's place.
+ * "Add": Agent, Person, Script, API, Tool, Condition, Flow and Done; then "From Blocks", and
+ * `end` at the far end (a project's map: "Start from a template"). On a flow's map, Output
+ * takes Done's place.
  */
 export function AddToolbar({
     onAdd,
     subPipeline = false,
+    end,
 }: {
     readonly onAdd: (choice: AddChoice) => void;
     readonly subPipeline?: boolean;
+    readonly end?: ReactNode;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const entries = subPipeline ? SUB_PIPELINE_ENTRIES : PIPELINE_ENTRIES;
@@ -97,6 +101,7 @@ export function AddToolbar({
                 <Layers aria-hidden="true" className="size-3.5" strokeWidth={2} />
                 {t('toolbar.fromBlocks')}
             </button>
+            {end !== undefined && end !== null && <div className="ms-auto">{end}</div>}
         </div>
     );
 }

@@ -700,6 +700,11 @@ class Engine {
                 );
                 return;
             }
+            if (node.kind === PipelineNodeKind.enum.start) {
+                // Nothing is wired to the entry point: there is no block to run.
+                this.stop(reasonOf(TicketReasonCode.enum.noBlocks, { nodeId: node.id }));
+                return;
+            }
             this.stop(
                 reasonOf(TicketReasonCode.enum.unwiredOutput, {
                     nodeId: node.id,

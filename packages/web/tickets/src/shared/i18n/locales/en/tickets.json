@@ -11,7 +11,7 @@
         "stopped": "Stopped"
     },
     "kind": {
-        "start": "Start",
+        "start": "When · Ticket created",
         "done": "Done",
         "agent": "Agent",
         "person": "Person",
@@ -78,7 +78,8 @@
         "save": "Save draft",
         "saved": "{{key}} is saved.",
         "createdDraft": "{{key}} is saved as a draft. Start it when it is ready.",
-        "labelsAdded": "Labels added"
+        "labelsAdded": "Labels added",
+        "noBlocks": "This project's pipeline has no block connected to When yet, so a ticket cannot run."
     },
     "errors": {
         "title": {
@@ -177,7 +178,8 @@
         "jobFailedBare": "The worker could not run {{node}}.",
         "unwiredOutput": "{{node}} finished with “{{output}}”, and no wire leaves that output.",
         "stoppedByPerson": "Stopped by {{by}}.",
-        "stoppedByNobody": "Stopped."
+        "stoppedByNobody": "Stopped.",
+        "noBlocks": "The pipeline has no blocks after When."
     },
     "question": {
         "agentAsks": "{{agent}} asks",
@@ -235,7 +237,8 @@
             "jobFailed": "Failed",
             "unwiredOutput": "Stuck",
             "stoppedByPerson": "Stopped",
-            "taskReview": "Task result"
+            "taskReview": "Task result",
+            "noBlocks": "Stopped"
         },
         "title": {
             "page": "Inbox",
@@ -248,7 +251,8 @@
             "jobFailed": "The worker could not run {{node}}",
             "unwiredOutput": "{{node}} has no wire for its output",
             "stoppedByPerson": "{{node}} was stopped",
-            "taskReview": "Check the task’s result"
+            "taskReview": "Check the task’s result",
+            "noBlocks": "The pipeline has no blocks after When"
         },
         "atBlock": "at {{node}}",
         "resolvedBy": "{{name}} answered this.",
@@ -314,7 +318,7 @@
     "again": {
         "button": "Start again",
         "title": "Start {{key}} again?",
-        "text": "It runs again from New ticket as run {{run}}, on the project's pipeline as it is now, on the same branch. The runs so far stay on this page.",
+        "text": "It runs again from When as run {{run}}, on the project's pipeline as it is now, on the same branch. The runs so far stay on this page.",
         "confirm": "Start again",
         "started": "{{key}} started again, run {{run}}."
     },

@@ -10,7 +10,7 @@ import { BlockId, BlockName } from '../library/block-base';
 import { MAX_PROJECT_REPOSITORIES, ProjectId, RepositoryKey } from '../project/project.schema';
 
 // Pipeline contracts shared by the web app and the API. Every project has one pipeline: a map
-// of blocks. A ticket enters at the Start block ("New ticket") and moves along wires, from the
+// of blocks. A ticket enters at the entry point (the Start block, "When · Ticket created") and moves along wires, from the
 // output a block finished with to the block that comes next, until it reaches Done, or stops
 // at an output that is not wired. For now it is configuration only: nothing runs it yet.
 // Schemas set no messages: every refusal is identified by its zod issue code, path and params;
@@ -159,8 +159,22 @@ export const AgentRepositories = z
 export type AgentRepositories = z.infer<typeof AgentRepositories>;
 const outputs = z.array(PipelineOutput).min(1).max(MAX_PIPELINE_LIST_LENGTH);
 
-/** Where every ticket enters ("New ticket"); a pipeline has exactly one. */
-export const StartNode = z.object({ ...nodeShape, kind: z.literal(PipelineNodeKind.enum.start) });
+/**
+ * What starts a ticket on a pipeline, as its entry point ("When") says: for now only
+ * `ticketCreated`, a ticket created (and started) in the project.
+ */
+export const StartTrigger = z.enum(['ticketCreated']);
+export type StartTrigger = z.infer<typeof StartTrigger>;
+
+/**
+ * The entry point, "When · Ticket created": where every ticket enters; a pipeline has exactly
+ * one. A map saved before it had a trigger reads as `ticketCreated`.
+ */
+export const StartNode = z.object({
+    ...nodeShape,
+    kind: z.literal(PipelineNodeKind.enum.start),
+    trigger: StartTrigger.default(StartTrigger.enum.ticketCreated),
+});
 export type StartNode = z.infer<typeof StartNode>;
 
 /** Where a ticket is finished; a pipeline may have several. */

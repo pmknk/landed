@@ -71,6 +71,8 @@ export const TicketReasonCode = z.enum([
     'unwiredOutput',
     /** A person stopped the ticket. */
     'stoppedByPerson',
+    /** The pipeline has no block wired to its entry point: the ticket stops at once. */
+    'noBlocks',
 ]);
 export type TicketReasonCode = z.infer<typeof TicketReasonCode>;
 

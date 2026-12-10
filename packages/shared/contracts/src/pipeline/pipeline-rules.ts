@@ -884,7 +884,7 @@ export interface DefaultPipelineAgent {
 const DEFAULT_ROW = 170;
 
 /**
- * The map a project starts with until its pipeline is saved: New ticket → Write spec → Write
+ * The "Simple" starter map: When · Ticket created → Write spec → Write
  * code → Review code → Done, where "Needs fixes" goes back to Write code at most twice. Each
  * agent block runs the workspace's copy of the Landed agent for it, when it has one; otherwise
  * its agent is left to pick.
@@ -895,7 +895,12 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
     const row = (index: number) => ({ x: 0, y: index * DEFAULT_ROW });
     return {
         nodes: [
-            { id: 'start', kind: PipelineNodeKind.enum.start, position: { x: 60, y: 0 } },
+            {
+                id: 'start',
+                kind: PipelineNodeKind.enum.start,
+                position: { x: 60, y: 0 },
+                trigger: 'ticketCreated',
+            },
             {
                 id: 'write-spec',
                 kind: PipelineNodeKind.enum.agent,
@@ -984,7 +989,39 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
     };
 }
 
-/** The starter maps a project with nothing saved offers: `simple` or `triage`. */
+/**
+ * The map a project starts with until its pipeline is saved: only the entry point ("When ·
+ * Ticket created"), with nothing wired to it yet. It may be saved as it is; a ticket on it
+ * stops at once (`noBlocks`).
+ */
+export function emptyPipelineGraph(): PipelineGraph {
+    return {
+        nodes: [
+            {
+                id: 'start',
+                kind: PipelineNodeKind.enum.start,
+                position: { x: 0, y: 0 },
+                trigger: 'ticketCreated',
+            },
+        ],
+        edges: [],
+    };
+}
+
+/**
+ * Whether a ticket on this map reaches a block after the entry point: some wire leaves it for
+ * a block on the map.
+ */
+export function hasBlockAfterStart(graph: PipelineGraph): boolean {
+    const ids = new Set(graph.nodes.map(({ id }) => id));
+    const start = graph.nodes.find(({ kind }) => kind === PipelineNodeKind.enum.start);
+    return (
+        start !== undefined &&
+        graph.edges.some(({ source, target }) => source === start.id && ids.has(target))
+    );
+}
+
+/** The starter maps offered from "Start from a template": `simple` or `triage`. */
 export type StarterPipeline = 'simple' | 'triage';
 
 /**
@@ -1005,7 +1042,12 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
     });
     return {
         nodes: [
-            { id: 'start', kind: PipelineNodeKind.enum.start, position: { x: 340, y: 0 } },
+            {
+                id: 'start',
+                kind: PipelineNodeKind.enum.start,
+                position: { x: 340, y: 0 },
+                trigger: 'ticketCreated',
+            },
             {
                 id: 'type',
                 kind: PipelineNodeKind.enum.condition,

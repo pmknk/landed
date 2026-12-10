@@ -5,7 +5,6 @@
     "save": "Save pipeline",
     "unsaved": "Unsaved changes",
     "notSavedYet": "Not saved yet",
-    "defaultNote": "This is a starter map. It isn't saved until you save it.",
     "saved": "Pipeline saved",
     "failed": "Couldn't save the pipeline. Try again.",
     "conflict": "Someone else saved this pipeline since you opened it. Reload to see their version; your changes here will be lost.",
@@ -23,9 +22,9 @@
         "leave": "Leave"
     },
     "problems": {
-        "noStart": "The pipeline needs a New ticket block.",
-        "manyStarts": "The pipeline can have only one New ticket block.",
-        "unreachable": "{{node}} can't be reached from New ticket. Connect an output to it, or remove it.",
+        "noStart": "The pipeline needs its When block (the entry point).",
+        "manyStarts": "The pipeline can have only one When block.",
+        "unreachable": "{{node}} can't be reached from When. Connect an output to it, or remove it.",
         "agentMissing": "{{node}}: pick an agent.",
         "unknownAgent": "{{node}}: its agent was deleted. Pick another one.",
         "unknownBlock": "{{node}} uses a block that was deleted.",
@@ -60,7 +59,7 @@
     },
     "map": {
         "label": "Pipeline map",
-        "newTicket": "New ticket",
+        "newTicket": "When · Ticket created",
         "done": "Done",
         "doneNumbered": "Done {{n}}",
         "stops": "stops",
@@ -79,7 +78,7 @@
         "no": "No",
         "failed": "Failed",
         "nodeLabel": {
-            "start": "{{name}}: where every ticket starts",
+            "start": "{{name}}: where every ticket enters",
             "done": "{{name}}: the ticket is finished",
             "agent": "Agent block {{name}}",
             "person": "Person block {{name}}",
@@ -105,7 +104,16 @@
         "flowPick": "Flow · pick a flow",
         "other": "Other",
         "next": "Next",
-        "openFlow": "Open {{name}}"
+        "openFlow": "Open {{name}}",
+        "when": "When",
+        "whenLabel": "What starts a ticket",
+        "trigger": {
+            "ticketCreated": "Ticket created",
+            "labelAdded": "Label added",
+            "jira": "Ticket from Jira"
+        },
+        "soon": "Soon",
+        "emptyHint": "Add the first block from the toolbar and connect it to When"
     },
     "kind": {
         "person": "Person",
@@ -132,9 +140,10 @@
         "condition": "Condition",
         "subPipeline": "Flow",
         "done": "Done",
-        "start": "New ticket",
+        "start": "When",
         "fromBlocks": "From Blocks",
-        "output": "Output"
+        "output": "Output",
+        "templates": "Start from a template"
     },
     "zoom": {
         "label": "Zoom",
@@ -175,7 +184,7 @@
     },
     "inspector": {
         "kind": {
-            "start": "Start",
+            "start": "Entry point",
             "done": "End",
             "agent": "Agent block",
             "person": "Person block",
@@ -389,12 +398,15 @@
         }
     },
     "starter": {
-        "title": "Pick a map to start from",
-        "text": "Nothing is saved yet. Either one stays unsaved until you save it.",
-        "label": "Starter map",
+        "label": "Start from a template",
         "simple": "Simple",
         "simpleText": "Write spec → Write code → Review → Done.",
         "triage": "Triage and flows",
-        "triageText": "A condition on the ticket's type sends Bugs and Features to their own flows; anything else goes to a Triage agent."
+        "triageText": "A condition on the ticket's type sends Bugs and Features to their own flows; anything else goes to a Triage agent.",
+        "replaceTitle": "Replace the map with “{{name}}”?",
+        "replaceText": "Your unsaved changes to the map are lost. Nothing is saved until you save the pipeline.",
+        "replace": "Replace the map",
+        "keep": "Keep my map",
+        "applied": "Started from the “{{name}}” template. Save the pipeline to keep it."
     }
 }

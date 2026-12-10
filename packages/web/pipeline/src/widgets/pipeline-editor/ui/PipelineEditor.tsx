@@ -10,6 +10,7 @@ import {
     PipelineGraph,
     PipelineNodeKind,
     defaultPipelineGraph,
+    emptyPipelineGraph,
     loopEdgeIds,
     triagePipelineGraph,
     nodeOutputs,
@@ -25,6 +26,7 @@ import {
     type PipelineProblem,
     type ProjectRepository,
     type StarterPipeline,
+    type StartTrigger,
 } from '@landed/contracts';
 import {
     Alert,
@@ -96,7 +98,7 @@ import { type MapWire } from './MapEdge';
 import { MapCanvas } from './MapCanvas';
 import { openWidthOf } from './MapNode';
 import { shiftsFor, type OpenBlock, type Shift } from './open-shifts';
-import { StarterChoice } from './StarterChoice';
+import { TemplateMenu } from './TemplateMenu';
 import { wiresOf } from './wires';
 
 const CONFLICT = 409;
@@ -117,15 +119,17 @@ export interface PipelineEditorProps {
 /**
  * A project's pipeline: "Pipeline" with "Save pipeline", then the map editor — the Add
  * toolbar, the map and the selected block's inspector. A project with nothing saved starts
- * from the default map. Owners and Admins edit; Members read the map.
+ * empty: only its entry point ("When · Ticket created"); "Start from a template" in the
+ * toolbar replaces the map with a starter one. Owners and Admins edit; Members read the map.
  */
 export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) {
     const api = useApiClient();
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     // Bumped by "Reload", so the editor starts again from the pipeline as stored now.
     const [loadCount, setLoadCount] = useState(0);
-    // What a project with nothing saved starts from; picking one starts the editor again.
-    const [starter, setStarter] = useState<StarterPipeline>('simple');
+    // The template picked from "Start from a template", if any: it replaces the map, unsaved,
+    // and starts the editor again.
+    const [template, setTemplate] = useState<StarterPipeline | null>(null);
     const pipeline = useQuery({
         ...pipelineQueries.detail(api, workspaceId, projectId),
         staleTime: Infinity,
@@ -136,24 +140,28 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
 
     if (pipeline.data && agents.data && blocks.data && project.data) {
         return (
-            <ReactFlowProvider key={`${loadCount}-${starter}`}>
+            <ReactFlowProvider key={`${loadCount}-${template ?? 'saved'}`}>
                 <LoadedPipeline
                     workspaceId={workspaceId}
                     projectId={projectId}
                     graph={
-                        pipeline.data.graph ??
-                        (starter === 'triage'
+                        template === 'triage'
                             ? triagePipelineGraph(agents.data.agents)
-                            : defaultPipelineGraph(agents.data.agents))
+                            : template === 'simple'
+                              ? defaultPipelineGraph(agents.data.agents)
+                              : (pipeline.data.graph ?? emptyPipelineGraph())
                     }
-                    starter={starter}
-                    onStarter={setStarter}
+                    fromTemplate={template !== null}
+                    onTemplate={setTemplate}
                     version={pipeline.data.version}
                     agents={agents.data.agents}
                     blocks={blocks.data.blocks}
                     repositories={project.data.repositories}
                     onReload={() => {
-                        void pipeline.refetch().then(() => setLoadCount((count) => count + 1));
+                        void pipeline.refetch().then(() => {
+                            setTemplate(null);
+                            setLoadCount((count) => count + 1);
+                        });
                     }}
                 />
             </ReactFlowProvider>
@@ -196,15 +204,16 @@ function LoadedPipeline({
     agents,
     blocks,
     repositories,
-    starter,
-    onStarter,
+    fromTemplate,
+    onTemplate,
     onReload,
 }: {
     readonly workspaceId: string;
     readonly projectId: string;
     readonly graph: PipelineGraph;
-    readonly starter: StarterPipeline;
-    readonly onStarter: (starter: StarterPipeline) => void;
+    /** Whether the map is a template just picked: it counts as an unsaved change. */
+    readonly fromTemplate: boolean;
+    readonly onTemplate: (template: StarterPipeline) => void;
     readonly version: number;
     readonly agents: readonly Agent[];
     readonly blocks: readonly Block[];
@@ -224,6 +233,16 @@ function LoadedPipeline({
             blocks={blocks}
             repositories={repositories}
             readOnly={!canEdit}
+            startDirty={fromTemplate}
+            toolbarEnd={({ dirty }) => (
+                <TemplateMenu
+                    dirty={dirty}
+                    onPick={(picked) => {
+                        onTemplate(picked);
+                        announce(t('starter.applied', { name: t(`starter.${picked}`) }));
+                    }}
+                />
+            )}
             onReload={onReload}
             saving={save.isPending}
             labelledBy={headingId}
@@ -247,39 +266,26 @@ function LoadedPipeline({
                 )
             }
             header={({ dirty, version: at, onSave }) => (
-                <>
-                    <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-0.5">
-                            <h2 id={headingId} className="text-h2">
-                                {t('heading')}
-                            </h2>
-                            <p className="text-muted-foreground">
-                                {canEdit ? t('intro') : t('readOnly')}
-                            </p>
-                        </div>
-                        {canEdit && (
-                            <div className="flex items-center gap-3">
-                                <span
-                                    aria-live="polite"
-                                    className="text-small text-muted-foreground"
-                                >
-                                    {dirty ? t('unsaved') : at === 0 ? t('notSavedYet') : ''}
-                                </span>
-                                <Button type="button" onClick={onSave} disabled={save.isPending}>
-                                    {t('save')}
-                                </Button>
-                            </div>
-                        )}
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-0.5">
+                        <h2 id={headingId} className="text-h2">
+                            {t('heading')}
+                        </h2>
+                        <p className="text-muted-foreground">
+                            {canEdit ? t('intro') : t('readOnly')}
+                        </p>
                     </div>
-                    {at === 0 && !dirty && canEdit && (
-                        <>
-                            <Alert variant="info">
-                                <AlertDescription>{t('defaultNote')}</AlertDescription>
-                            </Alert>
-                            <StarterChoice value={starter} onChange={onStarter} />
-                        </>
+                    {canEdit && (
+                        <div className="flex items-center gap-3">
+                            <span aria-live="polite" className="text-small text-muted-foreground">
+                                {dirty ? t('unsaved') : at === 0 ? t('notSavedYet') : ''}
+                            </span>
+                            <Button type="button" onClick={onSave} disabled={save.isPending}>
+                                {t('save')}
+                            </Button>
+                        </div>
                     )}
-                </>
+                </div>
             )}
         />
     );
@@ -330,6 +336,10 @@ export interface MapEditorProps {
     readonly subPipeline?: SubPipelineMapSettings;
     /** The project's repositories; unset on a flow's map, which runs in any project. */
     readonly repositories?: readonly ProjectRepository[];
+    /** Whether the map as loaded already counts as unsaved (a template just picked). */
+    readonly startDirty?: boolean;
+    /** What the Add toolbar ends with, e.g. "Start from a template". */
+    readonly toolbarEnd?: (state: { readonly dirty: boolean }) => ReactNode;
 }
 
 /**
@@ -351,12 +361,17 @@ export function MapEditor({
     header,
     subPipeline,
     repositories,
+    startDirty = false,
+    toolbarEnd,
 }: MapEditorProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const announce = useAnnounce();
     const flow = useReactFlow<MapFlowNode, MapWire>();
     const bannerRef = useRef<HTMLDivElement>(null);
-    const [state, setState] = useState<EditorState>(() => initialEditor(loaded));
+    const [state, setState] = useState<EditorState>(() => ({
+        ...initialEditor(loaded),
+        dirty: startDirty,
+    }));
     const [version, setVersion] = useState(loadedVersion);
     const [showProblems, setShowProblems] = useState(false);
     const [serverProblems, setServerProblems] = useState<readonly PipelineProblem[] | null>(null);
@@ -502,6 +517,19 @@ export function MapEditor({
         },
         [change, agentsById, blocks],
     );
+    const setStartTrigger = useCallback(
+        (trigger: StartTrigger) =>
+            change((current) => {
+                const start = current.graph.nodes.find(
+                    ({ kind }) => kind === PipelineNodeKind.enum.start,
+                );
+                if (start === undefined) return current;
+                return updateNode(current, start.id, (node) =>
+                    node.kind === PipelineNodeKind.enum.start ? { ...node, trigger } : node,
+                );
+            }),
+        [change],
+    );
     const openNode = open === null ? undefined : graph.nodes.find(({ id }) => id === open.id);
     const openWidth = openNode === undefined ? null : openWidthOf(openNode, flowOf);
     const shifts = useMemo(
@@ -524,8 +552,10 @@ export function MapEditor({
             flowOf,
             onAddRule: addRule,
             subOutputLabels: outputLabels,
+            ...(readOnly ? {} : { onStartTrigger: setStartTrigger }),
         }),
         [
+            setStartTrigger,
             outputLabels,
             graph,
             catalog,
@@ -738,7 +768,11 @@ export function MapEditor({
                     className="overflow-hidden rounded-[14px] border border-line bg-background"
                 >
                     {!readOnly && (
-                        <AddToolbar onAdd={add} subPipeline={subPipeline !== undefined} />
+                        <AddToolbar
+                            onAdd={add}
+                            subPipeline={subPipeline !== undefined}
+                            end={toolbarEnd?.({ dirty })}
+                        />
                     )}
                     <div className="flex flex-col lg:h-[max(44rem,calc(100dvh-19rem))] lg:flex-row">
                         <div className="relative h-[32rem] min-w-0 flex-1 lg:h-auto">
@@ -768,6 +802,15 @@ export function MapEditor({
                                         );
                                     }}
                                     onSelect={(id) => change((current) => selectNode(current, id))}
+                                    hint={
+                                        !readOnly &&
+                                        subPipeline === undefined &&
+                                        graph.nodes.every(
+                                            ({ kind }) => kind === PipelineNodeKind.enum.start,
+                                        )
+                                            ? t('map.emptyHint')
+                                            : null
+                                    }
                                 />
                             </MapContext.Provider>
                         </div>

@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import {
     CreateTicketInput,
     TicketErrorCode,
+    hasBlockAfterStart,
     type Project,
     type TicketDetail,
 } from '@landed/contracts';
@@ -131,6 +132,7 @@ function TicketForm({
     const typeId = useId();
     const labelsId = useId();
     const labelsHintId = useId();
+    const cannotRunId = useId();
     const create = useCreateTicket(workspaceId, project.id);
     const edit = useEditDraft(workspaceId, project.id, draft?.number ?? 0);
     const pipeline = useQuery(pipelineQueries.detail(api, workspaceId, project.id));
@@ -197,11 +199,23 @@ function TicketForm({
     const path = pipeline.data?.graph ? mainPathOf(pipeline.data.graph) : null;
     const pipelineHref = `/projects/${encodeURIComponent(project.id)}/pipeline`;
     const types = project.ticketTypes;
+    // Nothing would run: no pipeline saved, or nothing wired to its entry point.
+    const cannotRun: 'noPipeline' | 'noBlocks' | null = !pipeline.data
+        ? null
+        : pipeline.data.graph === null
+          ? 'noPipeline'
+          : hasBlockAfterStart(pipeline.data.graph)
+            ? null
+            : 'noBlocks';
 
     return (
         <form
             noValidate
             onSubmit={(event) => {
+                if (draft === undefined && cannotRun !== null) {
+                    event.preventDefault();
+                    return;
+                }
                 void save(draft === undefined)(event);
             }}
         >
@@ -226,7 +240,7 @@ function TicketForm({
                         {...form.register('title')}
                     />
                 </Field>
-                <div className="grid gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+                <div className="grid items-start gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
                     <div className="flex flex-col gap-1.5">
                         <label htmlFor={typeId} className="font-medium">
                             {t('newTicket.type')}
@@ -325,9 +339,12 @@ function TicketForm({
                         </ol>
                     </div>
                 )}
-                {pipeline.data && pipeline.data.graph === null && (
-                    <p className="rounded-ctl bg-warn-bg px-3.5 py-3 text-small text-warn-text">
-                        {t('newTicket.noPipeline')}{' '}
+                {cannotRun !== null && (
+                    <p
+                        id={cannotRunId}
+                        className="rounded-ctl bg-warn-bg px-3.5 py-3 text-small text-warn-text"
+                    >
+                        {t(`newTicket.${cannotRun}`)}{' '}
                         <Link to={pipelineHref} onClick={close} className="text-link">
                             {t('newTicket.openPipeline')}
                         </Link>
@@ -358,6 +375,8 @@ function TicketForm({
                             type="submit"
                             loading={create.isPending && starting}
                             loadingLabel=""
+                            disabled={cannotRun !== null}
+                            aria-describedby={cannotRun !== null ? cannotRunId : undefined}
                         >
                             <Play aria-hidden="true" />
                             {t('newTicket.create')}
