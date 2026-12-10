@@ -1,5 +1,7 @@
 /* The design system's one stylesheet: Landed tokens, fonts, Tailwind and the base layer. */
 @import '../../../packages/web/design-system/src/styles.css';
+/* React Flow's structural styles; the pipeline map draws its own look on top. */
+@import '@xyflow/react/dist/base.css' layer(base);
 
 /*
  * Tailwind only finds classes under this app by itself; the web packages use utilities of
@@ -12,6 +14,7 @@
 @source '../../../packages/web/auth/src';
 @source '../../../packages/web/library/src';
 @source '../../../packages/web/onboarding/src';
+@source '../../../packages/web/pipeline/src';
 @source '../../../packages/web/projects/src';
 @source '../../../packages/web/workers/src';
 @source '../../../packages/web/workspace/src';

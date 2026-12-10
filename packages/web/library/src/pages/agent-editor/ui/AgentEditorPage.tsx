@@ -10,7 +10,7 @@ import {
     useDocumentTitle,
     usePageBreadcrumb,
 } from '@landed/web-shell';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import { blockQueries } from '../../../entities/block';
@@ -25,6 +25,8 @@ const NOT_FOUND = 404;
 export interface AgentEditorPageProps {
     readonly workspaceId: string;
     readonly agentId: string;
+    /** "Used in": the pipeline steps that run it; the app passes the pipeline package's. */
+    readonly usedIn?: ReactNode;
 }
 
 /**
@@ -32,7 +34,7 @@ export interface AgentEditorPageProps {
  * for an Owner or an Admin. While it loads, a skeleton; an agent the workspace does not have
  * says so with a way back. Titled "<name> – Agents – Landed".
  */
-export function AgentEditorPage({ workspaceId, agentId }: AgentEditorPageProps) {
+export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -67,6 +69,7 @@ export function AgentEditorPage({ workspaceId, agentId }: AgentEditorPageProps) 
                 skills={skills.data.skills}
                 blocks={blocks.data.blocks}
                 canEdit={canEdit}
+                usedIn={usedIn}
                 onCancel={back}
                 onReload={() => {
                     void agent.refetch().then(() => setLoadCount((count) => count + 1));

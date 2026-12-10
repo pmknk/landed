@@ -1,0 +1,636 @@
+import { useQuery } from '@tanstack/react-query';
+import { useBlocker } from '@tanstack/react-router';
+import {
+    CONDITION_NO_KEY,
+    FAILED_OUTPUT_KEY,
+    InvalidPipelineBody,
+    PipelineGraph,
+    PipelineNodeKind,
+    defaultPipelineGraph,
+    loopEdgeIds,
+    nodeOutputs,
+    pipelineProblems,
+    type Agent,
+    type Block,
+    type BlockKind,
+    type NodeOutput,
+    type PipelineCatalog,
+    type PipelineNode,
+    type PipelinePosition,
+    type PipelineProblem,
+} from '@landed/contracts';
+import {
+    Alert,
+    AlertDescription,
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertTitle,
+    Button,
+    TooltipProvider,
+} from '@landed/design-system';
+import { agentQueries, blockQueries } from '@landed/web-library';
+import {
+    ApiError,
+    COMMON_NAMESPACE,
+    LoadFailed,
+    useAnnounce,
+    useApiClient,
+} from '@landed/web-shell';
+import { MarkerType, ReactFlowProvider, useReactFlow, type NodeChangeset } from '@xyflow/react';
+import { useCallback, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
+import { pipelineQueries } from '../../../entities/pipeline';
+import { useSavePipeline } from '../../../features/save-pipeline';
+import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
+import { useCanEditPipeline } from '../../../shared/lib/useCanEditPipeline';
+import {
+    addNode,
+    applyFlowChanges,
+    flowNodes,
+    initialEditor,
+    newAgentNode,
+    newConditionNode,
+    newDoneNode,
+    newLibraryBlockNode,
+    newPersonNode,
+    removeNode,
+    selectNode,
+    setLoopMax,
+    setOutputs,
+    updateNode,
+    wireOutput,
+    type EditorState,
+    type MapFlowNode,
+} from '../model/editor-state';
+import { MapContext, type MapContextValue } from '../model/map-context';
+import { useNodeLabel } from '../model/useNodeLabel';
+import { AddToolbar, type AddChoice } from './AddToolbar';
+import { BlockPicker } from './BlockPicker';
+import { Inspector } from './Inspector';
+import { MAP_EDGE_TYPE, WIRE_COLOR, type MapWire } from './MapEdge';
+import { MapCanvas } from './MapCanvas';
+import { cardWidth } from './MapNode';
+
+const CONFLICT = 409;
+const UNPROCESSABLE = 422;
+
+/** The wire colours the canvas, its ports and its legend read. */
+const WIRE_VARIABLES = {
+    '--wire-output': 'var(--bar-2)',
+    '--wire-passed': 'var(--line-3)',
+    '--wire-failed': 'color-mix(in oklab, var(--err) 55%, var(--bg))',
+} as CSSProperties;
+
+export interface PipelineEditorProps {
+    readonly workspaceId: string;
+    readonly projectId: string;
+}
+
+/**
+ * A project's pipeline: "Pipeline" with "Save pipeline", then the map editor — the Add
+ * toolbar, the map and the selected block's inspector. A project with nothing saved starts
+ * from the default map. Owners and Admins edit; Members read the map.
+ */
+export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) {
+    const api = useApiClient();
+    const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
+    // Bumped by "Reload", so the editor starts again from the pipeline as stored now.
+    const [loadCount, setLoadCount] = useState(0);
+    const pipeline = useQuery({
+        ...pipelineQueries.detail(api, workspaceId, projectId),
+        staleTime: Infinity,
+    });
+    const agents = useQuery(agentQueries.list(api, workspaceId));
+    const blocks = useQuery(blockQueries.list(api, workspaceId));
+
+    if (pipeline.data && agents.data && blocks.data) {
+        return (
+            <ReactFlowProvider key={loadCount}>
+                <LoadedEditor
+                    workspaceId={workspaceId}
+                    projectId={projectId}
+                    graph={pipeline.data.graph ?? defaultPipelineGraph(agents.data.agents)}
+                    version={pipeline.data.version}
+                    agents={agents.data.agents}
+                    blocks={blocks.data.blocks}
+                    onReload={() => {
+                        void pipeline.refetch().then(() => setLoadCount((count) => count + 1));
+                    }}
+                />
+            </ReactFlowProvider>
+        );
+    }
+    if (pipeline.isError || agents.isError || blocks.isError) {
+        return (
+            <LoadFailed
+                onRetry={() => {
+                    void pipeline.refetch();
+                    void agents.refetch();
+                    void blocks.refetch();
+                }}
+            />
+        );
+    }
+    return (
+        <div aria-busy="true" className="flex flex-col gap-4">
+            <p className="sr-only">{tCommon('pending')}</p>
+            <span aria-hidden="true" className="m-skel h-12 w-96 rounded-box" />
+            <span aria-hidden="true" className="m-skel h-[36rem] w-full rounded-panel" />
+        </div>
+    );
+}
+
+/** A problem shown in the banner and on the map; `invalidSettings` is the schema's. */
+type EditorProblem =
+    | PipelineProblem
+    | { readonly code: 'invalidSettings'; readonly nodeId?: string };
+
+const SaveFailure = { None: 'none', Conflict: 'conflict', Failed: 'failed' } as const;
+type SaveFailure = (typeof SaveFailure)[keyof typeof SaveFailure];
+
+function LoadedEditor({
+    workspaceId,
+    projectId,
+    graph: loaded,
+    version: loadedVersion,
+    agents,
+    blocks,
+    onReload,
+}: {
+    readonly workspaceId: string;
+    readonly projectId: string;
+    readonly graph: PipelineGraph;
+    readonly version: number;
+    readonly agents: readonly Agent[];
+    readonly blocks: readonly Block[];
+    readonly onReload: () => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const announce = useAnnounce();
+    const canEdit = useCanEditPipeline();
+    const readOnly = !canEdit;
+    const flow = useReactFlow<MapFlowNode, MapWire>();
+    const headingId = useId();
+    const bannerRef = useRef<HTMLDivElement>(null);
+    const [state, setState] = useState<EditorState>(() => initialEditor(loaded));
+    const [version, setVersion] = useState(loadedVersion);
+    const [showProblems, setShowProblems] = useState(false);
+    const [serverProblems, setServerProblems] = useState<readonly PipelineProblem[] | null>(null);
+    const [failure, setFailure] = useState<SaveFailure>(SaveFailure.None);
+    const [picker, setPicker] = useState<{ open: boolean; kind: BlockKind | null }>({
+        open: false,
+        kind: null,
+    });
+    const save = useSavePipeline(workspaceId, projectId);
+    const { graph } = state;
+
+    const change = useCallback((update: (current: EditorState) => EditorState) => {
+        setState(update);
+        setServerProblems(null);
+    }, []);
+
+    // Unsaved changes: leaving the page asks first; closing the tab asks the browser.
+    const dirtyRef = useRef(state.dirty);
+    dirtyRef.current = state.dirty;
+    const blocker = useBlocker({
+        shouldBlockFn: () => dirtyRef.current,
+        enableBeforeUnload: () => dirtyRef.current,
+        withResolver: true,
+    });
+
+    const catalog = useMemo<PipelineCatalog>(
+        () => ({
+            agentIds: new Set(agents.map(({ id }) => id)),
+            blocks: new Map(blocks.map((block) => [block.id, block])),
+        }),
+        [agents, blocks],
+    );
+    const outputsOf = useCallback(
+        (node: PipelineNode): NodeOutput[] =>
+            nodeOutputs(node, catalog).map((output) => ({
+                ...output,
+                label:
+                    node.kind === PipelineNodeKind.enum.condition
+                        ? t(output.key === CONDITION_NO_KEY ? 'map.no' : 'map.yes')
+                        : output.key === FAILED_OUTPUT_KEY &&
+                            node.kind === PipelineNodeKind.enum.block
+                          ? t('map.failed')
+                          : output.label,
+            })),
+        [catalog, t],
+    );
+    const loops = useMemo(() => loopEdgeIds(graph), [graph]);
+    const labelOf = useNodeLabel(graph);
+
+    const problems = useMemo<readonly EditorProblem[]>(() => {
+        if (!showProblems) return [];
+        if (serverProblems !== null) return serverProblems;
+        return [...schemaProblems(graph), ...pipelineProblems(graph, catalog)];
+    }, [showProblems, serverProblems, graph, catalog]);
+
+    const describe = useCallback(
+        (problem: EditorProblem): string => {
+            const node = graph.nodes.find(({ id }) => id === problem.nodeId);
+            const output =
+                'output' in problem && node
+                    ? (outputsOf(node).find(({ key }) => key === problem.output)?.label ??
+                      problem.output)
+                    : undefined;
+            return t(`problems.${problem.code}`, {
+                node: labelOf(node),
+                ref: 'ref' in problem ? problem.ref : undefined,
+                output,
+            });
+        },
+        [graph, labelOf, outputsOf, t],
+    );
+    const problemsByNode = useMemo(() => {
+        const byNode = new Map<string, string[]>();
+        for (const problem of problems) {
+            if (problem.nodeId === undefined) continue;
+            byNode.set(problem.nodeId, [...(byNode.get(problem.nodeId) ?? []), describe(problem)]);
+        }
+        return byNode;
+    }, [problems, describe]);
+
+    const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
+    const mapContext = useMemo<MapContextValue>(
+        () => ({
+            graph,
+            catalog,
+            agents: agentsById,
+            blocks: catalog.blocks as ReadonlyMap<string, Block>,
+            loops,
+            problems: problemsByNode,
+            outputsOf,
+            readOnly,
+        }),
+        [graph, catalog, agentsById, loops, problemsByNode, outputsOf, readOnly],
+    );
+
+    const labelFor = useCallback(
+        (id: string) => {
+            const node = graph.nodes.find((one) => one.id === id);
+            if (node === undefined) return '';
+            return t(`map.nodeLabel.${node.kind}`, { name: labelOf(node) });
+        },
+        [graph, labelOf, t],
+    );
+    const nodes = useMemo(
+        () => flowNodes(state).map((node) => ({ ...node, ariaLabel: labelFor(node.id) })),
+        [state, labelFor],
+    );
+    const edges = useMemo(() => wiresOf(state, outputsOf, loops), [state, outputsOf, loops]);
+    const selected = graph.nodes.find(({ id }) => id === state.selectedId);
+
+    /** Where a new block goes: near the middle of what the map shows, on a spot no card covers. */
+    const placeNew = (): PipelinePosition => {
+        const element = document.querySelector('.pipeline-map');
+        const rect = element?.getBoundingClientRect();
+        const center = rect
+            ? flow.screenToFlowPosition({
+                  x: rect.left + rect.width / 2,
+                  y: rect.top + rect.height / 3,
+              })
+            : { x: 0, y: 0 };
+        const taken = flow.getNodes().map((node) => ({
+            x: node.position.x,
+            y: node.position.y,
+            width: node.measured?.width ?? 260,
+            height: node.measured?.height ?? 120,
+        }));
+        const width = 280;
+        const height = 140;
+        const free = (x: number, y: number) =>
+            taken.every(
+                (box) =>
+                    x + width + 24 <= box.x ||
+                    box.x + box.width + 24 <= x ||
+                    y + height + 24 <= box.y ||
+                    box.y + box.height + 24 <= y,
+            );
+        const start = { x: Math.round(center.x - width / 2), y: Math.round(center.y) };
+        for (let ring = 0; ring <= 12; ring += 1) {
+            for (const [dx, dy] of [
+                [0, 0],
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+                [1, 1],
+                [-1, 1],
+                [1, -1],
+                [-1, -1],
+            ] as const) {
+                const x = start.x + dx * ring * 80;
+                const y = start.y + dy * ring * 60;
+                if (free(x, y)) return { x, y };
+            }
+        }
+        return start;
+    };
+
+    const add = (choice: AddChoice) => {
+        if (choice === 'script' || choice === 'http' || choice === 'fromBlocks') {
+            setPicker({ open: true, kind: choice === 'fromBlocks' ? null : choice });
+            return;
+        }
+        const position = placeNew();
+        const node =
+            choice === 'agent'
+                ? newAgentNode({ position, title: uniqueTitleOf(t('toolbar.agent')) })
+                : choice === 'person'
+                  ? newPersonNode({ position, title: uniqueTitleOf(t('toolbar.person')) })
+                  : choice === 'condition'
+                    ? newConditionNode({ position, title: uniqueTitleOf(t('toolbar.condition')) })
+                    : newDoneNode(position);
+        change((current) => addNode(current, node));
+        announce(t('added', { name: labelOf(node) }));
+    };
+    const uniqueTitleOf = (base: string) => {
+        const taken = new Set(graph.nodes.map((node) => labelOf(node).toLowerCase()));
+        if (!taken.has(base.toLowerCase())) return base;
+        for (let n = 2; ; n += 1) {
+            if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+        }
+    };
+
+    const onSave = () => {
+        setShowProblems(true);
+        setServerProblems(null);
+        setFailure(SaveFailure.None);
+        const parsed = PipelineGraph.safeParse(graph);
+        const local = [...schemaProblems(graph), ...pipelineProblems(graph, catalog)];
+        if (!parsed.success || local.length > 0) {
+            announce(t('problemsFound', { count: local.length }));
+            requestAnimationFrame(() => bannerRef.current?.focus());
+            return;
+        }
+        save.mutate(
+            { graph: parsed.data, version },
+            {
+                onSuccess: (saved) => {
+                    setVersion(saved.version);
+                    setState((current) => ({ ...current, dirty: false }));
+                    setShowProblems(false);
+                    announce(t('saved'), { snackbar: 'ok' });
+                },
+                onError: (error) => {
+                    if (error instanceof ApiError && error.status === CONFLICT) {
+                        setFailure(SaveFailure.Conflict);
+                    } else if (error instanceof ApiError && error.status === UNPROCESSABLE) {
+                        const body = InvalidPipelineBody.safeParse(error.body);
+                        if (body.success) {
+                            setServerProblems(body.data.problems);
+                        } else setFailure(SaveFailure.Failed);
+                    } else setFailure(SaveFailure.Failed);
+                    requestAnimationFrame(() => bannerRef.current?.focus());
+                },
+            },
+        );
+    };
+
+    return (
+        <section aria-labelledby={headingId} className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+                <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-0.5">
+                    <h2 id={headingId} className="text-h2">
+                        {t('heading')}
+                    </h2>
+                    <p className="text-muted-foreground">{readOnly ? t('readOnly') : t('intro')}</p>
+                </div>
+                {!readOnly && (
+                    <div className="flex items-center gap-3">
+                        <span aria-live="polite" className="text-small text-muted-foreground">
+                            {state.dirty ? t('unsaved') : version === 0 ? t('notSavedYet') : ''}
+                        </span>
+                        <Button type="button" onClick={onSave} disabled={save.isPending}>
+                            {t('save')}
+                        </Button>
+                    </div>
+                )}
+            </div>
+
+            {version === 0 && !state.dirty && !readOnly && (
+                <Alert variant="info">
+                    <AlertDescription>{t('defaultNote')}</AlertDescription>
+                </Alert>
+            )}
+            {failure === SaveFailure.Conflict && (
+                <Alert variant="warn" ref={bannerRef} tabIndex={-1}>
+                    <AlertDescription className="flex flex-wrap items-center gap-3">
+                        <span className="min-w-0 flex-1">{t('conflict')}</span>
+                        <Button type="button" variant="secondary" size="sm" onClick={onReload}>
+                            {t('reload')}
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+            {failure === SaveFailure.Failed && (
+                <Alert variant="err" ref={bannerRef} tabIndex={-1}>
+                    <AlertDescription>{t('failed')}</AlertDescription>
+                </Alert>
+            )}
+            {problems.length > 0 && (
+                <Alert variant="err" ref={bannerRef} tabIndex={-1}>
+                    <AlertTitle>{t('problemsTitle', { count: problems.length })}</AlertTitle>
+                    <AlertDescription>
+                        <ul className="mt-1 flex list-disc flex-col gap-0.5 ps-4">
+                            {problems.map((problem, index) => (
+                                <li key={index}>
+                                    {problem.nodeId ? (
+                                        <button
+                                            type="button"
+                                            className="text-left underline underline-offset-3"
+                                            onClick={() => {
+                                                const id = problem.nodeId ?? null;
+                                                change((current) => selectNode(current, id));
+                                                const node = flow.getNode(id ?? '');
+                                                if (node) {
+                                                    void flow.setCenter(
+                                                        node.position.x + 150,
+                                                        node.position.y + 50,
+                                                        { zoom: flow.getZoom(), duration: 250 },
+                                                    );
+                                                }
+                                            }}
+                                        >
+                                            {describe(problem)}
+                                        </button>
+                                    ) : (
+                                        describe(problem)
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </AlertDescription>
+                </Alert>
+            )}
+
+            <TooltipProvider>
+                <div
+                    style={WIRE_VARIABLES}
+                    className="overflow-hidden rounded-[14px] border border-line bg-background"
+                >
+                    {!readOnly && <AddToolbar onAdd={add} />}
+                    <div className="flex flex-col lg:h-[max(44rem,calc(100dvh-19rem))] lg:flex-row">
+                        <div className="relative h-[32rem] min-w-0 flex-1 lg:h-auto">
+                            <MapContext.Provider value={mapContext}>
+                                <MapCanvas
+                                    nodes={nodes}
+                                    edges={edges}
+                                    readOnly={readOnly}
+                                    onNodesChange={(changes: NodeChangeset<MapFlowNode>) =>
+                                        change((current) => applyFlowChanges(current, changes))
+                                    }
+                                    onConnect={(source, output, target) =>
+                                        change((current) =>
+                                            wireOutput(current, source, output, target),
+                                        )
+                                    }
+                                    isValidConnection={(source, target) =>
+                                        source !== target &&
+                                        graph.nodes.find(({ id }) => id === target)?.kind !==
+                                            PipelineNodeKind.enum.start
+                                    }
+                                    onSelect={(id) => change((current) => selectNode(current, id))}
+                                />
+                            </MapContext.Provider>
+                        </div>
+                        {selected && (
+                            <Inspector
+                                key={selected.id}
+                                node={selected}
+                                graph={graph}
+                                agents={agents}
+                                blocks={blocks}
+                                outputs={outputsOf(selected)}
+                                outputsOf={outputsOf}
+                                loops={loops}
+                                readOnly={readOnly}
+                                onChange={(update) =>
+                                    change((current) => updateNode(current, selected.id, update))
+                                }
+                                onOutputs={(outputs, renamed) =>
+                                    change((current) =>
+                                        setOutputs(current, selected.id, outputs, renamed),
+                                    )
+                                }
+                                onWire={(output, target) =>
+                                    change((current) =>
+                                        wireOutput(current, selected.id, output, target),
+                                    )
+                                }
+                                onLoopMax={(edgeId, maxLoops) =>
+                                    change((current) => setLoopMax(current, edgeId, maxLoops))
+                                }
+                                onRemove={() => {
+                                    announce(t('removed', { name: labelOf(selected) }));
+                                    change((current) => removeNode(current, selected.id));
+                                }}
+                                onClose={() => change((current) => selectNode(current, null))}
+                            />
+                        )}
+                    </div>
+                </div>
+            </TooltipProvider>
+
+            <BlockPicker
+                open={picker.open}
+                kind={picker.kind}
+                blocks={blocks}
+                onOpenChange={(open) => setPicker((current) => ({ ...current, open }))}
+                onPick={(block) => {
+                    const node = newLibraryBlockNode(block, {
+                        position: placeNew(),
+                        title: uniqueTitleOf(block.name.replace(/[@.]/g, '')),
+                    });
+                    change((current) => addNode(current, node));
+                    setPicker((current) => ({ ...current, open: false }));
+                    announce(t('added', { name: node.title }));
+                }}
+            />
+
+            <AlertDialog open={blocker.status === 'blocked'}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{t('leave.title')}</AlertDialogTitle>
+                        <AlertDialogDescription>{t('leave.text')}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => blocker.reset?.()}>
+                            {t('leave.stay')}
+                        </AlertDialogCancel>
+                        <AlertDialogAction onClick={() => blocker.proceed?.()}>
+                            {t('leave.leave')}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </section>
+    );
+}
+
+/** The map's settings the schema refuses, by block (or for the whole map). */
+function schemaProblems(graph: PipelineGraph): EditorProblem[] {
+    const parsed = PipelineGraph.safeParse(graph);
+    if (parsed.success) return [];
+    const seen = new Set<string>();
+    return parsed.error.issues.flatMap((issue): EditorProblem[] => {
+        const [list, index] = issue.path;
+        const nodeId =
+            list === 'nodes' && typeof index === 'number' ? graph.nodes[index]?.id : undefined;
+        const key = nodeId ?? '';
+        if (seen.has(key)) return [];
+        seen.add(key);
+        return [{ code: 'invalidSettings', nodeId }];
+    });
+}
+
+/**
+ * React Flow's wires for the map: coloured by their output, dashed when they go back, and
+ * then entering the target's side (the one facing the source) rather than its top.
+ */
+function wiresOf(
+    state: EditorState,
+    outputsOf: (node: PipelineNode) => NodeOutput[],
+    loops: ReadonlySet<string>,
+): MapWire[] {
+    const byId = new Map(state.graph.nodes.map((node) => [node.id, node]));
+    return state.graph.edges.flatMap((edge): MapWire[] => {
+        const source = byId.get(edge.source);
+        const target = byId.get(edge.target);
+        if (source === undefined || target === undefined) return [];
+        const outputs = outputsOf(source);
+        const output = outputs.find(({ key }) => key === edge.sourceOutput);
+        if (output === undefined) return [];
+        const loop = loops.has(edge.id);
+        const sourceCenter = source.position.x + cardWidth(source, outputs.length) / 2;
+        const targetCenter = target.position.x + cardWidth(target, outputsOf(target).length) / 2;
+        const side = sourceCenter > targetCenter + 40 ? 'in-right' : 'in-left';
+        const upward = target.position.y < source.position.y + 40;
+        return [
+            {
+                id: edge.id,
+                type: MAP_EDGE_TYPE,
+                source: edge.source,
+                target: edge.target,
+                sourceHandle: edge.sourceOutput,
+                targetHandle: loop || upward ? side : 'in',
+                data: { tone: output.tone, loop, maxLoops: edge.maxLoops },
+                markerEnd: {
+                    type: MarkerType.ArrowClosed,
+                    color: WIRE_COLOR[output.tone],
+                    width: 14,
+                    height: 14,
+                },
+            },
+        ];
+    });
+}

@@ -72,6 +72,8 @@ export interface AgentEditorProps {
     readonly onReload: () => void;
     /** More actions in the header, e.g. Delete. */
     readonly headerActions?: ReactNode;
+    /** "Used in": the pipeline steps that run it, which the app composes from pipelines. */
+    readonly usedIn?: ReactNode;
 }
 
 /**
@@ -91,6 +93,7 @@ export function AgentEditor({
     onCancel,
     onReload,
     headerActions,
+    usedIn,
 }: AgentEditorProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const announce = useAnnounce();
@@ -528,7 +531,9 @@ export function AgentEditor({
 
             <aside aria-label={t('agent.howItRuns')} className="flex min-w-0 flex-col gap-4">
                 <RailCard title={t('agent.usedIn')}>
-                    <p className="text-small text-muted-foreground">{t('agent.usedInEmpty')}</p>
+                    {usedIn ?? (
+                        <p className="text-small text-muted-foreground">{t('agent.usedInEmpty')}</p>
+                    )}
                 </RailCard>
                 <AgentCommandPreview
                     settings={previewOf(draft)}

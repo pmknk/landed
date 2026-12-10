@@ -40,6 +40,11 @@ const BUILT_IN: readonly { readonly key: string; readonly look: BlockLook }[] = 
 export interface BlocksPageProps {
     /** The shown workspace's id. */
     readonly workspaceId: string;
+    /**
+     * How many projects' pipelines use a block; undefined while unknown. The app passes the
+     * pipeline package's counts.
+     */
+    readonly pipelineCountOf?: (blockId: string) => number | undefined;
 }
 
 /**
@@ -49,7 +54,7 @@ export interface BlocksPageProps {
  * name (the link to its editor) and summary, inputs → outputs, whether agents may call it and
  * which do, and the pipelines it is used in; and how blocks are used. Titled "Blocks – Landed".
  */
-export function BlocksPage({ workspaceId }: BlocksPageProps) {
+export function BlocksPage({ workspaceId, pipelineCountOf }: BlocksPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     useDocumentTitle(t('blocks.title'));
@@ -92,7 +97,12 @@ export function BlocksPage({ workspaceId }: BlocksPageProps) {
                 </TableHeader>
                 <TableBody>
                     {shown.map((block) => (
-                        <BlockRow key={block.id} block={block} agents={agents.data?.agents ?? []} />
+                        <BlockRow
+                            key={block.id}
+                            block={block}
+                            agents={agents.data?.agents ?? []}
+                            pipelines={pipelineCountOf?.(block.id)}
+                        />
                     ))}
                 </TableBody>
             </Table>
@@ -240,7 +250,16 @@ export function BlocksPage({ workspaceId }: BlocksPageProps) {
  * One block: its kind's tile and badge, its name (the row's link) and summary, inputs →
  * outputs (Failed last), "Tool" and the agents that call it, and the pipelines it is used in.
  */
-function BlockRow({ block, agents }: { readonly block: Block; readonly agents: readonly Agent[] }) {
+function BlockRow({
+    block,
+    agents,
+    pipelines,
+}: {
+    readonly block: Block;
+    readonly agents: readonly Agent[];
+    /** How many projects' pipelines use it; undefined while unknown. */
+    readonly pipelines: number | undefined;
+}) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const usedBy = agents.filter((agent) => agent.tools.includes(block.id));
     const inputs = block.inputs.map(({ name }) => name).join(', ');
@@ -295,8 +314,8 @@ function BlockRow({ block, agents }: { readonly block: Block; readonly agents: r
                 )}
             </TableCell>
             <TableCell label={t('blocks.usedIn')}>
-                <span className="text-muted-foreground">
-                    {t('blocks.usedInCount', { count: 0 })}
+                <span className={pipelines ? 'text-text-2' : 'text-muted-foreground'}>
+                    {pipelines === undefined ? '—' : t('blocks.usedInCount', { count: pipelines })}
                 </span>
             </TableCell>
         </TableRow>

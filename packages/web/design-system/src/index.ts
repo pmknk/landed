@@ -116,3 +116,9 @@ export {
 } from './components/SegmentedControl/SegmentedControl';
 export { Switch, type SwitchProps } from './components/Switch/Switch';
 export { Skeleton, type SkeletonProps } from './components/Skeleton/Skeleton';
+export {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from './components/Tooltip/Tooltip';

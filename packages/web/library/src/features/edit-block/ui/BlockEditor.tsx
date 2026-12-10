@@ -78,6 +78,8 @@ export interface BlockEditorProps {
     readonly onReload: () => void;
     /** More actions in the header, e.g. Delete. */
     readonly headerActions?: ReactNode;
+    /** The pipelines that use it, which the app composes from pipelines; above its agents. */
+    readonly usedInPipelines?: ReactNode;
 }
 
 /**
@@ -97,6 +99,7 @@ export function BlockEditor({
     onCancel,
     onReload,
     headerActions,
+    usedInPipelines,
 }: BlockEditorProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const announce = useAnnounce();
@@ -578,27 +581,32 @@ export function BlockEditor({
                     </dl>
                 </RailCard>
                 <RailCard title={t('block.usedIn')}>
-                    {usedBy.length > 0 ? (
-                        <ul className="flex flex-col gap-2">
-                            {usedBy.map((agent) => (
-                                <li key={agent.id} className="flex items-center gap-2">
-                                    <Bot aria-hidden="true" className="size-4 text-warn-text" />
-                                    <Link
-                                        to="/agents/$agentId"
-                                        params={{ agentId: agent.id }}
-                                        className="text-link underline underline-offset-3"
-                                    >
-                                        {agent.name}
-                                    </Link>
-                                    <span className="text-small text-muted-foreground">
-                                        {t('block.asTool')}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="text-small text-muted-foreground">{t('block.usedInEmpty')}</p>
-                    )}
+                    <div className="flex flex-col gap-3">
+                        {usedInPipelines}
+                        {usedBy.length > 0 ? (
+                            <ul className="flex flex-col gap-2">
+                                {usedBy.map((agent) => (
+                                    <li key={agent.id} className="flex items-center gap-2">
+                                        <Bot aria-hidden="true" className="size-4 text-warn-text" />
+                                        <Link
+                                            to="/agents/$agentId"
+                                            params={{ agentId: agent.id }}
+                                            className="text-link underline underline-offset-3"
+                                        >
+                                            {agent.name}
+                                        </Link>
+                                        <span className="text-small text-muted-foreground">
+                                            {t('block.asTool')}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="text-small text-muted-foreground">
+                                {usedInPipelines ? t('block.noAgentUses') : t('block.usedInEmpty')}
+                            </p>
+                        )}
+                    </div>
                 </RailCard>
                 {http ? (
                     <RailCard title={t('block.secrets')}>

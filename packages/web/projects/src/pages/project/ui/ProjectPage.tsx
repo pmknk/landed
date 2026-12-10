@@ -19,7 +19,7 @@ import {
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
-import { GitBranch, Plus, Ticket, Workflow } from 'lucide-react';
+import { GitBranch, Plus, Ticket } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectTile, projectQueries } from '../../../entities/project';
@@ -47,17 +47,19 @@ export interface ProjectPageProps {
     readonly projectId: string;
     /** Which of the project's pages is shown. */
     readonly section: ProjectSection;
+    /** The Pipeline page's content, the pipeline package's editor; the app composes it. */
+    readonly pipeline?: ReactNode;
 }
 
 /**
  * `/projects/$projectId` and its `/pipeline` and `/settings`: the project's header — its tile,
  * the `h1` with its name and key, its folder, its worker with that worker's status (or "Needs
- * a worker") and its main branch — then links to its pages, and the shown one: Tickets and
- * Pipeline are empty until pipelines exist; Settings edits the project and deletes it (an
- * Owner or an Admin). Under the breadcrumb "Projects / <name>". A project the workspace does
+ * a worker") and its main branch — then links to its pages, and the shown one: Tickets is
+ * empty until tickets exist; Pipeline shows the `pipeline` the app passes (the pipeline
+ * package's editor); Settings edits the project and deletes it (an Owner or an Admin). Under the breadcrumb "Projects / <name>". A project the workspace does
  * not have says so with a way back.
  */
-export function ProjectPage({ workspaceId, projectId, section }: ProjectPageProps) {
+export function ProjectPage({ workspaceId, projectId, section, pipeline }: ProjectPageProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -95,9 +97,7 @@ export function ProjectPage({ workspaceId, projectId, section }: ProjectPageProp
                 <ProjectHeader project={project.data} workers={workers.data.workers} />
                 <SectionLinks projectId={projectId} />
                 {section === ProjectSection.Tickets && <TicketsSection />}
-                {section === ProjectSection.Pipeline && (
-                    <PipelineSection name={project.data.name} />
-                )}
+                {section === ProjectSection.Pipeline && pipeline}
                 {section === ProjectSection.Settings && (
                     <SettingsSectionView
                         key={`${project.data.id}:${loadCount}`}
@@ -244,7 +244,7 @@ function SectionLink({ to, children }: { readonly to: string; readonly children:
     );
 }
 
-/** Tickets, empty until pipelines exist: "New ticket" disabled with why. */
+/** Tickets, empty until tickets run: "New ticket" disabled with why. */
 function TicketsSection() {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const reasonId = useId();
@@ -268,27 +268,6 @@ function TicketsSection() {
                 icon={<Ticket className="size-5" strokeWidth={1.8} />}
                 heading={t('project.tickets.empty')}
                 text={t('project.tickets.emptyText')}
-            />
-        </section>
-    );
-}
-
-/** Pipeline, empty until the pipeline editor exists. */
-function PipelineSection({ name }: { readonly name: string }) {
-    const { t } = useTranslation(PROJECTS_NAMESPACE);
-    const headingId = useId();
-    return (
-        <section aria-labelledby={headingId} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-                <h2 id={headingId} className="text-h2">
-                    {t('project.pipeline.heading')}
-                </h2>
-                <p className="text-muted-foreground">{t('project.pipeline.intro', { name })}</p>
-            </div>
-            <EmptyState
-                icon={<Workflow className="size-5" strokeWidth={1.8} />}
-                heading={t('project.pipeline.empty')}
-                text={t('project.pipeline.emptyText')}
             />
         </section>
     );

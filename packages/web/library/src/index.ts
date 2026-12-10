@@ -7,7 +7,14 @@ export { BlockEditorPage, type BlockEditorPageProps } from './pages/block-editor
 export { BlocksPage, type BlocksPageProps } from './pages/blocks';
 export { SkillEditorPage, type SkillEditorPageProps } from './pages/skill-editor';
 export { SkillsPage, type SkillsPageProps } from './pages/skills';
-export { AgentIcon, agentQueries, type AgentIconProps } from './entities/agent';
-export { BlockIcon, blockQueries, type BlockIconProps } from './entities/block';
+export { AgentIcon, agentQueries, agentTone, type AgentIconProps } from './entities/agent';
+export {
+    BLOCK_LOOK,
+    BlockIcon,
+    blockQueries,
+    blockSummary,
+    type BlockIconProps,
+    type BlockLook,
+} from './entities/block';
 export { SkillIcon, skillQueries, type SkillIconProps } from './entities/skill';
 export { LIBRARY_NAMESPACE, libraryMessages } from './shared/i18n/library-messages';

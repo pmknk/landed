@@ -1,0 +1,363 @@
+import {
+    PipelineNodeKind,
+    type NodeOutput,
+    type PipelineNode,
+    type PipelineOutputTone,
+} from '@landed/contracts';
+import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { CircleAlert } from 'lucide-react';
+import { memo, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
+import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
+import { useMap } from '../model/map-context';
+import type { MapFlowNode } from '../model/editor-state';
+
+/** A block's card width on the map, in map units. */
+export function cardWidth(node: PipelineNode, outputs: number): number {
+    switch (node.kind) {
+        case PipelineNodeKind.enum.start:
+            return 180;
+        case PipelineNodeKind.enum.done:
+            return 110;
+        case PipelineNodeKind.enum.agent:
+            return Math.max(320, outputs * 130);
+        default:
+            return Math.max(240, outputs * 120);
+    }
+}
+
+/** What each tone's label and port look like. */
+const TONE: Record<PipelineOutputTone, { readonly label: string; readonly port: string }> = {
+    output: { label: 'text-info-text', port: 'var(--wire-output)' },
+    passed: { label: 'text-ok-text', port: 'var(--wire-passed)' },
+    failed: { label: 'text-err-text', port: 'var(--wire-failed)' },
+};
+
+/** The look of a block on the map. */
+export function lookOf(node: PipelineNode, blockKind: 'http' | 'script' | undefined): NodeLook {
+    if (node.kind === PipelineNodeKind.enum.block) return blockKind ?? 'script';
+    return node.kind;
+}
+
+/** The share of a card's width at which output `index` of `count` sits. */
+const portLeft = (index: number, count: number): string => `${((index + 0.5) / count) * 100}%`;
+
+const TARGET_HANDLE =
+    '!size-2 !min-h-0 !min-w-0 !rounded-full !border-[1.5px] !border-line-3 !bg-background';
+const SIDE_HANDLE = '!size-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent';
+
+/**
+ * One block of the map, drawn as in the design: its tile, kind and title, what an agent may
+ * call, and its outputs as ports along the bottom, each with "stops" while no wire leaves it.
+ * New ticket and Done are pills. A block with problems is outlined in red.
+ */
+export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlowNode>) {
+    const map = useMap();
+    const node = map.graph.nodes.find((one) => one.id === id);
+    if (node === undefined) return null;
+    const outputs = map.outputsOf(node);
+    const wired = new Set(
+        map.graph.edges.filter((edge) => edge.source === id).map((edge) => edge.sourceOutput),
+    );
+    const problems = map.problems.get(id) ?? [];
+    const width = cardWidth(node, outputs.length);
+
+    return (
+        <div className="relative" style={{ width }}>
+            {node.kind !== PipelineNodeKind.enum.start && <TargetHandles />}
+            {node.kind === PipelineNodeKind.enum.start ? (
+                <StartPill selected={selected} invalid={problems.length > 0} />
+            ) : node.kind === PipelineNodeKind.enum.done ? (
+                <DonePill selected={selected} invalid={problems.length > 0} />
+            ) : (
+                <Card
+                    node={node}
+                    outputs={outputs}
+                    selected={selected}
+                    invalid={problems.length > 0}
+                />
+            )}
+            {outputs.map((output, index) => (
+                <Port
+                    key={output.key}
+                    output={output}
+                    left={portLeft(index, outputs.length)}
+                    wired={wired.has(output.key)}
+                    showStops={node.kind !== PipelineNodeKind.enum.start}
+                    connectable={!map.readOnly}
+                />
+            ))}
+            {problems.length > 0 && <ProblemBadge problems={problems} />}
+        </div>
+    );
+});
+
+/** Where wires come in: the top, and each side for wires that go back. */
+function TargetHandles() {
+    const { readOnly } = useMap();
+    return (
+        <>
+            <Handle
+                type="target"
+                id="in"
+                position={Position.Top}
+                isConnectable={!readOnly}
+                className={TARGET_HANDLE}
+            />
+            <Handle
+                type="target"
+                id="in-left"
+                position={Position.Left}
+                isConnectable={false}
+                style={{ top: 24 }}
+                className={SIDE_HANDLE}
+            />
+            <Handle
+                type="target"
+                id="in-right"
+                position={Position.Right}
+                isConnectable={false}
+                style={{ top: 24 }}
+                className={SIDE_HANDLE}
+            />
+        </>
+    );
+}
+
+/** One output's port at the bottom of the card, and "stops" under it while it is not wired. */
+function Port({
+    output,
+    left,
+    wired,
+    showStops,
+    connectable,
+}: {
+    readonly output: NodeOutput;
+    readonly left: string;
+    readonly wired: boolean;
+    readonly showStops: boolean;
+    readonly connectable: boolean;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const color = TONE[output.tone].port;
+    const style: CSSProperties = { left, background: color, boxShadow: `0 0 0 1px ${color}` };
+    return (
+        <>
+            <Handle
+                type="source"
+                id={output.key}
+                position={Position.Bottom}
+                isConnectable={connectable}
+                style={style}
+                className="!size-2.5 !min-h-0 !min-w-0 !rounded-full !border-2 !border-background"
+            />
+            {showStops && !wired && (
+                <span
+                    aria-hidden="true"
+                    style={{ left }}
+                    className="pointer-events-none absolute top-[calc(100%+7px)] ms-2 text-[0.6875rem] leading-3.5 whitespace-nowrap text-faint"
+                >
+                    {t('map.stops')}
+                </span>
+            )}
+        </>
+    );
+}
+
+function StartPill({
+    selected,
+    invalid,
+}: {
+    readonly selected: boolean;
+    readonly invalid: boolean;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const Icon = NODE_LOOK.start.icon;
+    return (
+        <div
+            className={`flex h-11 items-center justify-center gap-1.5 rounded-full border bg-primary text-[0.875rem] font-semibold text-primary-foreground shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_14%,transparent),0_6px_16px_-4px_color-mix(in_oklab,var(--primary)_45%,transparent)] ${
+                invalid ? 'border-err' : 'border-primary'
+            } ${selected ? 'outline-2 outline-offset-2 outline-primary' : ''}`}
+        >
+            <Icon aria-hidden="true" className="size-4" strokeWidth={1.9} />
+            {t('map.newTicket')}
+        </div>
+    );
+}
+
+function DonePill({
+    selected,
+    invalid,
+}: {
+    readonly selected: boolean;
+    readonly invalid: boolean;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const Icon = NODE_LOOK.done.icon;
+    return (
+        <div
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-full border bg-ok-bg text-[0.8125rem] font-semibold text-ok-text ${
+                invalid ? 'border-err' : 'border-ok-line'
+            } ${selected ? 'shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent)] outline-1 outline-primary' : ''}`}
+        >
+            <Icon aria-hidden="true" className="size-4" strokeWidth={2} />
+            {t('map.done')}
+        </div>
+    );
+}
+
+/** An agent, person, library block or condition: header, its extra line, then its outputs. */
+function Card({
+    node,
+    outputs,
+    selected,
+    invalid,
+}: {
+    readonly node: PipelineNode;
+    readonly outputs: readonly NodeOutput[];
+    readonly selected: boolean;
+    readonly invalid: boolean;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
+    const block =
+        node.kind === PipelineNodeKind.enum.block ? map.blocks.get(node.blockId) : undefined;
+    const look = NODE_LOOK[lookOf(node, block?.kind)];
+    const Icon = look.icon;
+    const title = 'title' in node ? node.title : '';
+    const border = invalid
+        ? 'border-err shadow-[0_0_0_3px_color-mix(in_oklab,var(--err)_14%,transparent)]'
+        : selected
+          ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent),0_6px_16px_-4px_#0f10111a]'
+          : 'border-line shadow-[0_1px_2px_#0f10110f,0_6px_16px_-4px_#0f101114]';
+
+    return (
+        <div
+            className={`flex cursor-pointer flex-col overflow-hidden rounded-[12px] border bg-background ${border}`}
+        >
+            <div className="flex min-h-[46px] items-center gap-2.5 px-3 pt-2 pb-1.5">
+                <span
+                    aria-hidden="true"
+                    className={`inline-flex size-7.5 flex-none items-center justify-center rounded-[8px] ${look.tile}`}
+                >
+                    <Icon className="size-4" strokeWidth={1.8} />
+                </span>
+                <span className="flex min-w-0 flex-col leading-4">
+                    <Eyebrow node={node} className={look.eyebrow} />
+                    <span className="truncate text-[0.875rem] leading-5 font-semibold">
+                        {title}
+                    </span>
+                    {node.kind === PipelineNodeKind.enum.condition && node.expression && (
+                        <span className="truncate font-mono text-[0.6875rem] leading-4 text-text-2">
+                            {node.expression}
+                        </span>
+                    )}
+                </span>
+            </div>
+            {node.kind === PipelineNodeKind.enum.agent && <Calls node={node} />}
+            <div className="mt-auto flex h-7.5 border-t border-line bg-surface">
+                {outputs.map((output) => (
+                    <span
+                        key={output.key}
+                        className={`flex min-w-0 flex-1 items-center justify-center gap-1 px-1 text-[0.6875rem] font-semibold whitespace-nowrap ${TONE[output.tone].label}`}
+                    >
+                        <span
+                            aria-hidden="true"
+                            className="size-1.5 flex-none rounded-full bg-current"
+                        />
+                        <span className="truncate">{output.label}</span>
+                    </span>
+                ))}
+                {outputs.length === 0 && (
+                    <span className="flex flex-1 items-center justify-center text-[0.6875rem] text-faint">
+                        {t('map.noOutputs')}
+                    </span>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** The small capitals above a title: what the block is, and its agent or role. */
+function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly className: string }) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
+    let text: ReactNode = '';
+    let warn = false;
+    if (node.kind === PipelineNodeKind.enum.agent) {
+        const agent = node.agentId === null ? undefined : map.agents.get(node.agentId);
+        warn = agent === undefined;
+        text = t('map.agentEyebrow', { agent: agent?.name ?? t('map.pickAgent') });
+    } else if (node.kind === PipelineNodeKind.enum.person) {
+        text = node.who.trim()
+            ? t('map.personEyebrow', { who: node.who.trim() })
+            : t('kind.person');
+    } else if (node.kind === PipelineNodeKind.enum.block) {
+        const block = map.blocks.get(node.blockId);
+        warn = block === undefined;
+        text = block ? t(`kind.${block.kind}`) : t('map.missingBlock');
+    } else if (node.kind === PipelineNodeKind.enum.condition) {
+        text = t('kind.condition');
+    }
+    return (
+        <span
+            className={`truncate text-[0.625rem] font-semibold tracking-[0.06em] uppercase ${
+                warn ? 'text-warn-text' : className
+            }`}
+        >
+            {text}
+        </span>
+    );
+}
+
+/** "calls": the agent's own tools, the extra ones and "Ask a person", as chips. */
+function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' }> }) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
+    const agent = node.agentId === null ? undefined : map.agents.get(node.agentId);
+    const ids = [...new Set([...(agent?.tools ?? []), ...node.extraTools])];
+    const tools = ids.flatMap((id) => {
+        const block = map.blocks.get(id);
+        return block ? [block] : [];
+    });
+    return (
+        <div className="flex flex-wrap items-center gap-1 px-3 pb-2">
+            <span className="me-0.5 text-[0.625rem] text-faint">{t('map.calls')}</span>
+            {tools.map((block) => (
+                <Chip key={block.id} look={block.kind}>
+                    {block.name}
+                </Chip>
+            ))}
+            <Chip look="person">{t('map.askPerson')}</Chip>
+        </div>
+    );
+}
+
+function Chip({ look, children }: { readonly look: NodeLook; readonly children: ReactNode }) {
+    const { icon: ChipIcon, tile } = NODE_LOOK[look];
+    return (
+        <span className="inline-flex h-5 max-w-40 items-center gap-1 rounded-[6px] border border-muted-bg bg-surface ps-0.5 pe-1.5 text-[0.6875rem] font-medium whitespace-nowrap text-text-2">
+            <span
+                aria-hidden="true"
+                className={`inline-flex size-4 flex-none items-center justify-center rounded-[5px] ${tile}`}
+            >
+                <ChipIcon className="size-2.5" strokeWidth={2} />
+            </span>
+            <span className="truncate">{children}</span>
+        </span>
+    );
+}
+
+/** A red mark on a block with problems; the banner above the map lists them. */
+function ProblemBadge({ problems }: { readonly problems: readonly string[] }) {
+    return (
+        <span
+            title={problems.join('\n')}
+            className="absolute -top-2 -right-2 inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full bg-err px-1 text-[0.6875rem] font-semibold text-on-err shadow-[0_0_0_2px_var(--bg)]"
+        >
+            <CircleAlert aria-hidden="true" className="size-3" strokeWidth={2.4} />
+            {problems.length}
+        </span>
+    );
+}

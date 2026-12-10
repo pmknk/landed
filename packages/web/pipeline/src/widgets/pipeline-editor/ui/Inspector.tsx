@@ -1,0 +1,659 @@
+import { Link } from '@tanstack/react-router';
+import {
+    MAX_PIPELINE_LIST_LENGTH,
+    PipelineNodeKind,
+    nodeTitle,
+    refTo,
+    upstreamOf,
+    type Agent,
+    type AgentNode,
+    type Block,
+    type NodeOutput,
+    type PipelineGraph,
+    type PipelineNode,
+    type PipelineOutput,
+} from '@landed/contracts';
+import {
+    Button,
+    Checkbox,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuTrigger,
+    Field,
+    Input,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@landed/design-system';
+import { BlockIcon } from '@landed/web-library';
+import { Plus, UserRound, X } from 'lucide-react';
+import { useId, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { NODE_LOOK } from '../../../shared/config/node-look';
+import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
+import { useNodeLabel } from '../model/useNodeLabel';
+import { lookOf } from './MapNode';
+import { OutputsSection } from './OutputsSection';
+import { TEXTAREA } from './text-styles';
+
+export interface InspectorProps {
+    readonly node: PipelineNode;
+    readonly graph: PipelineGraph;
+    readonly agents: readonly Agent[];
+    readonly blocks: readonly Block[];
+    readonly outputs: readonly NodeOutput[];
+    /** Any block's outputs, for the upstream fields an agent may read. */
+    readonly outputsOf: (node: PipelineNode) => NodeOutput[];
+    readonly loops: ReadonlySet<string>;
+    readonly readOnly: boolean;
+    readonly onChange: (update: (node: PipelineNode) => PipelineNode) => void;
+    readonly onOutputs: (
+        outputs: readonly PipelineOutput[],
+        renamed?: ReadonlyMap<string, string>,
+    ) => void;
+    readonly onWire: (output: string, target: string | null) => void;
+    readonly onLoopMax: (edgeId: string, maxLoops: number | null) => void;
+    readonly onRemove: () => void;
+    readonly onClose: () => void;
+}
+
+/**
+ * The selected block's settings, beside the map: its title and what its kind needs (an agent's
+ * agent, task, inputs and tools; a person's role and question; a library block's inputs; a
+ * condition's expression), then its outputs and where each goes; at the bottom "Edit block"
+ * (or "Edit agent") and Remove. A Member reads it all, read-only.
+ */
+export function Inspector(props: InspectorProps) {
+    const { node, graph, blocks, readOnly, onChange, onRemove, onClose } = props;
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const labelOf = useNodeLabel(graph);
+    const headingId = useId();
+    const block =
+        node.kind === PipelineNodeKind.enum.block
+            ? blocks.find(({ id }) => id === node.blockId)
+            : undefined;
+    const look = NODE_LOOK[lookOf(node, block?.kind)];
+    const Icon = look.icon;
+    const kindLabel =
+        node.kind === PipelineNodeKind.enum.block
+            ? t(`inspector.kind.${block?.kind ?? 'block'}`)
+            : t(`inspector.kind.${node.kind}`);
+
+    return (
+        <aside
+            aria-labelledby={headingId}
+            className="flex w-full flex-col gap-4 overflow-y-auto border-t border-line p-4 text-[0.8125rem] lg:w-[18.5rem] lg:flex-none lg:border-t-0 lg:border-l"
+        >
+            <div className="flex items-center gap-2.5">
+                <span
+                    aria-hidden="true"
+                    className={`inline-flex size-9 flex-none items-center justify-center rounded-[10px] ${look.tile}`}
+                >
+                    <Icon className="size-[1.125rem]" strokeWidth={1.8} />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <span
+                        className={`text-[0.625rem] leading-3.5 font-semibold tracking-[0.06em] uppercase ${look.eyebrow}`}
+                    >
+                        {kindLabel}
+                    </span>
+                    <h3 id={headingId} className="truncate text-[0.9375rem] font-semibold">
+                        {labelOf(node)}
+                    </h3>
+                </div>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('inspector.close')}
+                    className="size-7 p-0 text-muted-foreground"
+                    onClick={onClose}
+                >
+                    <X aria-hidden="true" />
+                </Button>
+            </div>
+
+            {'title' in node && (
+                <Field label={t('inspector.title')}>
+                    <Input
+                        inputSize="sm"
+                        value={node.title}
+                        maxLength={60}
+                        readOnly={readOnly}
+                        onChange={(event) => {
+                            const title = event.target.value.replace(/[@.]/g, '');
+                            onChange((one) => ('title' in one ? { ...one, title } : one));
+                        }}
+                    />
+                </Field>
+            )}
+
+            {node.kind === PipelineNodeKind.enum.agent && <AgentSettings {...props} node={node} />}
+            {node.kind === PipelineNodeKind.enum.person && (
+                <>
+                    <Field label={t('inspector.who')} description={t('inspector.whoText')}>
+                        <Input
+                            inputSize="sm"
+                            value={node.who}
+                            maxLength={40}
+                            placeholder={t('inspector.whoPlaceholder')}
+                            readOnly={readOnly}
+                            onChange={(event) =>
+                                onChange((one) =>
+                                    one.kind === PipelineNodeKind.enum.person
+                                        ? { ...one, who: event.target.value }
+                                        : one,
+                                )
+                            }
+                        />
+                    </Field>
+                    <Field label={t('inspector.question')} description={t('inspector.refsText')}>
+                        <textarea
+                            rows={4}
+                            value={node.question}
+                            readOnly={readOnly}
+                            className={TEXTAREA}
+                            onChange={(event) =>
+                                onChange((one) =>
+                                    one.kind === PipelineNodeKind.enum.person
+                                        ? { ...one, question: event.target.value }
+                                        : one,
+                                )
+                            }
+                        />
+                    </Field>
+                </>
+            )}
+            {node.kind === PipelineNodeKind.enum.block && (
+                <LibraryBlockSettings
+                    node={node}
+                    block={block}
+                    readOnly={readOnly}
+                    onChange={onChange}
+                />
+            )}
+            {node.kind === PipelineNodeKind.enum.condition && (
+                <Field
+                    label={t('inspector.expression')}
+                    description={t('inspector.expressionText')}
+                >
+                    <Input
+                        inputSize="sm"
+                        value={node.expression}
+                        maxLength={500}
+                        spellCheck={false}
+                        readOnly={readOnly}
+                        placeholder="@Write code.files > 20"
+                        className="font-mono"
+                        onChange={(event) =>
+                            onChange((one) =>
+                                one.kind === PipelineNodeKind.enum.condition
+                                    ? { ...one, expression: event.target.value }
+                                    : one,
+                            )
+                        }
+                    />
+                </Field>
+            )}
+            {node.kind === PipelineNodeKind.enum.done && (
+                <p className="text-muted-foreground">{t('inspector.doneText')}</p>
+            )}
+
+            {node.kind !== PipelineNodeKind.enum.done && (
+                <OutputsSection
+                    node={node}
+                    graph={graph}
+                    outputs={props.outputs}
+                    loops={props.loops}
+                    readOnly={readOnly}
+                    onWire={props.onWire}
+                    onLoopMax={props.onLoopMax}
+                    onOutputs={props.onOutputs}
+                />
+            )}
+            {node.kind === PipelineNodeKind.enum.agent && (
+                <p className="text-small text-muted-foreground">{t('inspector.toolNote')}</p>
+            )}
+
+            <div className="mt-auto flex flex-wrap gap-2 pt-2">
+                {node.kind === PipelineNodeKind.enum.block && block && (
+                    <Button asChild variant="secondary">
+                        <Link to="/blocks/$blockId" params={{ blockId: block.id }}>
+                            {t('inspector.editBlock')}
+                        </Link>
+                    </Button>
+                )}
+                {node.kind === PipelineNodeKind.enum.agent && node.agentId && (
+                    <Button asChild variant="secondary">
+                        <Link to="/agents/$agentId" params={{ agentId: node.agentId }}>
+                            {t('inspector.editAgent')}
+                        </Link>
+                    </Button>
+                )}
+                {!readOnly && node.kind !== PipelineNodeKind.enum.start && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        className="border-err-line text-err-text"
+                        onClick={onRemove}
+                    >
+                        {t('inspector.remove')}
+                    </Button>
+                )}
+            </div>
+        </aside>
+    );
+}
+
+/** An agent block: its agent, task, inputs and what it can call. */
+function AgentSettings({
+    node,
+    graph,
+    agents,
+    blocks,
+    outputsOf,
+    readOnly,
+    onChange,
+}: InspectorProps & { readonly node: AgentNode }) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const agentId = useId();
+    const change = (update: (agent: AgentNode) => AgentNode) =>
+        onChange((one) => (one.kind === PipelineNodeKind.enum.agent ? update(one) : one));
+    const agent = agents.find(({ id }) => id === node.agentId);
+    return (
+        <>
+            <div className="flex items-center gap-2">
+                <label htmlFor={agentId} className="w-12 flex-none text-muted-foreground">
+                    {t('inspector.agent')}
+                </label>
+                <Select
+                    value={node.agentId ?? undefined}
+                    disabled={readOnly}
+                    onValueChange={(value) => change((one) => ({ ...one, agentId: value }))}
+                >
+                    <SelectTrigger id={agentId} inputSize="sm" aria-invalid={agent === undefined}>
+                        <SelectValue placeholder={t('map.pickAgent')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {agents.map((one) => (
+                            <SelectItem key={one.id} value={one.id}>
+                                {t('inspector.agentOption', {
+                                    name: one.name,
+                                    model: t(`model.${one.model}`),
+                                })}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            {agents.length === 0 && (
+                <p className="text-small text-muted-foreground">
+                    {t('inspector.noAgents')}{' '}
+                    <Link to="/agents" className="text-link underline underline-offset-3">
+                        {t('inspector.createAgent')}
+                    </Link>
+                </p>
+            )}
+            <Field label={t('inspector.instructions')} description={t('inspector.refsText')}>
+                <textarea
+                    rows={4}
+                    value={node.instructions}
+                    readOnly={readOnly}
+                    placeholder={t('inspector.instructionsPlaceholder')}
+                    className={TEXTAREA}
+                    onChange={(event) =>
+                        change((one) => ({ ...one, instructions: event.target.value }))
+                    }
+                />
+            </Field>
+            <AgentInputs
+                node={node}
+                graph={graph}
+                outputsOf={outputsOf}
+                readOnly={readOnly}
+                onChange={change}
+            />
+            <CanCall
+                node={node}
+                agent={agent}
+                blocks={blocks}
+                readOnly={readOnly}
+                onChange={change}
+            />
+        </>
+    );
+}
+
+/** Inputs: the upstream fields the agent reads, and its notes from its last run. */
+function AgentInputs({
+    node,
+    graph,
+    outputsOf,
+    readOnly,
+    onChange,
+}: {
+    readonly node: AgentNode;
+    readonly graph: PipelineGraph;
+    readonly outputsOf: (node: PipelineNode) => NodeOutput[];
+    readonly readOnly: boolean;
+    readonly onChange: (update: (agent: AgentNode) => AgentNode) => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const headingId = useId();
+    const upstream = upstreamOf(graph, node.id);
+    const candidates = graph.nodes
+        .filter(({ id }) => upstream.has(id))
+        .flatMap((one) => {
+            const title = nodeTitle(one);
+            if (title === null) return [];
+            const fields = outputsOf(one).flatMap(({ fields: list }) => list);
+            return [...new Set(fields)].map((field) => refTo(title, field));
+        })
+        .filter((ref) => !node.inputs.includes(ref));
+
+    return (
+        <section aria-labelledby={headingId} className="flex flex-col gap-2">
+            <h3 id={headingId} className="text-[0.8125rem] font-semibold">
+                {t('inspector.inputs')}
+            </h3>
+            {node.inputs.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5">
+                    {node.inputs.map((ref) => (
+                        <li
+                            key={ref}
+                            className="inline-flex h-6 items-center gap-1 rounded-[6px] bg-muted-bg ps-1.5 pe-0.5 font-mono text-[0.6875rem] text-code-text"
+                        >
+                            {ref}
+                            {!readOnly && (
+                                <button
+                                    type="button"
+                                    aria-label={t('inspector.removeInput', { name: ref })}
+                                    className="inline-flex size-5 items-center justify-center rounded-[4px] text-muted-foreground hover:bg-active-bg"
+                                    onClick={() =>
+                                        onChange((one) => ({
+                                            ...one,
+                                            inputs: one.inputs.filter((input) => input !== ref),
+                                        }))
+                                    }
+                                >
+                                    <X aria-hidden="true" className="size-3" />
+                                </button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {!readOnly && node.inputs.length < MAX_PIPELINE_LIST_LENGTH && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={candidates.length === 0}
+                            className="self-start px-1 text-link"
+                        >
+                            <Plus aria-hidden="true" className="size-3.5!" />
+                            {t('inspector.addInput')}
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="min-w-56">
+                        <DropdownMenuLabel>{t('inspector.upstreamFields')}</DropdownMenuLabel>
+                        {candidates.map((ref) => (
+                            <DropdownMenuItem
+                                key={ref}
+                                className="font-mono text-[0.75rem]"
+                                onSelect={() =>
+                                    onChange((one) => ({ ...one, inputs: [...one.inputs, ref] }))
+                                }
+                            >
+                                {ref}
+                            </DropdownMenuItem>
+                        ))}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+            {!readOnly && candidates.length === 0 && node.inputs.length === 0 && (
+                <p className="text-small text-muted-foreground">{t('inspector.noUpstream')}</p>
+            )}
+            <Checkbox
+                label={t('inspector.lastRunNotes')}
+                checked={node.lastRunNotes}
+                disabled={readOnly}
+                onChange={(event) => {
+                    const checked = event.target.checked;
+                    onChange((one) => ({ ...one, lastRunNotes: checked }));
+                }}
+            />
+        </section>
+    );
+}
+
+/** Can call: the agent's own tools, the extra ones (removable), and "Ask a person". */
+function CanCall({
+    node,
+    agent,
+    blocks,
+    readOnly,
+    onChange,
+}: {
+    readonly node: AgentNode;
+    readonly agent: Agent | undefined;
+    readonly blocks: readonly Block[];
+    readonly readOnly: boolean;
+    readonly onChange: (update: (agent: AgentNode) => AgentNode) => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const headingId = useId();
+    const byId = new Map(blocks.map((block) => [block.id, block]));
+    const own = (agent?.tools ?? []).flatMap((id) => byId.get(id) ?? []);
+    const extra = node.extraTools.filter((id) => !agent?.tools.includes(id));
+    const addable = blocks.filter(
+        (block) =>
+            block.usableAsTool &&
+            !node.extraTools.includes(block.id) &&
+            !(agent?.tools ?? []).includes(block.id),
+    );
+    return (
+        <section aria-labelledby={headingId} className="flex flex-col gap-2">
+            <div>
+                <h3 id={headingId} className="text-[0.8125rem] font-semibold">
+                    {t('inspector.canCall')}
+                </h3>
+                <p className="text-small text-muted-foreground">{t('inspector.canCallText')}</p>
+            </div>
+            <ul className="flex flex-col gap-1.5">
+                {own.map((block) => (
+                    <ToolRow
+                        key={block.id}
+                        icon={<BlockIcon look={block.kind} size="sm" />}
+                        name={block.name}
+                        text={t('inspector.fromAgent')}
+                    />
+                ))}
+                {extra.map((id) => {
+                    const block = byId.get(id);
+                    return (
+                        <ToolRow
+                            key={id}
+                            icon={<BlockIcon look={block?.kind ?? 'tool'} size="sm" />}
+                            name={block?.name ?? t('map.missingBlock')}
+                            text={t(`inspector.toolWait.${block?.kind ?? 'script'}`, {
+                                seconds:
+                                    block?.kind === 'http'
+                                        ? block.request.timeoutSeconds
+                                        : block?.script.timeoutSeconds,
+                            })}
+                            onRemove={
+                                readOnly
+                                    ? undefined
+                                    : () =>
+                                          onChange((one) => ({
+                                              ...one,
+                                              extraTools: one.extraTools.filter(
+                                                  (tool) => tool !== id,
+                                              ),
+                                          }))
+                            }
+                            removeLabel={t('inspector.removeTool', { name: block?.name ?? id })}
+                        />
+                    );
+                })}
+                <ToolRow
+                    icon={
+                        <span
+                            aria-hidden="true"
+                            className="inline-flex size-7 flex-none items-center justify-center rounded-[8px] bg-warn-bg text-warn-text"
+                        >
+                            <UserRound className="size-3.5" strokeWidth={1.8} />
+                        </span>
+                    }
+                    name={t('map.askPerson')}
+                    text={t('inspector.askPersonText')}
+                    warn
+                />
+            </ul>
+            {!readOnly && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={addable.length === 0}
+                            className="self-start px-1 text-link"
+                        >
+                            <Plus aria-hidden="true" className="size-3.5!" />
+                            {t('inspector.addTool')}
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="min-w-60">
+                        {addable.map((block) => (
+                            <DropdownMenuItem
+                                key={block.id}
+                                onSelect={() =>
+                                    onChange((one) => ({
+                                        ...one,
+                                        extraTools: [...one.extraTools, block.id],
+                                    }))
+                                }
+                            >
+                                <BlockIcon look={block.kind} size="sm" />
+                                {block.name}
+                            </DropdownMenuItem>
+                        ))}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+        </section>
+    );
+}
+
+function ToolRow({
+    icon,
+    name,
+    text,
+    warn = false,
+    onRemove,
+    removeLabel,
+}: {
+    readonly icon: ReactNode;
+    readonly name: string;
+    readonly text: string;
+    readonly warn?: boolean;
+    readonly onRemove?: () => void;
+    readonly removeLabel?: string;
+}) {
+    return (
+        <li className="flex items-center gap-2 rounded-box border border-line p-2">
+            {icon}
+            <span className="flex min-w-0 flex-1 flex-col leading-[1.0625rem]">
+                <span className="font-semibold [overflow-wrap:anywhere]">{name}</span>
+                <span className={`text-small ${warn ? 'text-warn-text' : 'text-muted-foreground'}`}>
+                    {text}
+                </span>
+            </span>
+            {onRemove && (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={removeLabel}
+                    className="size-7 flex-none p-0 text-muted-foreground"
+                    onClick={onRemove}
+                >
+                    <X aria-hidden="true" />
+                </Button>
+            )}
+        </li>
+    );
+}
+
+/** A library block: what it is, and the text each of its inputs gets. */
+function LibraryBlockSettings({
+    node,
+    block,
+    readOnly,
+    onChange,
+}: {
+    readonly node: Extract<PipelineNode, { kind: 'block' }>;
+    readonly block: Block | undefined;
+    readonly readOnly: boolean;
+    readonly onChange: (update: (node: PipelineNode) => PipelineNode) => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const headingId = useId();
+    if (block === undefined) {
+        return <p className="text-err-text">{t('inspector.blockMissing')}</p>;
+    }
+    const valueOf = (name: string) => node.inputs.find((input) => input.name === name)?.value ?? '';
+    return (
+        <>
+            {block.description && <p className="text-muted-foreground">{block.description}</p>}
+            {block.inputs.length > 0 && (
+                <section aria-labelledby={headingId} className="flex flex-col gap-2">
+                    <h3 id={headingId} className="text-[0.8125rem] font-semibold">
+                        {t('inspector.inputs')}
+                    </h3>
+                    {block.inputs.map((input) => (
+                        <Field
+                            key={input.name}
+                            label={<span className="font-mono">{input.name}</span>}
+                            description={input.description || undefined}
+                            required={input.required}
+                        >
+                            <Input
+                                inputSize="sm"
+                                value={valueOf(input.name)}
+                                readOnly={readOnly}
+                                placeholder={t('inspector.inputPlaceholder')}
+                                onChange={(event) =>
+                                    onChange((one) =>
+                                        one.kind === PipelineNodeKind.enum.block
+                                            ? {
+                                                  ...one,
+                                                  inputs: [
+                                                      ...one.inputs.filter(
+                                                          ({ name }) => name !== input.name,
+                                                      ),
+                                                      {
+                                                          name: input.name,
+                                                          value: event.target.value,
+                                                      },
+                                                  ],
+                                              }
+                                            : one,
+                                    )
+                                }
+                            />
+                        </Field>
+                    ))}
+                </section>
+            )}
+        </>
+    );
+}

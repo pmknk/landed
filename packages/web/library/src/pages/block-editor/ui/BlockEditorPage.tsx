@@ -10,7 +10,7 @@ import {
     useDocumentTitle,
     usePageBreadcrumb,
 } from '@landed/web-shell';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import { blockQueries } from '../../../entities/block';
@@ -24,6 +24,8 @@ const NOT_FOUND = 404;
 export interface BlockEditorPageProps {
     readonly workspaceId: string;
     readonly blockId: string;
+    /** The pipelines that use it; the app passes the pipeline package's "Used in". */
+    readonly usedInPipelines?: ReactNode;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface BlockEditorPageProps {
  * for an Owner or an Admin. While it loads, a skeleton; a block the workspace does not have
  * says so with a way back. Titled "<name> – Blocks – Landed".
  */
-export function BlockEditorPage({ workspaceId, blockId }: BlockEditorPageProps) {
+export function BlockEditorPage({ workspaceId, blockId, usedInPipelines }: BlockEditorPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -62,6 +64,7 @@ export function BlockEditorPage({ workspaceId, blockId }: BlockEditorPageProps) 
                 key={`${block.data.id}:${loadCount}`}
                 workspaceId={workspaceId}
                 block={block.data}
+                usedInPipelines={usedInPipelines}
                 agents={agents.data.agents}
                 canEdit={canEdit}
                 onCancel={back}

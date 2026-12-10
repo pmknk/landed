@@ -72,15 +72,9 @@
         "tickets": {
             "heading": "Tickets",
             "new": "New ticket",
-            "newUnavailable": "Comes with the pipeline",
+            "newUnavailable": "Comes with ticket runs",
             "empty": "No tickets yet",
             "emptyText": "Each ticket will run through the project's pipeline, from a spec to a verified deploy."
-        },
-        "pipeline": {
-            "heading": "Pipeline",
-            "intro": "The steps every ticket of {{name}} runs through.",
-            "empty": "The pipeline editor comes next",
-            "emptyText": "You'll arrange the steps here: write a spec, write code, run checks, review, deploy."
         }
     },
     "settings": {

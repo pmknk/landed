@@ -1,0 +1,335 @@
+import {
+    CONDITION_NO_KEY,
+    CONDITION_YES_KEY,
+    DEFAULT_PIPELINE_LOOPS,
+    PERSON_ANSWERED_KEY,
+    PERSON_CANCEL_KEY,
+    PipelineNodeKind,
+    loopEdgeIds,
+    nodeTitle,
+    type AgentNode,
+    type Block,
+    type ConditionNode,
+    type DoneNode,
+    type LibraryBlockNode,
+    type PersonNode,
+    type PipelineEdge,
+    type PipelineGraph,
+    type PipelineNode,
+    type PipelineOutput,
+    type PipelinePosition,
+} from '@landed/contracts';
+import type { Node, NodeChangeset } from '@xyflow/react';
+
+// The pipeline editor's state and every change it makes, as pure functions. The map's graph is
+// the truth; React Flow's own nodes (`flow`) are kept beside it only for what the canvas
+// measures (each block's size), and follow the graph's blocks and positions.
+
+/** React Flow's node for one block; what it draws is read from the graph by its id. */
+export type MapFlowNode = Node<Record<string, never>, 'block'>;
+
+/** The one node type the canvas draws. */
+export const MAP_NODE_TYPE = 'block';
+
+export interface EditorState {
+    readonly graph: PipelineGraph;
+    readonly flow: readonly MapFlowNode[];
+    /** The block whose settings the inspector shows. */
+    readonly selectedId: string | null;
+    /** Whether the map changed since it was loaded or saved. */
+    readonly dirty: boolean;
+}
+
+const flowNodeOf = (node: PipelineNode): MapFlowNode => ({
+    id: node.id,
+    type: MAP_NODE_TYPE,
+    position: node.position,
+    data: {},
+    deletable: false,
+});
+
+/** The editor on a loaded (or default) map, nothing selected and nothing changed. */
+export function initialEditor(graph: PipelineGraph, selectedId: string | null = null): EditorState {
+    return { graph, flow: graph.nodes.map(flowNodeOf), selectedId, dirty: false };
+}
+
+/** React Flow's nodes, with `selected` on the inspected block. */
+export function flowNodes(state: EditorState): MapFlowNode[] {
+    return state.flow.map((node) =>
+        Boolean(node.selected) === (node.id === state.selectedId)
+            ? node
+            : { ...node, selected: node.id === state.selectedId },
+    );
+}
+
+/** The canvas's changes: sizes it measured, blocks dragged, a block clicked. */
+export function applyFlowChanges(
+    state: EditorState,
+    changes: NodeChangeset<MapFlowNode>,
+): EditorState {
+    let { graph, selectedId, dirty } = state;
+    for (const change of changes) {
+        if (change.type === 'position' && change.position) {
+            const position = roundPosition(change.position);
+            graph = {
+                ...graph,
+                nodes: graph.nodes.map((node) =>
+                    node.id === change.id ? { ...node, position } : node,
+                ),
+            };
+            dirty = true;
+        }
+        if (change.type === 'select') {
+            if (change.selected) selectedId = change.id;
+            else if (selectedId === change.id) selectedId = null;
+        }
+    }
+    return { graph, flow: changes.applyTo([...state.flow]), selectedId, dirty };
+}
+
+const roundPosition = ({ x, y }: PipelinePosition): PipelinePosition => ({
+    x: Math.round(x),
+    y: Math.round(y),
+});
+
+export function selectNode(state: EditorState, selectedId: string | null): EditorState {
+    return { ...state, selectedId };
+}
+
+/** Adds a block and selects it. */
+export function addNode(state: EditorState, node: PipelineNode): EditorState {
+    return {
+        graph: { ...state.graph, nodes: [...state.graph.nodes, node] },
+        flow: [...state.flow, flowNodeOf(node)],
+        selectedId: node.id,
+        dirty: true,
+    };
+}
+
+/** Replaces one block's settings (never its id, kind or position). */
+export function updateNode(
+    state: EditorState,
+    id: string,
+    update: (node: PipelineNode) => PipelineNode,
+): EditorState {
+    return {
+        ...state,
+        graph: {
+            ...state.graph,
+            nodes: state.graph.nodes.map((node) => (node.id === id ? update(node) : node)),
+        },
+        dirty: true,
+    };
+}
+
+/** Removes a block and every wire to or from it. */
+export function removeNode(state: EditorState, id: string): EditorState {
+    return {
+        graph: {
+            nodes: state.graph.nodes.filter((node) => node.id !== id),
+            edges: state.graph.edges.filter((edge) => edge.source !== id && edge.target !== id),
+        },
+        flow: state.flow.filter((node) => node.id !== id),
+        selectedId: state.selectedId === id ? null : state.selectedId,
+        dirty: true,
+    };
+}
+
+/** A wire's id: one per output, since an output goes to one block. */
+export const edgeIdOf = (source: string, output: string): string => `${source}--${output}`;
+
+/**
+ * Sends a block's output to `target`, or nowhere (the ticket stops there) for null. A wire
+ * that now goes back gets the default "max"; every other loses its "max".
+ */
+export function wireOutput(
+    state: EditorState,
+    source: string,
+    output: string,
+    target: string | null,
+): EditorState {
+    const others = state.graph.edges.filter(
+        (edge) => !(edge.source === source && edge.sourceOutput === output),
+    );
+    const added: PipelineEdge[] =
+        target === null
+            ? []
+            : [
+                  {
+                      id: edgeIdOf(source, output),
+                      source,
+                      sourceOutput: output,
+                      target,
+                      maxLoops: null,
+                  },
+              ];
+    const graph = { ...state.graph, edges: [...others, ...added] };
+    return { ...state, graph: withLoopMaxes(graph), dirty: true };
+}
+
+/** Every wire that goes back keeps its "max" or gets the default; the others have none. */
+function withLoopMaxes(graph: PipelineGraph): PipelineGraph {
+    const loops = loopEdgeIds(graph);
+    return {
+        ...graph,
+        edges: graph.edges.map((edge) => {
+            const maxLoops = loops.has(edge.id) ? (edge.maxLoops ?? DEFAULT_PIPELINE_LOOPS) : null;
+            return edge.maxLoops === maxLoops ? edge : { ...edge, maxLoops };
+        }),
+    };
+}
+
+/** The "max" of a wire that goes back; null while its field is empty. */
+export function setLoopMax(
+    state: EditorState,
+    edgeId: string,
+    maxLoops: number | null,
+): EditorState {
+    return {
+        ...state,
+        graph: {
+            ...state.graph,
+            edges: state.graph.edges.map((edge) =>
+                edge.id === edgeId ? { ...edge, maxLoops } : edge,
+            ),
+        },
+        dirty: true,
+    };
+}
+
+/** An agent's or a person's outputs: their wires follow a key that changes with a label. */
+export function setOutputs(
+    state: EditorState,
+    nodeId: string,
+    outputs: readonly PipelineOutput[],
+    renamed: ReadonlyMap<string, string> = new Map(),
+): EditorState {
+    const keys = new Set(outputs.map(({ key }) => key));
+    const updated = updateNode(state, nodeId, (node) =>
+        node.kind === PipelineNodeKind.enum.agent || node.kind === PipelineNodeKind.enum.person
+            ? { ...node, outputs: [...outputs] }
+            : node,
+    );
+    const edges = updated.graph.edges.flatMap((edge) => {
+        if (edge.source !== nodeId) return [edge];
+        const key = renamed.get(edge.sourceOutput) ?? edge.sourceOutput;
+        if (!keys.has(key)) return [];
+        return [{ ...edge, sourceOutput: key, id: edgeIdOf(nodeId, key) }];
+    });
+    return { ...updated, graph: withLoopMaxes({ ...updated.graph, edges }) };
+}
+
+/** A key for a label: lower case, `_` between words, starting with a letter. */
+export function keyOf(label: string): string {
+    const slug = label
+        .normalize('NFKD')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 36);
+    return /^[a-z]/.test(slug) ? slug : `o_${slug}`.replace(/_+$/, '') || 'output';
+}
+
+/** `base`, or `base_2`, `base_3`… — the first one not in `taken`. */
+export function uniqueKey(base: string, taken: ReadonlySet<string>): string {
+    if (!taken.has(base)) return base;
+    for (let n = 2; ; n += 1) {
+        const key = `${base}_${n}`;
+        if (!taken.has(key)) return key;
+    }
+}
+
+/** A field name as typed, kept to what a field name may hold. */
+export const fieldNameOf = (typed: string): string =>
+    typed
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_')
+        .replace(/[^a-z0-9_]/g, '');
+
+/** `base`, or `base 2`, `base 3`… — the first title no block of the map has. */
+export function uniqueTitle(graph: PipelineGraph, base: string): string {
+    const taken = new Set(
+        graph.nodes.map((node) => nodeTitle(node)?.trim().toLowerCase()).filter(Boolean),
+    );
+    if (!taken.has(base.toLowerCase())) return base;
+    for (let n = 2; ; n += 1) {
+        const title = `${base} ${n}`;
+        if (!taken.has(title.toLowerCase())) return title;
+    }
+}
+
+/** A new block's id on the map. */
+export function newNodeId(kind: string): string {
+    return `${kind}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** The kinds the Add toolbar adds. */
+export interface NewNodeOptions {
+    readonly position: PipelinePosition;
+    readonly title: string;
+}
+
+export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
+    return {
+        id: newNodeId('agent'),
+        kind: PipelineNodeKind.enum.agent,
+        position,
+        title,
+        agentId: null,
+        instructions: '',
+        inputs: [],
+        lastRunNotes: false,
+        extraTools: [],
+        outputs: [{ key: 'done', label: 'Done', fields: [{ name: 'summary', description: '' }] }],
+    };
+}
+
+export function newPersonNode({ position, title }: NewNodeOptions): PersonNode {
+    return {
+        id: newNodeId('person'),
+        kind: PipelineNodeKind.enum.person,
+        position,
+        title,
+        who: '',
+        question: '',
+        outputs: [
+            {
+                key: PERSON_ANSWERED_KEY,
+                label: 'Answered',
+                fields: [{ name: 'answer', description: '' }],
+            },
+            { key: PERSON_CANCEL_KEY, label: 'Cancel', fields: [] },
+        ],
+    };
+}
+
+export function newConditionNode({ position, title }: NewNodeOptions): ConditionNode {
+    return {
+        id: newNodeId('condition'),
+        kind: PipelineNodeKind.enum.condition,
+        position,
+        title,
+        expression: '',
+    };
+}
+
+export function newDoneNode(position: PipelinePosition): DoneNode {
+    return { id: newNodeId('done'), kind: PipelineNodeKind.enum.done, position };
+}
+
+export function newLibraryBlockNode(
+    block: Block,
+    { position, title }: NewNodeOptions,
+): LibraryBlockNode {
+    return {
+        id: newNodeId('block'),
+        kind: PipelineNodeKind.enum.block,
+        position,
+        title,
+        blockId: block.id,
+        inputs: block.inputs.map(({ name }) => ({ name, value: '' })),
+    };
+}
+
+/** A condition's outputs, by key, for its two ports. */
+export const CONDITION_KEYS = [CONDITION_NO_KEY, CONDITION_YES_KEY] as const;

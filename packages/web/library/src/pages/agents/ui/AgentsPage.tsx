@@ -18,6 +18,11 @@ const stagger = (d: number) => ({ '--d': d }) as CSSProperties;
 export interface AgentsPageProps {
     /** The shown workspace's id. */
     readonly workspaceId: string;
+    /**
+     * How many pipeline steps run an agent; undefined while unknown. The app passes the
+     * pipeline package's counts.
+     */
+    readonly stepCountOf?: (agentId: string) => number | undefined;
 }
 
 /**
@@ -27,7 +32,7 @@ export interface AgentsPageProps {
  * editor; or, without any, an empty state. "New agent" opens the New agent dialog, which opens
  * the new agent's editor. Titled "Agents – Landed".
  */
-export function AgentsPage({ workspaceId }: AgentsPageProps) {
+export function AgentsPage({ workspaceId, stepCountOf }: AgentsPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     useDocumentTitle(t('agents.title'));
@@ -52,7 +57,11 @@ export function AgentsPage({ workspaceId }: AgentsPageProps) {
                 >
                     {list.map((agent, index) => (
                         <li key={agent.id} className="m-rise flex" style={stagger(index)}>
-                            <AgentCard agent={agent} skillsById={skillsById} />
+                            <AgentCard
+                                agent={agent}
+                                skillsById={skillsById}
+                                steps={stepCountOf?.(agent.id)}
+                            />
                         </li>
                     ))}
                 </ul>
@@ -134,13 +143,15 @@ export function AgentsPage({ workspaceId }: AgentsPageProps) {
 interface AgentCardProps {
     readonly agent: Agent;
     readonly skillsById: ReadonlyMap<string, Skill>;
+    /** How many pipeline steps run it; undefined while unknown. */
+    readonly steps: number | undefined;
 }
 
 /**
  * One agent: its tile, its name (the link to its editor, covering the card), model and access,
  * where it comes from, its description, its skills and how many steps use it.
  */
-function AgentCard({ agent, skillsById }: AgentCardProps) {
+function AgentCard({ agent, skillsById, steps }: AgentCardProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const skillsId = useId();
     const skills = agent.skillIds.flatMap((id) => {
@@ -192,7 +203,7 @@ function AgentCard({ agent, skillsById }: AgentCardProps) {
                 <p className="text-small text-muted-foreground">{t('agents.noSkills')}</p>
             )}
             <p className="mt-auto border-t border-line pt-3 text-small text-muted-foreground">
-                {t('agents.usedIn', { count: 0 })}
+                {steps === undefined ? '\u00a0' : t('agents.usedIn', { count: steps })}
             </p>
         </article>
     );
