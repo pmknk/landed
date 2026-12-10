@@ -12,8 +12,10 @@ export {
 export {
     PipelineUsedIn,
     usePipelineUseCounts,
+    useProjectsUsing,
     type PipelineUseCounts,
     type PipelineUsedInProps,
+    type ProjectUsing,
 } from './widgets/pipeline-used-in';
 export { pipelineQueries } from './entities/pipeline';
 export { PIPELINE_NAMESPACE, pipelineMessages } from './shared/i18n/pipeline-messages';

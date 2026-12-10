@@ -52,7 +52,11 @@ export function BlockPicker({ open, onOpenChange, kind, blocks, onPick }: BlockP
             <DialogContent closeLabel={t('picker.close')} className="max-w-[34rem] gap-0 p-0">
                 <DialogHeader className="gap-1 px-5 pt-5 pb-3">
                     <DialogTitle className="text-h2">{title}</DialogTitle>
-                    <DialogDescription>{t('picker.description')}</DialogDescription>
+                    <DialogDescription>
+                        {kind === 'subpipeline'
+                            ? t('picker.flowDescription')
+                            : t('picker.description')}
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="px-5 pb-3">
                     <label htmlFor={searchId} className="sr-only">
@@ -112,11 +116,11 @@ export function BlockPicker({ open, onOpenChange, kind, blocks, onPick }: BlockP
                 <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
                     <span className="text-small text-muted-foreground">{t('picker.missing')}</span>
                     <Link
-                        to="/blocks"
+                        to={kind === 'subpipeline' ? '/flows' : '/blocks'}
                         className="inline-flex items-center gap-1 text-small font-medium text-link underline underline-offset-3"
                     >
                         <Plus aria-hidden="true" className="size-3.5" />
-                        {t('picker.create')}
+                        {kind === 'subpipeline' ? t('picker.createFlow') : t('picker.create')}
                     </Link>
                 </div>
             </DialogContent>

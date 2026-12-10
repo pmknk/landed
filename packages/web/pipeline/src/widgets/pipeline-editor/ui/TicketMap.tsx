@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
+    PipelineNodeKind,
     loopEdgeIds,
     type Agent,
     type Block,
@@ -12,7 +13,7 @@ import {
 import { Alert, AlertDescription, TooltipProvider } from '@landed/design-system';
 import { agentQueries, blockQueries } from '@landed/web-library';
 import { useApiClient } from '@landed/web-shell';
-import { ReactFlowProvider, type NodeChangeset } from '@xyflow/react';
+import { ReactFlowProvider, useReactFlow, type NodeChangeset } from '@xyflow/react';
 import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pipelineQueries } from '../../../entities/pipeline';
@@ -24,8 +25,17 @@ import {
     type EditorState,
     type MapFlowNode,
 } from '../model/editor-state';
-import { MapContext, type MapContextValue, type MapTrail } from '../model/map-context';
+import {
+    MapContext,
+    mapFlowsOf,
+    type MapContextValue,
+    type MapFlow,
+    type MapTrail,
+} from '../model/map-context';
 import { MapCanvas } from './MapCanvas';
+import { type MapWire } from './MapEdge';
+import { cardWidth, openWidthOf } from './MapNode';
+import { shiftsFor, type OpenBlock } from './open-shifts';
 import { wiresOf } from './wires';
 
 /** The wire colours the canvas, its ports and its legend read. */
@@ -50,8 +60,9 @@ export interface TicketMapProps {
  * A ticket's pipeline as it started, drawn read-only with the pipeline map: the blocks it ran
  * and the wires it followed stand out, the block it is on pulses, blocks whose run failed are
  * red, the wires that go back count how often it went back ("1 of 2"), and blocks it never
- * reached are dimmed. A click on a block shows its runs. When the project's pipeline changed
- * since, a note says so, with a link to it.
+ * reached are dimmed. A click on a block shows its runs. A flow block opens in place to show
+ * the way through it; the flow the ticket is in now is opened from the start. When the
+ * project's pipeline changed since, a note says so, with a link to it.
  */
 export function TicketMap(props: TicketMapProps) {
     const api = useApiClient();
@@ -83,6 +94,7 @@ function LoadedTicketMap({
     const pipeline = useQuery(pipelineQueries.detail(api, workspaceId, projectId));
     const graph = ticket.graph;
     const [state, setState] = useState<EditorState>(() => initialEditor(graph));
+    const flow = useReactFlow<MapFlowNode, MapWire>();
 
     const catalog = useMemo<PipelineCatalog>(
         () => ({
@@ -103,6 +115,53 @@ function LoadedTicketMap({
     const loops = useMemo(() => loopEdgeIds(graph), [graph]);
     const trail = useMemo<MapTrail>(() => trailOf(ticket, onNodeClick), [ticket, onNodeClick]);
 
+    // The flows as the ticket started with them; one deleted since is read from the library.
+    const flows = useMemo(() => {
+        const byId = new Map<string, MapFlow>(mapFlowsOf(blocks));
+        for (const one of ticket.flows) {
+            byId.set(one.blockId, {
+                id: one.blockId,
+                name: one.name,
+                graph: one.graph,
+                outputLabels: new Map(one.outputs.map(({ key, label }) => [key, label])),
+            });
+        }
+        return byId;
+    }, [blocks, ticket.flows]);
+    const flowOf = useCallback((blockId: string) => flows.get(blockId), [flows]);
+
+    // The flow block opened in place: at first, the one the ticket is in now.
+    const [open, setOpen] = useState<OpenBlock | null>(() => {
+        const current = trail.current;
+        const top = current?.includes('/') ? current.slice(0, current.indexOf('/')) : null;
+        const node = graph.nodes.find(({ id }) => id === top);
+        if (node === undefined || node.kind !== PipelineNodeKind.enum.block) return null;
+        return {
+            id: node.id,
+            width: cardWidth(node, outputsOf(node).length),
+            height: 112,
+        };
+    });
+    const toggleOpen = useCallback(
+        (id: string) => {
+            setOpen((current) => {
+                if (current?.id === id) return null;
+                const measured = flow.getNode(id)?.measured;
+                return { id, width: measured?.width ?? 240, height: measured?.height ?? 112 };
+            });
+        },
+        [flow],
+    );
+    const openNode = open === null ? undefined : graph.nodes.find(({ id }) => id === open.id);
+    const openWidth =
+        openNode === undefined || openNode.kind !== PipelineNodeKind.enum.block
+            ? null
+            : openWidthOf(openNode, flowOf);
+    const shifts = useMemo(
+        () => shiftsFor(open, openWidth, graph, state.flow),
+        [open, openWidth, graph, state.flow],
+    );
+
     const mapContext = useMemo<MapContextValue>(
         () => ({
             graph,
@@ -114,19 +173,36 @@ function LoadedTicketMap({
             outputsOf,
             readOnly: true,
             trail,
+            flowOf,
+            openId: open?.id ?? null,
+            onToggleOpen: (id: string) => {
+                const node = graph.nodes.find((one) => one.id === id);
+                // Only flow blocks open on a ticket's map.
+                if (node?.kind === PipelineNodeKind.enum.block) toggleOpen(id);
+            },
         }),
-        [graph, catalog, agents, loops, outputsOf, trail],
+        [graph, catalog, agents, loops, outputsOf, trail, flowOf, open, toggleOpen],
     );
     const nodes = useMemo(
         () =>
             flowNodes(state).map((node) => {
                 const one = graph.nodes.find(({ id }) => id === node.id);
                 const title = one && 'title' in one ? one.title : node.id;
-                return { ...node, ariaLabel: t('ticketMap.nodeLabel', { name: title }) };
+                const shift = shifts.get(node.id);
+                return {
+                    ...node,
+                    ariaLabel: t('ticketMap.nodeLabel', { name: title }),
+                    position: shift
+                        ? { x: node.position.x + shift.x, y: node.position.y + shift.y }
+                        : node.position,
+                };
             }),
-        [state, graph, t],
+        [state, graph, t, shifts],
     );
-    const edges = useMemo(() => wiresOf(state, outputsOf, loops, null), [state, outputsOf, loops]);
+    const edges = useMemo(
+        () => wiresOf(state, outputsOf, loops, (node) => (node.id === open?.id ? openWidth : null)),
+        [state, outputsOf, loops, open, openWidth],
+    );
     const newer = pipeline.data && pipeline.data.version > ticket.pipelineVersion;
 
     return (
@@ -184,8 +260,10 @@ function trailOf(ticket: TicketDetail, onNodeClick: (nodeId: string) => void): M
     const visited = new Set(ticket.runs.map(({ nodeId }) => nodeId));
     const taken = new Set<string>();
     const lastRun = new Map<string, TicketDetail['runs'][number]>();
+    const outputs = new Map<string, string>();
     for (const run of ticket.runs) {
         lastRun.set(run.nodeId, run);
+        if (run.output !== null) outputs.set(run.nodeId, run.output);
         if (run.output === null) continue;
         const edge = ticket.graph.edges.find(
             (one) => one.source === run.nodeId && one.sourceOutput === run.output,
@@ -202,6 +280,7 @@ function trailOf(ticket: TicketDetail, onNodeClick: (nodeId: string) => void): M
         current: FINISHED.has(ticket.status) ? null : ticket.currentNodeId,
         failed,
         taken,
+        outputs,
         loopCounts: new Map(ticket.loops.map((loop) => [loop.edgeId, loop.count])),
         onNodeClick,
     };

@@ -39,14 +39,15 @@ export const ticketQueries = {
                 ),
             refetchInterval: LIST_POLL_MS,
         }),
-    /** One ticket with its timeline, read every 3 s until it is done or stopped. */
+    /** One ticket with its timeline, read every 3 s until it is done or stopped; a draft once. */
     detail: (api: ApiClient, workspaceId: string, projectId: string, number: number) =>
         queryOptions({
             queryKey: [...TICKET_QUERY_ROOT, TicketQueryKey.Detail, workspaceId, projectId, number],
             queryFn: ({ signal }) =>
                 api.get(ticketPath(workspaceId, projectId, number), TicketDetail, { signal }),
             refetchInterval: (query) =>
-                query.state.data && isTicketFinished(query.state.data.status)
+                query.state.data &&
+                (isTicketFinished(query.state.data.status) || query.state.data.status === 'draft')
                     ? false
                     : TICKET_POLL_MS,
         }),

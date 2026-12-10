@@ -24,6 +24,7 @@
         "filter": "Show tickets",
         "filters": {
             "all": "All",
+            "draft": "Drafts",
             "running": "Running",
             "waiting": "Waiting",
             "stuck": "Stuck",
@@ -37,8 +38,14 @@
         "started": "Started",
         "empty": "No tickets yet",
         "emptyText": "A ticket is one piece of work, like a bug fix or a small feature. It runs through the project's pipeline on its worker, block by block.",
-        "noneWithStatus": "No tickets with this status.",
-        "task": "Task"
+        "noneWithStatus": "No tickets match these filters.",
+        "task": "Task",
+        "type": "Type",
+        "anyType": "Any type",
+        "label": "Label",
+        "anyLabel": "Any label",
+        "created": "Created",
+        "run": "run {{number}}"
     },
     "newTicket": {
         "title": "New ticket",
@@ -52,13 +59,25 @@
         "pipelineLabel": "The blocks the ticket passes",
         "noPipeline": "This project has no pipeline yet, so a ticket cannot run.",
         "openPipeline": "Open the pipeline",
-        "create": "Create and run",
+        "create": "Create and start",
         "created": "{{key}} is created and running.",
         "refused": {
             "PipelineNotReady": "The pipeline is not saved or has problems. Fix it, then create the ticket.",
             "ProjectNeedsWorker": "This project has no worker. Pick one in the project's settings.",
-            "failed": "The ticket could not be created. Try again."
-        }
+            "failed": "The ticket could not be created. Try again.",
+            "UnknownTicketType": "This project no longer has that type. Pick another one."
+        },
+        "editTitle": "Edit {{key}}",
+        "type": "Type",
+        "noType": "No type",
+        "labels": "Labels",
+        "labelsPlaceholder": "urgent, billing…",
+        "labelsHint": "Press Enter or a comma after each label.",
+        "removeLabel": "Remove the label {{label}}",
+        "saveDraft": "Save as draft",
+        "save": "Save draft",
+        "saved": "{{key}} is saved.",
+        "createdDraft": "{{key}} is saved as a draft. Start it when it is ready."
     },
     "errors": {
         "title": {
@@ -89,7 +108,12 @@
         "description": "Ticket",
         "notFound": "This project has no ticket with this number.",
         "backToTickets": "Back to the tickets",
-        "costTotal": "cost {{cost}}"
+        "costTotal": "cost {{cost}}",
+        "created": "created {{when}}",
+        "runNumber": "run {{number}}",
+        "timelineRun": "Run {{number}}",
+        "earlierRun": "Run {{number}}",
+        "earlierRunStarted": "started {{when}}"
     },
     "details": {
         "heading": "Details",
@@ -103,7 +127,8 @@
         "loopUsed_other": "{{count}} of {{max}} used"
     },
     "pipeline": {
-        "heading": "Pipeline"
+        "heading": "Pipeline",
+        "headingRun": "Pipeline · run {{number}}"
     },
     "run": {
         "status": {
@@ -133,7 +158,12 @@
             "checkGaveUp": "Check failed (try {{count}}), no tries left: {{message}}",
             "resumed": "Continued the same session as its last run.",
             "resumeFallback": "{{message}}"
-        }
+        },
+        "flow": "Flow",
+        "flowOutput": "→ {{output}}",
+        "flowSteps_one": "{{count}} step",
+        "flowSteps_other": "{{count}} steps",
+        "flowRuns": "Runs inside {{name}}"
     },
     "reason": {
         "loopLimit": "{{target}} was sent back {{count}} times; the wire back from {{node}} allows {{max}}.",
@@ -264,5 +294,27 @@
             "AgentNotFound": "That agent is gone. Pick another one.",
             "failed": "The task could not start. Try again."
         }
+    },
+    "tags": {
+        "type": "Type:",
+        "label": "Label:"
+    },
+    "draft": {
+        "note": "This ticket is a draft: nothing runs yet. Start it when it is ready; it then runs on the project's pipeline as it is at that moment.",
+        "edit": "Edit",
+        "delete": "Delete draft",
+        "deleteTitle": "Delete {{key}}?",
+        "deleteText": "The draft is deleted for good. Nothing ran for it yet.",
+        "deleted": "{{key}} is deleted.",
+        "start": "Start",
+        "startNamed": "Start {{key}}",
+        "started": "{{key}} started."
+    },
+    "again": {
+        "button": "Start again",
+        "title": "Start {{key}} again?",
+        "text": "It runs again from New ticket as run {{run}}, on the project's pipeline as it is now, on the same branch. The runs so far stay on this page.",
+        "confirm": "Start again",
+        "started": "{{key}} started again, run {{run}}."
     }
 }

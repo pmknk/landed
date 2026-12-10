@@ -1,10 +1,12 @@
 // @landed/web-library: what the app's routes may import from the library package — the Agents,
-// Skills and Blocks pages and their editors, the agent, skill and block entities, and the
+// Skills, Blocks and Flows pages and their editors, the agent, skill and block entities, and the
 // package's messages.
 export { AgentEditorPage, type AgentEditorPageProps } from './pages/agent-editor';
 export { AgentsPage, type AgentsPageProps } from './pages/agents';
 export { BlockEditorPage, type BlockEditorPageProps } from './pages/block-editor';
 export { BlocksPage, type BlocksPageProps } from './pages/blocks';
+export { FlowEditorPage, type FlowEditorPageProps } from './pages/flow-editor';
+export { FlowsPage, type FlowProject, type FlowsPageProps } from './pages/flows';
 export { SkillEditorPage, type SkillEditorPageProps } from './pages/skill-editor';
 export { SkillsPage, type SkillsPageProps } from './pages/skills';
 export {

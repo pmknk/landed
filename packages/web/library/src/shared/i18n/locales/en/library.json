@@ -257,12 +257,11 @@
     "blocks": {
         "title": "Blocks – Landed",
         "heading": "Blocks",
-        "intro": "Pieces you build pipelines from. Put a block on a pipeline map, or give it to an agent as a tool. Blocks run on your workers.",
+        "intro": "Pieces you build pipelines from. Put a block on a pipeline map, or give it to an agent as a tool. Blocks run on your workers. Blocks run as one are on Flows.",
         "new": "New block",
         "builtIn": "Built in",
         "builtInText": "Every workspace has these. They can't be changed.",
         "builtInBadge": "Built in",
-        "comesWithPipelines": "Comes with pipelines",
         "builtIns": {
             "agent": {
                 "name": "Agent",
@@ -278,11 +277,6 @@
                 "name": "Condition",
                 "text": "Picks the next block by an earlier block's output.",
                 "inOut": "value → Yes · No"
-            },
-            "subPipeline": {
-                "name": "Sub-pipeline",
-                "text": "Blocks in a fixed order, with conditions, used as one block.",
-                "inOut": "inputs → outputs"
             }
         },
         "yours": "Your blocks",
@@ -324,8 +318,6 @@
         "scriptText": "Bash, Node or Python. Runs on the worker.",
         "mcp": "Tool from an MCP server",
         "mcpText": "A tool from an MCP server on the worker.",
-        "subPipeline": "Sub-pipeline",
-        "subPipelineText": "Blocks in a fixed order, with conditions.",
         "curl": "Paste a curl command",
         "optional": "(optional)",
         "curlPlaceholder": "curl https://api.example.com/items/{id} -H \"Authorization: Bearer $TOKEN\"",
@@ -346,8 +338,54 @@
         "create": "Create block",
         "created": "{{name}} created",
         "mcpName": "New MCP tool",
-        "subPipelineName": "New sub-pipeline",
         "doneLabel": "Done"
+    },
+    "flows": {
+        "title": "Flows – Landed",
+        "heading": "Flows",
+        "intro": "Blocks in a fixed order, with conditions, used as one block: on a project's main map, inside another flow, or by an agent as a tool.",
+        "new": "New flow",
+        "tableCaption": "Flows in {{workspace}}",
+        "flow": "Flow",
+        "blocks": "Blocks",
+        "blockCount_one": "{{count}} block",
+        "blockCount_other": "{{count}} blocks",
+        "inOut": "In → out",
+        "usedIn": "Used in",
+        "unused": "Not used yet",
+        "mainMapOf": "{{name}} · main map",
+        "inFlow": "{{name}}",
+        "tool": "Agent tool",
+        "version": "Version",
+        "empty": {
+            "heading": "No flows yet",
+            "text": "A flow is a small map of blocks that runs as one block. Make one, then put it on a project's map."
+        },
+        "how": {
+            "map": "As a block on a map",
+            "mapText": "Put it on a project's main map. Its outputs pick the next block, like any block's.",
+            "nest": "Inside another flow",
+            "nestText": "A flow can hold other flows, one level deep: main map → flow → flow. A flow can't hold itself.",
+            "tool": "As a tool of an agent",
+            "toolText": "Turn on \"Agents may call it\". A flow agents call can't hold agents, people or other flows."
+        }
+    },
+    "newFlow": {
+        "title": "New flow",
+        "description": "It starts as Input → Output. Add blocks to it on its map.",
+        "name": "New flow",
+        "nameLabel": "Name",
+        "nameMissing": "Give the flow a name.",
+        "whatItDoes": "What it does",
+        "whatItDoesHint": "Shown on Flows and to agents that call it.",
+        "create": "Create flow",
+        "creating": "Creating…",
+        "created": "{{name}} created"
+    },
+    "flow": {
+        "title": "{{name}} – Flows – Landed",
+        "notFound": "This flow doesn't exist, or it was deleted.",
+        "backToFlows": "Back to Flows"
     },
     "block": {
         "title": "{{name}} – Blocks – Landed",

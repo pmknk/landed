@@ -12,7 +12,8 @@ export function wiresOf(
     state: EditorState,
     outputsOf: (node: PipelineNode) => NodeOutput[],
     loops: ReadonlySet<string>,
-    openId: string | null,
+    /** The width of the block opened in place, if this one is it; null otherwise. */
+    openWidthOf: (node: PipelineNode) => number | null,
 ): MapWire[] {
     const byId = new Map(state.graph.nodes.map((node) => [node.id, node]));
     return state.graph.edges.flatMap((edge): MapWire[] => {
@@ -24,10 +25,10 @@ export function wiresOf(
         if (output === undefined) return [];
         const loop = loops.has(edge.id);
         const sourceCenter =
-            source.position.x + cardWidth(source, outputs.length, source.id === openId) / 2;
+            source.position.x + cardWidth(source, outputs.length, openWidthOf(source)) / 2;
         const targetCenter =
             target.position.x +
-            cardWidth(target, outputsOf(target).length, target.id === openId) / 2;
+            cardWidth(target, outputsOf(target).length, openWidthOf(target)) / 2;
         const side = sourceCenter > targetCenter + 40 ? 'in-right' : 'in-left';
         const upward = target.position.y < source.position.y + 40;
         return [

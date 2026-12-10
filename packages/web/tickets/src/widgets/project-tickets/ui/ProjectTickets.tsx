@@ -1,10 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { TicketStatus, type TicketSummary } from '@landed/contracts';
+import { TicketStatus, type TicketSummary, type TicketType } from '@landed/contracts';
 import {
     Badge,
     Button,
     SegmentedControl,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
     Table,
     TableBody,
     TableCaption,
@@ -20,16 +25,27 @@ import { workerQueries } from '@landed/web-workers';
 import { Plus, Ticket } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TicketStatusBadge, ticketQueries } from '../../../entities/ticket';
+import { TicketStatusBadge, TicketTags, ticketQueries } from '../../../entities/ticket';
 import { NewTicketDialog } from '../../../features/create-ticket';
+import { StartTicketButton } from '../../../features/start-ticket';
 import { ticketPagePath } from '../../../shared/config/ticket-paths';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { relativeTime } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
 
 /** The filters, in the order they are shown; `all` shows every ticket. */
-const FILTERS = ['all', ...TicketStatus.options] as const;
+const FILTERS = [
+    'all',
+    TicketStatus.enum.draft,
+    TicketStatus.enum.running,
+    TicketStatus.enum.waiting,
+    TicketStatus.enum.stuck,
+    TicketStatus.enum.done,
+    TicketStatus.enum.stopped,
+] as const;
 type Filter = (typeof FILTERS)[number];
+/** The type and label selects' value for "any". */
+const ANY = '__any';
 
 export interface ProjectTicketsProps {
     readonly workspaceId: string;
@@ -37,9 +53,10 @@ export interface ProjectTicketsProps {
 }
 
 /**
- * The project's Tickets: "New ticket", filters by status with their counts, then the tickets,
- * newest first — key and title (opening the ticket), the block it is at, its status and when
- * it started. Read again every few seconds. Without tickets, an empty state says what one is.
+ * The project's Tickets: "New ticket", filters by status (Drafts first) with their counts and
+ * by type and label, then the tickets, newest first — key, title (opening the ticket), type
+ * and labels, the block it is at (or "Start" on a draft), its status and when it was created.
+ * Read again every few seconds. Without tickets, an empty state says what one is.
  */
 export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
@@ -48,16 +65,33 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
     const navigate = useNavigate();
     const headingId = useId();
     const [filter, setFilter] = useState<Filter>('all');
+    const [type, setType] = useState<string>(ANY);
+    const [label, setLabel] = useState<string>(ANY);
+    const typeId = useId();
+    const labelId = useId();
     const [creating, setCreating] = useState(false);
     const tickets = useQuery(ticketQueries.list(api, workspaceId, projectId));
     const project = useQuery(projectQueries.detail(api, workspaceId, projectId));
     const workers = useQuery(workerQueries.list(api, workspaceId));
     const worker = workers.data?.workers.find(({ id }) => id === project.data?.workerId);
 
-    const list = tickets.data?.tickets ?? [];
+    const all = tickets.data?.tickets ?? [];
+    const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    // The type and label filters narrow the list; the status counts are of what they leave.
+    const list = all.filter(
+        (ticket) =>
+            (type === ANY || (ticket.type !== null && sameText(ticket.type, type))) &&
+            (label === ANY || ticket.labels.some((one) => sameText(one, label))),
+    );
     const shown = filter === 'all' ? list : list.filter(({ status }) => status === filter);
     const countOf = (value: Filter) =>
         value === 'all' ? list.length : list.filter(({ status }) => status === value).length;
+    const types = project.data?.ticketTypes ?? [];
+    const labels = [
+        ...new Map(
+            all.flatMap(({ labels: own }) => own).map((one) => [one.toLowerCase(), one]),
+        ).values(),
+    ].sort((a, b) => a.localeCompare(b));
 
     return (
         <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -70,22 +104,59 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
                     {t('list.new')}
                 </Button>
             </div>
-            {tickets.data && list.length > 0 && (
-                <SegmentedControl
-                    legend={t('list.filter')}
-                    legendHidden
-                    className="self-start"
-                    options={FILTERS.map((value) => ({
-                        value,
-                        label: t(`list.filters.${value}`),
-                        count: countOf(value),
-                    }))}
-                    value={filter}
-                    onValueChange={(value) => setFilter(value as Filter)}
-                />
+            {tickets.data && all.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <SegmentedControl
+                        legend={t('list.filter')}
+                        legendHidden
+                        options={FILTERS.map((value) => ({
+                            value,
+                            label: t(`list.filters.${value}`),
+                            count: countOf(value),
+                        }))}
+                        value={filter}
+                        onValueChange={(value) => setFilter(value as Filter)}
+                    />
+                    <div className="flex items-center gap-2">
+                        <label htmlFor={typeId} className="text-small text-muted-foreground">
+                            {t('list.type')}
+                        </label>
+                        <Select value={type} onValueChange={setType}>
+                            <SelectTrigger id={typeId} inputSize="sm" className="w-36">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ANY}>{t('list.anyType')}</SelectItem>
+                                {types.map((one) => (
+                                    <SelectItem key={one.name} value={one.name}>
+                                        {one.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <label htmlFor={labelId} className="text-small text-muted-foreground">
+                            {t('list.label')}
+                        </label>
+                        <Select value={label} onValueChange={setLabel}>
+                            <SelectTrigger id={labelId} inputSize="sm" className="w-36">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ANY}>{t('list.anyLabel')}</SelectItem>
+                                {labels.map((one) => (
+                                    <SelectItem key={one} value={one}>
+                                        {one}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
             )}
             {tickets.data ? (
-                list.length === 0 ? (
+                all.length === 0 ? (
                     <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-3 px-6 py-14 text-center">
                         <span
                             aria-hidden="true"
@@ -101,7 +172,7 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
                         {t('list.noneWithStatus')}
                     </p>
                 ) : (
-                    <TicketTable tickets={shown} />
+                    <TicketTable workspaceId={workspaceId} tickets={shown} types={types} />
                 )
             ) : tickets.isError ? (
                 <LoadFailed onRetry={() => void tickets.refetch()} />
@@ -127,7 +198,15 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
     );
 }
 
-function TicketTable({ tickets }: { readonly tickets: readonly TicketSummary[] }) {
+function TicketTable({
+    workspaceId,
+    tickets,
+    types,
+}: {
+    readonly workspaceId: string;
+    readonly tickets: readonly TicketSummary[];
+    readonly types: readonly TicketType[];
+}) {
     const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
     const now = useNow();
     return (
@@ -138,7 +217,7 @@ function TicketTable({ tickets }: { readonly tickets: readonly TicketSummary[] }
                     <TableHead className="w-[46%]">{t('list.ticket')}</TableHead>
                     <TableHead>{t('list.at')}</TableHead>
                     <TableHead>{t('list.status')}</TableHead>
-                    <TableHead>{t('list.started')}</TableHead>
+                    <TableHead>{t('list.created')}</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -161,11 +240,37 @@ function TicketTable({ tickets }: { readonly tickets: readonly TicketSummary[] }
                                 {ticket.kind === 'task' && (
                                     <Badge className="shrink-0">{t('list.task')}</Badge>
                                 )}
+                                {ticket.runNumber > 1 && (
+                                    <span className="shrink-0 text-small text-muted-foreground">
+                                        {t('list.run', { number: ticket.runNumber })}
+                                    </span>
+                                )}
                             </span>
+                            {(ticket.type !== null || ticket.labels.length > 0) && (
+                                <span className="mt-1 flex">
+                                    <TicketTags
+                                        type={ticket.type}
+                                        labels={ticket.labels}
+                                        types={types}
+                                    />
+                                </span>
+                            )}
                         </TableCell>
                         <TableCell label={t('list.at')}>
-                            {ticket.currentNodeTitle ?? (
-                                <span className="text-muted-foreground">—</span>
+                            {ticket.status === 'draft' ? (
+                                <StartTicketButton
+                                    workspaceId={workspaceId}
+                                    projectId={ticket.projectId}
+                                    number={ticket.number}
+                                    ticketKey={ticket.key}
+                                    size="sm"
+                                    variant="secondary"
+                                    named
+                                />
+                            ) : (
+                                (ticket.currentNodeTitle ?? (
+                                    <span className="text-muted-foreground">—</span>
+                                ))
                             )}
                         </TableCell>
                         <TableCell label={t('list.status')}>

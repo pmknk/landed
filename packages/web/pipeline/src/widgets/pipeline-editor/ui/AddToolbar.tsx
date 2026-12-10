@@ -27,7 +27,7 @@ const PIPELINE_ENTRIES: readonly { readonly look: NodeLook; readonly choice: Add
     { look: 'done', choice: 'done' },
 ];
 
-/** A sub-pipeline's map: no sub-pipeline inside, and it ends at an Output node. */
+/** A flow's map: it ends at an Output node instead of Done. */
 const SUB_PIPELINE_ENTRIES: readonly { readonly look: NodeLook; readonly choice: AddChoice }[] = [
     { look: 'agent', choice: 'agent' },
     { look: 'person', choice: 'person' },
@@ -35,6 +35,7 @@ const SUB_PIPELINE_ENTRIES: readonly { readonly look: NodeLook; readonly choice:
     { look: 'http', choice: 'http' },
     { look: 'tool', choice: 'mcp' },
     { look: 'condition', choice: 'condition' },
+    { look: 'subPipeline', choice: 'subpipeline' },
     { look: 'output', choice: 'output' },
 ];
 
@@ -42,8 +43,8 @@ const CHIP =
     'inline-flex h-6.5 items-center gap-1.5 rounded-[7px] border border-line bg-background ps-0.5 pe-2 text-[0.75rem] font-medium whitespace-nowrap transition-colors hover:bg-surface focus-visible:shadow-focus focus-visible:outline-none';
 
 /**
- * "Add": Agent, Person, Script, API, Tool, Condition, Sub-pipeline and Done; then "From
- * Blocks". On a sub-pipeline's map, Output takes Done's place and there is no Sub-pipeline.
+ * "Add": Agent, Person, Script, API, Tool, Condition, Flow and Done; then "From Blocks". On a
+ * flow's map, Output takes Done's place.
  */
 export function AddToolbar({
     onAdd,

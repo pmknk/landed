@@ -7,3 +7,4 @@ export {
 } from './api/ticket.queries';
 export { reasonText } from './model/reason-text';
 export { TicketStatusBadge, type TicketStatusBadgeProps } from './ui/TicketStatusBadge';
+export { TicketTags, type TicketTagsProps } from './ui/TicketTags';

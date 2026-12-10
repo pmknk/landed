@@ -5,6 +5,12 @@ export { ProjectPage, type ProjectPageProps } from './pages/project';
 export { ProjectsPage, type ProjectsPageProps } from './pages/projects';
 export { HomeProjects, type HomeProjectsProps } from './widgets/home-projects';
 export { useProjectNavigation } from './widgets/project-navigation';
-export { ProjectTile, projectQueries, type ProjectTileProps } from './entities/project';
+export {
+    ProjectTile,
+    TICKET_TYPE_TONE,
+    projectQueries,
+    ticketTypeTone,
+    type ProjectTileProps,
+} from './entities/project';
 export { ProjectSection } from './shared/config/project-paths';
 export { PROJECTS_NAMESPACE, projectsMessages } from './shared/i18n/projects-messages';

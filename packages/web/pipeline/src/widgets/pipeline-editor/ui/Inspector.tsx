@@ -8,6 +8,7 @@ import {
     type Agent,
     type AgentNode,
     type Block,
+    type ConditionBranch,
     type NodeOutput,
     type PipelineGraph,
     type PipelineNode,
@@ -36,6 +37,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
+import { keyOf, uniqueKey } from '../model/editor-state';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
@@ -63,6 +65,15 @@ export interface InspectorProps {
     readonly onReturnMode: (edgeId: string, returnMode: ReturnMode) => void;
     readonly onRemove: () => void;
     readonly onClose: () => void;
+    /** The flows a flow block may hold: every flow but the map's own. */
+    readonly flows: readonly Block[];
+    /** Puts a flow in the selected flow block. */
+    readonly onPickFlow: (flow: Block) => void;
+    /** A condition's branches; `renamed` carries a renamed branch's wire. */
+    readonly onBranches: (
+        branches: readonly ConditionBranch[],
+        renamed?: ReadonlyMap<string, string>,
+    ) => void;
 }
 
 /**
@@ -84,9 +95,12 @@ export function Inspector(props: InspectorProps) {
             : undefined;
     const look = NODE_LOOK[lookOf(node, block?.kind)];
     const Icon = look.icon;
+    const isFlow =
+        node.kind === PipelineNodeKind.enum.block &&
+        (node.blockId === null || block?.kind === 'subpipeline');
     const kindLabel =
         node.kind === PipelineNodeKind.enum.block
-            ? t(`inspector.kind.${block?.kind ?? 'block'}`)
+            ? t(`inspector.kind.${isFlow ? 'subpipeline' : (block?.kind ?? 'block')}`)
             : t(`inspector.kind.${node.kind}`);
 
     return (
@@ -174,7 +188,15 @@ export function Inspector(props: InspectorProps) {
                     </Field>
                 </>
             )}
-            {node.kind === PipelineNodeKind.enum.block && (
+            {node.kind === PipelineNodeKind.enum.block && isFlow && (
+                <FlowPicker
+                    value={node.blockId}
+                    flows={props.flows}
+                    readOnly={readOnly}
+                    onPick={props.onPickFlow}
+                />
+            )}
+            {node.kind === PipelineNodeKind.enum.block && node.blockId !== null && (
                 <LibraryBlockSettings
                     node={node}
                     block={block}
@@ -182,7 +204,7 @@ export function Inspector(props: InspectorProps) {
                     onChange={onChange}
                 />
             )}
-            {node.kind === PipelineNodeKind.enum.condition && (
+            {node.kind === PipelineNodeKind.enum.condition && node.branches.length === 0 && (
                 <Field
                     label={t('inspector.expression')}
                     description={t('inspector.expressionText')}
@@ -204,6 +226,13 @@ export function Inspector(props: InspectorProps) {
                         }
                     />
                 </Field>
+            )}
+            {node.kind === PipelineNodeKind.enum.condition && (
+                <BranchesField
+                    branches={node.branches}
+                    readOnly={readOnly}
+                    onBranches={props.onBranches}
+                />
             )}
             {node.kind === PipelineNodeKind.enum.done && (
                 <p className="text-muted-foreground">{t('inspector.doneText')}</p>
@@ -264,7 +293,14 @@ export function Inspector(props: InspectorProps) {
             )}
 
             <div className="mt-auto flex flex-wrap gap-2 pt-2">
-                {node.kind === PipelineNodeKind.enum.block && block && (
+                {node.kind === PipelineNodeKind.enum.block && block && isFlow && (
+                    <Button asChild variant="secondary">
+                        <Link to="/flows/$flowId" params={{ flowId: block.id }}>
+                            {t('inspector.editFlow')}
+                        </Link>
+                    </Button>
+                )}
+                {node.kind === PipelineNodeKind.enum.block && block && !isFlow && (
                     <Button asChild variant="secondary">
                         <Link to="/blocks/$blockId" params={{ blockId: block.id }}>
                             {t('inspector.editBlock')}
@@ -781,6 +817,159 @@ function LibraryBlockSettings({
                 </section>
             )}
         </>
+    );
+}
+
+/** A flow block's flow: "Pick a flow" on a placeholder, or the one it runs. */
+function FlowPicker({
+    value,
+    flows,
+    readOnly,
+    onPick,
+}: {
+    readonly value: string | null;
+    readonly flows: readonly Block[];
+    readonly readOnly: boolean;
+    readonly onPick: (flow: Block) => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const id = useId();
+    return (
+        <div className="flex flex-col gap-1.5">
+            <label htmlFor={id} className="font-medium">
+                {t('inspector.flow')}
+            </label>
+            <Select
+                value={value ?? undefined}
+                disabled={readOnly || flows.length === 0}
+                onValueChange={(picked) => {
+                    const flow = flows.find((one) => one.id === picked);
+                    if (flow) onPick(flow);
+                }}
+            >
+                <SelectTrigger id={id} inputSize="sm">
+                    <SelectValue
+                        placeholder={
+                            flows.length === 0 ? t('inspector.noFlows') : t('inspector.pickFlow')
+                        }
+                    />
+                </SelectTrigger>
+                <SelectContent>
+                    {flows.map((flow) => (
+                        <SelectItem key={flow.id} value={flow.id}>
+                            {flow.name}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            {value === null && (
+                <p className="text-small text-muted-foreground">{t('inspector.pickFlowText')}</p>
+            )}
+        </div>
+    );
+}
+
+/**
+ * "Several outputs": a condition's branches, each a name and the expression that picks it,
+ * then Other. Without any, the condition has its one expression and Yes and No.
+ */
+function BranchesField({
+    branches,
+    readOnly,
+    onBranches,
+}: {
+    readonly branches: readonly ConditionBranch[];
+    readonly readOnly: boolean;
+    readonly onBranches: InspectorProps['onBranches'];
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const headingId = useId();
+    const update = (index: number, change: Partial<ConditionBranch>) =>
+        onBranches(branches.map((one, at) => (at === index ? { ...one, ...change } : one)));
+    const rename = (index: number, label: string) => {
+        const old = branches[index];
+        if (old === undefined) return;
+        const taken = new Set(
+            branches
+                .filter((_, at) => at !== index)
+                .map(({ key }) => key)
+                .concat('other'),
+        );
+        const key = uniqueKey(keyOf(label || 'output'), taken);
+        onBranches(
+            branches.map((one, at) => (at === index ? { ...one, label, key } : one)),
+            new Map([[old.key, key]]),
+        );
+    };
+    return (
+        <section aria-labelledby={headingId} className="flex flex-col gap-2">
+            <h3 id={headingId} className="text-[0.8125rem] font-semibold">
+                {t('inspector.branches')}
+            </h3>
+            <p className="text-small text-muted-foreground">{t('inspector.branchesText')}</p>
+            {branches.map((branch, index) => (
+                <div
+                    key={index}
+                    className="flex flex-col gap-1.5 rounded-box border border-line p-2"
+                >
+                    <div className="flex items-center gap-1.5">
+                        <Input
+                            inputSize="sm"
+                            value={branch.label}
+                            maxLength={40}
+                            readOnly={readOnly}
+                            aria-label={t('inspector.branchLabel', { index: index + 1 })}
+                            onChange={(event) => rename(index, event.target.value)}
+                        />
+                        {!readOnly && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="size-7 flex-none p-0 text-muted-foreground"
+                                aria-label={t('inspector.removeBranch', { name: branch.label })}
+                                onClick={() => onBranches(branches.filter((_, at) => at !== index))}
+                            >
+                                <X aria-hidden="true" />
+                            </Button>
+                        )}
+                    </div>
+                    <Input
+                        inputSize="sm"
+                        value={branch.expression}
+                        maxLength={500}
+                        spellCheck={false}
+                        readOnly={readOnly}
+                        placeholder='@Ticket.type == "Bug"'
+                        className="font-mono"
+                        aria-label={t('inspector.branchExpression', { name: branch.label })}
+                        onChange={(event) => update(index, { expression: event.target.value })}
+                    />
+                </div>
+            ))}
+            {branches.length > 0 && (
+                <p className="text-small text-muted-foreground">{t('inspector.otherText')}</p>
+            )}
+            {!readOnly && branches.length < MAX_PIPELINE_LIST_LENGTH && (
+                <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => {
+                        const label = t('inspector.newOutput');
+                        const taken = new Set([...branches.map(({ key }) => key), 'other']);
+                        onBranches([
+                            ...branches,
+                            { key: uniqueKey(keyOf(label), taken), label, expression: '' },
+                        ]);
+                    }}
+                >
+                    <Plus aria-hidden="true" />
+                    {t('inspector.addBranch')}
+                </Button>
+            )}
+        </section>
     );
 }
 

@@ -32,7 +32,7 @@ import {
 } from '@landed/web-library';
 import { ApiError, LoadFailed, useAnnounce, useApiClient } from '@landed/web-shell';
 import { ReactFlowProvider } from '@xyflow/react';
-import { Bot, Clock, KeyRound, Plus, X } from 'lucide-react';
+import { Bot, Clock, KeyRound, Plus, Workflow, X } from 'lucide-react';
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
@@ -45,7 +45,7 @@ const UNPROCESSABLE = 422;
 export type SubPipelineEditorProps = SubPipelineEditorSlotProps;
 
 /**
- * A sub-pipeline's editor, at `/blocks/$blockId`: "SUB-PIPELINE · N BLOCKS" and its name, then
+ * A flow's editor, at `/flows/$flowId`: "FLOW · N BLOCKS" and its name, then
  * the same map editor as a project's pipeline — starting at its Input node and finishing at its
  * Output nodes — with its settings beside the map while no block is selected: its inputs, its
  * outputs (each field read from a block with an `@ref`), whether agents may call it as a tool
@@ -145,6 +145,12 @@ function LoadedSubPipeline({
     });
     const secrets = [...new Set(inner.flatMap((one) => blockSecretsOf(one)))];
     const usedBy = agents.filter((agent) => agent.tools.includes(block.id));
+    const holders = blocks.filter(
+        (one) =>
+            one.kind === 'subpipeline' &&
+            one.id !== block.id &&
+            one.graph.nodes.some((node) => node.kind === 'block' && node.blockId === block.id),
+    );
     const inputNames = useMemo(() => settings.inputs.map(({ name }) => name), [settings.inputs]);
     const outputs = useMemo(
         () => settings.outputs.map(({ key, label }) => ({ key, label })),
@@ -158,6 +164,7 @@ function LoadedSubPipeline({
             invalid={invalid}
             secrets={secrets}
             usedBy={usedBy}
+            holders={holders}
             usedInPipelines={usedInPipelines}
             onChange={change}
         />
@@ -169,13 +176,13 @@ function LoadedSubPipeline({
                 graph={saved.graph}
                 version={saved.version}
                 agents={agents}
-                blocks={blocks.filter(({ id }) => id !== block.id)}
+                blocks={blocks}
                 readOnly={!canEdit}
                 onReload={onReload}
                 saving={update.isPending}
                 labelledBy={headingId}
                 problemsOf={problemsOf}
-                subPipeline={{ inputNames, outputs, rail, settingsDirty }}
+                subPipeline={{ inputNames, outputs, rail, settingsDirty, flowId: block.id }}
                 persist={(graph, version, done) => {
                     const parsed = UpdateBlockInput.safeParse({
                         ...shapeOf(settings, graph),
@@ -270,6 +277,7 @@ function SubPipelineRail({
     invalid,
     secrets,
     usedBy,
+    holders,
     usedInPipelines,
     onChange,
 }: {
@@ -278,6 +286,8 @@ function SubPipelineRail({
     readonly invalid: boolean;
     readonly secrets: readonly string[];
     readonly usedBy: readonly Agent[];
+    /** The flows whose maps hold it. */
+    readonly holders: readonly Block[];
     readonly usedInPipelines?: ReactNode;
     readonly onChange: (update: (current: Settings) => Settings) => void;
 }) {
@@ -545,7 +555,31 @@ function SubPipelineRail({
                     </ul>
                 )}
                 {usedInPipelines}
-                {usedBy.length === 0 && !usedInPipelines && (
+                {holders.length > 0 && (
+                    <div className="flex flex-col gap-1">
+                        <h3 className="text-small font-semibold text-text-2">
+                            {t('sub.usedInFlows')}
+                        </h3>
+                        <ul className="flex flex-col gap-1">
+                            {holders.map((holder) => (
+                                <li key={holder.id} className="flex items-center gap-1.5">
+                                    <Workflow
+                                        aria-hidden="true"
+                                        className="size-3.5 text-muted-foreground"
+                                    />
+                                    <Link
+                                        to="/flows/$flowId"
+                                        params={{ flowId: holder.id }}
+                                        className="text-link underline underline-offset-3"
+                                    >
+                                        {holder.name}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+                {usedBy.length === 0 && !usedInPipelines && holders.length === 0 && (
                     <p className="text-muted-foreground">{t('sub.usedByEmpty')}</p>
                 )}
             </section>

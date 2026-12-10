@@ -2,12 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
 import {
     CONDITION_NO_KEY,
+    CONDITION_OTHER_KEY,
+    CONDITION_YES_KEY,
     FAILED_OUTPUT_KEY,
+    FLOW_NEXT_KEY,
     InvalidPipelineBody,
     PipelineGraph,
     PipelineNodeKind,
     defaultPipelineGraph,
     loopEdgeIds,
+    triagePipelineGraph,
     nodeOutputs,
     pipelineProblems,
     type Agent,
@@ -19,6 +23,7 @@ import {
     type PipelineNode,
     type PipelinePosition,
     type PipelineProblem,
+    type StarterPipeline,
 } from '@landed/contracts';
 import {
     Alert,
@@ -69,24 +74,28 @@ import {
     newOutputNode,
     newLibraryBlockNode,
     newPersonNode,
+    pickFlow,
     removeNode,
     selectNode,
     setLoopMax,
     setReturnMode,
+    setBranches,
     setOutputs,
     updateNode,
     wireOutput,
     type EditorState,
     type MapFlowNode,
 } from '../model/editor-state';
-import { MapContext, type MapContextValue } from '../model/map-context';
+import { MapContext, mapFlowsOf, type MapContextValue } from '../model/map-context';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { AddToolbar, type AddChoice } from './AddToolbar';
 import { BlockPicker } from './BlockPicker';
 import { Inspector } from './Inspector';
 import { type MapWire } from './MapEdge';
 import { MapCanvas } from './MapCanvas';
-import { OPEN_AGENT_WIDTH } from './MapAgentOpen';
+import { openWidthOf } from './MapNode';
+import { shiftsFor, type OpenBlock, type Shift } from './open-shifts';
+import { StarterChoice } from './StarterChoice';
 import { wiresOf } from './wires';
 
 const CONFLICT = 409;
@@ -114,6 +123,8 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     // Bumped by "Reload", so the editor starts again from the pipeline as stored now.
     const [loadCount, setLoadCount] = useState(0);
+    // What a project with nothing saved starts from; picking one starts the editor again.
+    const [starter, setStarter] = useState<StarterPipeline>('simple');
     const pipeline = useQuery({
         ...pipelineQueries.detail(api, workspaceId, projectId),
         staleTime: Infinity,
@@ -123,11 +134,18 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
 
     if (pipeline.data && agents.data && blocks.data) {
         return (
-            <ReactFlowProvider key={loadCount}>
+            <ReactFlowProvider key={`${loadCount}-${starter}`}>
                 <LoadedPipeline
                     workspaceId={workspaceId}
                     projectId={projectId}
-                    graph={pipeline.data.graph ?? defaultPipelineGraph(agents.data.agents)}
+                    graph={
+                        pipeline.data.graph ??
+                        (starter === 'triage'
+                            ? triagePipelineGraph(agents.data.agents)
+                            : defaultPipelineGraph(agents.data.agents))
+                    }
+                    starter={starter}
+                    onStarter={setStarter}
                     version={pipeline.data.version}
                     agents={agents.data.agents}
                     blocks={blocks.data.blocks}
@@ -173,11 +191,15 @@ function LoadedPipeline({
     version,
     agents,
     blocks,
+    starter,
+    onStarter,
     onReload,
 }: {
     readonly workspaceId: string;
     readonly projectId: string;
     readonly graph: PipelineGraph;
+    readonly starter: StarterPipeline;
+    readonly onStarter: (starter: StarterPipeline) => void;
     readonly version: number;
     readonly agents: readonly Agent[];
     readonly blocks: readonly Block[];
@@ -243,9 +265,12 @@ function LoadedPipeline({
                         )}
                     </div>
                     {at === 0 && !dirty && canEdit && (
-                        <Alert variant="info">
-                            <AlertDescription>{t('defaultNote')}</AlertDescription>
-                        </Alert>
+                        <>
+                            <Alert variant="info">
+                                <AlertDescription>{t('defaultNote')}</AlertDescription>
+                            </Alert>
+                            <StarterChoice value={starter} onChange={onStarter} />
+                        </>
                     )}
                 </>
             )}
@@ -270,6 +295,8 @@ export interface SubPipelineMapSettings {
     readonly rail: ReactNode;
     /** Whether a setting beside the map changed since the last save. */
     readonly settingsDirty: boolean;
+    /** The flow's own block id: it cannot be put on its own map. */
+    readonly flowId: string;
 }
 
 export interface MapEditorProps {
@@ -368,11 +395,21 @@ export function MapEditor({
                 ...output,
                 label:
                     node.kind === PipelineNodeKind.enum.condition
-                        ? t(output.key === CONDITION_NO_KEY ? 'map.no' : 'map.yes')
-                        : output.key === FAILED_OUTPUT_KEY &&
-                            node.kind === PipelineNodeKind.enum.block
+                        ? output.key === CONDITION_NO_KEY && node.branches.length === 0
+                            ? t('map.no')
+                            : output.key === CONDITION_YES_KEY && node.branches.length === 0
+                              ? t('map.yes')
+                              : output.key === CONDITION_OTHER_KEY && node.branches.length > 0
+                                ? t('map.other')
+                                : output.label
+                        : node.kind === PipelineNodeKind.enum.block &&
+                            output.key === FAILED_OUTPUT_KEY
                           ? t('map.failed')
-                          : output.label,
+                          : node.kind === PipelineNodeKind.enum.block &&
+                              node.blockId === null &&
+                              output.key === FLOW_NEXT_KEY
+                            ? t('map.next')
+                            : output.label,
             })),
         [catalog, t],
     );
@@ -413,6 +450,8 @@ export function MapEditor({
     }, [problems, describe]);
 
     const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
+    const flows = useMemo(() => mapFlowsOf(blocks), [blocks]);
+    const flowOf = useCallback((blockId: string) => flows.get(blockId), [flows]);
 
     // The agent block opened in place, and its size while it was closed.
     const [open, setOpen] = useState<OpenBlock | null>(null);
@@ -450,7 +489,12 @@ export function MapEditor({
         },
         [change, agentsById, blocks],
     );
-    const shifts = useMemo(() => shiftsFor(open, graph, state.flow), [open, graph, state.flow]);
+    const openNode = open === null ? undefined : graph.nodes.find(({ id }) => id === open.id);
+    const openWidth = openNode === undefined ? null : openWidthOf(openNode, flowOf);
+    const shifts = useMemo(
+        () => shiftsFor(open, openWidth, graph, state.flow),
+        [open, openWidth, graph, state.flow],
+    );
 
     const mapContext = useMemo<MapContextValue>(
         () => ({
@@ -464,6 +508,7 @@ export function MapEditor({
             readOnly,
             openId: open?.id ?? null,
             onToggleOpen: toggleOpen,
+            flowOf,
             onAddRule: addRule,
             subOutputLabels: outputLabels,
         }),
@@ -478,6 +523,7 @@ export function MapEditor({
             readOnly,
             open,
             toggleOpen,
+            flowOf,
             addRule,
         ],
     );
@@ -505,8 +551,8 @@ export function MapEditor({
         [state, labelFor, shifts],
     );
     const edges = useMemo(
-        () => wiresOf(state, outputsOf, loops, open?.id ?? null),
-        [state, outputsOf, loops, open],
+        () => wiresOf(state, outputsOf, loops, (node) => (node.id === open?.id ? openWidth : null)),
+        [state, outputsOf, loops, open, openWidth],
     );
     const selected = graph.nodes.find(({ id }) => id === state.selectedId);
 
@@ -743,6 +789,19 @@ export function MapEditor({
                                 onReturnMode={(edgeId, returnMode) =>
                                     change((current) => setReturnMode(current, edgeId, returnMode))
                                 }
+                                flows={blocks.filter(
+                                    (block) =>
+                                        block.kind === 'subpipeline' &&
+                                        block.id !== subPipeline?.flowId,
+                                )}
+                                onPickFlow={(picked) =>
+                                    change((current) => pickFlow(current, selected.id, picked))
+                                }
+                                onBranches={(branches, renamed) =>
+                                    change((current) =>
+                                        setBranches(current, selected.id, branches, renamed),
+                                    )
+                                }
                                 onRemove={() => {
                                     announce(t('removed', { name: labelOf(selected) }));
                                     change((current) => removeNode(current, selected.id));
@@ -766,7 +825,7 @@ export function MapEditor({
                 open={picker.open}
                 kind={picker.kind}
                 blocks={
-                    subPipeline ? blocks.filter((block) => block.kind !== 'subpipeline') : blocks
+                    subPipeline ? blocks.filter((block) => block.id !== subPipeline.flowId) : blocks
                 }
                 onOpenChange={(open) => setPicker((current) => ({ ...current, open }))}
                 onPick={(block) => {
@@ -814,41 +873,6 @@ function schemaProblems(graph: PipelineGraph): EditorProblem[] {
         seen.add(key);
         return [{ code: 'invalidSettings', nodeId }];
     });
-}
-
-/** The agent block opened in place, with its size while closed. */
-interface OpenBlock {
-    readonly id: string;
-    readonly width: number;
-    readonly height: number;
-}
-
-type Shift = { readonly x: number; readonly y: number };
-
-/**
- * How far each block moves while an agent block is open, so the opened one covers nothing:
- * blocks below it move down by how much taller it got, blocks beside it on its right move
- * right by how much wider. The graph keeps the positions as saved.
- */
-function shiftsFor(
-    open: OpenBlock | null,
-    graph: PipelineGraph,
-    flowNodes: readonly MapFlowNode[],
-): ReadonlyMap<string, Shift> {
-    const shifts = new Map<string, Shift>();
-    if (open === null) return shifts;
-    const opened = graph.nodes.find(({ id }) => id === open.id);
-    if (opened === undefined) return shifts;
-    const measured = flowNodes.find(({ id }) => id === open.id)?.measured;
-    const dx = Math.max(0, OPEN_AGENT_WIDTH - open.width);
-    const dy = Math.max(0, (measured?.height ?? open.height) - open.height);
-    for (const node of graph.nodes) {
-        if (node.id === open.id) continue;
-        const below = node.position.y >= opened.position.y + open.height - 8;
-        const right = !below && node.position.x >= opened.position.x + open.width - 8;
-        if (below || right) shifts.set(node.id, { x: right ? dx : 0, y: below ? dy : 0 });
-    }
-    return shifts;
 }
 
 /** The canvas's changes with the shift taken off each dragged block, so the graph keeps its place. */

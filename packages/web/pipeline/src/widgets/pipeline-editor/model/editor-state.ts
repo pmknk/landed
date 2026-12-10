@@ -1,6 +1,9 @@
 import {
     CONDITION_NO_KEY,
+    CONDITION_OTHER_KEY,
     CONDITION_YES_KEY,
+    FAILED_OUTPUT_KEY,
+    FLOW_NEXT_KEY,
     DEFAULT_PIPELINE_LOOPS,
     PERSON_ANSWERED_KEY,
     PERSON_CANCEL_KEY,
@@ -9,6 +12,7 @@ import {
     nodeTitle,
     type AgentNode,
     type Block,
+    type ConditionBranch,
     type ConditionNode,
     type DoneNode,
     type LibraryBlockNode,
@@ -230,6 +234,69 @@ export function setOutputs(
         node.kind === PipelineNodeKind.enum.agent || node.kind === PipelineNodeKind.enum.person
             ? { ...node, outputs: [...outputs] }
             : node,
+    );
+    const edges = updated.graph.edges.flatMap((edge) => {
+        if (edge.source !== nodeId) return [edge];
+        const key = renamed.get(edge.sourceOutput) ?? edge.sourceOutput;
+        if (!keys.has(key)) return [];
+        return [{ ...edge, sourceOutput: key, id: edgeIdOf(nodeId, key) }];
+    });
+    return { ...updated, graph: withLoopMaxes({ ...updated.graph, edges }) };
+}
+
+/**
+ * Puts `flow` in a flow block (or a "Pick a flow" placeholder): its inputs keep what they had,
+ * and the wire from "Next" now leaves each of the flow's outputs, so the map goes on as before.
+ * Wires from outputs the flow does not have are taken off.
+ */
+export function pickFlow(state: EditorState, nodeId: string, flow: Block): EditorState {
+    const updated = updateNode(state, nodeId, (node) =>
+        node.kind === PipelineNodeKind.enum.block
+            ? {
+                  ...node,
+                  blockId: flow.id,
+                  inputs: flow.inputs.map(({ name }) => ({
+                      name,
+                      value: node.inputs.find((input) => input.name === name)?.value ?? '',
+                  })),
+              }
+            : node,
+    );
+    const keys = new Set([...flow.outputs.map(({ key }) => key), FAILED_OUTPUT_KEY]);
+    const edges = updated.graph.edges.flatMap((edge): PipelineEdge[] => {
+        if (edge.source !== nodeId) return [edge];
+        if (edge.sourceOutput === FLOW_NEXT_KEY) {
+            return flow.outputs.map(({ key }) => ({
+                ...edge,
+                id: edgeIdOf(nodeId, key),
+                sourceOutput: key,
+            }));
+        }
+        return keys.has(edge.sourceOutput) ? [edge] : [];
+    });
+    const unique = edges.filter(
+        (edge, index) => edges.findIndex(({ id }) => id === edge.id) === index,
+    );
+    return { ...updated, graph: withLoopMaxes({ ...updated.graph, edges: unique }) };
+}
+
+/**
+ * A condition's branches: with some, its outputs are theirs and Other; with none, No and Yes.
+ * Wires from outputs it no longer has are taken off; `renamed` carries a renamed branch's wire.
+ */
+export function setBranches(
+    state: EditorState,
+    nodeId: string,
+    branches: readonly ConditionBranch[],
+    renamed: ReadonlyMap<string, string> = new Map(),
+): EditorState {
+    const keys = new Set(
+        branches.length > 0
+            ? [...branches.map(({ key }) => key), CONDITION_OTHER_KEY]
+            : [CONDITION_NO_KEY, CONDITION_YES_KEY],
+    );
+    const updated = updateNode(state, nodeId, (node) =>
+        node.kind === PipelineNodeKind.enum.condition ? { ...node, branches: [...branches] } : node,
     );
     const edges = updated.graph.edges.flatMap((edge) => {
         if (edge.source !== nodeId) return [edge];

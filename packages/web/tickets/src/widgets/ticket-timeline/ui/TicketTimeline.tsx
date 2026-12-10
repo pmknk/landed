@@ -3,6 +3,7 @@ import type { NodeRunStatus, NodeRunView, RunEvent, TicketDetail } from '@landed
 import { useApiClient } from '@landed/web-shell';
 import {
     Check,
+    ChevronRight,
     Clock,
     Flag,
     Loader,
@@ -42,29 +43,169 @@ const LOOK: Record<
 export interface TicketTimelineProps {
     readonly workspaceId: string;
     readonly ticket: TicketDetail;
+    /** An earlier run's blocks instead of the current run's; shown as they ended. */
+    readonly runs?: readonly NodeRunView[];
+    /** The list's name; "Timeline" by default. */
+    readonly label?: string;
+}
+
+/** One entry of the timeline: a block's run, or a flow's run with the runs inside it. */
+type Entry =
+    | { readonly kind: 'run'; readonly run: NodeRunView }
+    | {
+          readonly kind: 'flow';
+          readonly run: NodeRunView;
+          readonly entries: readonly Entry[];
+      };
+
+/**
+ * The runs in order, each flow's run holding the runs inside it (`<flow>/<block>`, and a
+ * nested flow's inside that), without the flow's own Input and Output steps.
+ */
+function entriesOf(runs: readonly NodeRunView[]): Entry[] {
+    const entries: Entry[] = [];
+    let index = 0;
+    while (index < runs.length) {
+        const run = runs[index];
+        index += 1;
+        if (run === undefined) continue;
+        const prefix = `${run.nodeId}/`;
+        const inner: NodeRunView[] = [];
+        while (index < runs.length && runs[index]?.nodeId.startsWith(prefix)) {
+            const one = runs[index];
+            if (one !== undefined) inner.push(one);
+            index += 1;
+        }
+        if (inner.length === 0) {
+            entries.push({ kind: 'run', run });
+        } else {
+            entries.push({
+                kind: 'flow',
+                run,
+                entries: entriesOf(
+                    inner.filter(({ kind }) => kind !== 'input' && kind !== 'output'),
+                ),
+            });
+        }
+    }
+    return entries;
 }
 
 /**
  * The ticket's timeline: every run of a block, in the order they started — the block's title,
  * kind and status, how long it took and which try it was, who decided, the output it chose
  * with its data, what it cost and how many turns, what went wrong and the last lines of its
- * log. The run that waits on a person holds the answer or the decision, in place.
+ * log. A flow's runs are grouped under its heading, which opens and closes them. The run that
+ * waits on a person holds the answer or the decision, in place.
  */
-export function TicketTimeline({ workspaceId, ticket }: TicketTimelineProps) {
+export function TicketTimeline({ workspaceId, ticket, runs, label }: TicketTimelineProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
-    const runs = ticket.runs.filter(({ kind }) => kind !== 'start');
+    const entries = entriesOf((runs ?? ticket.runs).filter(({ kind }) => kind !== 'start'));
     return (
-        <ol aria-label={t('ticket.timeline')} className="flex flex-col gap-3">
-            {runs.map((run, index) => (
-                <RunItem
-                    key={run.id}
-                    workspaceId={workspaceId}
-                    ticket={ticket}
-                    run={run}
-                    last={index === runs.length - 1}
-                />
-            ))}
+        <EntryList
+            label={label ?? t('ticket.timeline')}
+            workspaceId={workspaceId}
+            ticket={ticket}
+            entries={entries}
+        />
+    );
+}
+
+function EntryList({
+    label,
+    workspaceId,
+    ticket,
+    entries,
+}: {
+    readonly label: string;
+    readonly workspaceId: string;
+    readonly ticket: TicketDetail;
+    readonly entries: readonly Entry[];
+}) {
+    return (
+        <ol aria-label={label} className="flex flex-col gap-3">
+            {entries.map((entry, index) =>
+                entry.kind === 'run' ? (
+                    <RunItem
+                        key={entry.run.id}
+                        workspaceId={workspaceId}
+                        ticket={ticket}
+                        run={entry.run}
+                        last={index === entries.length - 1}
+                    />
+                ) : (
+                    <FlowItem
+                        key={entry.run.id}
+                        workspaceId={workspaceId}
+                        ticket={ticket}
+                        run={entry.run}
+                        entries={entry.entries}
+                    />
+                ),
+            )}
         </ol>
+    );
+}
+
+/**
+ * A flow's run: "Flow · <title>", its status and the output it finished with, then the runs
+ * inside it, which the heading opens and closes.
+ */
+function FlowItem({
+    workspaceId,
+    ticket,
+    run,
+    entries,
+}: {
+    readonly workspaceId: string;
+    readonly ticket: TicketDetail;
+    readonly run: NodeRunView;
+    readonly entries: readonly Entry[];
+}) {
+    const { t } = useTranslation(TICKETS_NAMESPACE);
+    const look = LOOK[run.status];
+    const node = ticket.nodes.find(({ id }) => id === run.nodeId);
+    const output = node?.outputs.find(({ key }) => key === run.output);
+    return (
+        <li
+            data-node-id={run.nodeId}
+            className="scroll-mt-20 rounded-card border border-dashed border-line-3 bg-surface/60 transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)]"
+        >
+            <details open className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-card px-3.5 py-2.5 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                    <ChevronRight
+                        aria-hidden="true"
+                        className="size-4 flex-none text-muted-foreground transition-transform group-open:rotate-90"
+                    />
+                    <NodeKindIcon kind="block" blockKind="subpipeline" size="sm" />
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5">
+                        <span className="text-[0.625rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                            {t('run.flow')}
+                        </span>
+                        <span className="font-semibold">{run.title}</span>
+                        <span className={`text-small font-medium ${look.text}`}>
+                            {t(`run.status.${run.status}`)}
+                        </span>
+                        {output && (
+                            <span className="text-small text-text-2">
+                                {t('run.flowOutput', { output: output.label })}
+                            </span>
+                        )}
+                    </span>
+                    <span className="flex-none text-small text-muted-foreground">
+                        {t('run.flowSteps', { count: entries.length })}
+                    </span>
+                </summary>
+                <div className="px-3.5 pt-1 pb-3.5">
+                    <EntryList
+                        label={t('run.flowRuns', { name: run.title })}
+                        workspaceId={workspaceId}
+                        ticket={ticket}
+                        entries={entries}
+                    />
+                </div>
+            </details>
+        </li>
     );
 }
 

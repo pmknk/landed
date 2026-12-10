@@ -14,6 +14,7 @@ import {
     Search,
     Settings,
     Sun,
+    Workflow,
     type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
@@ -87,6 +88,7 @@ const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Agents]: Bot,
     [WorkspacePath.Skills]: BookOpen,
     [WorkspacePath.Blocks]: Layers,
+    [WorkspacePath.Flows]: Workflow,
     [WorkspacePath.Workers]: Monitor,
     [WorkspacePath.Settings]: Settings,
 };
@@ -121,7 +123,7 @@ const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleU
 /**
  * The workspace frame, on the `surface` ground: the workspace navigation — the workspace's tile
  * and name, "Search or jump to…" (⌘K / Ctrl+K), the "Workspace" group (Home, Projects, Agents,
- * Skills, Blocks, Workers, Settings, the shown one marked `aria-current="page"`, every one but Home also
+ * Skills, Blocks, Flows, Workers, Settings, the shown one marked `aria-current="page"`, every one but Home also
  * on the pages below them), other domains' sections (`navigationSections`) and the account
  * menu at the bottom —, a 48px top bar with the
  * breadcrumb "<workspace> / <page>" (the `breadcrumb` trail, else the one the shown page sets

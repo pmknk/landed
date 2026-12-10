@@ -12,6 +12,8 @@ export const WorkspacePath = {
     Agents: '/agents',
     Skills: '/skills',
     Blocks: '/blocks',
+    // Blocks run as one: a map of blocks a pipeline or another flow uses as a block.
+    Flows: '/flows',
     // The machines Landed reaches the code through.
     Workers: '/workers',
     Settings: '/settings',
@@ -25,6 +27,7 @@ export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Agents, label: 'workspaceNav.agents' },
     { path: WorkspacePath.Skills, label: 'workspaceNav.skills' },
     { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks' },
+    { path: WorkspacePath.Flows, label: 'workspaceNav.flows' },
     { path: WorkspacePath.Workers, label: 'workspaceNav.workers' },
     { path: WorkspacePath.Settings, label: 'workspaceNav.settings' },
 ] as const satisfies ReadonlyArray<{ path: WorkspacePath; label: `workspaceNav.${string}` }>;

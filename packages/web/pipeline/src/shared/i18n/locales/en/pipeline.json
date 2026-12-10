@@ -5,7 +5,7 @@
     "save": "Save pipeline",
     "unsaved": "Unsaved changes",
     "notSavedYet": "Not saved yet",
-    "defaultNote": "This is a suggested pipeline to start from. It isn't saved until you save it.",
+    "defaultNote": "This is a starter map. It isn't saved until you save it.",
     "saved": "Pipeline saved",
     "failed": "Couldn't save the pipeline. Try again.",
     "conflict": "Someone else saved this pipeline since you opened it. Reload to see their version; your changes here will be lost.",
@@ -46,12 +46,16 @@
         "checkNotScript": "{{node}}: the custom check {{ref}} must be a script block.",
         "invalidSettings": "{{node}} has a setting that isn't valid. Check its title, outputs and fields.",
         "notAllowedHere": "{{node}} cannot be on this map.",
-        "nestedSubPipeline": "{{node}} is a sub-pipeline; sub-pipelines do not go inside one another.",
+        "nestedSubPipeline": "{{node}} is a flow inside a flow that can't hold one.",
         "noInput": "The map has no Input block.",
         "manyInputs": "The map has more than one Input block: remove {{node}}.",
         "outputNotReached": "No Output block finishes with “{{output}}”.",
-        "unknownSubOutput": "{{node}} finishes with an output the sub-pipeline does not have.",
-        "notToolSafe": "{{node}} cannot be in a sub-pipeline agents call as a tool: only library blocks and conditions."
+        "unknownSubOutput": "{{node}} finishes with an output the flow does not have.",
+        "notToolSafe": "{{node}} cannot be in a flow agents call as a tool: only library blocks and conditions.",
+        "flowMissing": "{{node}}: pick a flow.",
+        "flowCycle": "{{node}} holds this flow itself, directly or through another flow. A flow can't hold itself.",
+        "flowTooDeep": "{{node}}: flows nest one level only — the main map holds flows, and a flow holds flows that hold none.",
+        "duplicateBranch": "{{node}}: two outputs are called {{output}}, or one is called Other. Give each output its own name."
     },
     "map": {
         "label": "Pipeline map",
@@ -80,8 +84,8 @@
             "person": "Person block {{name}}",
             "block": "Block {{name}}",
             "condition": "Condition {{name}}",
-            "input": "{{name}}: where the sub-pipeline starts",
-            "output": "{{name}}: the sub-pipeline finishes"
+            "input": "{{name}}: where the flow starts",
+            "output": "{{name}}: the flow finishes"
         },
         "summaryTools_one": "{{count}} tool",
         "summaryTools_other": "{{count}} tools",
@@ -94,9 +98,13 @@
         "input": "Input",
         "inputNamed": "Input · {{names}}",
         "outputNamed": "Output · {{name}}",
-        "subPipelineEyebrow_one": "Sub-pipeline · {{count}} block",
-        "subPipelineEyebrow_other": "Sub-pipeline · {{count}} blocks",
-        "mcpEyebrow": "Tool · {{server}}"
+        "mcpEyebrow": "Tool · {{server}}",
+        "flowEyebrow_one": "Flow · {{count}} block",
+        "flowEyebrow_other": "Flow · {{count}} blocks",
+        "flowPick": "Flow · pick a flow",
+        "other": "Other",
+        "next": "Next",
+        "openFlow": "Open {{name}}"
     },
     "kind": {
         "person": "Person",
@@ -104,7 +112,7 @@
         "http": "API",
         "script": "Script",
         "mcp": "Tool",
-        "subpipeline": "Sub-pipeline"
+        "subpipeline": "Flow"
     },
     "model": {
         "opus": "Opus",
@@ -121,7 +129,7 @@
         "http": "API",
         "tool": "Tool",
         "condition": "Condition",
-        "subPipeline": "Sub-pipeline",
+        "subPipeline": "Flow",
         "done": "Done",
         "start": "New ticket",
         "fromBlocks": "From Blocks",
@@ -146,7 +154,7 @@
             "http": "Add an API block",
             "script": "Add a script block",
             "mcp": "Add a tool block",
-            "subpipeline": "Add a sub-pipeline"
+            "subpipeline": "Add a flow"
         },
         "description": "Blocks are shared by every project. Its outputs come from the block; you connect them here.",
         "close": "Close",
@@ -156,11 +164,13 @@
             "http": "No API blocks yet.",
             "script": "No script blocks yet.",
             "mcp": "No tool blocks yet.",
-            "subpipeline": "No sub-pipelines yet."
+            "subpipeline": "No flows yet."
         },
         "noMatch": "No block matches.",
         "missing": "Need another one?",
-        "create": "Create a block"
+        "create": "Create a block",
+        "flowDescription": "Flows are shared by every project. Its outputs come from the flow; you connect them here.",
+        "createFlow": "Create a flow"
     },
     "inspector": {
         "kind": {
@@ -173,7 +183,7 @@
             "script": "Script block",
             "block": "Block",
             "mcp": "Tool block",
-            "subpipeline": "Sub-pipeline",
+            "subpipeline": "Flow",
             "input": "Input",
             "output": "Output"
         },
@@ -199,7 +209,7 @@
             "http": "Waits for the result · up to {{seconds}} s",
             "script": "Runs on the worker · up to {{seconds}} s",
             "mcp": "Calls the MCP tool · up to {{seconds}} s",
-            "subpipeline": "Waits for the sub-pipeline · up to {{seconds}} s"
+            "subpipeline": "Waits for the flow · up to {{seconds}} s"
         },
         "removeTool": "Remove {{name}}",
         "askPersonText": "Pauses, goes on after the answer",
@@ -210,7 +220,7 @@
         "whoPlaceholder": "PM",
         "question": "Question or instructions",
         "expression": "Expression",
-        "expressionText": "Yes when it holds, e.g. @Write code.files > 20.",
+        "expressionText": "Yes when it holds, e.g. @Write code.files > 20 or @Ticket.labels contains \"urgent\".",
         "doneText": "The ticket is finished when it gets here.",
         "blockMissing": "This block was deleted from Blocks. Remove it, or pick another block.",
         "inputPlaceholder": "Text, or @Block.field",
@@ -243,18 +253,32 @@
         "milestones": "Milestones",
         "rules": "Rules",
         "checks": "Check before it hands off",
-        "inputText": "Where the sub-pipeline starts. Its blocks read what the caller passed as @Input.<name>.",
-        "outputText": "Where the sub-pipeline finishes, with one of its outputs.",
-        "output": "Output"
+        "inputText": "Where the flow starts. Its blocks read what the caller passed as @Input.<name>.",
+        "outputText": "Where the flow finishes, with one of its outputs.",
+        "output": "Output",
+        "flow": "Flow",
+        "pickFlow": "Pick a flow",
+        "pickFlowText": "Its outputs go where Next goes now; you can rewire them after.",
+        "noFlows": "No flows yet.",
+        "editFlow": "Edit flow",
+        "branches": "Several outputs",
+        "branchesText": "Each output has its own expression; the first that holds wins, and Other when none does.",
+        "branchLabel": "Name of output {{index}}",
+        "branchExpression": "Expression of {{name}}",
+        "removeBranch": "Remove the output {{name}}",
+        "addBranch": "Add output",
+        "otherText": "Other: when no expression holds."
     },
     "usedIn": {
         "failed": "Couldn't load where it's used.",
         "empty": {
             "agent": "No pipeline step uses this agent yet.",
-            "block": "No pipeline uses this block yet."
+            "block": "No pipeline uses this block yet.",
+            "flow": "No project's main map uses this flow yet."
         },
         "pipelineOf": "{{name}} pipeline",
-        "asTool": "as a tool"
+        "asTool": "as a tool",
+        "mainMap": "{{name}} main map"
     },
     "open": {
         "eyebrow": "Agent · opened",
@@ -280,17 +304,16 @@
     "ticketMap": {
         "nodeLabel": "{{name}}: show its runs",
         "newer": "This ticket runs on pipeline v{{ticket}}; the project is on v{{project}} now.",
-        "openPipeline": "Open the pipeline"
+        "openPipeline": "Open the pipeline",
+        "openFlow": "Open {{name}}"
     },
     "sub": {
-        "settings": "Sub-pipeline settings",
-        "eyebrow_one": "Sub-pipeline · {{count}} block",
-        "eyebrow_other": "Sub-pipeline · {{count}} blocks",
+        "settings": "Flow settings",
         "version": "v{{version}}",
         "cancel": "Cancel",
-        "save": "Save block",
+        "save": "Save flow",
         "saving": "Saving…",
-        "saved": "Sub-pipeline saved.",
+        "saved": "Flow saved.",
         "invalid": "Some settings beside the map aren't valid. Names use lower-case letters, digits and _; each output needs a label, each field an @ref, and the time limit is 1 to 3600 seconds.",
         "name": "Name",
         "input": "Input",
@@ -312,11 +335,11 @@
         "addField": "Add field",
         "failedText": "Any other error, a timeout or an answer the map does not expect returns Failed.",
         "useAs": "Use as",
-        "useOnMap": "Block on a pipeline map",
+        "useOnMap": "Block on a map",
         "useAsTool": "Tool an agent can call",
-        "useAsToolText": "Then only library blocks and conditions may be inside.",
+        "useAsToolText": "Then only library blocks and conditions may be inside — no flows.",
         "when": "When the agent should call it",
-        "waits": "The agent waits for the result. There is no Person block inside.",
+        "waits": "The agent waits for the result. There is no Person block or flow inside.",
         "timeLimit": "Time limit",
         "seconds": "s",
         "secrets": "Secrets",
@@ -324,6 +347,33 @@
         "noSecrets": "Its blocks read no secrets.",
         "usedBy": "Used by",
         "asTool": "as a tool",
-        "usedByEmpty": "Nothing uses it yet."
+        "usedByEmpty": "Nothing uses it yet.",
+        "eyebrow_one": "Flow · {{count}} block",
+        "eyebrow_other": "Flow · {{count}} blocks",
+        "usedInFlows": "Flows that hold it"
+    },
+    "flowOpen": {
+        "eyebrow": "Flow · opened",
+        "edit": "Edit flow",
+        "collapse": "Collapse",
+        "blocks_one": "{{count}} block",
+        "blocks_other": "{{count}} blocks",
+        "missing": "This flow was deleted from Flows.",
+        "graphLabel": "The map of {{name}}",
+        "node": {
+            "current": "{{name}}, running now",
+            "failed": "{{name}}, failed",
+            "visited": "{{name}}, done",
+            "unreached": "{{name}}, not reached"
+        }
+    },
+    "starter": {
+        "title": "Pick a map to start from",
+        "text": "Nothing is saved yet. Either one stays unsaved until you save it.",
+        "label": "Starter map",
+        "simple": "Simple",
+        "simpleText": "Write spec → Write code → Review → Done.",
+        "triage": "Triage and flows",
+        "triageText": "A condition on the ticket's type sends Bugs and Features to their own flows; anything else goes to a Triage agent."
     }
 }

@@ -1,4 +1,9 @@
-import type { Project, WorkerSummary } from '@landed/contracts';
+import {
+    MAX_TICKET_TYPES,
+    TicketTypeColor,
+    type Project,
+    type WorkerSummary,
+} from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -8,17 +13,26 @@ import {
     SettingsSection,
     SettingsSectionBody,
     SettingsSectionFooter,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
 } from '@landed/design-system';
 import { ApiError, useAnnounce } from '@landed/web-shell';
+import { Plus, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Controller } from 'react-hook-form';
+import { Controller, useFieldArray } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { PLAIN_TICKET_TYPE_TONE, TICKET_TYPE_TONE } from '../../../entities/project';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { apiFieldError, fieldErrorOf, useProjectForm } from '../../../shared/lib/project-form';
 import { WorkerSelect } from '../../../shared/ui/WorkerSelect';
 import { useUpdateProject } from '../api/update-project.mutation';
 
 const CONFLICT = 409;
+/** The colour select's value for a type without a colour. */
+const NO_COLOR = 'none';
 const GENERIC_CONFLICT = 'Conflict';
 
 /** What went wrong with the last save, beyond a marked field. */
@@ -37,8 +51,9 @@ export interface ProjectSettingsFormProps {
 }
 
 /**
- * The project's settings in two sections, "General" (name, key, description) and
- * "Repository" (worker, folder, main branch), saved together as the next version. A save after
+ * The project's settings in three sections, "General" (name, key, description), "Repository"
+ * (worker, folder, main branch) and "Ticket types" (each with an optional colour), saved
+ * together as the next version. A save after
  * someone else's asks to reload; a key another project has, or a deleted worker, is marked
  * on its field.
  */
@@ -60,7 +75,9 @@ export function ProjectSettingsForm({
         folder: project.folder,
         mainBranch: project.mainBranch,
         description: project.description,
+        ticketTypes: project.ticketTypes.map((type) => ({ ...type })),
     });
+    const types = useFieldArray({ control: form.control, name: 'ticketTypes' });
     const { errors } = form.formState;
     const clear = () => setProblem(SaveProblem.None);
 
@@ -216,6 +233,121 @@ export function ProjectSettingsForm({
                                 {...form.register('mainBranch', { onChange: clear })}
                             />
                         </Field>
+                    </SettingsSectionBody>
+                </SettingsSection>
+                <SettingsSection
+                    title={t('settings.ticketTypes')}
+                    description={t('settings.ticketTypesText')}
+                >
+                    <SettingsSectionBody>
+                        <ul aria-label={t('settings.ticketTypes')} className="flex flex-col gap-2">
+                            {types.fields.map((type, index) => (
+                                <li key={type.id} className="flex items-center gap-2">
+                                    <Input
+                                        type="text"
+                                        autoComplete="off"
+                                        maxLength={30}
+                                        className="max-w-64"
+                                        aria-label={t('settings.typeName', { index: index + 1 })}
+                                        aria-invalid={
+                                            errors.ticketTypes?.[index]?.name ? true : undefined
+                                        }
+                                        {...form.register(`ticketTypes.${index}.name`, {
+                                            onChange: clear,
+                                        })}
+                                    />
+                                    <Controller
+                                        control={form.control}
+                                        name={`ticketTypes.${index}.color`}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value ?? NO_COLOR}
+                                                disabled={!canEdit}
+                                                onValueChange={(value) => {
+                                                    clear();
+                                                    const parsed = TicketTypeColor.safeParse(value);
+                                                    field.onChange(
+                                                        parsed.success ? parsed.data : null,
+                                                    );
+                                                }}
+                                            >
+                                                <SelectTrigger
+                                                    className="w-36"
+                                                    aria-label={t('settings.typeColor', {
+                                                        name: form.watch(
+                                                            `ticketTypes.${index}.name`,
+                                                        ),
+                                                    })}
+                                                >
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {[NO_COLOR, ...TicketTypeColor.options].map(
+                                                        (color) => (
+                                                            <SelectItem key={color} value={color}>
+                                                                <span className="inline-flex items-center gap-2">
+                                                                    <span
+                                                                        aria-hidden="true"
+                                                                        className={`size-3 rounded-full border ${
+                                                                            color === NO_COLOR
+                                                                                ? PLAIN_TICKET_TYPE_TONE
+                                                                                : TICKET_TYPE_TONE[
+                                                                                      color as TicketTypeColor
+                                                                                  ]
+                                                                        }`}
+                                                                    />
+                                                                    {t(`settings.colors.${color}`)}
+                                                                </span>
+                                                            </SelectItem>
+                                                        ),
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                    {canEdit && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="size-8 p-0 text-muted-foreground"
+                                            aria-label={t('settings.removeType', {
+                                                name: form.watch(`ticketTypes.${index}.name`),
+                                            })}
+                                            onClick={() => {
+                                                clear();
+                                                types.remove(index);
+                                            }}
+                                        >
+                                            <X aria-hidden="true" />
+                                        </Button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                        {types.fields.length === 0 && (
+                            <p className="text-muted-foreground">{t('settings.noTypes')}</p>
+                        )}
+                        {errors.ticketTypes && (
+                            <p role="alert" className="text-small text-err-text">
+                                {t('settings.ticketTypesInvalid')}
+                            </p>
+                        )}
+                        {canEdit && types.fields.length < MAX_TICKET_TYPES && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                className="self-start"
+                                onClick={() => {
+                                    clear();
+                                    types.append({ name: '', color: null });
+                                }}
+                            >
+                                <Plus aria-hidden="true" />
+                                {t('settings.addType')}
+                            </Button>
+                        )}
                     </SettingsSectionBody>
                     {canEdit && (
                         <SettingsSectionFooter>

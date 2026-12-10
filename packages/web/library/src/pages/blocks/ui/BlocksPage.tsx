@@ -34,7 +34,6 @@ const BUILT_IN: readonly { readonly key: string; readonly look: BlockLook }[] = 
     { key: 'agent', look: 'agent' },
     { key: 'person', look: 'person' },
     { key: 'condition', look: 'condition' },
-    { key: 'subPipeline', look: 'subPipeline' },
 ];
 
 export interface BlocksPageProps {
@@ -49,7 +48,7 @@ export interface BlocksPageProps {
 
 /**
  * `/blocks`: the `h1` "Blocks", what a block is and "New block" (for an Owner or an Admin);
- * the built-in blocks every workspace has (Agent, Ask a person, Condition, Sub-pipeline) as
+ * the built-in blocks every workspace has (Agent, Ask a person, Condition) as
  * read-only cards; then "Your blocks", filtered by kind (All, API, Script): each block's kind,
  * name (the link to its editor) and summary, inputs → outputs, whether agents may call it and
  * which do, and the pipelines it is used in; and how blocks are used. Titled "Blocks – Landed".
@@ -69,7 +68,8 @@ export function BlocksPage({ workspaceId, pipelineCountOf }: BlocksPageProps) {
     const [creating, setCreating] = useState(false);
     const blocks = useQuery(blockQueries.list(api, workspaceId));
     const agents = useQuery(agentQueries.list(api, workspaceId));
-    const list = blocks.data?.blocks;
+    // Flows are listed on Flows.
+    const list = blocks.data?.blocks.filter((block) => block.kind !== 'subpipeline');
     const shown = list?.filter((block) => filter === Filter.All || block.kind === filter);
 
     let content;
@@ -154,7 +154,7 @@ export function BlocksPage({ workspaceId, pipelineCountOf }: BlocksPageProps) {
                     </h2>
                     <p className="text-small text-muted-foreground">{t('blocks.builtInText')}</p>
                 </div>
-                <ul className="grid gap-3 sm:grid-cols-2 min-[75rem]:grid-cols-4">
+                <ul className="grid gap-3 sm:grid-cols-2 min-[75rem]:grid-cols-3">
                     {BUILT_IN.map(({ key, look }) => (
                         <li
                             key={key}
@@ -162,11 +162,7 @@ export function BlocksPage({ workspaceId, pipelineCountOf }: BlocksPageProps) {
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <BlockIcon look={look} />
-                                <Badge>
-                                    {key === 'subPipeline'
-                                        ? t('blocks.comesWithPipelines')
-                                        : t('blocks.builtInBadge')}
-                                </Badge>
+                                <Badge>{t('blocks.builtInBadge')}</Badge>
                             </div>
                             <div className="flex flex-col gap-0.5">
                                 <h3 className="font-semibold">

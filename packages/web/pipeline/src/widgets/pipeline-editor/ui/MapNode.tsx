@@ -13,13 +13,31 @@ import { memo, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
-import { useMap } from '../model/map-context';
+import { useMap, type MapContextValue } from '../model/map-context';
 import type { MapFlowNode } from '../model/editor-state';
 import { MapAgentOpen, OPEN_AGENT_WIDTH, openPortLeft } from './MapAgentOpen';
+import { MapFlowOpen, flowOpenWidth } from './MapFlowOpen';
 
-/** A block's card width on the map, in map units. */
-export function cardWidth(node: PipelineNode, outputs: number, open = false): number {
-    if (open && node.kind === PipelineNodeKind.enum.agent) return OPEN_AGENT_WIDTH;
+/**
+ * How wide a block is while it is opened in place: an agent block's fixed width, a flow
+ * block's by its flow's map; null for a block that cannot be opened.
+ */
+export function openWidthOf(node: PipelineNode, flowOf: MapContextValue['flowOf']): number | null {
+    if (node.kind === PipelineNodeKind.enum.agent) return OPEN_AGENT_WIDTH;
+    if (node.kind === PipelineNodeKind.enum.block && node.blockId !== null) {
+        const flow = flowOf?.(node.blockId);
+        return flow === undefined ? null : flowOpenWidth(flow.graph);
+    }
+    return null;
+}
+
+/** A block's card width on the map, in map units; `openWidth` while it is opened. */
+export function cardWidth(
+    node: PipelineNode,
+    outputs: number,
+    openWidth: number | null = null,
+): number {
+    if (openWidth !== null) return openWidth;
     switch (node.kind) {
         case PipelineNodeKind.enum.start:
             return 180;
@@ -45,7 +63,9 @@ const TONE: Record<PipelineOutputTone, { readonly label: string; readonly port: 
 
 /** The look of a block on the map. */
 export function lookOf(node: PipelineNode, blockKind: BlockKind | undefined): NodeLook {
-    if (node.kind === PipelineNodeKind.enum.block) return blockKind ?? 'script';
+    if (node.kind === PipelineNodeKind.enum.block) {
+        return node.blockId === null ? 'subpipeline' : (blockKind ?? 'script');
+    }
     return node.kind;
 }
 
@@ -70,13 +90,18 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
         map.graph.edges.filter((edge) => edge.source === id).map((edge) => edge.sourceOutput),
     );
     const problems = map.problems.get(id) ?? [];
-    const open = map.openId === id && node.kind === PipelineNodeKind.enum.agent;
-    const width = cardWidth(node, outputs.length, open);
+    const openWidth = map.openId === id ? openWidthOf(node, map.flowOf) : null;
+    const open = openWidth !== null;
+    const flow =
+        open && node.kind === PipelineNodeKind.enum.block && node.blockId !== null
+            ? map.flowOf?.(node.blockId)
+            : undefined;
+    const width = cardWidth(node, outputs.length, openWidth);
     const trail = map.trail;
     const trailState: TrailState | undefined =
         trail === undefined
             ? undefined
-            : trail.current === id
+            : trail.current !== null && (trail.current === id || trail.current.startsWith(`${id}/`))
               ? 'current'
               : trail.failed.has(id)
                 ? 'failed'
@@ -111,6 +136,14 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
                     selected={selected}
                     invalid={problems.length > 0}
                 />
+            ) : flow !== undefined && node.kind === PipelineNodeKind.enum.block ? (
+                <MapFlowOpen
+                    nodeId={node.id}
+                    title={node.title}
+                    flow={flow}
+                    selected={selected}
+                    invalid={problems.length > 0}
+                />
             ) : (
                 <Card
                     node={node}
@@ -125,7 +158,9 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
                     key={output.key}
                     output={output}
                     left={
-                        open ? openPortLeft(index, outputs.length) : portLeft(index, outputs.length)
+                        open && node.kind === PipelineNodeKind.enum.agent
+                            ? openPortLeft(index, outputs.length)
+                            : portLeft(index, outputs.length)
                     }
                     wired={wired.has(output.key)}
                     showStops={
@@ -349,7 +384,9 @@ function Card({
             ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent),0_6px_16px_-4px_#0f10111a]'
             : 'border-line shadow-[0_1px_2px_#0f10110f,0_6px_16px_-4px_#0f101114]';
 
-    const stacked = block?.kind === 'subpipeline';
+    const stacked =
+        node.kind === PipelineNodeKind.enum.block &&
+        (node.blockId === null || block?.kind === 'subpipeline');
     const card = (
         <div
             className={`relative flex cursor-pointer flex-col overflow-hidden rounded-[12px] border bg-background ${border}`}
@@ -375,6 +412,9 @@ function Card({
             </div>
             {node.kind === PipelineNodeKind.enum.agent && <Calls node={node} />}
             {node.kind === PipelineNodeKind.enum.agent && <AgentSummary node={node} />}
+            {node.kind === PipelineNodeKind.enum.block && block?.kind === 'subpipeline' && (
+                <FlowSummary node={node} />
+            )}
             <div className="mt-auto flex h-7.5 border-t border-line bg-surface">
                 {outputs.map((output) => (
                     <span
@@ -397,7 +437,7 @@ function Card({
         </div>
     );
     if (!stacked) return card;
-    // A sub-pipeline is drawn as a stack: two cards peek out behind it.
+    // A flow is drawn as a stack: two cards peek out behind it.
     return (
         <div className="relative">
             <span
@@ -431,13 +471,15 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
         const block = node.blockId === null ? undefined : map.blocks.get(node.blockId);
         warn = block === undefined;
         text =
-            block === undefined
-                ? t('map.missingBlock')
-                : block.kind === 'subpipeline'
-                  ? t('map.subPipelineEyebrow', { count: subPipelineBlockCount(block) })
-                  : block.kind === 'mcp'
-                    ? t('map.mcpEyebrow', { server: block.server.name })
-                    : t(`kind.${block.kind}`);
+            node.blockId === null
+                ? t('map.flowPick')
+                : block === undefined
+                  ? t('map.missingBlock')
+                  : block.kind === 'subpipeline'
+                    ? t('map.flowEyebrow', { count: subPipelineBlockCount(block) })
+                    : block.kind === 'mcp'
+                      ? t('map.mcpEyebrow', { server: block.server.name })
+                      : t(`kind.${block.kind}`);
     } else if (node.kind === PipelineNodeKind.enum.condition) {
         text = t('kind.condition');
     }
@@ -491,7 +533,7 @@ function AgentSummary({ node }: { readonly node: Extract<PipelineNode, { kind: '
             <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground">
                 {parts.join(' · ')}
             </span>
-            {map.onToggleOpen && (
+            {map.onToggleOpen && map.trail === undefined && (
                 <button
                     type="button"
                     className="nodrag inline-flex h-6 flex-none items-center gap-1 rounded-[6px] border border-line px-1.5 text-[0.6875rem] font-semibold text-text-2 hover:bg-active-bg focus-visible:outline-2 focus-visible:outline-primary"
@@ -505,6 +547,33 @@ function AgentSummary({ node }: { readonly node: Extract<PipelineNode, { kind: '
                     {t('map.open')}
                 </button>
             )}
+        </div>
+    );
+}
+
+/** "Open", which opens a flow block in place to show its map. */
+function FlowSummary({ node }: { readonly node: Extract<PipelineNode, { kind: 'block' }> }) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
+    const flow = node.blockId === null ? undefined : map.flowOf?.(node.blockId);
+    if (flow === undefined || !map.onToggleOpen) return null;
+    return (
+        <div className="flex items-center gap-2 px-3 pb-2">
+            <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground">
+                {flow.name}
+            </span>
+            <button
+                type="button"
+                className="nodrag inline-flex h-6 flex-none items-center gap-1 rounded-[6px] border border-line px-1.5 text-[0.6875rem] font-semibold text-text-2 hover:bg-active-bg focus-visible:outline-2 focus-visible:outline-primary"
+                aria-label={t('map.openFlow', { name: node.title })}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    map.onToggleOpen?.(node.id);
+                }}
+            >
+                <Maximize2 aria-hidden="true" className="size-3" strokeWidth={2} />
+                {t('map.open')}
+            </button>
         </div>
     );
 }
