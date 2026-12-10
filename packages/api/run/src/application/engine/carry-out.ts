@@ -74,8 +74,8 @@ function contentOf(ticket: Ticket, effect: OpenInboxEffect): InboxItemContent {
 }
 
 /**
- * Moves the ticket on by `event` and carries out what the engine asks: a job for the project's
- * worker, an Inbox item, closing the ticket's open Inbox items, cancelling its jobs. A job
+ * Moves the ticket on by `event` and carries out what the engine asks: a job for a worker that
+ * has what it needs, an Inbox item, closing the ticket's open Inbox items, cancelling its jobs. A job
  * that cannot be made (its agent or block is not in the ticket's copy) fails at once. Saves
  * the ticket. Runs inside the caller's transaction, under the ticket's lock.
  */
@@ -119,17 +119,21 @@ async function carryOut(
     switch (effect.type) {
         case 'createJob': {
             const jobId = deps.ids.next();
-            const payload = jobPayloadOf(ticket, effect, jobId);
-            const workerId = ticket.workerId;
-            if (payload === null || workerId === null) {
+            const built = jobPayloadOf(ticket, effect, jobId);
+            if (built.kind === 'fail') {
                 return {
                     type: 'jobFailed',
                     runId: effect.runId,
-                    error: "The block's agent or library block is missing from this ticket.",
+                    error: built.error,
                     costUsd: null,
                     turns: null,
                 };
             }
+            // A child run's jobs go to the worker of the agent that called it; a job that needs
+            // a repository to the ticket's worker once it is pinned; any other job to any
+            // worker that has what it needs.
+            const workerId =
+                ticket.kind === 'child' || built.needs.repos.length > 0 ? ticket.workerId : null;
             await scope.jobs.add(
                 Job.queue({
                     id: jobId,
@@ -137,7 +141,8 @@ async function carryOut(
                     ticketId: ticket.id,
                     workerId,
                     runId: effect.runId,
-                    payload,
+                    payload: built.payload,
+                    needs: built.needs,
                     now,
                 }),
             );

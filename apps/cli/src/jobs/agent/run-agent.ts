@@ -23,7 +23,7 @@ import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
 import { missingSecretMessage, resolveServer, runMcpBlock } from '../mcp-block';
 import { runScriptBlock } from '../script-block';
-import { agentReposOf, LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
+import { LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
 import { agentToolNamesOf, writeRunFolder } from './run-folder';
@@ -139,9 +139,10 @@ export async function runAgentJob(
     spec: AgentJobSpec,
 ): Promise<JobOutcome> {
     const { reporter, signal, workspace } = context;
-    // It starts in the primary repository's worktree, or the first chosen one, and may read and
-    // edit the other chosen ones (`--add-dir`), whose `.claude/skills` load too.
-    const repos = agentReposOf(workspace, job.repositories);
+    // It starts in the primary repository's worktree, or the first chosen one (the ticket's
+    // scratch folder without repositories), and may read and edit the other chosen ones
+    // (`--add-dir`), whose `.claude/skills` load too.
+    const repos = workspace.repos;
     const home: RepoWorktree | undefined = repos[0];
     const cwd = home?.cwd ?? workspace.cwd;
     const addDirs = repos.slice(1).map((repo) => repo.cwd);

@@ -21,7 +21,6 @@ import {
 } from '@landed/design-system';
 import { projectQueries } from '@landed/web-projects';
 import { COMMON_NAMESPACE, LoadFailed, useApiClient } from '@landed/web-shell';
-import { workerQueries } from '@landed/web-workers';
 import { Plus, Ticket } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -72,8 +71,6 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
     const [creating, setCreating] = useState(false);
     const tickets = useQuery(ticketQueries.list(api, workspaceId, projectId));
     const project = useQuery(projectQueries.detail(api, workspaceId, projectId));
-    const workers = useQuery(workerQueries.list(api, workspaceId));
-    const worker = workers.data?.workers.find(({ id }) => id === project.data?.workerId);
 
     const all = tickets.data?.tickets ?? [];
     const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -186,7 +183,6 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
                 <NewTicketDialog
                     workspaceId={workspaceId}
                     project={project.data}
-                    workerName={worker?.name ?? null}
                     open={creating}
                     onOpenChange={setCreating}
                     onCreated={(ticket) =>

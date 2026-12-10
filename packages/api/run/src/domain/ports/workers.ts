@@ -1,4 +1,15 @@
-/** Whether a worker is online, as the worker context answers for it. */
+/** A worker of the workspace, as a claim or a ticket's wait for one sees it. */
+export interface RunWorker {
+    readonly id: string;
+    readonly name: string;
+    readonly online: boolean;
+    /** The names of its secrets, never their values. */
+    readonly secretNames: readonly string[];
+    /** Whether `gh` is signed in on it. */
+    readonly githubCli: boolean;
+}
+
+/** The workspace's workers, as the worker context answers for them. */
 export interface Workers {
     /**
      * Whether the workspace's worker is online now, as its member `userId` sees it; throws the
@@ -7,8 +18,8 @@ export interface Workers {
     isOnline(userId: string, workspaceId: string, workerId: string): Promise<boolean>;
 
     /**
-     * Whether the workspace's worker is online now, for Landed's own background work (the wait
-     * scheduler); false for a worker the workspace does not have.
+     * The workspace's workers with whether each is online now, for Landed's own work (a claim,
+     * the wait scheduler, a ticket's wait for a worker), oldest first.
      */
-    isOnlineNow(workspaceId: string, workerId: string): Promise<boolean>;
+    list(workspaceId: string): Promise<readonly RunWorker[]>;
 }

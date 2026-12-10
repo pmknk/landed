@@ -34,6 +34,7 @@ import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
+import { SecretAvailability } from './SecretAvailability';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { CODE_TEXTAREA, TEXTAREA } from '../../../shared/ui/text-styles';
 import { BlockTestPanel } from '../../../entities/test-run';
@@ -710,7 +711,10 @@ export function BlockEditor({
                                             <span className="font-mono text-mono-sm font-semibold">
                                                 {name}
                                             </span>
-                                            <Badge>{t('block.notChecked')}</Badge>
+                                            <SecretAvailability
+                                                workspaceId={workspaceId}
+                                                name={name}
+                                            />
                                         </span>
                                         <code className="rounded-ctl bg-code-bg px-2 py-1 font-mono text-[0.6875rem] text-code-text [overflow-wrap:anywhere]">
                                             landed secret set {name}

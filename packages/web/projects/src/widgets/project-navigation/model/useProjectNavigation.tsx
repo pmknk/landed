@@ -10,7 +10,7 @@ import { useCanEditProjects } from '../../../shared/lib/useCanEditProjects';
 
 /**
  * "Your projects", for the workspace navigation (ADR 0017): each project with its tile and its
- * pages (Tickets, Pipeline, Settings), one that needs a worker marked so, and "New project" as
+ * pages (Tickets, Pipeline, Settings), and "New project" as
  * the heading's + for an Owner or an Admin. Undefined until the projects are read, so the
  * navigation does not flash an empty section.
  */
@@ -34,7 +34,6 @@ export function useProjectNavigation(workspaceId: string): NavigationSection | u
                 label: project.name,
                 to: projectPagePath(project.id, ProjectSection.Tickets),
                 tile: { text: projectInitial(project.name), tone: projectTone(project.key) },
-                attention: project.workerId === null ? t('needsWorker') : undefined,
                 subItems: [
                     {
                         label: t('nav.tickets'),

@@ -9,6 +9,7 @@ export * from './library/curl-import';
 export * from './library/library.errors';
 export * from './library/skill.schema';
 export * from './library/version.schema';
+export * from './project/repository.schema';
 export * from './project/project.schema';
 export * from './pipeline/pipeline.schema';
 export * from './pipeline/pipeline-rules';

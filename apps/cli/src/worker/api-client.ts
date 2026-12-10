@@ -11,6 +11,7 @@ import {
     type JobProgressInput,
     type JobQuestionInput,
     type StartChildRunInput,
+    type WorkerHeartbeat,
     type WorkerHello,
 } from '@landed/contracts';
 import type { z } from 'zod';
@@ -76,9 +77,9 @@ export class WorkerApiClient {
         return answer.data;
     }
 
-    /** Tells the API this worker is still connected. */
-    async heartbeat(signal: AbortSignal): Promise<void> {
-        await this.post('/worker-api/heartbeat', undefined, signal);
+    /** Tells the API this worker is still connected, and what it has now. */
+    async heartbeat(abilities: WorkerHeartbeat, signal: AbortSignal): Promise<void> {
+        await this.post('/worker-api/heartbeat', abilities, signal);
     }
 
     /** The next job of this worker, or null when there is nothing to do. */

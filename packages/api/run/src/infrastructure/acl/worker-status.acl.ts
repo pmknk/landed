@@ -1,26 +1,35 @@
-import type { GetWorkerStatus, ListWorkers } from '@landed/worker';
+import type { ListWorkers, ListWorkspaceWorkers } from '@landed/worker';
 import { WorkerNotFound } from '@landed/worker';
-import type { Workers } from '../../domain/ports/workers';
+import type { RunWorker, Workers } from '../../domain/ports/workers';
 
 /**
- * Run's `Workers` port on worker's public `ListWorkers` and `GetWorkerStatus`: whether a worker
- * of the workspace is online now. For a member, a worker of another workspace is refused with
- * worker's own `WorkerNotFound`.
+ * Run's `Workers` port on worker's public `ListWorkers` and `ListWorkspaceWorkers`: whether a
+ * worker of the workspace is online now, and the names of its secrets. For a member, a worker
+ * of another workspace is refused with worker's own `WorkerNotFound`.
  */
 export class WorkerStatusAcl implements Workers {
     constructor(
         private readonly listWorkers: ListWorkers,
-        private readonly getWorkerStatus: GetWorkerStatus,
+        private readonly listWorkspaceWorkers: ListWorkspaceWorkers,
     ) {}
-
-    async isOnlineNow(workspaceId: string, workerId: string): Promise<boolean> {
-        return (await this.getWorkerStatus.execute({ workspaceId, workerId })) === 'online';
-    }
 
     async isOnline(userId: string, workspaceId: string, workerId: string): Promise<boolean> {
         const { workers } = await this.listWorkers.execute({ userId, workspaceId });
         const worker = workers.find(({ id }) => id === workerId);
         if (worker === undefined) throw new WorkerNotFound();
         return worker.status === 'online';
+    }
+
+    async list(workspaceId: string): Promise<readonly RunWorker[]> {
+        const { workers } = await this.listWorkspaceWorkers.execute({ workspaceId });
+        return [...workers]
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+            .map((worker) => ({
+                id: worker.id,
+                name: worker.name,
+                online: worker.status === 'online',
+                secretNames: [...worker.secretNames],
+                githubCli: worker.githubCli,
+            }));
     }
 }

@@ -16,6 +16,8 @@ import {
     MAX_FLOW_DEPTH,
     PipelineNodeKind,
     type AgentNode,
+    type LibraryBlockNode,
+    type NodeRepos,
     type PipelineEdge,
     type PipelineGraph,
     type PipelineNode,
@@ -29,6 +31,7 @@ import {
     DEFAULT_WAIT_POLL_SECONDS,
     DEFAULT_WAIT_TIMEOUT_SECONDS,
     DEFAULT_WAIT_TIMER_SECONDS,
+    PROJECT_REPOS,
     TICKET_FOLDER,
 } from './pipeline.schema';
 
@@ -385,14 +388,16 @@ export function repositoryUsesOf(graph: PipelineGraph): NodeRepositoryUse[] {
                 nodeTitle: title,
             }));
         if (node.kind === PipelineNodeKind.enum.agent) {
-            return of(node.repositories ?? [], node.title);
+            const repos = nodeReposOf(node);
+            return of(repos.source === 'specific' ? repos.keys : [], node.title);
         }
-        if (
-            node.kind === PipelineNodeKind.enum.block &&
-            node.repository !== null &&
-            node.repository !== TICKET_FOLDER
-        ) {
-            return of([node.repository], node.title);
+        if (node.kind === PipelineNodeKind.enum.block) {
+            const repos = nodeReposOf(node);
+            const runIn =
+                node.repository !== null && node.repository !== TICKET_FOLDER
+                    ? [node.repository]
+                    : [];
+            return of([...(repos.source === 'specific' ? repos.keys : []), ...runIn], node.title);
         }
         if (node.kind === PipelineNodeKind.enum.condition) {
             const expressions = [node.expression, ...node.branches.map((b) => b.expression)];
@@ -403,6 +408,23 @@ export function repositoryUsesOf(graph: PipelineGraph): NodeRepositoryUse[] {
         }
         return [];
     });
+}
+
+/**
+ * Which repositories an agent or a script block works in. A block saved before the choice
+ * reads its older fields: an agent's `repositories` (null: the project's defaults), a script's
+ * "Run in repository" (a key: that repository; otherwise the project's primary one).
+ */
+export function nodeReposOf(node: AgentNode | LibraryBlockNode): NodeRepos {
+    if (node.repos !== null) return node.repos;
+    if (node.kind === PipelineNodeKind.enum.agent) {
+        return node.repositories === null
+            ? PROJECT_REPOS
+            : { source: 'specific', keys: [...node.repositories], ref: '' };
+    }
+    return node.repository !== null && node.repository !== TICKET_FOLDER
+        ? { source: 'specific', keys: [node.repository], ref: '' }
+        : PROJECT_REPOS;
 }
 
 /** The title other blocks refer to a block by; null for Done, which hands nothing on. */
@@ -443,15 +465,21 @@ export function refsIn(text: string): PipelineRefMatch[] {
 /** The reference to a block's output field, as the map writes it. */
 export const refTo = (title: string, field: string): string => `@${title}.${field}`;
 
+/** The reference a block's repositories come from, when they come from data. */
+function repoRefOf(node: AgentNode | LibraryBlockNode): string[] {
+    const repos = node.repos;
+    return repos !== null && repos.source === 'data' && repos.ref !== '' ? [repos.ref] : [];
+}
+
 /** The texts of a block that may hold references. */
 export function nodeTexts(node: PipelineNode): string[] {
     switch (node.kind) {
         case PipelineNodeKind.enum.agent:
-            return [node.instructions, ...node.inputs];
+            return [node.instructions, ...node.inputs, ...repoRefOf(node)];
         case PipelineNodeKind.enum.person:
             return [node.question];
         case PipelineNodeKind.enum.block:
-            return node.inputs.map(({ value }) => value);
+            return [...node.inputs.map(({ value }) => value), ...repoRefOf(node)];
         case PipelineNodeKind.enum.condition:
             return node.branches.length > 0
                 ? node.branches.map(({ expression }) => expression)
@@ -858,6 +886,25 @@ function mapProblems(
         }
     }
 
+    // Repository choices: specific needs a repository, data a reference to one list.
+    for (const node of graph.nodes) {
+        if (
+            node.kind !== PipelineNodeKind.enum.agent &&
+            node.kind !== PipelineNodeKind.enum.block
+        ) {
+            continue;
+        }
+        const repos = node.repos;
+        if (repos === null) continue;
+        const [only] = refsIn(repos.ref);
+        if (
+            (repos.source === 'specific' && repos.keys.length === 0) ||
+            (repos.source === 'data' && (only === undefined || only.ref !== repos.ref.trim()))
+        ) {
+            problems.push({ code: 'repositoryChoice', nodeId: node.id });
+        }
+    }
+
     // Built-in blocks: a push with repositories to push, a CI wait after a push, a webhook wait
     // with its URL and conditions that read.
     for (const node of graph.nodes) {
@@ -1079,6 +1126,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 rules: [],
                 checks: [],
                 repositories: null,
+                repos: null,
                 outputs: [
                     {
                         key: 'ready',
@@ -1102,6 +1150,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 rules: [],
                 checks: [],
                 repositories: null,
+                repos: null,
                 outputs: [
                     {
                         key: 'done',
@@ -1128,6 +1177,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 rules: [],
                 checks: [],
                 repositories: null,
+                repos: null,
                 outputs: [
                     {
                         key: 'needs_fixes',
@@ -1202,6 +1252,7 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
         blockId: null,
         inputs: [],
         repository: null,
+        repos: null,
     });
     return {
         nodes: [
@@ -1239,6 +1290,7 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
                 rules: [],
                 checks: [],
                 repositories: null,
+                repos: null,
                 outputs: [
                     {
                         key: 'triaged',
@@ -1344,6 +1396,7 @@ export function codeCiPipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
         rules: [],
         checks: [],
         repositories: null,
+        repos: null,
         outputs,
     });
     const done = (summary: string) => [

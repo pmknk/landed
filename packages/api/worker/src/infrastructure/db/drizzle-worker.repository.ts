@@ -1,4 +1,4 @@
-import type { WorkerHost } from '@landed/contracts';
+import { WorkerAbilities, type WorkerHost } from '@landed/contracts';
 import { and, desc, eq } from 'drizzle-orm';
 import type { WorkerRepository } from '../../domain/ports/worker.repository';
 import { Worker } from '../../domain/worker/worker.aggregate';
@@ -22,6 +22,10 @@ function toDomain(row: WorkerRow): Worker {
         createdAt: row.createdAt,
         lastSeenAt: row.lastSeenAt,
         host: hostOf(row),
+        abilities: WorkerAbilities.safeParse({
+            secretNames: row.secretNames,
+            githubCli: row.githubCli,
+        }).data ?? { secretNames: [], githubCli: row.githubCli },
     });
 }
 
@@ -37,6 +41,8 @@ function toRow(worker: Worker): WorkerRow {
         hostname: host?.hostname ?? null,
         os: host?.os ?? null,
         version: host?.version ?? null,
+        secretNames: worker.abilities.secretNames,
+        githubCli: worker.abilities.githubCli,
     };
 }
 
@@ -67,6 +73,8 @@ export class DrizzleWorkerRepository implements WorkerRepository {
                 hostname: row.hostname,
                 os: row.os,
                 version: row.version,
+                secretNames: row.secretNames,
+                githubCli: row.githubCli,
             })
             .where(eq(workers.id, worker.id));
     }

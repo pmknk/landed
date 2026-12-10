@@ -1,12 +1,24 @@
 import type { TicketDetail, UpdateTicketInput } from '@landed/contracts';
-import { TicketNotDraft, TicketNotFinished, TicketNotFound } from '../../domain/run.errors';
+import {
+    TicketNotDraft,
+    TicketNotFinished,
+    TicketNotFound,
+    UnknownTicketRepository,
+} from '../../domain/run.errors';
 import type { People } from '../../domain/ports/people';
 import type { Projects } from '../../domain/ports/projects';
+import type { Repositories } from '../../domain/ports/repositories';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
 import { memberOf } from '../access/run-access';
 import { advance, type EngineDeps } from '../engine/carry-out';
-import { snapshotFor, ticketTypeOf, type StartDeps } from './create-ticket.use-case';
+import {
+    catalogOf,
+    snapshotFor,
+    ticketReposOf,
+    ticketTypeOf,
+    type StartDeps,
+} from './create-ticket.use-case';
 import { ticketByNumber } from './ticket-lookup';
 import { detailOf } from './ticket-view';
 
@@ -19,8 +31,10 @@ interface TicketInput {
 }
 
 /**
- * Any member edits a draft's title, description, type and labels. A ticket that started is
- * refused with `TicketNotDraft`, a type the project does not have with `UnknownTicketType`.
+ * Any member edits a draft's title, description, type, labels and repositories (the project's
+ * defaults when none are chosen). A ticket that started is refused with `TicketNotDraft`, a
+ * type the project does not have with `UnknownTicketType`, a repository the workspace does not
+ * have with `UnknownTicketRepository`.
  */
 export class EditDraft {
     constructor(
@@ -29,6 +43,7 @@ export class EditDraft {
             tickets: TicketRepository;
             projects: Projects;
             people: People;
+            repositories: Repositories;
         },
     ) {}
 
@@ -40,11 +55,13 @@ export class EditDraft {
         );
         await memberOf(this.deps.people, input, () => new TicketNotFound());
         const type = ticketTypeOf(project, input.ticket.type);
+        const catalog = await catalogOf(this.deps.repositories, input.workspaceId);
+        const repos = ticketReposOf(input.ticket.repos, project, catalog);
         const found = await ticketByNumber(this.deps.tickets, input);
         return this.deps.transaction.runLocked(`ticket:${found.id}`, async (scope) => {
             const ticket = await ticketByNumber(scope.tickets, input);
             if (!ticket.isDraft) throw new TicketNotDraft();
-            ticket.edit({ ...input.ticket, type }, this.deps.clock.now());
+            ticket.edit({ ...input.ticket, type, repos }, this.deps.clock.now());
             await scope.tickets.save(ticket);
             return detailOf(ticket, [], []);
         });
@@ -80,10 +97,11 @@ export type StartMode = (typeof StartMode)[keyof typeof StartMode];
 
 /**
  * Any member starts a draft (`TicketNotDraft` otherwise), or starts a pipeline ticket that is
- * done or stopped again (`TicketNotFinished` otherwise). Either way it copies the project's
- * worker, pipeline and library items as they are now and runs from Start; a run started again
- * keeps the earlier ones as Run 1, Run 2… The project needs a worker (`ProjectNeedsWorker`) and a
- * saved pipeline without problems (`PipelineNotReady`).
+ * done or stopped again (`TicketNotFinished` otherwise). Either way it copies the workspace's
+ * repositories, the project's default ones, its pipeline and library items as they are now and
+ * runs from Start; a run started again keeps the earlier ones as Run 1, Run 2… The project
+ * needs a saved pipeline without problems (`PipelineNotReady`), and the ticket's repositories
+ * must still be in the workspace (`UnknownTicketRepository`).
  */
 export class StartTicket {
     constructor(
@@ -118,6 +136,8 @@ export class StartTicket {
         return this.deps.transaction.runLocked(`ticket:${found.id}`, async (scope) => {
             const ticket = await ticketByNumber(scope.tickets, input);
             check(ticket);
+            const keys = new Set(snapshot.repositories.map(({ key }) => key));
+            if (ticket.repos.some((key) => !keys.has(key))) throw new UnknownTicketRepository();
             ticket.begin(snapshot, this.deps.clock.now());
             await scope.tickets.save(ticket);
             await advance(scope, ticket, { type: 'start' }, this.deps);

@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { WorkerList } from '@landed/contracts';
+import { RepositoryList, WorkerList } from '@landed/contracts';
 import type { ApiClient } from '@landed/web-shell';
 
 /** The segments of the worker query keys; every one is keyed under `All`. */
@@ -30,3 +30,16 @@ export const workerQueries = {
             queryFn: ({ signal }) => api.get(workersPath(workspaceId), WorkerList, { signal }),
         }),
 };
+
+/**
+ * `GET /api/workspaces/:workspaceId/repositories`, under the projects package's key: where each
+ * repository is cloned, to show a worker's folders.
+ */
+export const workerRepositoriesQuery = (api: ApiClient, workspaceId: string) =>
+    queryOptions({
+        queryKey: ['repositories', 'list', workspaceId],
+        queryFn: ({ signal }) =>
+            api.get(`/workspaces/${encodeURIComponent(workspaceId)}/repositories`, RepositoryList, {
+                signal,
+            }),
+    });

@@ -13,7 +13,7 @@ export class ProjectNotFound extends DomainError {
     }
 }
 
-/** Only an Owner or an Admin may create, edit or delete projects. */
+/** Only an Owner or an Admin may create, edit or delete projects and repositories. */
 export class NotAllowedToEditProjects extends DomainError {
     override readonly name = 'NotAllowedToEditProjects';
 
@@ -31,12 +31,12 @@ export class ProjectKeyTaken extends DomainError {
     }
 }
 
-/** The project names a worker the workspace does not have. */
+/** A repository's location names a worker the workspace does not have. */
 export class UnknownWorker extends DomainError {
     override readonly name = 'UnknownWorker';
 
     constructor() {
-        super('The project names a worker the workspace does not have.');
+        super('A location names a worker the workspace does not have.');
     }
 }
 
@@ -53,13 +53,43 @@ export class ConcurrencyError extends DomainError {
 }
 
 /**
- * A save that removes (or renames) repositories that blocks of the project's pipeline still
- * name; `uses` says which blocks.
+ * A delete of a repository, or a save that renames its key, while projects, pipeline blocks
+ * or flow blocks still use it; `uses` says which.
  */
 export class RepositoryInUse extends DomainError {
     override readonly name = 'RepositoryInUse';
 
     constructor(readonly uses: readonly RepositoryUse[]) {
-        super('Blocks of the pipeline use a repository this save removes.');
+        super('Projects or blocks still use this repository.');
+    }
+}
+
+/**
+ * The repository is unknown or belongs to another workspace, or the caller is not a member of
+ * the workspace: one answer for all three.
+ */
+export class RepositoryNotFound extends DomainError {
+    override readonly name = 'RepositoryNotFound';
+
+    constructor() {
+        super('The repository was not found.');
+    }
+}
+
+/** Another repository of the workspace already has this key. */
+export class RepositoryKeyTaken extends DomainError {
+    override readonly name = 'RepositoryKeyTaken';
+
+    constructor() {
+        super('Another repository of the workspace has this key.');
+    }
+}
+
+/** A project names a default repository the workspace does not have. */
+export class UnknownRepository extends DomainError {
+    override readonly name = 'UnknownRepository';
+
+    constructor() {
+        super('The project names a repository the workspace does not have.');
     }
 }

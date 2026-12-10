@@ -54,7 +54,6 @@
     },
     "newTicket": {
         "title": "New ticket",
-        "runsOn": "{{project}} · runs on {{worker}}",
         "titleLabel": "Title",
         "titlePlaceholder": "Export invoices as CSV",
         "description": "What should change",
@@ -68,9 +67,9 @@
         "created": "{{key}} is created and running.",
         "refused": {
             "PipelineNotReady": "The pipeline is not saved or has problems. Fix it, then create the ticket.",
-            "ProjectNeedsWorker": "This project has no worker. Pick one in the project's settings.",
             "failed": "The ticket could not be created. Try again.",
-            "UnknownTicketType": "This project no longer has that type. Pick another one."
+            "UnknownTicketType": "This project no longer has that type. Pick another one.",
+            "UnknownRepository": "The workspace no longer has one of those repositories. Pick them again."
         },
         "editTitle": "Edit {{key}}",
         "type": "Type",
@@ -84,7 +83,12 @@
         "saved": "{{key}} is saved.",
         "createdDraft": "{{key}} is saved as a draft. Start it when it is ready.",
         "labelsAdded": "Labels added",
-        "noBlocks": "This project's pipeline has no block connected to When yet, so a ticket cannot run."
+        "noBlocks": "This project's pipeline has no block connected to When yet, so a ticket cannot run.",
+        "repos": "Repositories",
+        "reposHint": "The repositories this ticket works in; the first is primary. It starts with the project's.",
+        "neutralLabel": "Description",
+        "neutralHint": "The agents read this. Say what is needed and how to tell it is done.",
+        "neutralPlaceholder": "Check the new onboarding emails in all supported languages."
     },
     "errors": {
         "title": {
@@ -368,5 +372,17 @@
         "pullRequestNumbered": "Pull request #{{number}}",
         "opensInNewTab": "(opens in a new tab)",
         "pushed": "Pushed to {{remote}} at {{sha}}"
+    },
+    "workerWait": {
+        "repos": "{{repos}}",
+        "secrets": "the secrets {{secrets}}",
+        "reposAndSecrets": "{{repos}} and the secrets {{secrets}}",
+        "someWorker": "Waiting for a worker with {{what}}.",
+        "any": "Waiting for a worker to come online.",
+        "pinned": "Waiting for {{worker}}, the worker this ticket runs on: it needs {{what}} and is offline or lacks it.",
+        "pinnedOffline": "Waiting for {{worker}}, the worker this ticket runs on, to come online.",
+        "removed": "a removed worker",
+        "openRepositories": "Open Repositories",
+        "openWorkers": "Open Workers"
     }
 }

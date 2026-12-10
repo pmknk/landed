@@ -1,8 +1,8 @@
 import {
     PipelineGraph,
-    ProjectRepository,
     TicketEarlierRun,
     TicketLibrary,
+    TicketRepository as TicketRepositorySchema,
     TicketRunState,
 } from '@landed/contracts';
 import { and, asc, desc, eq, gt, inArray, lte, max, ne, notInArray, or, sql } from 'drizzle-orm';
@@ -30,7 +30,8 @@ const KINDS: readonly TicketKindOf[] = ['pipeline', 'task', 'child'];
 
 const StoredLabels = z.array(z.string());
 const StoredEarlierRuns = z.array(TicketEarlierRun);
-const StoredRepositories = z.array(ProjectRepository);
+const StoredRepositories = z.array(TicketRepositorySchema);
+const StoredKeys = z.array(z.string());
 
 function toDomain(row: TicketRow): Ticket {
     const parent: TicketParent | null = row.parent === null ? null : StoredParent.parse(row.parent);
@@ -50,6 +51,8 @@ function toDomain(row: TicketRow): Ticket {
         createdByName: row.createdByName,
         workerId: row.workerId,
         repositories: StoredRepositories.parse(row.repositories),
+        defaultRepos: StoredKeys.parse(row.defaultRepos),
+        repos: StoredKeys.parse(row.repos),
         pipelineVersion: row.pipelineVersion,
         // Written only from checked values; parsed again so a hand-edited row fails loudly.
         graph: PipelineGraph.parse(row.graph),
@@ -73,6 +76,8 @@ function changedRow(ticket: Ticket) {
         labels: [...ticket.labels],
         workerId: ticket.workerId,
         repositories: ticket.repositories,
+        defaultRepos: [...ticket.defaultRepos],
+        repos: [...ticket.repos],
         pipelineVersion: ticket.pipelineVersion,
         graph: ticket.graph,
         library: ticket.library,

@@ -49,7 +49,8 @@ export {
     JobNotFound,
     JobOver,
     PipelineNotReady,
-    ProjectNeedsWorker,
+    RepositoryNotOnWorker,
+    UnknownTicketRepository,
     TicketFinished,
     TicketNotDraft,
     TicketNotFinished,
@@ -61,7 +62,9 @@ export {
     WorkerOffline,
 } from './domain/run.errors';
 export type { TestRunRepository } from './domain/ports/test-run.repository';
-export type { Workers } from './domain/ports/workers';
+export type { RunWorker, Workers } from './domain/ports/workers';
+export type { Repositories, RunRepository } from './domain/ports/repositories';
+export { RepositoryDirectoryAcl } from './infrastructure/acl/repository-directory.acl';
 export { WorkerStatusAcl } from './infrastructure/acl/worker-status.acl';
 export { DrizzleTestRunRepository } from './infrastructure/db/drizzle-test-run.repository';
 export type { InboxRepository } from './domain/ports/inbox.repository';
@@ -89,6 +92,7 @@ export {
     RUN_PROJECTS,
     RUN_TRANSACTION,
     RUN_WAIT_HOOKS,
+    RUN_REPOSITORIES,
     RUN_WORKERS,
     TEST_RUN_REPOSITORY,
     TICKET_REPOSITORY,

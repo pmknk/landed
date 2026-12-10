@@ -16,6 +16,8 @@ export const WorkspacePath = {
     Flows: '/flows',
     // The machines Landed reaches the code through.
     Workers: '/workers',
+    // The Git repositories steps work in, and where each is on the workers.
+    Repositories: '/repositories',
     Settings: '/settings',
 } as const;
 export type WorkspacePath = (typeof WorkspacePath)[keyof typeof WorkspacePath];
@@ -29,5 +31,6 @@ export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks' },
     { path: WorkspacePath.Flows, label: 'workspaceNav.flows' },
     { path: WorkspacePath.Workers, label: 'workspaceNav.workers' },
+    { path: WorkspacePath.Repositories, label: 'workspaceNav.repositories' },
     { path: WorkspacePath.Settings, label: 'workspaceNav.settings' },
 ] as const satisfies ReadonlyArray<{ path: WorkspacePath; label: `workspaceNav.${string}` }>;

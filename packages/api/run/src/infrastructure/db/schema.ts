@@ -43,13 +43,24 @@ export const tickets = pgTable(
             .default(sql`'[]'::jsonb`),
         createdBy: uuid('created_by').notNull(),
         createdByName: text('created_by_name').notNull(),
-        /** Null for a draft of a project without a worker. */
+        /**
+         * The worker it is pinned to: the one that claimed its first job that needed a
+         * repository; null until then.
+         */
         workerId: uuid('worker_id'),
         /**
-         * The project's repositories as they were when it started, `[{ key, name, folder,
-         * mainBranch, primary }]`; empty for a child run of a test run in a temporary folder.
+         * The workspace's repositories as they were when it started, `[{ key, name,
+         * mainBranch, remoteUrl }]`; empty for a child run of a test run in a temporary folder.
          */
         repositories: jsonb('repositories')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        /** The project's default repositories when it started, by key, the primary first. */
+        defaultRepos: jsonb('default_repos')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        /** Its chosen repositories (`@Ticket.repos`), by key, the primary first. */
+        repos: jsonb('repos')
             .notNull()
             .default(sql`'[]'::jsonb`),
         pipelineVersion: integer('pipeline_version').notNull(),
@@ -99,8 +110,13 @@ export const jobs = pgTable(
         id: uuid('id').primaryKey(),
         workspaceId: uuid('workspace_id').notNull(),
         ticketId: uuid('ticket_id').notNull(),
-        workerId: uuid('worker_id').notNull(),
+        /** The worker it is for or was claimed by; null while any worker with `needs` may. */
+        workerId: uuid('worker_id'),
         runId: uuid('run_id').notNull(),
+        /** What a worker needs to claim it: `{ repos, secrets, github }` (job.schema.ts). */
+        needs: jsonb('needs')
+            .notNull()
+            .default(sql`'{"repos":[],"secrets":[],"github":null}'::jsonb`),
         payload: jsonb('payload').notNull(),
         state: text('state').notNull(),
         statusLine: text('status_line'),
@@ -115,6 +131,7 @@ export const jobs = pgTable(
     },
     (table) => [
         index('jobs_worker_state_index').on(table.workerId, table.state, table.createdAt),
+        index('jobs_workspace_state_index').on(table.workspaceId, table.state, table.createdAt),
         index('jobs_ticket_index').on(table.ticketId),
         index('jobs_state_heartbeat_index').on(table.state, table.heartbeatAt),
     ],

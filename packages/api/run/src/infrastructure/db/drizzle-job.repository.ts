@@ -1,8 +1,8 @@
-import { JobAnswer, JobState, QuestionSuggestion, WorkerJob } from '@landed/contracts';
-import { and, asc, eq, lt } from 'drizzle-orm';
+import { JobAnswer, JobNeeds, JobState, QuestionSuggestion, WorkerJob } from '@landed/contracts';
+import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Job, type JobQuestion } from '../../domain/job/job.aggregate';
-import type { JobRepository } from '../../domain/ports/job.repository';
+import type { ClaimingWorker, JobRepository } from '../../domain/ports/job.repository';
 import type { RunDatabase } from './database';
 import { jobs } from './schema';
 
@@ -25,6 +25,7 @@ function toDomain(row: JobRow): Job {
         workerId: row.workerId,
         runId: row.runId,
         payload: WorkerJob.parse(row.payload),
+        needs: JobNeeds.parse(row.needs),
         state: JobState.parse(row.state),
         statusLine: row.statusLine,
         log: row.log,
@@ -50,6 +51,7 @@ export class DrizzleJobRepository implements JobRepository {
             workerId: job.workerId,
             runId: job.runId,
             payload: job.payload,
+            needs: job.needs,
             state: job.state,
             statusLine: job.statusLine,
             log: job.log,
@@ -67,6 +69,8 @@ export class DrizzleJobRepository implements JobRepository {
         await this.db
             .update(jobs)
             .set({
+                workerId: job.workerId,
+                payload: job.payload,
                 state: job.state,
                 statusLine: job.statusLine,
                 log: job.log,
@@ -85,20 +89,44 @@ export class DrizzleJobRepository implements JobRepository {
         return row === undefined ? null : toDomain(row);
     }
 
-    async nextQueued(workerId: string, ticketId?: string): Promise<Job | null> {
-        const [row] = await this.db
+    async listClaimable(worker: ClaimingWorker, limit: number, ticketId?: string): Promise<Job[]> {
+        const repos = JSON.stringify(worker.repoKeys);
+        const secrets = JSON.stringify(worker.secretNames);
+        const rows = await this.db
             .select()
             .from(jobs)
             .where(
                 and(
-                    eq(jobs.workerId, workerId),
+                    eq(jobs.workspaceId, worker.workspaceId),
                     eq(jobs.state, JobState.enum.queued),
                     ticketId === undefined ? undefined : eq(jobs.ticketId, ticketId),
+                    or(
+                        eq(jobs.workerId, worker.workerId),
+                        and(
+                            isNull(jobs.workerId),
+                            sql`(${jobs.needs} -> 'repos') <@ ${repos}::jsonb`,
+                            sql`(${jobs.needs} -> 'secrets') <@ ${secrets}::jsonb`,
+                            sql`(
+                                coalesce(${jobs.needs} ->> 'github', '') = ''
+                                or ${worker.githubCli}::boolean
+                                or jsonb_build_array(${jobs.needs} ->> 'github') <@ ${secrets}::jsonb
+                            )`,
+                        ),
+                    ),
                 ),
             )
             .orderBy(asc(jobs.createdAt))
-            .limit(1);
-        return row === undefined ? null : toDomain(row);
+            .limit(limit);
+        return rows.map(toDomain);
+    }
+
+    async listQueued(workspaceId: string): Promise<Job[]> {
+        const rows = await this.db
+            .select()
+            .from(jobs)
+            .where(and(eq(jobs.workspaceId, workspaceId), eq(jobs.state, JobState.enum.queued)))
+            .orderBy(asc(jobs.createdAt));
+        return rows.map(toDomain);
     }
 
     async listByTicket(ticketId: string): Promise<Job[]> {

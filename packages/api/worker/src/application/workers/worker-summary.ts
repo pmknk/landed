@@ -9,6 +9,8 @@ export function summaryOf(worker: Worker, now: Date): WorkerSummary {
         status: worker.statusAt(now),
         lastSeenAt: worker.lastSeenAt?.toISOString() ?? null,
         host: worker.host,
+        secretNames: worker.abilities.secretNames,
+        githubCli: worker.abilities.githubCli,
         createdAt: worker.createdAt.toISOString(),
     };
 }

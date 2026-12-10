@@ -1,9 +1,4 @@
-import {
-    MAX_PR_TITLE_LENGTH,
-    PushRepositories,
-    type PushNode,
-    type ProjectRepository,
-} from '@landed/contracts';
+import { MAX_PR_TITLE_LENGTH, PushRepositories, type PushNode } from '@landed/contracts';
 import {
     Checkbox,
     Field,
@@ -17,6 +12,7 @@ import {
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
+import type { MapRepository } from './RepositoryFields';
 import { TEXTAREA } from './text-styles';
 
 /** A secret's name as typed: upper case, digits and `_`. */
@@ -38,7 +34,7 @@ export function PushSettings({
     onChange,
 }: {
     readonly node: PushNode;
-    readonly repositories: readonly ProjectRepository[] | undefined;
+    readonly repositories: readonly MapRepository[];
     readonly readOnly: boolean;
     readonly onChange: (update: (node: PushNode) => PushNode) => void;
 }) {
@@ -63,9 +59,7 @@ export function PushSettings({
                             repositories: parsed.data,
                             repositoryKeys:
                                 parsed.data === 'picked' && node.repositoryKeys.length === 0
-                                    ? (repositories ?? [])
-                                          .filter(({ primary }) => primary)
-                                          .map(({ key }) => key)
+                                    ? repositories.slice(0, 1).map(({ key }) => key)
                                     : node.repositoryKeys,
                         });
                     }}
@@ -86,7 +80,7 @@ export function PushSettings({
                         <legend id={pickedId} className="sr-only">
                             {t('inspector.push.picked')}
                         </legend>
-                        {(repositories ?? []).map(({ key, name }) => (
+                        {repositories.map(({ key, name }) => (
                             <Checkbox
                                 key={key}
                                 label={name.trim() === '' ? key : `${name} (${key})`}

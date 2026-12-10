@@ -1,10 +1,4 @@
-import {
-    MAX_TICKET_TYPES,
-    TicketTypeColor,
-    type Project,
-    type RepositoryUse,
-    type WorkerSummary,
-} from '@landed/contracts';
+import { MAX_TICKET_TYPES, TicketTypeColor, type Project } from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -22,19 +16,13 @@ import {
 } from '@landed/design-system';
 import { ApiError, useAnnounce } from '@landed/web-shell';
 import { Plus, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Controller, useFieldArray } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { PLAIN_TICKET_TYPE_TONE, TICKET_TYPE_TONE } from '../../../entities/project';
+import { RepositoryPicker } from '../../../entities/repository';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
-import {
-    apiFieldError,
-    fieldErrorOf,
-    repositoryInUseOf,
-    useProjectForm,
-} from '../../../shared/lib/project-form';
-import { RepositoriesField } from '../../../shared/ui/RepositoriesField';
-import { WorkerSelect } from '../../../shared/ui/WorkerSelect';
+import { apiFieldError, fieldErrorOf, useProjectForm } from '../../../shared/lib/project-form';
 import { useUpdateProject } from '../api/update-project.mutation';
 
 const CONFLICT = 409;
@@ -49,51 +37,40 @@ type SaveProblem = (typeof SaveProblem)[keyof typeof SaveProblem];
 export interface ProjectSettingsFormProps {
     readonly workspaceId: string;
     readonly project: Project;
-    /** The workspace's workers, to pick the project's from. */
-    readonly workers: readonly WorkerSummary[];
     /** Whether the person may change it; a Member sees the settings read-only. */
     readonly canEdit: boolean;
     /** Loads the project as stored now, after someone else saved it. */
     readonly onReload: () => void;
-    /** The blocks of the saved pipeline that name a repository: those cannot be removed. */
-    readonly repositoryUses?: readonly RepositoryUse[];
 }
 
 /**
- * The project's settings in four sections, "General" (name, key, description), "Worker",
- * "Repositories" (each a folder, a key, a name, a main branch; one primary; those the pipeline
- * uses cannot be removed) and "Ticket types" (each with an optional colour), saved together as
- * the next version. A save after someone else's asks to reload; a key another project has, or a
- * deleted worker, is marked on its field; removing a repository the pipeline uses lists its
- * blocks.
+ * The project's settings in three sections, "General" (name, key, description), "Repositories"
+ * (its default repositories, picked from the workspace's or made here; the first is primary;
+ * none is fine) and "Ticket types" (each with an optional colour), saved together as the next
+ * version. A save after someone else's asks to reload; a key another project has, or a deleted
+ * repository, is marked on its field.
  */
 export function ProjectSettingsForm({
     workspaceId,
     project,
-    workers,
     canEdit,
     onReload,
-    repositoryUses = [],
 }: ProjectSettingsFormProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const announce = useAnnounce();
     const update = useUpdateProject(workspaceId, project.id);
     const [problem, setProblem] = useState<SaveProblem>(SaveProblem.None);
-    const [inUse, setInUse] = useState<readonly RepositoryUse[] | null>(null);
+    const repositoriesHintId = useId();
     const form = useProjectForm({
         name: project.name,
         key: project.key,
-        workerId: project.workerId ?? '',
-        repositories: project.repositories.map((repository) => ({ ...repository })),
+        repositoryIds: [...project.repositoryIds],
         description: project.description,
         ticketTypes: project.ticketTypes.map((type) => ({ ...type })),
     });
     const types = useFieldArray({ control: form.control, name: 'ticketTypes' });
     const { errors } = form.formState;
-    const clear = () => {
-        setProblem(SaveProblem.None);
-        setInUse(null);
-    };
+    const clear = () => setProblem(SaveProblem.None);
 
     const saveIfValid = form.handleSubmit(
         async (values) => {
@@ -101,14 +78,11 @@ export function ProjectSettingsForm({
             clear();
             try {
                 const saved = await update.mutateAsync({ ...values, version: project.version });
-                form.reset({ ...values, workerId: saved.workerId ?? '' });
+                form.reset({ ...values, repositoryIds: [...saved.repositoryIds] });
                 announce(t('settings.saved'), { snackbar: 'ok' });
             } catch (error) {
                 const refusal = apiFieldError(error);
-                const uses = repositoryInUseOf(error);
-                if (uses) {
-                    setInUse(uses);
-                } else if (refusal) {
+                if (refusal) {
                     form.setError(
                         refusal.field,
                         { message: refusal.message },
@@ -141,20 +115,6 @@ export function ProjectSettingsForm({
                         <Button type="button" variant="secondary" size="sm" onClick={onReload}>
                             {t('settings.reload')}
                         </Button>
-                    </AlertDescription>
-                </Alert>
-            )}
-            {inUse && (
-                <Alert variant="err" className="border-err-line">
-                    <AlertDescription className="text-err-text">
-                        {t('repositories.inUse', {
-                            uses: inUse
-                                .map(
-                                    ({ repositoryKey, nodeTitle }) =>
-                                        `${repositoryKey} (${nodeTitle})`,
-                                )
-                                .join(', '),
-                        })}
                     </AlertDescription>
                 </Alert>
             )}
@@ -207,55 +167,34 @@ export function ProjectSettingsForm({
                     </SettingsSectionBody>
                 </SettingsSection>
                 <SettingsSection
-                    title={t('settings.repository')}
-                    description={t('settings.repositoryText')}
-                >
-                    <SettingsSectionBody>
-                        <Controller
-                            control={form.control}
-                            name="workerId"
-                            render={({ field }) => (
-                                <Field
-                                    label={t('newProject.worker')}
-                                    description={
-                                        project.workerId === null && field.value === ''
-                                            ? t('project.needsWorker')
-                                            : undefined
-                                    }
-                                    error={fieldErrorOf(errors, 'workerId')}
-                                >
-                                    <WorkerSelect
-                                        workers={workers}
-                                        value={field.value}
-                                        onValueChange={(value) => {
-                                            clear();
-                                            field.onChange(value);
-                                        }}
-                                        onBlur={field.onBlur}
-                                        ref={field.ref}
-                                        disabled={!canEdit}
-                                    />
-                                </Field>
-                            )}
-                        />
-                    </SettingsSectionBody>
-                </SettingsSection>
-                <SettingsSection
                     title={t('settings.repositories')}
                     description={t('settings.repositoriesText')}
                 >
                     <SettingsSectionBody>
-                        <RepositoriesField
-                            form={form}
-                            workspaceId={workspaceId}
-                            worker={workers.find(({ id }) => id === form.watch('workerId'))}
-                            canEdit={canEdit}
-                            onChange={clear}
-                            uses={repositoryUses}
-                        />
-                        <p className="text-small text-muted-foreground">
-                            {t('newProject.checkLater')}
+                        <p id={repositoriesHintId} className="sr-only">
+                            {t('settings.repositoriesText')}
                         </p>
+                        <Controller
+                            control={form.control}
+                            name="repositoryIds"
+                            render={({ field }) => (
+                                <RepositoryPicker
+                                    workspaceId={workspaceId}
+                                    value={field.value ?? []}
+                                    onChange={(ids) => {
+                                        clear();
+                                        field.onChange(ids);
+                                    }}
+                                    canEdit={canEdit}
+                                    describedBy={repositoriesHintId}
+                                />
+                            )}
+                        />
+                        {fieldErrorOf(errors, 'repositoryIds') && (
+                            <p role="alert" className="text-small text-err-text">
+                                {fieldErrorOf(errors, 'repositoryIds')}
+                            </p>
+                        )}
                     </SettingsSectionBody>
                 </SettingsSection>
                 <SettingsSection

@@ -27,7 +27,6 @@ import {
     type PipelineNode,
     type PipelinePosition,
     type PipelineProblem,
-    type ProjectRepository,
     type StarterPipeline,
     type StartTrigger,
 } from '@landed/contracts';
@@ -47,6 +46,7 @@ import {
     TooltipProvider,
 } from '@landed/design-system';
 import { agentQueries, blockQueries } from '@landed/web-library';
+import { repositoryQueries } from '@landed/web-projects';
 import {
     ApiError,
     COMMON_NAMESPACE,
@@ -99,6 +99,7 @@ import { useNodeLabel } from '../model/useNodeLabel';
 import { AddToolbar, type AddChoice } from './AddToolbar';
 import { BlockPicker } from './BlockPicker';
 import { Inspector, type WriteHelpPlace } from './Inspector';
+import type { MapRepository } from './RepositoryFields';
 import { type MapWire } from './MapEdge';
 import { MapCanvas } from './MapCanvas';
 import { openWidthOf } from './MapNode';
@@ -143,8 +144,12 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
     const agents = useQuery(agentQueries.list(api, workspaceId));
     const blocks = useQuery(blockQueries.list(api, workspaceId));
     const project = useQuery(pipelineQueries.project(api, workspaceId, projectId));
+    const repositories = useQuery(repositoryQueries.list(api, workspaceId));
 
-    if (pipeline.data && agents.data && blocks.data && project.data) {
+    if (pipeline.data && agents.data && blocks.data && project.data && repositories.data) {
+        const all = repositories.data.repositories;
+        // "Help me write" prefers a worker that has the project's primary repository.
+        const primary = all.find(({ id }) => id === project.data.repositoryIds[0]);
         return (
             <ReactFlowProvider key={`${loadCount}-${template ?? 'saved'}`}>
                 <LoadedPipeline
@@ -164,8 +169,8 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
                     version={pipeline.data.version}
                     agents={agents.data.agents}
                     blocks={blocks.data.blocks}
-                    repositories={project.data.repositories}
-                    workerId={project.data.workerId}
+                    repositories={all.map(({ key, name }) => ({ key, name }))}
+                    workerId={primary?.locations[0]?.workerId ?? null}
                     onReload={() => {
                         void pipeline.refetch().then(() => {
                             setTemplate(null);
@@ -176,7 +181,13 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
             </ReactFlowProvider>
         );
     }
-    if (pipeline.isError || agents.isError || blocks.isError || project.isError) {
+    if (
+        pipeline.isError ||
+        agents.isError ||
+        blocks.isError ||
+        project.isError ||
+        repositories.isError
+    ) {
         return (
             <LoadFailed
                 onRetry={() => {
@@ -184,6 +195,7 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
                     void pipeline.refetch();
                     void agents.refetch();
                     void blocks.refetch();
+                    void repositories.refetch();
                 }}
             />
         );
@@ -227,7 +239,8 @@ function LoadedPipeline({
     readonly version: number;
     readonly agents: readonly Agent[];
     readonly blocks: readonly Block[];
-    readonly repositories: readonly ProjectRepository[];
+    readonly repositories: readonly MapRepository[];
+    /** The worker "Help me write" tries first. */
     readonly workerId: string | null;
     readonly onReload: () => void;
 }) {
@@ -347,8 +360,8 @@ export interface MapEditorProps {
     }) => ReactNode;
     /** Set on a sub-pipeline's map. */
     readonly subPipeline?: SubPipelineMapSettings;
-    /** The project's repositories; unset on a flow's map, which runs in any project. */
-    readonly repositories?: readonly ProjectRepository[];
+    /** The workspace's repositories, for the blocks that pick theirs. */
+    readonly repositories: readonly MapRepository[];
     /** Whether the map as loaded already counts as unsaved (a template just picked). */
     readonly startDirty?: boolean;
     /** Where "Help me write" on the blocks' text fields runs; without it, it is not offered. */
@@ -422,9 +435,7 @@ export function MapEditor({
             blocks: new Map(blocks.map((block) => [block.id, block])),
             agents: new Map(agents.map((agent) => [agent.id, agent])),
             ...(subPipeline ? { inputNames: subPipeline.inputNames } : {}),
-            ...(repositories
-                ? { repositoryKeys: new Set(repositories.map(({ key }) => key)) }
-                : {}),
+            repositoryKeys: new Set(repositories.map(({ key }) => key)),
         }),
         [agents, blocks, subPipeline, repositories],
     );

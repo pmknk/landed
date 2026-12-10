@@ -173,6 +173,16 @@ export async function mainBranchOf(root: string): Promise<string | null> {
     return current === null || current === '' ? null : current;
 }
 
+/**
+ * The repository's `origin` URL, with any user name or password taken out of an http(s) URL
+ * (a token there must never leave this machine); null without an `origin`.
+ */
+export async function remoteUrlOf(root: string): Promise<string | null> {
+    const url = await gitOut(root, ['remote', 'get-url', 'origin']);
+    if (url === null || url === '') return null;
+    return url.replace(/^(https?:\/\/)[^@/]*@/i, '$1');
+}
+
 const sameFolder = async (a: string, b: string): Promise<boolean> => {
     const [left, right] = await Promise.all([
         realpath(a).catch(() => resolve(a)),
@@ -193,6 +203,7 @@ export async function inspectFolder(picked: string): Promise<PickedFolder> {
         gitRepo,
         repoRoot: root !== null && !gitRepo ? root : null,
         mainBranch: root === null ? null : await mainBranchOf(root),
+        remoteUrl: root === null ? null : await remoteUrlOf(root),
     };
 }
 

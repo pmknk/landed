@@ -18,3 +18,17 @@ export class ListWorkers {
         return { workers: workers.map((worker) => summaryOf(worker, now)) };
     }
 }
+
+/**
+ * A workspace's workers with their status now, for Landed's own work (a worker claiming a job,
+ * a ticket's wait for one): no member check, as no person asks.
+ */
+export class ListWorkspaceWorkers {
+    constructor(private readonly deps: { workers: WorkerRepository; clock: Clock }) {}
+
+    async execute(input: { workspaceId: string }): Promise<WorkerList> {
+        const workers = await this.deps.workers.listByWorkspace(input.workspaceId);
+        const now = this.deps.clock.now();
+        return { workers: workers.map((worker) => summaryOf(worker, now)) };
+    }
+}

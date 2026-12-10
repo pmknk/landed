@@ -9,6 +9,7 @@ import {
     GreetWorker,
     GetWorkerStatus,
     ListWorkers,
+    ListWorkspaceWorkers,
     RecordHeartbeat,
     ReplaceWorkerToken,
     WORKER_REPOSITORY,
@@ -54,6 +55,12 @@ import { WorkersController } from './http/workers.controller';
             inject: [WORKER_REPOSITORY, WORKSPACES, CLOCK],
             useFactory: (workers: WorkerRepository, workspaces: Workspaces, clock: Clock) =>
                 new ListWorkers({ workers, workspaces, clock }),
+        },
+        {
+            provide: ListWorkspaceWorkers,
+            inject: [WORKER_REPOSITORY, CLOCK],
+            useFactory: (workers: WorkerRepository, clock: Clock) =>
+                new ListWorkspaceWorkers({ workers, clock }),
         },
         {
             provide: GetWorkerStatus,
@@ -110,7 +117,13 @@ import { WorkersController } from './http/workers.controller';
     ],
     // The project context checks a project's worker through worker's public API; the run
     // context's job routes authenticate workers with the same guard.
-    exports: [ListWorkers, GetWorkerStatus, AuthenticateWorker, WorkerTokenGuard],
+    exports: [
+        ListWorkers,
+        ListWorkspaceWorkers,
+        GetWorkerStatus,
+        AuthenticateWorker,
+        WorkerTokenGuard,
+    ],
 })
 export class WorkerModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

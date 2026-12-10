@@ -1,24 +1,23 @@
 import type { Clock, IdGenerator } from '@landed/kernel';
 import type { CreateProjectInput, Project as ProjectView } from '@landed/contracts';
 import type { ProjectRepository } from '../../domain/ports/project.repository';
-import type { Workers } from '../../domain/ports/workers';
+import type { RepositoryStore } from '../../domain/ports/repository.store';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { Project } from '../../domain/project/project.aggregate';
 import { assertEditor } from '../access/project-access';
-import { assertWorkerOfWorkspace } from './project-lookup';
+import { assertRepositoriesOfWorkspace } from './project-lookup';
 import { viewOf } from './project-view';
 
 /**
- * An Owner or an Admin adds a project: its repositories on one of the workspace's workers. A
- * worker the workspace does not have is refused with `UnknownWorker`; a key another project
- * has with `ProjectKeyTaken` (by the repository). The folders themselves are checked on the
- * worker when tickets run.
+ * An Owner or an Admin adds a project: its name, ticket prefix, description, ticket types and
+ * its default repositories, none or more of the workspace's (`UnknownRepository` for one it
+ * does not have). A key another project has is refused with `ProjectKeyTaken`.
  */
 export class CreateProject {
     constructor(
         private readonly deps: {
             projects: ProjectRepository;
-            workers: Workers;
+            repositories: RepositoryStore;
             workspaces: Workspaces;
             ids: IdGenerator;
             clock: Clock;
@@ -31,9 +30,9 @@ export class CreateProject {
         project: CreateProjectInput;
     }): Promise<ProjectView> {
         await assertEditor(this.deps.workspaces, input);
-        const workerIds = await assertWorkerOfWorkspace(this.deps.workers, {
-            ...input,
-            workerId: input.project.workerId,
+        await assertRepositoriesOfWorkspace(this.deps.repositories, {
+            workspaceId: input.workspaceId,
+            repositoryIds: input.project.repositoryIds,
         });
         const project = Project.create({
             id: this.deps.ids.next(),
@@ -42,6 +41,6 @@ export class CreateProject {
             clock: this.deps.clock,
         });
         await this.deps.projects.add(project);
-        return viewOf(project, workerIds);
+        return viewOf(project);
     }
 }

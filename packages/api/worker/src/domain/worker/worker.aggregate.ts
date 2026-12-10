@@ -1,5 +1,10 @@
 import type { Clock } from '@landed/kernel';
-import { MAX_WORKER_NAME_LENGTH, type WorkerHost, type WorkerStatus } from '@landed/contracts';
+import {
+    MAX_WORKER_NAME_LENGTH,
+    type WorkerAbilities,
+    type WorkerHost,
+    type WorkerStatus,
+} from '@landed/contracts';
 import { InvalidWorkerName } from '../worker.errors';
 import type { WorkerTokens } from '../ports/worker-tokens';
 import { workerStatusAt } from './worker-status';
@@ -13,6 +18,8 @@ interface WorkerState {
     readonly createdAt: Date;
     readonly lastSeenAt: Date | null;
     readonly host: WorkerHost | null;
+    /** The names of its secrets and whether `gh` is signed in, as it last told. */
+    readonly abilities: WorkerAbilities;
 }
 
 /** The trimmed name; throws `InvalidWorkerName` unless it has 1 to 60 characters. */
@@ -22,6 +29,14 @@ function checkedName(typed: string): string {
         throw new InvalidWorkerName();
     }
     return name;
+}
+
+/** A copy, each secret name once and sorted. */
+function abilitiesOf(abilities: WorkerAbilities): WorkerAbilities {
+    return {
+        secretNames: [...new Set(abilities.secretNames)].sort(),
+        githubCli: abilities.githubCli,
+    };
 }
 
 function copyOf(host: WorkerHost): WorkerHost {
@@ -43,6 +58,7 @@ export class Worker {
     private readonly createdAtMs: number;
     private lastSeenAtMs: number | null;
     private _host: WorkerHost | null;
+    private _abilities: WorkerAbilities;
 
     private constructor(state: WorkerState) {
         this.id = state.id;
@@ -52,6 +68,7 @@ export class Worker {
         this.createdAtMs = state.createdAt.getTime();
         this.lastSeenAtMs = state.lastSeenAt?.getTime() ?? null;
         this._host = state.host === null ? null : copyOf(state.host);
+        this._abilities = abilitiesOf(state.abilities);
     }
 
     /**
@@ -75,6 +92,7 @@ export class Worker {
             createdAt: props.clock.now(),
             lastSeenAt: null,
             host: null,
+            abilities: { secretNames: [], githubCli: false },
         });
         return { worker, token };
     }
@@ -102,6 +120,11 @@ export class Worker {
         return this._host === null ? null : copyOf(this._host);
     }
 
+    /** The names of its secrets (never a value) and whether `gh` is signed in. */
+    get abilities(): WorkerAbilities {
+        return abilitiesOf(this._abilities);
+    }
+
     statusAt(now: Date): WorkerStatus {
         return workerStatusAt(this.lastSeenAt, now);
     }
@@ -117,14 +140,26 @@ export class Worker {
         return token;
     }
 
-    /** The worker (re)connected from this host: it is seen now and its host is kept. */
-    hello(host: WorkerHost, clock: Clock): void {
+    /**
+     * The worker (re)connected from this host: it is seen now, and its host and what it told
+     * of its abilities are kept.
+     */
+    hello(host: WorkerHost, abilities: Partial<WorkerAbilities>, clock: Clock): void {
         this._host = copyOf(host);
+        this.tell(abilities);
         this.lastSeenAtMs = clock.now().getTime();
     }
 
-    /** The worker is still connected: it is seen now. */
-    heartbeat(clock: Clock): void {
+    /** The worker is still connected: it is seen now, with what it told of its abilities. */
+    heartbeat(abilities: Partial<WorkerAbilities>, clock: Clock): void {
+        this.tell(abilities);
         this.lastSeenAtMs = clock.now().getTime();
+    }
+
+    private tell(abilities: Partial<WorkerAbilities>): void {
+        this._abilities = abilitiesOf({
+            secretNames: abilities.secretNames ?? this._abilities.secretNames,
+            githubCli: abilities.githubCli ?? this._abilities.githubCli,
+        });
     }
 }

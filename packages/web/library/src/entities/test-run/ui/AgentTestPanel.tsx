@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AgentSettings, MAX_TEST_TASK_LENGTH, type ProjectRepository } from '@landed/contracts';
+import { AgentSettings, MAX_TEST_TASK_LENGTH, type Repository } from '@landed/contracts';
 import { Alert, AlertDescription, Button, Checkbox } from '@landed/design-system';
 import { useApiClient } from '@landed/web-shell';
 import { Play } from 'lucide-react';
@@ -21,8 +21,8 @@ export interface AgentTestPanelProps {
 
 /**
  * "Test run" of an agent: the project whose repositories it works in (a throwaway worktree of
- * each on its own `landed/test-…` branch, or a temporary folder), which of them (all, or the
- * ones ticked), the worker, a task, and what it costs at most; then its log as it works, and
+ * each on its own `landed/test-…` branch, or a temporary folder when it has none), which of
+ * them (the project's, or the ones ticked), the worker, a task, and what it costs at most; then its log as it works, and
  * its answer, milestones, cost and turns.
  */
 export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
@@ -35,8 +35,12 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
     const [chosen, setChosen] = useState<readonly string[] | null>(null);
     const api = useApiClient();
     const projects = useQuery(testRunQueries.projects(api, workspaceId));
-    const repositories =
-        projects.data?.projects.find(({ id }) => id === place.projectId)?.repositories ?? [];
+    const catalog = useQuery(testRunQueries.repositories(api, workspaceId));
+    const project = projects.data?.projects.find(({ id }) => id === place.projectId);
+    const repositories = (project?.repositoryIds ?? []).flatMap((id) => {
+        const repository = catalog.data?.repositories.find((candidate) => candidate.id === id);
+        return repository === undefined ? [] : [repository];
+    });
     const test = useTestRun(workspaceId);
     const parsed = AgentSettings.safeParse(agent);
     const ready = parsed.success && place.workerId !== null && task.trim() !== '';
@@ -52,9 +56,13 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
                 }}
                 withProject
             />
-            {repositories.length > 1 && (
+            {project !== undefined && repositories.length === 0 && (
+                <p className="text-small text-muted-foreground">{t('testRun.noRepositories')}</p>
+            )}
+            {repositories.length > 0 && (
                 <TestRepositories
                     repositories={repositories}
+                    workerId={place.workerId}
                     chosen={chosen}
                     onChange={setChosen}
                 />
@@ -118,13 +126,18 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
     );
 }
 
-/** Which of the project's repositories a test works in: all of them, or the ones ticked. */
+/**
+ * Which of the project's repositories a test works in: the project's (null), or the ones
+ * ticked. One with no folder on the worker picked says so.
+ */
 function TestRepositories({
     repositories,
+    workerId,
     chosen,
     onChange,
 }: {
-    readonly repositories: readonly ProjectRepository[];
+    readonly repositories: readonly Repository[];
+    readonly workerId: string | null;
     readonly chosen: readonly string[] | null;
     readonly onChange: (chosen: readonly string[] | null) => void;
 }) {
@@ -141,7 +154,16 @@ function TestRepositories({
                 {repositories.map((repository) => (
                     <li key={repository.key}>
                         <Checkbox
-                            label={<span className="font-mono">{repository.key}</span>}
+                            label={
+                                <span className="font-mono">
+                                    {workerId === null ||
+                                    repository.locations.some(
+                                        (location) => location.workerId === workerId,
+                                    )
+                                        ? repository.key
+                                        : t('testRun.notOnWorker', { key: repository.key })}
+                                </span>
+                            }
                             checked={ticked.includes(repository.key)}
                             disabled={ticked.length === 1 && ticked[0] === repository.key}
                             onChange={(event) => {

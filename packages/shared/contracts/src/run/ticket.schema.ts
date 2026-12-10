@@ -3,7 +3,8 @@ import { Agent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { PipelineGraph, PipelineNodeKind, RunNodeId, WaitMode } from '../pipeline/pipeline.schema';
-import { ProjectId, ProjectRepository, TicketTypeName } from '../project/project.schema';
+import { ProjectId, TicketTypeName } from '../project/project.schema';
+import { MAX_PROJECT_REPOSITORIES, RepositoryKey } from '../project/repository.schema';
 import { WorkerId } from '../worker/worker.schema';
 
 // Ticket contracts shared by the web app and the API. A ticket is one piece of work run through
@@ -173,6 +174,13 @@ export type RepoChange = z.infer<typeof RepoChange>;
 export const hasRepoChanges = (change: RepoChange): boolean =>
     change.files > 0 || change.commits > 0;
 
+/** A repository on GitHub: `owner/name`, as its remote's URL names it. */
+export const GitHubRepoName = z.object({
+    owner: z.string().min(1).max(100),
+    name: z.string().min(1).max(100),
+});
+export type GitHubRepoName = z.infer<typeof GitHubRepoName>;
+
 /**
  * A repository's branch a Push & PR block pushed, and its pull request (null when it opened
  * none): what a CI wait waits on, and what the ticket's Repositories panel links to.
@@ -188,6 +196,8 @@ export const PushedBranch = z.object({
     remote: z.string().max(100).default('origin'),
     url: z.string().max(2000).nullable(),
     number: z.number().int().positive().nullable(),
+    /** The GitHub repository the remote points to: a CI wait polls it from any worker. */
+    github: GitHubRepoName.nullable().default(null),
 });
 export type PushedBranch = z.infer<typeof PushedBranch>;
 
@@ -218,6 +228,8 @@ export const WaitTarget = z.object({
     branch: z.string().max(300),
     sha: z.string().max(64),
     remote: z.string().max(100),
+    /** The GitHub repository the remote points to, recorded when it was pushed. */
+    github: GitHubRepoName.nullable().default(null),
 });
 export type WaitTarget = z.infer<typeof WaitTarget>;
 
@@ -373,13 +385,24 @@ export const TASK_ACCEPT_KEY = 'accept';
 export const TASK_SEND_BACK_KEY = 'send_back';
 export const TASK_COMMENT_FIELD = 'comment';
 
-/** What a person writes on a ticket: its title, description, type and labels. */
+/** A ticket's chosen repositories: workspace repository keys, each once, the first primary. */
+export const TicketRepoKeys = z
+    .array(RepositoryKey)
+    .max(MAX_PROJECT_REPOSITORIES)
+    .refine((keys) => new Set(keys).size === keys.length, { params: { reason: 'duplicate' } });
+
+/** What a person writes on a ticket: its title, description, type, labels and repositories. */
 const ticketFields = {
     title: TicketTitle,
     description: z.string().trim().max(MAX_TICKET_DESCRIPTION_LENGTH),
     /** One of the project's ticket types, or none. */
     type: TicketTypeName.nullable().default(null),
     labels: TicketLabels.default([]),
+    /**
+     * The repositories it works in (`@Ticket.repos`), by key; null for the project's default
+     * repositories. A key the workspace does not have is refused with `UnknownRepository`.
+     */
+    repos: TicketRepoKeys.nullable().default(null),
 };
 
 /**
@@ -520,14 +543,45 @@ export const TicketEarlierRun = z.object({
 });
 export type TicketEarlierRun = z.infer<typeof TicketEarlierRun>;
 
+/**
+ * A workspace repository as a ticket knows it: copied when it starts, so a block names the
+ * repositories by the keys they had then. Its folders are read from the workspace's
+ * repositories when a worker claims a job.
+ */
+export const TicketRepository = z.object({
+    key: z.string(),
+    name: z.string().default(''),
+    mainBranch: z.string(),
+    remoteUrl: z.string().nullable().default(null),
+});
+export type TicketRepository = z.infer<typeof TicketRepository>;
+
+/**
+ * Why a ticket's job is not picked up: no online worker has what it needs. `workerName` is the
+ * worker it is pinned to (when that one is offline), `repos` the repositories it needs a folder
+ * of and `secrets` the worker secrets it reads.
+ */
+export const WorkerWait = z.object({
+    workerId: z.uuid().nullable(),
+    workerName: z.string().nullable(),
+    repos: z.array(z.string()),
+    secrets: z.array(z.string()),
+});
+export type WorkerWait = z.infer<typeof WorkerWait>;
+
 /** `GET /api/workspaces/:workspaceId/projects/:projectId/tickets/:number`. */
 export const TicketDetail = TicketSummary.extend({
     description: z.string(),
     /** `landed/WEB-12`. */
     branch: z.string(),
+    /** The worker it is pinned to: the one of its first job that needed a repository. */
     workerId: WorkerId.nullable(),
-    /** The repositories it works in, as the project had them when it started. */
-    repositories: z.array(ProjectRepository).default([]),
+    /** Its chosen repositories (`@Ticket.repos`), by key; the first is primary. */
+    repos: z.array(z.string()).default([]),
+    /** The repositories it chose or worked in, as it knows them. */
+    repositories: z.array(TicketRepository).default([]),
+    /** While its job waits for a worker that has what it needs: what that is. */
+    workerWait: WorkerWait.nullable().default(null),
     /** Each repository's changes on its branch, as the last job that reported saw them. */
     repoChanges: z.array(RepoChange).default([]),
     /** Each repository's branch a Push & PR block pushed, with its pull request. */
@@ -571,5 +625,7 @@ export const TicketErrorCode = z.enum([
     'TicketNotFinished',
     /** A type the project does not have (422). */
     'UnknownTicketType',
+    /** A repository the workspace does not have (422). */
+    'UnknownRepository',
 ]);
 export type TicketErrorCode = z.infer<typeof TicketErrorCode>;

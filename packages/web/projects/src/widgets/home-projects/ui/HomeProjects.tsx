@@ -17,7 +17,7 @@ export interface HomeProjectsProps {
 
 /**
  * The home's "Projects" panel (ADR 0017): the first projects by name, each with its key and
- * folder and linking to it, or, until there is one, what a project is. "Go to Projects" leads
+ * linking to it, or, until there is one, what a project is. "Go to Projects" leads
  * to them all.
  */
 export function HomeProjects({ workspaceId }: HomeProjectsProps) {
@@ -42,8 +42,7 @@ export function HomeProjects({ workspaceId }: HomeProjectsProps) {
                             <span className="flex min-w-0 flex-col">
                                 <span className="truncate font-semibold">{project.name}</span>
                                 <span className="truncate font-mono text-mono-sm text-muted-foreground">
-                                    {project.key} ·{' '}
-                                    {project.repositories.map(({ key }) => key).join(' · ')}
+                                    {project.key}
                                 </span>
                             </span>
                         </Link>

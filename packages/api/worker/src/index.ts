@@ -7,7 +7,7 @@ export { RecordHeartbeat } from './application/worker-api/record-heartbeat.use-c
 export { CreateWorker } from './application/workers/create-worker.use-case';
 export { DeleteWorker } from './application/workers/delete-worker.use-case';
 export { GetWorkerStatus } from './application/workers/get-worker-status.query';
-export { ListWorkers } from './application/workers/list-workers.query';
+export { ListWorkers, ListWorkspaceWorkers } from './application/workers/list-workers.query';
 export { ReplaceWorkerToken } from './application/workers/replace-worker-token.use-case';
 export { InvalidWorkerName, InvalidWorkerToken, WorkerNotFound } from './domain/worker.errors';
 export { Worker } from './domain/worker/worker.aggregate';

@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
 import { GreetWorker, RecordHeartbeat, type AuthenticatedWorker } from '@landed/worker';
-import { WorkerHello, type WorkerHelloAnswer } from '@landed/contracts';
+import { WorkerHeartbeat, WorkerHello, type WorkerHelloAnswer } from '@landed/contracts';
 import { Public } from '../../../common/auth/public.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 import { CurrentWorker } from './current-worker.decorator';
@@ -30,10 +30,13 @@ export class WorkerApiController {
         return this.greetWorker.execute({ worker, hello });
     }
 
-    /** The worker is still connected. */
+    /** The worker is still connected; with the names of its secrets when it read them again. */
     @Post('heartbeat')
     @HttpCode(HttpStatus.NO_CONTENT)
-    heartbeat(@CurrentWorker() worker: AuthenticatedWorker): Promise<void> {
-        return this.recordHeartbeat.execute({ worker });
+    heartbeat(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Body(new ZodValidationPipe(WorkerHeartbeat)) heartbeat: WorkerHeartbeat,
+    ): Promise<void> {
+        return this.recordHeartbeat.execute({ worker, heartbeat });
     }
 }

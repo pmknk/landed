@@ -6,17 +6,19 @@ import {
     type PipelineGraph,
     type TicketDetail,
     type TicketLibrary,
+    type TicketRepository,
 } from '@landed/contracts';
 import {
     PipelineNotReady,
-    ProjectNeedsWorker,
     TicketNotFound,
+    UnknownTicketRepository,
     UnknownTicketType,
 } from '../../domain/run.errors';
 import type { Library } from '../../domain/ports/library';
 import type { People } from '../../domain/ports/people';
 import type { Pipelines } from '../../domain/ports/pipelines';
 import type { Projects, RunProject } from '../../domain/ports/projects';
+import type { Repositories } from '../../domain/ports/repositories';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import { Ticket, type TicketSnapshot } from '../../domain/ticket/ticket.aggregate';
 import { memberOf } from '../access/run-access';
@@ -92,20 +94,47 @@ export function ticketTypeOf(project: RunProject, type: string | null): string |
 export interface StartDeps {
     readonly pipelines: Pipelines;
     readonly library: Library;
+    readonly repositories: Repositories;
+}
+
+/** The workspace's repositories as a ticket keeps them, by key (folders are not kept). */
+export async function catalogOf(
+    repositories: Repositories,
+    workspaceId: string,
+): Promise<TicketRepository[]> {
+    return (await repositories.list(workspaceId)).map(({ key, name, mainBranch, remoteUrl }) => ({
+        key,
+        name,
+        mainBranch,
+        remoteUrl,
+    }));
 }
 
 /**
- * What a ticket of the project runs with if it starts now: the project's worker and folder,
- * its saved pipeline and the library items it uses. A project without a worker is refused with
- * `ProjectNeedsWorker`, one whose pipeline is not saved or breaks the rules with
- * `PipelineNotReady`.
+ * A ticket's repositories (`@Ticket.repos`): those chosen, or the project's defaults when none
+ * were chosen, without repeats. A key the workspace does not have is `UnknownTicketRepository`.
+ */
+export function ticketReposOf(
+    chosen: readonly string[] | null,
+    project: RunProject,
+    catalog: readonly TicketRepository[],
+): string[] {
+    const keys = new Set(catalog.map(({ key }) => key));
+    if (chosen === null) return project.defaultRepos.filter((key) => keys.has(key));
+    if (chosen.some((key) => !keys.has(key))) throw new UnknownTicketRepository();
+    return [...new Set(chosen)];
+}
+
+/**
+ * What a ticket of the project runs with if it starts now: the workspace's repositories, the
+ * project's default ones, its saved pipeline and the library items it uses. A project whose
+ * pipeline is not saved or breaks the rules is refused with `PipelineNotReady`.
  */
 export async function snapshotFor(
     deps: StartDeps,
     project: RunProject,
     input: { userId: string; workspaceId: string },
 ): Promise<TicketSnapshot> {
-    if (project.workerId === null) throw new ProjectNeedsWorker();
     const pipeline = await deps.pipelines.get(input.userId, input.workspaceId, project.id);
     if (pipeline.graph === null) throw new PipelineNotReady();
     const graph = pipeline.graph;
@@ -113,9 +142,10 @@ export async function snapshotFor(
     if (pipelineProblems(graph, catalogOfLibrary(contents)).length > 0) {
         throw new PipelineNotReady();
     }
+    const repositories = await catalogOf(deps.repositories, input.workspaceId);
     return {
-        workerId: project.workerId,
-        repositories: project.repositories,
+        repositories,
+        defaultRepos: ticketReposOf(null, project, repositories),
         pipelineVersion: pipeline.version,
         graph,
         library: libraryUsedBy(graph, contents),
@@ -124,10 +154,11 @@ export async function snapshotFor(
 
 /**
  * Any member creates a ticket in a project, with a title, a description, one of the project's
- * ticket types (`UnknownTicketType` otherwise) and labels. It gets the project's next number
- * and either starts at once — keeping the pipeline and the library items it starts with — or
- * is kept as a draft that a person starts later. Starting needs a worker
- * (`ProjectNeedsWorker`) and a saved pipeline without problems (`PipelineNotReady`).
+ * ticket types (`UnknownTicketType` otherwise), labels and repositories (the project's defaults
+ * when none are chosen; `UnknownTicketRepository` for a key the workspace does not have). It
+ * gets the project's next number and either starts at once — keeping the pipeline and the
+ * library items it starts with — or is kept as a draft that a person starts later. Starting
+ * needs a saved pipeline without problems (`PipelineNotReady`).
  */
 export class CreateTicket {
     constructor(
@@ -153,6 +184,9 @@ export class CreateTicket {
         const member = await memberOf(this.deps.people, input, () => new TicketNotFound());
         const type = ticketTypeOf(project, input.ticket.type);
         const snapshot = input.ticket.start ? await snapshotFor(this.deps, project, input) : null;
+        const catalog =
+            snapshot?.repositories ?? (await catalogOf(this.deps.repositories, input.workspaceId));
+        const repos = ticketReposOf(input.ticket.repos, project, catalog);
 
         return this.deps.transaction.runLocked(`project:${project.id}`, async (scope) => {
             const fields = {
@@ -167,14 +201,16 @@ export class CreateTicket {
                 labels: input.ticket.labels,
                 createdBy: member.userId,
                 createdByName: member.name,
+                workerId: null,
+                repos,
                 createdAt: this.deps.clock.now(),
             };
             const ticket =
                 snapshot === null
                     ? Ticket.createDraft({
                           ...fields,
-                          workerId: project.workerId,
-                          repositories: project.repositories,
+                          repositories: [],
+                          defaultRepos: ticketReposOf(null, project, catalog),
                       })
                     : Ticket.create({ ...fields, ...snapshot, kind: 'pipeline', parent: null });
             await scope.tickets.add(ticket);

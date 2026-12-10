@@ -59,8 +59,8 @@ export class ProjectsController {
     }
 
     /**
-     * Adds a project, at version 1; `422` `UnknownWorker` for a worker the workspace does not
-     * have, `409` `ProjectKeyTaken` when another project has its key.
+     * Adds a project, at version 1; `422` `UnknownRepository` for a default repository the
+     * workspace does not have, `409` `ProjectKeyTaken` when another project has its key.
      */
     @Post()
     @HttpCode(HttpStatus.CREATED)

@@ -9,7 +9,8 @@ import {
 import { Block, McpServer } from '../library/block.schema';
 import { Skill, SkillSettings } from '../library/skill.schema';
 import { PipelineOutput, PushRepositories, RunNodeId } from '../pipeline/pipeline.schema';
-import { ProjectId, ProjectRepository } from '../project/project.schema';
+import { ProjectId } from '../project/project.schema';
+import { RepositoryBranch, RepositoryFolder, RepositoryKey } from '../project/repository.schema';
 import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
 import {
     CiFailedJob,
@@ -130,15 +131,43 @@ export const JobTicket = z.object({
 export type JobTicket = z.infer<typeof JobTicket>;
 
 /**
- * The project's repositories on the worker. The worker makes the ticket's folder
- * `<landed home>/tickets/<KEY>-<n>/` with a worktree of each repository at `<key>/`, on the
- * ticket's branch made from the repository's main branch.
+ * One repository a job works in, with its folder on the worker that claimed the job. The worker
+ * makes its worktree `<landed home>/tickets/<KEY>-<n>/<key>/` on the ticket's branch, made from
+ * the main branch, the first time a job needs it.
+ */
+export const JobRepository = z.object({
+    key: RepositoryKey,
+    name: z.string(),
+    folder: RepositoryFolder,
+    mainBranch: RepositoryBranch,
+    /** The first of the job's repositories: an agent starts in it, a script runs in it. */
+    primary: z.boolean(),
+    remoteUrl: z.string().nullable().default(null),
+});
+export type JobRepository = z.infer<typeof JobRepository>;
+
+/**
+ * The job's project and the repositories it works in, on this worker: none for a block set to
+ * "None", which works in the ticket's scratch folder `<ticket folder>/_work/`.
  */
 export const JobProject = z.object({
-    id: ProjectId,
-    repositories: z.array(ProjectRepository).min(1),
+    /** Null for a test run outside a project. */
+    id: ProjectId.nullable(),
+    repositories: z.array(JobRepository),
 });
 export type JobProject = z.infer<typeof JobProject>;
+
+/**
+ * What a worker needs to claim a job that names no worker: a folder of each repository
+ * (`repos`, by key), each worker secret the job reads (`secrets`, by name), and for a GitHub
+ * call either `gh` signed in or the secret `github`.
+ */
+export const JobNeeds = z.object({
+    repos: z.array(z.string()).default([]),
+    secrets: z.array(z.string()).default([]),
+    github: z.string().nullable().default(null),
+});
+export type JobNeeds = z.infer<typeof JobNeeds>;
 
 /** A block an agent may call as a tool, with the name `claude` knows it by. */
 export const JobTool = z.object({
@@ -279,6 +308,8 @@ export const WorkerJob = z.object({
     ticket: JobTicket,
     /** Null for a test run in a temporary folder. */
     project: JobProject.nullable(),
+    /** What a worker must have to claim it; it names no worker. */
+    needs: JobNeeds.default({ repos: [], secrets: [], github: null }),
     /** `landed/WEB-12`; `landed/test-<id>` for a test run in a project's folder. */
     branch: z.string(),
     node: z.object({ id: RunNodeId, title: z.string() }),
@@ -292,13 +323,8 @@ export const WorkerJob = z.object({
     /** Test runs: what to test; null for a ticket's job. */
     testRun: JobTestRun.nullable().default(null),
     /**
-     * Agents: the repositories the agent works in, by key; null for all of them. A key the
-     * project does not have fails the job.
-     */
-    repositories: z.array(z.string()).nullable().default(null),
-    /**
-     * Scripts: where the script runs — a repository's key, or `@ticket` for the ticket's folder;
-     * null for the primary repository. A key the project does not have fails the job.
+     * Scripts: where the script runs — one of its repositories by key, or `@ticket` for the
+     * ticket's folder; null for its first repository (or the scratch folder when it has none).
      */
     runIn: z.string().nullable().default(null),
     /** For `push` jobs. */

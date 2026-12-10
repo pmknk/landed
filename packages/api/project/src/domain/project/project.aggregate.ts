@@ -12,10 +12,11 @@ interface ProjectState {
 }
 
 /**
- * A project of the workspace: its name, its key (the start of its ticket ids, unique in the
- * workspace), the worker it runs on and its repositories there (each a folder with a main
- * branch, one of them primary), its ticket types and a description. Its settings are checked by the contract's schema, and its worker by the use
- * case, before they reach it. Every save makes a new version.
+ * A project of the workspace: a process, with its name, its key (the start of its ticket ids,
+ * unique in the workspace), its default repositories (workspace repositories by id, the first
+ * primary; none for work without code), its ticket types and a description. Its settings are
+ * checked by the contract's schema, and its repositories by the use case, before they reach
+ * it. Every save makes a new version.
  */
 export class Project {
     readonly id: string;
@@ -61,8 +62,8 @@ export class Project {
         return { ...this._settings };
     }
 
-    get workerId(): string {
-        return this._settings.workerId;
+    get repositoryIds(): readonly string[] {
+        return this._settings.repositoryIds;
     }
 
     get version(): number {

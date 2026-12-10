@@ -7,7 +7,8 @@ import {
     Milestone,
 } from '../library/agent.schema';
 import { BlockId, BlockName, SecretName } from '../library/block-base';
-import { MAX_PROJECT_REPOSITORIES, ProjectId, RepositoryKey } from '../project/project.schema';
+import { ProjectId } from '../project/project.schema';
+import { MAX_PROJECT_REPOSITORIES, RepositoryKey } from '../project/repository.schema';
 
 // Pipeline contracts shared by the web app and the API. Every project has one pipeline: a map
 // of blocks. A ticket enters at the entry point (the Start block, "When · Ticket created") and moves along wires, from the
@@ -151,6 +152,32 @@ export const TICKET_FOLDER = '@ticket';
 export const RunInRepository = z.union([RepositoryKey, z.literal(TICKET_FOLDER)]);
 export type RunInRepository = z.infer<typeof RunInRepository>;
 
+/**
+ * Where a block's repositories come from: the project's default repositories (`project`; a
+ * script takes the primary one only), the keys picked on the block (`specific`), the ticket's
+ * chosen repositories (`ticket`, `@Ticket.repos`), a list of keys an upstream block handed on
+ * (`data`, `@Triage.repos`), or none (`none`: the block works in an empty scratch folder of the
+ * ticket, `<ticket folder>/_work/`).
+ */
+export const RepoSource = z.enum(['project', 'specific', 'ticket', 'data', 'none']);
+export type RepoSource = z.infer<typeof RepoSource>;
+
+/** The longest `@ref` a block's repositories may come from. */
+const MAX_REPO_REF_LENGTH = 200;
+
+/** Which repositories an agent or a script block works in. */
+export const NodeRepos = z.object({
+    source: RepoSource,
+    /** `specific`: the workspace repositories, by key; the first one is where it starts. */
+    keys: z.array(RepositoryKey).max(MAX_PROJECT_REPOSITORIES).default([]),
+    /** `data`: the reference to a list of repository keys (`@Triage.repos`). */
+    ref: z.string().trim().max(MAX_REPO_REF_LENGTH).default(''),
+});
+export type NodeRepos = z.infer<typeof NodeRepos>;
+
+/** What a block that names no source works in: the project's default repositories. */
+export const PROJECT_REPOS: NodeRepos = { source: 'project', keys: [], ref: '' };
+
 /** The repositories an agent block works in, by key; null for all of the project's. */
 export const AgentRepositories = z
     .array(RepositoryKey)
@@ -213,6 +240,11 @@ export const AgentNode = z.object({
      * and may read and edit the others; null for all of the project's.
      */
     repositories: AgentRepositories.nullable().default(null),
+    /**
+     * Where its repositories come from; null on a block saved before this choice, which then
+     * reads `repositories` (null: the project's defaults, else those keys).
+     */
+    repos: NodeRepos.nullable().default(null),
 });
 export type AgentNode = z.infer<typeof AgentNode>;
 
@@ -242,6 +274,11 @@ export const LibraryBlockNode = z.object({
     inputs: z.array(PipelineBlockInput).max(MAX_PIPELINE_LIST_LENGTH),
     /** Script blocks: the repository they run in; null for the primary one. */
     repository: RunInRepository.nullable().default(null),
+    /**
+     * Script blocks: where their repositories come from; null on a block saved before this
+     * choice: the project's primary repository, or `repository` when it names one.
+     */
+    repos: NodeRepos.nullable().default(null),
 });
 export type LibraryBlockNode = z.infer<typeof LibraryBlockNode>;
 
@@ -584,8 +621,10 @@ export const PipelineProblemCode = z.enum([
     'unknownSubOutput',
     /** An agent, a person block or a flow in a flow agents call as a tool. */
     'notToolSafe',
-    /** An agent or a script block that names a repository the project does not have. */
+    /** A block that names a repository the workspace does not have. */
     'unknownRepository',
+    /** A block set to specific repositories without any, or to data without a reference. */
+    'repositoryChoice',
     /** A CI wait with no Push & PR block before it. */
     'waitNeedsPush',
     /** A webhook wait without its URL yet, or a webhook condition that does not read. */

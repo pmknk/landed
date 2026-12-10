@@ -1,11 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
-// The project context's tables only. No foreign key to workspace's workspaces or worker's
-// workers: a context never reads another's tables, so a project's workspace is trusted as
-// given, and its worker is checked through worker's public API when it is set. A project whose
-// worker was deleted keeps the id; it reads as needing a worker. Every instant is stored with
-// its time zone and to the millisecond.
+// The project context's tables only: projects and the workspace's repositories. No foreign key
+// to workspace's workspaces or worker's workers: a context never reads another's tables, so a
+// workspace is trusted as given, and a repository location's worker is checked through
+// worker's public API when it is set. A deleted worker's locations stay; no job goes there.
+// Every instant is stored with its time zone and to the millisecond.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 
@@ -18,12 +18,8 @@ export const projects = pgTable(
         name: text('name').notNull(),
         /** The start of the project's ticket ids, e.g. `PAY`. */
         key: text('key').notNull(),
-        workerId: uuid('worker_id').notNull(),
-        /**
-         * Its repositories on the worker, `[{ key, name, folder, mainBranch, primary }]`;
-         * checked by the contract when read.
-         */
-        repositories: jsonb('repositories')
+        /** Its default repositories, workspace repository ids in order (the first primary). */
+        repositoryIds: jsonb('repository_ids')
             .notNull()
             .default(sql`'[]'::jsonb`),
         description: text('description').notNull(),
@@ -38,4 +34,29 @@ export const projects = pgTable(
         updatedAt: instant('updated_at').notNull(),
     },
     (table) => [uniqueIndex('projects_workspace_id_key_unique').on(table.workspaceId, table.key)],
+);
+
+/**
+ * A workspace's repositories; a key is unique in its workspace. `locations` is
+ * `[{ workerId, folder }]`, at most one per worker; checked by the contract when read.
+ */
+export const repositories = pgTable(
+    'repositories',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        key: text('key').notNull(),
+        name: text('name').notNull(),
+        mainBranch: text('main_branch').notNull(),
+        remoteUrl: text('remote_url'),
+        locations: jsonb('locations')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        version: integer('version').notNull(),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [
+        uniqueIndex('repositories_workspace_id_key_unique').on(table.workspaceId, table.key),
+    ],
 );

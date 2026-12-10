@@ -2,7 +2,6 @@
     "failed": "That didn't work. Try again.",
     "readOnly": "Only an Owner or an Admin can add or change projects.",
     "cancel": "Cancel",
-    "needsWorker": "Needs a worker",
     "workerStatus": {
         "waiting": "Waiting",
         "online": "Online",
@@ -12,23 +11,21 @@
     "projects": {
         "title": "Projects – Landed",
         "heading": "Projects",
-        "intro": "A project is one or more repositories on one of your workers. Each ticket in it runs through the project's pipeline.",
+        "intro": "A project is a process: its ticket prefix, its pipeline and its ticket types. Steps that work in code use the workspace's repositories.",
         "new": "New project",
         "listLabel": "Projects in {{workspace}}",
         "worker": "Worker",
         "folder": "Repositories",
         "empty": {
             "heading": "No projects yet",
-            "text": "A project is one or more Git repositories on one of your workers. Landed runs the agents and the commands there; the code stays on the machine.",
-            "noWorkers": "Connect a worker first: a project lives in a folder on one of your workers.",
-            "workers": "Go to Workers"
+            "text": "A project is a process — software, QA, support or ops. Each ticket in it runs through the project's pipeline; steps that need code work in the workspace's repositories."
         }
     },
     "home": {
         "heading": "Projects",
         "all": "Go to Projects",
         "empty": "No projects yet",
-        "text": "A project is one or more repositories on one of your workers.",
+        "text": "A project is a process: each ticket runs through its pipeline.",
         "more_one": "and {{count}} more",
         "more_other": "and {{count}} more"
     },
@@ -41,15 +38,9 @@
     },
     "newProject": {
         "title": "New project",
-        "description": "Pick a worker, then the folders of the project's Git repositories on it. The agents and the commands run there; code stays on the machine.",
+        "description": "Name the process and its ticket prefix. Repositories are optional: steps that need code work in them.",
         "worker": "Worker",
         "workerPlaceholder": "Pick a worker",
-        "noWorkers": "This workspace has no workers yet. A project lives in a folder on a worker.",
-        "goToWorkers": "Go to Workers",
-        "folder": "Folder on the worker",
-        "folderPlaceholder": "/home/you/code/payments-api",
-        "folderHint": "The absolute path of the repository's folder on that machine.",
-        "checkLater": "Landed checks each folder on the worker when tickets run: that it exists, is a Git repository and has its main branch.",
         "name": "Name",
         "key": "Ticket prefix",
         "keyHint": "Tickets are numbered {{key}}-1, {{key}}-2…",
@@ -59,7 +50,7 @@
         "create": "Create project",
         "created": "{{name}} created",
         "repositories": "Repositories",
-        "repositoriesHint": "Each ticket gets its own folder on the worker with a worktree of every repository, on the ticket's branch."
+        "repositoriesHint": "Optional. The repositories its tickets work in by default; the first is the primary one. Leave empty for work without code."
     },
     "project": {
         "title": "{{name}} – Projects – Landed",
@@ -69,8 +60,6 @@
         "keyLabel": "Key {{key}}",
         "notFound": "This project doesn't exist, or it was deleted.",
         "backToProjects": "Back to Projects",
-        "needsWorker": "Its worker was deleted. Pick another worker in Settings before tickets can run.",
-        "openSettings": "Open Settings",
         "tickets": {
             "heading": "Tickets",
             "new": "New ticket",
@@ -81,11 +70,9 @@
     },
     "settings": {
         "heading": "Settings",
-        "intro": "Where {{name}} lives and how its tickets are named.",
+        "intro": "How {{name}}'s tickets are named, and the repositories they work in.",
         "general": "General",
         "generalText": "The name, ticket prefix and description everyone sees.",
-        "repository": "Worker",
-        "repositoryText": "The worker where the agents and the commands run.",
         "ticketTypes": "Ticket types",
         "ticketTypesText": "The kinds of ticket this project has. A pipeline's condition can pick a way by @Ticket.type.",
         "typeName": "Name of type {{index}}",
@@ -111,13 +98,13 @@
         "conflict": "Someone else saved this project while you edited it. Reload to see their change; your edits here are kept until then.",
         "reload": "Reload",
         "danger": "Delete project",
-        "dangerText": "Removes the project from Landed. The folders on the worker are left as they are.",
+        "dangerText": "Removes the project from Landed. Its repositories and their folders on the workers are left as they are.",
         "delete": "Delete project",
         "deleteTitle": "Delete {{name}}?",
-        "deleteText": "The project is removed for everyone in the workspace. Its folders on the worker are not touched.",
+        "deleteText": "The project is removed for everyone in the workspace. Its repositories are not touched.",
         "deleted": "{{name}} deleted",
         "repositories": "Repositories",
-        "repositoriesText": "The Git repositories on the worker. Each ticket gets a worktree of every one, on the ticket's branch."
+        "repositoriesText": "The repositories its tickets work in by default; the first is the primary one. Steps can pick others. None is fine for work without code."
     },
     "errors": {
         "name": {
@@ -130,39 +117,20 @@
             "invalid_format": "Use only capital letters A to Z.",
             "taken": "Another project already has this ticket prefix."
         },
-        "workerId": {
-            "invalid_format": "Pick a worker.",
-            "unknown": "That worker no longer exists. Pick another one."
-        },
-        "folder": {
-            "too_small": "Enter the folder's path.",
-            "too_big": "Enter a path of at most 1024 characters.",
-            "invalid_format": "Enter an absolute path, starting with / (or C:\\ on Windows).",
-            "custom": "Enter the folder's path without . or .. parts."
-        },
-        "mainBranch": {
-            "too_small": "Enter the main branch.",
-            "too_big": "Enter a branch name of at most 255 characters.",
-            "invalid_format": "Enter a valid Git branch name, such as main."
-        },
         "description": {
             "too_big": "Enter a description of at most 500 characters."
         },
-        "repositories": {
-            "too_small": "Add at least one repository.",
+        "repositoryIds": {
             "too_big": "A project has at most 10 repositories.",
-            "primary": "Pick exactly one primary repository.",
-            "folder": {
-                "too_small": "Enter the folder's path.",
-                "too_big": "Enter a path of at most 1024 characters.",
-                "invalid_format": "Enter an absolute path, starting with / (or C:\\ on Windows).",
-                "custom": "Enter a path without . or .. parts that no other repository uses."
-            },
+            "custom": "Pick each repository once.",
+            "unknown": "A repository was deleted meanwhile. Pick the repositories again."
+        },
+        "repository": {
             "key": {
                 "too_small": "Enter a key.",
                 "too_big": "Enter a key of at most 30 characters.",
                 "invalid_format": "Use lower-case letters, digits and -, starting with a letter.",
-                "custom": "Another repository of this project has this key."
+                "taken": "Another repository already has this key."
             },
             "name": {
                 "too_big": "Enter a name of at most 60 characters."
@@ -171,38 +139,46 @@
                 "too_small": "Enter the main branch.",
                 "too_big": "Enter a branch name of at most 255 characters.",
                 "invalid_format": "Enter a valid Git branch name, such as main."
+            },
+            "remoteUrl": {
+                "too_big": "Enter a remote of at most 2000 characters."
+            },
+            "folder": {
+                "too_small": "Enter the folder's path.",
+                "too_big": "Enter a path of at most 1024 characters.",
+                "invalid_format": "Enter an absolute path, starting with / (or C:\\ on Windows).",
+                "custom": "Enter the folder's path without . or .. parts."
+            },
+            "locations": {
+                "too_big": "A repository has at most 50 locations.",
+                "custom": "Each worker has at most one folder of it.",
+                "unknown": "A worker was deleted meanwhile. Remove its location."
             }
         }
     },
     "repositories": {
         "label": "Repositories",
-        "listLabel": "Repositories of the project",
-        "chips": "Repositories: {{keys}}",
-        "repository": "Repository {{index}}",
-        "folder": "Folder on the worker",
         "folderPlaceholder": "/home/you/code/payments-api",
         "key": "Repository key",
-        "keyHint": "Lower-case letters, digits and -. Conditions, scripts, LANDED_REPO_<KEY> and the ticket's folder use it.",
+        "keyHint": "Lower-case letters, digits and -. Steps, conditions, scripts, LANDED_REPO_<KEY> and the ticket's folder use it.",
         "name": "Name",
         "namePlaceholder": "Optional",
         "mainBranch": "Main branch",
         "primary": "Primary",
-        "primaryHint": "Agents start in the primary repository; script blocks run there unless told otherwise.",
-        "primaryOf": "{{key}} is the primary repository",
-        "remove": "Remove the repository {{key}}",
-        "add": "Add repository",
+        "remove": "Remove {{key}}",
+        "add": "Add a repository",
         "max": "A project has at most 10 repositories.",
-        "usedBy": "Used by {{nodes}}",
-        "usedByLabel": "Can't be removed: used by {{nodes}} in the pipeline",
-        "inUse": "Blocks of the pipeline still use a repository you removed: {{uses}}. Change those blocks first, or keep the repository.",
-        "untitled": "repository",
-        "keyUsedAs": "Used in conditions and scripts as",
-        "keyFromFolder": "Gets a key for conditions and scripts from its folder's name.",
+        "keyUsedAs": "Steps and scripts call it",
+        "keyFromFolder": "Gets a key for steps and scripts from its folder's name.",
         "keyEdit": "Edit the key {{key}}",
         "keyEditShort": "Edit",
         "keyDone": "Done",
-        "expand": "Show {{title}}",
-        "collapse": "Hide {{title}}"
+        "none": "No repositories",
+        "noneChosen": "No repositories: tickets work without code unless a step picks one.",
+        "chosenLabel": "Chosen repositories, the primary one first",
+        "makePrimary": "Make {{key}} the primary repository",
+        "addPlaceholder": "Add a repository…",
+        "new": "New repository"
     },
     "chooseFolder": {
         "finder": "Choose in Finder…",
@@ -220,5 +196,60 @@
         "failed": "The folder dialog didn't open on {{worker}}. Type the path instead.",
         "failedWith": "The folder dialog didn't open on {{worker}}: {{error}}",
         "offlineNow": "{{worker}} is offline. Start the worker to choose a folder."
+    },
+    "close": "Close",
+    "newRepository": {
+        "title": "New repository",
+        "description": "Pick a worker and the repository's folder on it. Its key, name and main branch follow the folder. Add its folders on other workers on its page.",
+        "noWorkers": "This workspace has no workers yet. Connect one on the Workers page to point at a folder.",
+        "created": "Repository {{key}} added",
+        "create": "Add repository"
+    },
+    "repository": {
+        "title": "{{key}} – Repositories – Landed",
+        "notFound": "This repository doesn't exist, or it was deleted.",
+        "back": "Back to Repositories",
+        "generalText": "How people and steps call it, and the branch tickets start from.",
+        "namePlaceholder": "Optional",
+        "remoteUrl": "Remote",
+        "remoteUrlHint": "Optional. Read from the folder's origin when it is chosen.",
+        "locations": "Locations",
+        "locationsText": "Where it is cloned on each worker. A step that needs it runs on a worker that has it.",
+        "noLocations": "Not on any worker yet. Add a location so steps can work in it.",
+        "addLocationWorker": "Worker",
+        "addLocation": "Add location",
+        "removeLocation": "Remove the folder on {{worker}}",
+        "deletedWorker": "Deleted worker",
+        "folder": "Folder on the worker",
+        "saved": "Repository saved",
+        "conflict": "Someone else saved this repository while you edited it. Reload to see their change; your edits here are kept until then.",
+        "keyInUse": "The key is still used: {{uses}}. Change those first, or keep the key.",
+        "usedByText": "Projects that start their tickets with it, and steps that name it.",
+        "danger": "Delete repository",
+        "dangerText": "Removes it from Landed. Its folders on the workers are left as they are.",
+        "delete": "Delete repository",
+        "deleteTitle": "Delete {{key}}?",
+        "deleteText": "It is removed for everyone in the workspace. Its folders on the workers are not touched.",
+        "inUse": "It can't be deleted while it is used:",
+        "deleted": "{{key}} deleted",
+        "useKind": {
+            "project": "Project",
+            "pipeline": "Pipeline",
+            "flow": "Flow"
+        }
+    },
+    "repositoriesPage": {
+        "title": "Repositories – Landed",
+        "heading": "Repositories",
+        "intro": "The Git repositories steps work in, and where each is cloned on your workers. Projects pick their defaults from here.",
+        "readOnly": "Only an Owner or an Admin can add or change repositories.",
+        "caption": "Repositories of {{workspace}}",
+        "repository": "Repository",
+        "workers": "Workers",
+        "usedBy": "Used by",
+        "noWorkers": "On no worker",
+        "unused": "Nothing uses it yet",
+        "empty": "No repositories yet",
+        "emptyText": "Add a repository: a Git folder on one of your workers. Steps that work in code use it."
     }
 }

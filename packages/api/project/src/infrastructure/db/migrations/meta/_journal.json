@@ -29,6 +29,20 @@
             "when": 1796907908272,
             "tag": "0003_drop-single-folder",
             "breakpoints": true
+        },
+        {
+            "idx": 4,
+            "version": "7",
+            "when": 1796917474951,
+            "tag": "0004_workspace-repositories",
+            "breakpoints": true
+        },
+        {
+            "idx": 5,
+            "version": "7",
+            "when": 1796917475847,
+            "tag": "0005_drop-project-worker",
+            "breakpoints": true
         }
     ]
 }

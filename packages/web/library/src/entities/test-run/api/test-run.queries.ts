@@ -1,5 +1,11 @@
 import { queryOptions, useMutation } from '@tanstack/react-query';
-import { isTestRunOver, ProjectList, TestRun, type CreateTestRunInput } from '@landed/contracts';
+import {
+    isTestRunOver,
+    ProjectList,
+    RepositoryList,
+    TestRun,
+    type CreateTestRunInput,
+} from '@landed/contracts';
 import { useApiClient, type ApiClient } from '@landed/web-shell';
 
 /** How often a test run that is not over is read again, in milliseconds. */
@@ -37,6 +43,20 @@ export const testRunQueries = {
                 api.get(`/workspaces/${encodeURIComponent(workspaceId)}/projects`, ProjectList, {
                     signal,
                 }),
+        }),
+    /**
+     * `GET /api/workspaces/:workspaceId/repositories`, under the projects package's key, for
+     * the repositories a project starts with and the workers they are on.
+     */
+    repositories: (api: ApiClient, workspaceId: string) =>
+        queryOptions({
+            queryKey: ['repositories', 'list', workspaceId],
+            queryFn: ({ signal }) =>
+                api.get(
+                    `/workspaces/${encodeURIComponent(workspaceId)}/repositories`,
+                    RepositoryList,
+                    { signal },
+                ),
         }),
 };
 

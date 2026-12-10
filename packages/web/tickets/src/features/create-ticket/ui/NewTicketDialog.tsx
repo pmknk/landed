@@ -6,6 +6,7 @@ import {
     TicketErrorCode,
     hasBlockAfterStart,
     type Project,
+    type Repository,
     type TicketDetail,
 } from '@landed/contracts';
 import {
@@ -28,7 +29,7 @@ import {
 } from '@landed/design-system';
 import { HelpMeWrite } from '@landed/web-library';
 import { pipelineQueries } from '@landed/web-pipeline';
-import { TICKET_TYPE_TONE } from '@landed/web-projects';
+import { RepositoryPicker, repositoryQueries, TICKET_TYPE_TONE } from '@landed/web-projects';
 import { ApiError, issueMessage, useAnnounce, useApiClient } from '@landed/web-shell';
 import { ArrowRight, FileText, Play } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
@@ -53,8 +54,6 @@ type TicketFormValues = z.input<typeof CreateTicketInput>;
 export interface NewTicketDialogProps {
     readonly workspaceId: string;
     readonly project: Project;
-    /** The name of the worker the ticket runs on. */
-    readonly workerName: string | null;
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => void;
     /** Once it is created (started, or saved as a draft), e.g. to open it. */
@@ -64,15 +63,15 @@ export interface NewTicketDialogProps {
 }
 
 /**
- * "New ticket": where it runs, its title, type and labels and what should change, then the
- * blocks of the pipeline it will pass. "Create and start" starts it at once; "Save as draft"
- * keeps it until someone starts it. A pipeline that is not saved or has problems, or a project
- * without a worker, is said in words with a way to fix it. With `draft`, it is "Edit draft".
+ * "New ticket": its title, type and labels, the repositories it works in (the project's by
+ * default) and what should change (a neutral "Description" when it has none), then the blocks
+ * of the pipeline it will pass. "Create and start" starts it at once; "Save as draft" keeps it
+ * until someone starts it. A pipeline that is not saved or has problems is said in words with
+ * a way to fix it. With `draft`, it is "Edit draft".
  */
 export function NewTicketDialog({
     workspaceId,
     project,
-    workerName,
     open,
     onOpenChange,
     onCreated,
@@ -88,11 +87,7 @@ export function NewTicketDialog({
                             ? t('newTicket.editTitle', { key: draft.key })
                             : t('newTicket.title')}
                     </DialogTitle>
-                    <DialogDescription className="text-text-2">
-                        {workerName
-                            ? t('newTicket.runsOn', { project: project.name, worker: workerName })
-                            : project.name}
-                    </DialogDescription>
+                    <DialogDescription className="text-text-2">{project.name}</DialogDescription>
                 </DialogHeader>
                 {open && (
                     <TicketForm
@@ -110,7 +105,7 @@ export function NewTicketDialog({
 
 type Refusal =
     | typeof TicketErrorCode.enum.PipelineNotReady
-    | typeof TicketErrorCode.enum.ProjectNeedsWorker
+    | typeof TicketErrorCode.enum.UnknownRepository
     | typeof TicketErrorCode.enum.UnknownTicketType
     | 'failed';
 
@@ -137,6 +132,19 @@ function TicketForm({
     const create = useCreateTicket(workspaceId, project.id);
     const edit = useEditDraft(workspaceId, project.id, draft?.number ?? 0);
     const pipeline = useQuery(pipelineQueries.detail(api, workspaceId, project.id));
+    const catalog = useQuery(repositoryQueries.list(api, workspaceId));
+    const reposId = useId();
+    const reposHintId = useId();
+    const all = catalog.data?.repositories ?? [];
+    const defaultKeys = keysOf(project.repositoryIds, all);
+    // The repositories ticked, by key; null keeps the project's.
+    const [repoKeys, setRepoKeys] = useState<readonly string[] | null>(
+        draft ? [...draft.repos] : null,
+    );
+    const keys = repoKeys ?? defaultKeys;
+    const chosen = keys.flatMap((key) => all.filter((repository) => repository.key === key));
+    const withCode = draft ? keys.length > 0 : project.repositoryIds.length > 0;
+    const preferredWorkerId = chosen[0]?.locations[0]?.workerId ?? null;
     const [refusal, setRefusal] = useState<Refusal | null>(null);
     const [starting, setStarting] = useState(true);
     const form = useForm<TicketFormValues, unknown, CreateTicketInput>({
@@ -171,12 +179,18 @@ function TicketForm({
                         description: values.description,
                         type: values.type,
                         labels: values.labels,
+                        repos: [...keys],
                     });
                     announce(t('newTicket.saved', { key: draft.key }), { snackbar: 'ok' });
                     close();
                     return;
                 }
-                const ticket = await create.mutateAsync({ ...values, start });
+                const ticket = await create.mutateAsync({
+                    ...values,
+                    repos:
+                        repoKeys === null || sameKeys(repoKeys, defaultKeys) ? null : [...repoKeys],
+                    start,
+                });
                 announce(
                     t(start ? 'newTicket.created' : 'newTicket.createdDraft', {
                         key: ticket.key,
@@ -189,7 +203,7 @@ function TicketForm({
                 const code = error instanceof ApiError ? error.code : undefined;
                 setRefusal(
                     code === TicketErrorCode.enum.PipelineNotReady ||
-                        code === TicketErrorCode.enum.ProjectNeedsWorker ||
+                        code === TicketErrorCode.enum.UnknownRepository ||
                         code === TicketErrorCode.enum.UnknownTicketType
                         ? code
                         : 'failed',
@@ -197,6 +211,7 @@ function TicketForm({
             }
         });
 
+    const descriptionLabel = t(withCode ? 'newTicket.description' : 'newTicket.neutralLabel');
     const path = pipeline.data?.graph ? mainPathOf(pipeline.data.graph) : null;
     const pipelineHref = `/projects/${encodeURIComponent(project.id)}/pipeline`;
     const types = project.ticketTypes;
@@ -207,13 +222,16 @@ function TicketForm({
             { label: 'Project', value: project.name },
             {
                 label: 'Repositories',
-                value: project.repositories
+                value: chosen
                     .map(({ key, name }) => (name && name !== key ? `${name} (${key})` : key))
                     .join(', '),
             },
             forDescription
                 ? { label: 'Ticket title', value: values.title }
-                : { label: 'What should change', value: (values.description ?? '').slice(0, 4000) },
+                : {
+                      label: withCode ? 'What should change' : 'Description',
+                      value: (values.description ?? '').slice(0, 4000),
+                  },
             { label: 'Type', value: values.type ?? '' },
             { label: 'Labels', value: (values.labels ?? []).join(', ') },
         ].filter(({ value }) => value.trim() !== '');
@@ -258,7 +276,7 @@ function TicketForm({
                         <HelpMeWrite
                             workspaceId={workspaceId}
                             projectId={project.id}
-                            preferredWorkerId={project.workerId}
+                            preferredWorkerId={preferredWorkerId}
                             field="ticketTitle"
                             fieldLabel={t('newTicket.titleLabel')}
                             getValue={() => form.getValues('title')}
@@ -341,18 +359,45 @@ function TicketForm({
                         </p>
                     </div>
                 </div>
+                <div className="flex flex-col gap-1.5">
+                    <span id={reposId} className="font-medium">
+                        {t('newTicket.repos')}
+                    </span>
+                    <div role="group" aria-labelledby={reposId} aria-describedby={reposHintId}>
+                        <RepositoryPicker
+                            workspaceId={workspaceId}
+                            value={chosen.map(({ id }) => id)}
+                            onChange={(ids) =>
+                                setRepoKeys(
+                                    ids
+                                        .flatMap((id) =>
+                                            all.filter((repository) => repository.id === id),
+                                        )
+                                        .map(({ key }) => key),
+                                )
+                            }
+                            canEdit
+                            canCreate={false}
+                        />
+                    </div>
+                    <p id={reposHintId} className="text-small text-muted-foreground">
+                        {t('newTicket.reposHint')}
+                    </p>
+                </div>
                 <Field
-                    label={t('newTicket.description')}
-                    description={t('newTicket.descriptionHint')}
+                    label={descriptionLabel}
+                    description={t(
+                        withCode ? 'newTicket.descriptionHint' : 'newTicket.neutralHint',
+                    )}
                     error={errorOf('description')}
                     labelAction={
                         <HelpMeWrite
                             workspaceId={workspaceId}
                             projectId={project.id}
-                            preferredWorkerId={project.workerId}
-                            canReadCode
+                            preferredWorkerId={preferredWorkerId}
+                            canReadCode={chosen.length > 0}
                             field="ticketDescription"
-                            fieldLabel={t('newTicket.description')}
+                            fieldLabel={descriptionLabel}
                             getValue={() => form.getValues('description') ?? ''}
                             getContext={() => contextOf(true)}
                             onApply={(text) =>
@@ -364,7 +409,11 @@ function TicketForm({
                     <textarea
                         rows={6}
                         className={TEXTAREA}
-                        placeholder={t('newTicket.descriptionPlaceholder')}
+                        placeholder={t(
+                            withCode
+                                ? 'newTicket.descriptionPlaceholder'
+                                : 'newTicket.neutralPlaceholder',
+                        )}
                         {...form.register('description')}
                     />
                 </Field>
@@ -439,4 +488,16 @@ function TicketForm({
             </DialogFooter>
         </form>
     );
+}
+
+/** The keys of the repositories with these ids, in their order. */
+function keysOf(ids: readonly string[], repositories: readonly Repository[]): string[] {
+    return ids.flatMap((id) =>
+        repositories.filter((repository) => repository.id === id).map(({ key }) => key),
+    );
+}
+
+/** Whether two lists of keys are the same, in the same order. */
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+    return a.length === b.length && a.every((key, index) => key === b[index]);
 }

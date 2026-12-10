@@ -1,5 +1,15 @@
 import type { Job } from '../job/job.aggregate';
 
+/** A worker asking for work, with what it has. */
+export interface ClaimingWorker {
+    readonly workerId: string;
+    readonly workspaceId: string;
+    /** The keys of the repositories it has a folder of. */
+    readonly repoKeys: readonly string[];
+    readonly secretNames: readonly string[];
+    readonly githubCli: boolean;
+}
+
 /** Stores the workers' jobs. */
 export interface JobRepository {
     add(job: Job): Promise<void>;
@@ -11,10 +21,14 @@ export interface JobRepository {
     get(jobId: string): Promise<Job | null>;
 
     /**
-     * The worker's oldest queued job, locked for this transaction and skipped by others that
-     * look at once; null when it has none. With `ticketId`, only that ticket's (a child run's).
+     * The queued jobs a worker may claim, oldest first, at most `limit`: those for it, and those
+     * for no worker whose needs it has (a folder of each repository, each secret, and for
+     * GitHub `gh` or the secret). With `ticketId`, only that ticket's (a child run's).
      */
-    nextQueued(workerId: string, ticketId?: string): Promise<Job | null>;
+    listClaimable(worker: ClaimingWorker, limit: number, ticketId?: string): Promise<Job[]>;
+
+    /** The workspace's queued jobs, oldest first. */
+    listQueued(workspaceId: string): Promise<Job[]>;
 
     /** The ticket's jobs, oldest first. */
     listByTicket(ticketId: string): Promise<Job[]>;

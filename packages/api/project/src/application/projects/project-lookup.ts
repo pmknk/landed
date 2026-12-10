@@ -1,7 +1,7 @@
 import { ProjectId } from '@landed/contracts';
-import { ProjectNotFound, UnknownWorker } from '../../domain/project.errors';
+import { ProjectNotFound, UnknownRepository } from '../../domain/project.errors';
 import type { ProjectRepository } from '../../domain/ports/project.repository';
-import type { Workers } from '../../domain/ports/workers';
+import type { RepositoryStore } from '../../domain/ports/repository.store';
 import type { Project } from '../../domain/project/project.aggregate';
 
 /** The workspace's project with this id; throws `ProjectNotFound` when it has none. */
@@ -16,15 +16,14 @@ export async function projectOf(
     return project;
 }
 
-/**
- * The ids of the workspace's workers; throws `UnknownWorker` when `workerId` is not one of
- * them.
- */
-export async function assertWorkerOfWorkspace(
-    workers: Workers,
-    input: { userId: string; workspaceId: string; workerId: string },
-): Promise<ReadonlySet<string>> {
-    const ids = await workers.idsOf(input.userId, input.workspaceId);
-    if (!ids.has(input.workerId)) throw new UnknownWorker();
-    return ids;
+/** Throws `UnknownRepository` when an id is not one of the workspace's repositories. */
+export async function assertRepositoriesOfWorkspace(
+    repositories: RepositoryStore,
+    input: { workspaceId: string; repositoryIds: readonly string[] },
+): Promise<void> {
+    if (input.repositoryIds.length === 0) return;
+    const ids = new Set(
+        (await repositories.listByWorkspace(input.workspaceId)).map(({ id }) => id),
+    );
+    if (input.repositoryIds.some((id) => !ids.has(id))) throw new UnknownRepository();
 }

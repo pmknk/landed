@@ -7,12 +7,13 @@ import {
 import type { Library } from '../../domain/ports/library';
 import type { People } from '../../domain/ports/people';
 import type { Projects } from '../../domain/ports/projects';
+import type { Repositories } from '../../domain/ports/repositories';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
-import { ProjectNeedsWorker, TicketNotFound, UnknownTaskAgent } from '../../domain/run.errors';
+import { TicketNotFound, UnknownTaskAgent } from '../../domain/run.errors';
 import { Ticket } from '../../domain/ticket/ticket.aggregate';
 import { memberOf } from '../access/run-access';
 import { advance, type EngineDeps } from '../engine/carry-out';
-import { libraryUsedBy } from './create-ticket.use-case';
+import { catalogOf, libraryUsedBy, ticketReposOf } from './create-ticket.use-case';
 import { detailOf } from './ticket-view';
 
 /** A task's title: its first line, cut to a ticket title's length. */
@@ -27,7 +28,7 @@ export function taskTitleOf(task: string): string {
  * Any member gives an agent a task from the Inbox: it runs at once as a one-block ticket of
  * kind `task` in the project, with the project's next number. With "Ask me before it
  * finishes", the agent's answer comes to the Inbox first. An agent the workspace does not have
- * is refused with `UnknownTaskAgent`; a project without a worker with `ProjectNeedsWorker`.
+ * is refused with `UnknownTaskAgent`. The agent works in the project's default repositories.
  */
 export class CreateTask {
     constructor(
@@ -36,6 +37,7 @@ export class CreateTask {
             projects: Projects;
             library: Library;
             people: People;
+            repositories: Repositories;
         },
     ) {}
 
@@ -50,14 +52,14 @@ export class CreateTask {
             input.task.projectId,
         );
         const member = await memberOf(this.deps.people, input, () => new TicketNotFound());
-        if (project.workerId === null) throw new ProjectNeedsWorker();
         const contents = await this.deps.library.contentsOf(input.userId, input.workspaceId);
         if (!contents.agents.some(({ id }) => id === input.task.agentId)) {
             throw new UnknownTaskAgent();
         }
         const graph = taskGraphOf(input.task);
         const library = libraryUsedBy(graph, contents);
-        const workerId = project.workerId;
+        const repositories = await catalogOf(this.deps.repositories, input.workspaceId);
+        const defaultRepos = ticketReposOf(null, project, repositories);
 
         return this.deps.transaction.runLocked(`project:${project.id}`, async (scope) => {
             const ticket = Ticket.create({
@@ -72,8 +74,10 @@ export class CreateTask {
                 description: input.task.task,
                 createdBy: member.userId,
                 createdByName: member.name,
-                workerId,
-                repositories: project.repositories,
+                workerId: null,
+                repositories,
+                defaultRepos,
+                repos: defaultRepos,
                 pipelineVersion: 0,
                 graph,
                 library,

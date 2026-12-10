@@ -6,7 +6,7 @@ export interface Projects {
      */
     assertVisible(userId: string, workspaceId: string, projectId: string): Promise<void>;
 
-    /** The keys of the project's repositories, which its pipeline's blocks may name. */
+    /** The keys of the workspace's repositories, which the project's pipeline may name. */
     repositoryKeysOf(
         userId: string,
         workspaceId: string,

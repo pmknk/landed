@@ -241,6 +241,11 @@ export interface CreateJobEffect {
     readonly resumeSessionId: string | null;
     /** A CI wait's poll: the pushed commits it looks at. */
     readonly waitTargets?: readonly WaitTarget[];
+    /**
+     * A block whose repositories come from data: the value its reference names now (a list of
+     * repository keys, or a text that holds them); undefined when it has none.
+     */
+    readonly reposValue?: ExpressionValue;
 }
 
 /** An Inbox item to open. */
@@ -864,6 +869,7 @@ class Engine {
                     lastRunNotes: node.lastRunNotes || back ? this.lastNotesOf(node, run) : null,
                     resumeSessionId:
                         back && via.returnMode === 'resume' ? (last?.sessionId ?? null) : null,
+                    ...this.reposValueOf(node),
                 });
                 return;
             }
@@ -889,6 +895,7 @@ class Engine {
                     task: null,
                     lastRunNotes: null,
                     resumeSessionId: null,
+                    ...this.reposValueOf(node),
                 });
                 return;
             }
@@ -999,7 +1006,13 @@ class Engine {
             node.mode === 'timer' ? node.timerSeconds : node.timeoutSeconds,
         );
         const targets: WaitTarget[] = this.state.pullRequests.map(
-            ({ repo, branch, headSha, remote }) => ({ repo, branch, sha: headSha, remote }),
+            ({ repo, branch, headSha, remote, github }) => ({
+                repo,
+                branch,
+                sha: headSha,
+                remote,
+                github,
+            }),
         );
         run.wait = {
             mode: node.mode,
@@ -1279,6 +1292,14 @@ class Engine {
         this.finishRun(parentRun, FAILED_OUTPUT_KEY, { error });
         parentRun.error = error;
         this.follow(parent, FAILED_OUTPUT_KEY, false);
+    }
+
+    /** A block whose repositories come from data: the value its reference names now. */
+    private reposValueOf(node: AgentNode | LibraryBlockNode): { reposValue?: ExpressionValue } {
+        const repos = node.repos;
+        if (repos === null || repos.source !== 'data') return {};
+        const value = this.valueOfRef(repos.ref, node.id);
+        return value === undefined ? {} : { reposValue: value };
     }
 
     /** The block's latest run on the ticket, if any. */

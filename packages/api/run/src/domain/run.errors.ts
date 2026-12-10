@@ -18,12 +18,21 @@ export class PipelineNotReady extends DomainError {
     }
 }
 
-/** The project has no worker: its tickets have nowhere to run. */
-export class ProjectNeedsWorker extends DomainError {
-    override readonly name = 'ProjectNeedsWorker';
+/** A ticket names a repository the workspace does not have. */
+export class UnknownTicketRepository extends DomainError {
+    override readonly name = 'UnknownTicketRepository';
 
     constructor() {
-        super('The project needs a worker before its tickets can run.');
+        super('The ticket names a repository the workspace does not have.');
+    }
+}
+
+/** A test run needs a repository that has no folder on the worker it picked. */
+export class RepositoryNotOnWorker extends DomainError {
+    override readonly name = 'RepositoryNotOnWorker';
+
+    constructor() {
+        super('A repository the test needs has no folder on this worker.');
     }
 }
 

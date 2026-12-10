@@ -7,6 +7,7 @@ import {
     LibraryErrorCode,
     PipelineErrorCode,
     ProjectErrorCode,
+    RepositoryErrorCode,
     TestRunErrorCode,
     TicketErrorCode,
     WaitHookErrorCode,
@@ -40,6 +41,7 @@ interface DomainErrorAnswer {
         | WorkerErrorCode
         | LibraryErrorCode
         | ProjectErrorCode
+        | RepositoryErrorCode
         | PipelineErrorCode
         | TicketErrorCode
         | InboxErrorCode
@@ -150,13 +152,36 @@ export const DOMAIN_ERROR_ANSWERS = {
     },
     // Another project of the workspace has the key.
     ProjectKeyTaken: { status: HttpStatus.CONFLICT, code: ProjectErrorCode.enum.ProjectKeyTaken },
-    // A project on a worker the workspace does not have (never had, or it was deleted).
+    // A repository location on a worker the workspace does not have.
     UnknownWorker: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
-        code: ProjectErrorCode.enum.UnknownWorker,
+        code: RepositoryErrorCode.enum.UnknownWorker,
     },
-    // A save that removes a repository blocks of the pipeline use; the body lists the blocks.
-    RepositoryInUse: { status: HttpStatus.CONFLICT, code: ProjectErrorCode.enum.RepositoryInUse },
+    // A project's default repository the workspace does not have.
+    UnknownRepository: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: ProjectErrorCode.enum.UnknownRepository,
+    },
+    // A ticket's repository the workspace does not have.
+    UnknownTicketRepository: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TicketErrorCode.enum.UnknownRepository,
+    },
+    // A repository the workspace does not have, or a caller who is not its member.
+    RepositoryNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: RepositoryErrorCode.enum.RepositoryNotFound,
+    },
+    // Another repository of the workspace has the key.
+    RepositoryKeyTaken: {
+        status: HttpStatus.CONFLICT,
+        code: RepositoryErrorCode.enum.RepositoryKeyTaken,
+    },
+    // A delete, or a key rename, of a repository that is used; the body lists the uses.
+    RepositoryInUse: {
+        status: HttpStatus.CONFLICT,
+        code: RepositoryErrorCode.enum.RepositoryInUse,
+    },
     // A Member asked to save a pipeline: only an Owner or an Admin may.
     NotAllowedToEditPipeline: {
         status: HttpStatus.FORBIDDEN,
@@ -179,10 +204,10 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: TicketErrorCode.enum.PipelineNotReady,
     },
-    // A ticket of a project without a worker.
-    ProjectNeedsWorker: {
+    // A test run that needs a repository without a folder on the worker it picked.
+    RepositoryNotOnWorker: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
-        code: TicketErrorCode.enum.ProjectNeedsWorker,
+        code: TestRunErrorCode.enum.RepositoryNotOnWorker,
     },
     // A retry of a ticket that is not stuck.
     TicketNotStuck: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketNotStuck },

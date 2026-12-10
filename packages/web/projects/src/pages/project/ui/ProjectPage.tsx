@@ -1,14 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import type { Project, WorkerSummary } from '@landed/contracts';
-import {
-    Alert,
-    AlertDescription,
-    Badge,
-    Button,
-    SettingsSection,
-    SettingsSectionFooter,
-} from '@landed/design-system';
+import type { Project, Repository } from '@landed/contracts';
+import { Button, SettingsSection, SettingsSectionFooter } from '@landed/design-system';
 import {
     ApiError,
     COMMON_NAMESPACE,
@@ -18,22 +11,17 @@ import {
     useDocumentTitle,
     usePageBreadcrumb,
 } from '@landed/web-shell';
-import { workerQueries } from '@landed/web-workers';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectTile, projectQueries } from '../../../entities/project';
+import { RepoChips, repositoriesOf, repositoryQueries } from '../../../entities/repository';
 import { DeleteProjectButton } from '../../../features/delete-project';
 import { ProjectSettingsForm } from '../../../features/edit-project';
 import { ProjectSection, projectPagePath } from '../../../shared/config/project-paths';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { useCanEditProjects } from '../../../shared/lib/useCanEditProjects';
-import { RepoChips } from '../../../shared/ui/RepoChips';
-import { WorkerDot } from '../../../shared/ui/WorkerDot';
 
 const NOT_FOUND = 404;
-
-/** How often the worker's status is read again while the page is open. */
-const WORKER_POLL_MS = 30_000;
 
 /** The project's pages, in the order of their links. */
 const SECTIONS: readonly ProjectSection[] = [
@@ -55,8 +43,8 @@ export interface ProjectPageProps {
 
 /**
  * `/projects/$projectId` and its `/pipeline` and `/settings`: the project's header — its tile,
- * the `h1` with its name and key, its repositories, its worker with that worker's status (or "Needs
- * a worker") and its main branch — then links to its pages, and the shown one: Tickets shows
+ * the `h1` with its name and key, its default repositories with their main branches (or "No
+ * repositories") — then links to its pages, and the shown one: Tickets shows
  * the `tickets` the app passes (the tickets package's list); Pipeline shows the `pipeline` the app passes (the pipeline
  * package's editor); Settings edits the project and deletes it (an Owner or an Admin). Under the breadcrumb "Projects / <name>". A project the workspace does
  * not have says so with a way back.
@@ -77,10 +65,7 @@ export function ProjectPage({
         ...projectQueries.detail(api, workspaceId, projectId),
         staleTime: Infinity,
     });
-    const workers = useQuery({
-        ...workerQueries.list(api, workspaceId),
-        refetchInterval: WORKER_POLL_MS,
-    });
+    const repositories = useQuery(repositoryQueries.list(api, workspaceId));
     const name = project.data?.name;
     const sectionLabel = t(`nav.${section}`);
     useDocumentTitle(
@@ -99,10 +84,13 @@ export function ProjectPage({
             : undefined,
     );
 
-    if (project.data && workers.data) {
+    if (project.data && repositories.data) {
         return (
             <div className="flex flex-col gap-6">
-                <ProjectHeader project={project.data} workers={workers.data.workers} />
+                <ProjectHeader
+                    project={project.data}
+                    repositories={repositories.data.repositories}
+                />
                 <SectionLinks projectId={projectId} />
                 {section === ProjectSection.Tickets && tickets}
                 {section === ProjectSection.Pipeline && pipeline}
@@ -111,7 +99,6 @@ export function ProjectPage({
                         key={`${project.data.id}:${loadCount}`}
                         workspaceId={workspaceId}
                         project={project.data}
-                        workers={workers.data.workers}
                         onReload={() => {
                             void project.refetch().then(() => setLoadCount((count) => count + 1));
                         }}
@@ -131,12 +118,12 @@ export function ProjectPage({
             </div>
         );
     }
-    if (project.isError || workers.isError) {
+    if (project.isError || repositories.isError) {
         return (
             <LoadFailed
                 onRetry={() => {
                     void project.refetch();
-                    void workers.refetch();
+                    void repositories.refetch();
                 }}
             />
         );
@@ -151,64 +138,33 @@ export function ProjectPage({
     );
 }
 
-/**
- * The tile, the name and key, and a line with the repositories (each with its main branch)
- * and the worker.
- */
+/** The tile, the name and key, and a line with the default repositories and their branches. */
 function ProjectHeader({
     project,
-    workers,
+    repositories,
 }: {
     readonly project: Project;
-    readonly workers: readonly WorkerSummary[];
+    readonly repositories: readonly Repository[];
 }) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
-    const worker = workers.find(({ id }) => id === project.workerId);
     return (
-        <div className="flex flex-col gap-4">
-            <div className="flex min-w-0 items-start gap-4">
-                <ProjectTile project={project} size="lg" />
-                <div className="flex min-w-0 flex-col gap-1.5">
-                    <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-h1 tracking-[-0.015em] [overflow-wrap:anywhere]">
-                        {project.name}
-                        <span className="rounded-[6px] border border-line-2 px-2 py-0.5 font-mono text-mono text-text-2">
-                            <span className="sr-only">{t('project.key')} </span>
-                            {project.key}
-                        </span>
-                    </h1>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-2">
-                        <RepoChips repositories={project.repositories} />
-                        {worker ? (
-                            <span className="flex items-center gap-2">
-                                <WorkerDot status={worker.status} />
-                                {worker.name}
-                                <span className="text-small text-muted-foreground">
-                                    {t(`workerStatus.${worker.status}`)}
-                                </span>
-                            </span>
-                        ) : (
-                            <Badge variant="warn" dot>
-                                {t('needsWorker')}
-                            </Badge>
-                        )}
-                    </div>
-                    {project.description && (
-                        <p className="max-w-[44rem] text-muted-foreground">{project.description}</p>
-                    )}
+        <div className="flex min-w-0 items-start gap-4">
+            <ProjectTile project={project} size="lg" />
+            <div className="flex min-w-0 flex-col gap-1.5">
+                <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-h1 tracking-[-0.015em] [overflow-wrap:anywhere]">
+                    {project.name}
+                    <span className="rounded-[6px] border border-line-2 px-2 py-0.5 font-mono text-mono text-text-2">
+                        <span className="sr-only">{t('project.key')} </span>
+                        {project.key}
+                    </span>
+                </h1>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-2">
+                    <RepoChips repositories={repositoriesOf(project.repositoryIds, repositories)} />
                 </div>
+                {project.description && (
+                    <p className="max-w-[44rem] text-muted-foreground">{project.description}</p>
+                )}
             </div>
-            {!worker && (
-                <Alert variant="warn">
-                    <AlertDescription className="flex flex-wrap items-center gap-3">
-                        <span className="min-w-0 flex-1">{t('project.needsWorker')}</span>
-                        <Button asChild variant="secondary" size="sm">
-                            <Link to={projectPagePath(project.id, ProjectSection.Settings)}>
-                                {t('project.openSettings')}
-                            </Link>
-                        </Button>
-                    </AlertDescription>
-                </Alert>
-            )}
         </div>
     );
 }
@@ -250,19 +206,15 @@ function SectionLink({ to, children }: { readonly to: string; readonly children:
 function SettingsSectionView({
     workspaceId,
     project,
-    workers,
     onReload,
 }: {
     readonly workspaceId: string;
     readonly project: Project;
-    readonly workers: readonly WorkerSummary[];
     readonly onReload: () => void;
 }) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const navigate = useNavigate();
     const canEdit = useCanEditProjects();
-    const api = useApiClient();
-    const uses = useQuery(projectQueries.repositoryUses(api, workspaceId, project.id));
     return (
         <div className="flex max-w-[48rem] flex-col gap-5">
             <div className="flex flex-col gap-1">
@@ -274,10 +226,8 @@ function SettingsSectionView({
             <ProjectSettingsForm
                 workspaceId={workspaceId}
                 project={project}
-                workers={workers}
                 canEdit={canEdit}
                 onReload={onReload}
-                repositoryUses={uses.data ?? []}
             />
             {canEdit && (
                 <SettingsSection

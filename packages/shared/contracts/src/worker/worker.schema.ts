@@ -58,6 +58,10 @@ export const WorkerSummary = z.object({
     lastSeenAt: z.iso.datetime().nullable(),
     /** From the last hello; null until the first. */
     host: WorkerHost.nullable(),
+    /** The names of the secrets it has (`landed secret set`), never their values. */
+    secretNames: z.array(z.string()).default([]),
+    /** Whether `gh` is installed and signed in to GitHub on it. */
+    githubCli: z.boolean().default(false),
     createdAt: z.iso.datetime(),
 });
 export type WorkerSummary = z.infer<typeof WorkerSummary>;
@@ -84,9 +88,45 @@ export const IssuedWorkerToken = z.object({
 });
 export type IssuedWorkerToken = z.infer<typeof IssuedWorkerToken>;
 
+/** How many secret names a worker reports, at most. */
+export const MAX_WORKER_SECRET_NAMES = 200;
+
+/**
+ * What a worker can do besides its repositories: the names of its secrets (never a value) and
+ * whether `gh` is signed in. Jobs that name no worker are claimed by the workers that have what
+ * they need.
+ */
+const SecretNameList = z
+    .array(
+        z
+            .string()
+            .max(100)
+            .regex(/^[A-Z][A-Z0-9_]*$/),
+    )
+    .max(MAX_WORKER_SECRET_NAMES);
+
+export const WorkerAbilities = z.object({
+    secretNames: SecretNameList,
+    githubCli: z.boolean(),
+});
+export type WorkerAbilities = z.infer<typeof WorkerAbilities>;
+
+/** Abilities as a worker tells them: each one only when it read it again. */
+const ToldAbilities = z.object({
+    secretNames: SecretNameList.optional(),
+    githubCli: z.boolean().optional(),
+});
+
 /** `POST /api/worker-api/hello`, sent by the worker with `Authorization: Bearer <token>`. */
-export const WorkerHello = z.object({ host: WorkerHost });
+export const WorkerHello = z.object({ host: WorkerHost }).extend(ToldAbilities.shape);
 export type WorkerHello = z.infer<typeof WorkerHello>;
+
+/**
+ * `POST /api/worker-api/heartbeat`: still connected; with its abilities when it read them again
+ * (a secret set or unset since).
+ */
+export const WorkerHeartbeat = ToldAbilities.default({});
+export type WorkerHeartbeat = z.infer<typeof WorkerHeartbeat>;
 
 /** The answer to a hello: who the worker is, for its log, and how often to beat. */
 export const WorkerHelloAnswer = z.object({

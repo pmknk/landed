@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { DEFAULT_MAIN_BRANCH, type Project, type WorkerSummary } from '@landed/contracts';
+import type { Project } from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -14,25 +13,15 @@ import {
     Field,
     Input,
 } from '@landed/design-system';
-import { isOnline, workerQueries } from '@landed/web-workers';
-import {
-    COMMON_NAMESPACE,
-    LoadFailed,
-    useAnnounce,
-    useApiClient,
-    WorkspacePath,
-} from '@landed/web-shell';
-import { FolderSearch } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
+import { useAnnounce, useApiClient } from '@landed/web-shell';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { projectQueries } from '../../../entities/project';
+import { RepositoryPicker } from '../../../entities/repository';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { apiFieldError, fieldErrorOf, useProjectForm } from '../../../shared/lib/project-form';
-import { RepositoriesField } from '../../../shared/ui/RepositoriesField';
-import { WorkerSelect } from '../../../shared/ui/WorkerSelect';
 import { useCreateProject } from '../api/create-project.mutation';
-import { folderName } from '../../../shared/lib/folder-name';
 import { suggestProjectKey } from '../model/suggest-key';
 
 /** The dialog's sections: a padded body, then the footer on a line. */
@@ -48,12 +37,10 @@ export interface NewProjectDialogProps {
 }
 
 /**
- * "New project": the worker (each with its status, an online one picked first), its
- * repositories on it (each a folder, a key suggested from the folder, a main branch, one of
- * them primary), then the name (the primary folder's name until it is typed) and the key
- * (suggested from the name until it is typed). A note says that the folders are checked on the
- * worker when tickets run. Without workers it says so and leads to the Workers page.
- * A key another project has, or a worker deleted meanwhile, is marked on its field.
+ * "New project": its name, its ticket prefix (suggested from the name until it is typed) and,
+ * optionally, its default repositories, picked from the workspace's or made here with "New
+ * repository" (the first one is primary). A project without repositories runs work without
+ * code. A prefix another project has, or a repository deleted meanwhile, is marked on its field.
  */
 export function NewProjectDialog({
     workspaceId,
@@ -76,7 +63,7 @@ export function NewProjectDialog({
                 </DialogHeader>
                 {/* Mounted only while open, so every opening starts afresh. */}
                 {open && (
-                    <NewProjectBody
+                    <NewProjectForm
                         workspaceId={workspaceId}
                         close={() => onOpenChange(false)}
                         onCreated={onCreated}
@@ -87,106 +74,28 @@ export function NewProjectDialog({
     );
 }
 
-function NewProjectBody({
-    workspaceId,
-    close,
-    onCreated,
-}: {
-    readonly workspaceId: string;
-    readonly close: () => void;
-    readonly onCreated: (project: Project) => void;
-}) {
-    const { t } = useTranslation(PROJECTS_NAMESPACE);
-    const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
-    const api = useApiClient();
-    const workers = useQuery(workerQueries.list(api, workspaceId));
-    const projects = useQuery(projectQueries.list(api, workspaceId));
-
-    if (workers.data) {
-        const list = workers.data.workers;
-        if (list.length === 0) {
-            return (
-                <>
-                    <div className={BODY}>
-                        <p className="rounded-ctl border border-dashed border-line-3 px-4 py-3.5 text-text-2">
-                            {t('newProject.noWorkers')}
-                        </p>
-                    </div>
-                    <DialogFooter className={FOOTER}>
-                        <Button type="button" variant="secondary" onClick={close}>
-                            {t('cancel')}
-                        </Button>
-                        <Button asChild>
-                            <Link to={WorkspacePath.Workers} onClick={close}>
-                                {t('newProject.goToWorkers')}
-                                <span aria-hidden="true" className="arr">
-                                    →
-                                </span>
-                            </Link>
-                        </Button>
-                    </DialogFooter>
-                </>
-            );
-        }
-        const takenKeys = new Set((projects.data?.projects ?? []).map(({ key }) => key));
-        return (
-            <NewProjectForm
-                workspaceId={workspaceId}
-                workers={list}
-                takenKeys={takenKeys}
-                close={close}
-                onCreated={onCreated}
-            />
-        );
-    }
-    if (workers.isError) {
-        return (
-            <div className={BODY}>
-                <LoadFailed onRetry={() => void workers.refetch()} />
-            </div>
-        );
-    }
-    return (
-        <div aria-busy="true" className={BODY}>
-            <p className="sr-only">{tCommon('pending')}</p>
-            <span aria-hidden="true" className="m-skel h-9 w-full rounded-ctl" />
-            <span aria-hidden="true" className="m-skel h-9 w-full rounded-ctl" />
-        </div>
-    );
-}
-
 function NewProjectForm({
     workspaceId,
-    workers,
-    takenKeys,
     close,
     onCreated,
 }: {
     readonly workspaceId: string;
-    readonly workers: readonly WorkerSummary[];
-    readonly takenKeys: ReadonlySet<string>;
     readonly close: () => void;
     readonly onCreated: (project: Project) => void;
 }) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const announce = useAnnounce();
+    const api = useApiClient();
+    const projects = useQuery(projectQueries.list(api, workspaceId));
+    const takenKeys = new Set((projects.data?.projects ?? []).map(({ key }) => key));
     const create = useCreateProject(workspaceId);
     const [failed, setFailed] = useState(false);
-    // Whether the person typed the name or the key: until then each follows what it is from.
-    const nameTyped = useRef(false);
+    const hintId = useId();
+    // Whether the person typed the key: until then it follows the name.
     const keyTyped = useRef(false);
-    const form = useProjectForm({
-        name: '',
-        key: '',
-        workerId: (workers.find(isOnline) ?? workers[0])?.id ?? '',
-        repositories: [
-            { key: '', name: '', folder: '', mainBranch: DEFAULT_MAIN_BRANCH, primary: true },
-        ],
-        description: '',
-    });
+    const form = useProjectForm({ name: '', key: '', repositoryIds: [], description: '' });
     const { errors } = form.formState;
     const key = form.watch('key');
-    const workerId = form.watch('workerId');
 
     function followName(name: string): void {
         if (keyTyped.current) return;
@@ -225,45 +134,6 @@ function NewProjectForm({
                         </AlertDescription>
                     </Alert>
                 )}
-                <Controller
-                    control={form.control}
-                    name="workerId"
-                    render={({ field }) => (
-                        <Field
-                            label={t('newProject.worker')}
-                            error={fieldErrorOf(errors, 'workerId')}
-                        >
-                            <WorkerSelect
-                                workers={workers}
-                                value={field.value}
-                                onValueChange={field.onChange}
-                                onBlur={field.onBlur}
-                                ref={field.ref}
-                            />
-                        </Field>
-                    )}
-                />
-                <fieldset className="flex min-w-0 flex-col gap-2">
-                    <legend className="mb-1.5 text-label text-foreground">
-                        {t('newProject.repositories')}
-                    </legend>
-                    <p className="text-small text-muted-foreground">
-                        {t('newProject.repositoriesHint')}
-                    </p>
-                    <RepositoriesField
-                        form={form}
-                        workspaceId={workspaceId}
-                        worker={workers.find(({ id }) => id === workerId)}
-                        canEdit
-                        onChange={() => setFailed(false)}
-                        onPrimaryFolder={(folder) => {
-                            if (nameTyped.current) return;
-                            const name = folderName(folder);
-                            form.setValue('name', name);
-                            followName(name);
-                        }}
-                    />
-                </fieldset>
                 <Field label={t('newProject.name')} error={fieldErrorOf(errors, 'name')}>
                     <Input
                         type="text"
@@ -271,7 +141,6 @@ function NewProjectForm({
                         {...form.register('name', {
                             onChange: (event: { target: { value: string } }) => {
                                 setFailed(false);
-                                nameTyped.current = true;
                                 followName(event.target.value);
                             },
                         })}
@@ -299,14 +168,35 @@ function NewProjectForm({
                         })}
                     />
                 </Field>
-                <p className="flex gap-2.5 rounded-ctl bg-muted-bg px-3.5 py-3 text-small text-text-2">
-                    <FolderSearch
-                        aria-hidden="true"
-                        className="mt-px size-4 flex-none text-link"
-                        strokeWidth={2}
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="mb-1.5 text-label text-foreground">
+                        {t('newProject.repositories')}
+                    </legend>
+                    <p id={hintId} className="text-small text-muted-foreground">
+                        {t('newProject.repositoriesHint')}
+                    </p>
+                    <Controller
+                        control={form.control}
+                        name="repositoryIds"
+                        render={({ field }) => (
+                            <RepositoryPicker
+                                workspaceId={workspaceId}
+                                value={field.value ?? []}
+                                onChange={(ids) => {
+                                    setFailed(false);
+                                    field.onChange(ids);
+                                }}
+                                canEdit
+                                describedBy={hintId}
+                            />
+                        )}
                     />
-                    {t('newProject.checkLater')}
-                </p>
+                    {fieldErrorOf(errors, 'repositoryIds') && (
+                        <p role="alert" className="text-small text-err-text">
+                            {fieldErrorOf(errors, 'repositoryIds')}
+                        </p>
+                    )}
+                </fieldset>
             </div>
             <DialogFooter className={FOOTER}>
                 <Button type="button" variant="secondary" onClick={close}>

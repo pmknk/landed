@@ -44,6 +44,7 @@ export class StartChildRun {
         const block = payload.agent?.tools.find(({ block }) => block.id === child.blockId)?.block;
         if (block === undefined || block.kind !== 'subpipeline') throw new ChildRunNotFound();
         const id = this.deps.ids.next();
+        const reposOfPayload = (payload.project?.repositories ?? []).map(({ key }) => key);
         await this.deps.transaction.runLocked(`ticket:${id}`, async (scope) => {
             const parent = await scope.tickets.get(job.workspaceId, job.ticketId);
             const library = parent?.library ?? (await this.libraryOfTest(scope, job.ticketId));
@@ -71,7 +72,18 @@ export class StartChildRun {
                 createdBy: parent?.createdBy ?? job.ticketId,
                 createdByName: parent?.createdByName ?? 'Test run',
                 workerId: job.workerId,
-                repositories: payload.project?.repositories ?? [],
+                repositories:
+                    parent?.repositories ??
+                    (payload.project?.repositories ?? []).map(
+                        ({ key, name, mainBranch, remoteUrl }) => ({
+                            key,
+                            name,
+                            mainBranch,
+                            remoteUrl,
+                        }),
+                    ),
+                defaultRepos: parent?.defaultRepos ?? reposOfPayload,
+                repos: parent?.repos ?? reposOfPayload,
                 pipelineVersion: 0,
                 graph,
                 library: libraryUsedBy(graph, {

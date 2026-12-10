@@ -1,4 +1,14 @@
-import { index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+    boolean,
+    index,
+    jsonb,
+    pgTable,
+    text,
+    timestamp,
+    uniqueIndex,
+    uuid,
+} from 'drizzle-orm/pg-core';
 
 // The worker context's tables only. No foreign key to workspace's workspaces: a context never
 // reads another's tables, so a worker's workspace is trusted as given. Every instant is stored
@@ -22,6 +32,12 @@ export const workers = pgTable(
         hostname: text('hostname'),
         os: text('os'),
         version: text('version'),
+        /** The names of its secrets as it last told (never a value), `["JIRA_TOKEN"]`. */
+        secretNames: jsonb('secret_names')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        /** Whether `gh` was signed in to GitHub on it, as it last told. */
+        githubCli: boolean('github_cli').notNull().default(false),
     },
     (table) => [
         uniqueIndex('workers_token_hash_unique').on(table.tokenHash),

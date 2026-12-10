@@ -105,7 +105,7 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         /** The agent as the editor holds it (a draft runs as it is). */
         agent: AgentSettings,
         task: TestTask,
-        /** In a project: the repositories it works in, by key; null for all of them. */
+        /** In a project: the repositories it works in, by key; null for the project's defaults. */
         repositories: AgentRepositories.nullable().default(null),
     }),
     z.object({
@@ -175,6 +175,8 @@ export const PickedFolder = z.object({
      * when there, else the current branch. Null outside a repository.
      */
     mainBranch: z.string().nullable(),
+    /** Its `origin` remote's URL without any user or password in it; null without one. */
+    remoteUrl: z.string().nullable().default(null),
 });
 export type PickedFolder = z.infer<typeof PickedFolder>;
 
@@ -225,5 +227,10 @@ export type TestRun = z.infer<typeof TestRun>;
  * (404); `WorkerNotFound` (404) for a worker of another workspace; `WorkerOffline` (422) for a
  * worker that is not online; `ProjectNotFound` (404).
  */
-export const TestRunErrorCode = z.enum(['TestRunNotFound', 'WorkerOffline']);
+export const TestRunErrorCode = z.enum([
+    'TestRunNotFound',
+    'WorkerOffline',
+    /** A repository the test needs has no folder on the worker picked (422). */
+    'RepositoryNotOnWorker',
+]);
 export type TestRunErrorCode = z.infer<typeof TestRunErrorCode>;

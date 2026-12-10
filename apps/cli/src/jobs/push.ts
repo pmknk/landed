@@ -18,7 +18,7 @@ import {
     type GitHubRepo,
 } from './github';
 import type { JobContext, JobOutcome } from './job-context';
-import { git, succeeds, unknownRepositoryMessage, type RepoWorktree } from './workspace';
+import { git, succeeds, type RepoWorktree } from './workspace';
 
 // "Push & PR": the only place Landed pushes. Per repository it commits what is uncommitted on
 // the ticket's branch, pushes that branch alone — `git push <remote>
@@ -55,9 +55,10 @@ async function reposToPush(
             (key) => !repos.some(({ repository }) => repository.key === key),
         );
         if (unknown.length > 0) {
+            const named = unknown.map((key) => `"${key}"`).join(', ');
             throw new PushFailure(
                 unknown[0] ?? '',
-                unknownRepositoryMessage(context.workspace, unknown),
+                `The block names ${unknown.length === 1 ? 'the repository' : 'the repositories'} ${named}, which the ticket has no worktree of.`,
             );
         }
         return repos.filter(({ repository }) => spec.repositoryKeys.includes(repository.key));
@@ -306,6 +307,7 @@ export async function runPushJob(context: JobContext, job: WorkerJob): Promise<J
                 remote: spec.remote,
                 url: pr === null || pr.url === '' ? null : pr.url,
                 number: pr?.number ?? null,
+                github: github === null ? null : { owner: github.owner, name: github.name },
             });
         }
         return finish(PUSH_PUSHED_KEY, {

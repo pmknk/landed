@@ -31,6 +31,7 @@ import {
     useUpdateBlock,
     type SubPipelineEditorSlotProps,
 } from '@landed/web-library';
+import { repositoryQueries } from '@landed/web-projects';
 import { ApiError, LoadFailed, useAnnounce, useApiClient } from '@landed/web-shell';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Bot, Clock, KeyRound, Plus, Workflow, X } from 'lucide-react';
@@ -39,6 +40,7 @@ import { useTranslation } from 'react-i18next';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { fieldNameOf, keyOf, uniqueKey } from '../model/editor-state';
 import { MapEditor } from './PipelineEditor';
+import type { MapRepository } from './RepositoryFields';
 import { TEXTAREA } from './text-styles';
 
 const UNPROCESSABLE = 422;
@@ -55,14 +57,31 @@ export type SubPipelineEditorProps = SubPipelineEditorSlotProps;
 export function SubPipelineEditor(props: SubPipelineEditorProps) {
     const api = useApiClient();
     const blocks = useQuery(blockQueries.list(api, props.workspaceId));
-    if (blocks.data) {
+    const repositories = useQuery(repositoryQueries.list(api, props.workspaceId));
+    if (blocks.data && repositories.data) {
         return (
             <ReactFlowProvider>
-                <LoadedSubPipeline {...props} blocks={blocks.data.blocks} />
+                <LoadedSubPipeline
+                    {...props}
+                    blocks={blocks.data.blocks}
+                    repositories={repositories.data.repositories.map(({ key, name }) => ({
+                        key,
+                        name,
+                    }))}
+                />
             </ReactFlowProvider>
         );
     }
-    if (blocks.isError) return <LoadFailed onRetry={() => void blocks.refetch()} />;
+    if (blocks.isError || repositories.isError) {
+        return (
+            <LoadFailed
+                onRetry={() => {
+                    void blocks.refetch();
+                    void repositories.refetch();
+                }}
+            />
+        );
+    }
     return <div aria-busy="true" className="m-skel h-[36rem] w-full rounded-panel" />;
 }
 
@@ -109,7 +128,11 @@ function LoadedSubPipeline({
     headerActions,
     onCancel,
     onReload,
-}: SubPipelineEditorProps & { readonly blocks: readonly Block[] }) {
+    repositories,
+}: SubPipelineEditorProps & {
+    readonly blocks: readonly Block[];
+    readonly repositories: readonly MapRepository[];
+}) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const announce = useAnnounce();
     const update = useUpdateBlock(workspaceId, block.id);
@@ -179,6 +202,7 @@ function LoadedSubPipeline({
                 version={saved.version}
                 agents={agents}
                 blocks={blocks}
+                repositories={repositories}
                 readOnly={!canEdit}
                 writeHelp={{ workspaceId }}
                 onReload={onReload}

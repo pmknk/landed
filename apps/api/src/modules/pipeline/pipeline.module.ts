@@ -9,6 +9,7 @@ import {
     GetWaitHookSecret,
     GetPipeline,
     LibraryCatalogAcl,
+    ListPipelineRepositoryUses,
     ListPipelineUses,
     PIPELINE_LIBRARY,
     PIPELINE_PROJECTS,
@@ -27,7 +28,7 @@ import {
     type WaitHookSecrets,
     type Workspaces,
 } from '@landed/pipeline';
-import { GetProject, ListProjects } from '@landed/project';
+import { GetProject, ListProjects, ListRepositories } from '@landed/project';
 import { ListMembershipsOfUser } from '@landed/workspace';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middleware';
@@ -59,8 +60,9 @@ import { PipelineUsesController } from './http/pipeline-uses.controller';
         },
         {
             provide: PIPELINE_PROJECTS,
-            inject: [GetProject, ListProjects],
-            useFactory: (get: GetProject, list: ListProjects) => new ProjectDirectoryAcl(get, list),
+            inject: [GetProject, ListProjects, ListRepositories],
+            useFactory: (get: GetProject, list: ListProjects, repositories: ListRepositories) =>
+                new ProjectDirectoryAcl(get, list, repositories),
         },
         {
             provide: PIPELINE_LIBRARY,
@@ -79,6 +81,12 @@ import { PipelineUsesController } from './http/pipeline-uses.controller';
             inject: [PIPELINE_REPOSITORY, PIPELINE_PROJECTS],
             useFactory: (pipelines: PipelineRepository, projects: Projects) =>
                 new ListPipelineUses({ pipelines, projects }),
+        },
+        {
+            provide: ListPipelineRepositoryUses,
+            inject: [PIPELINE_REPOSITORY, PIPELINE_PROJECTS],
+            useFactory: (pipelines: PipelineRepository, projects: Projects) =>
+                new ListPipelineRepositoryUses({ pipelines, projects }),
         },
         {
             provide: SavePipeline,
@@ -128,7 +136,7 @@ import { PipelineUsesController } from './http/pipeline-uses.controller';
     ],
     // The run context reads a project's pipeline when a ticket starts, and a Wait block's
     // webhook secret when a call comes in.
-    exports: [GetPipeline, GetWaitHookSecret],
+    exports: [GetPipeline, GetWaitHookSecret, ListPipelineRepositoryUses],
 })
 export class PipelineModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

@@ -51,8 +51,13 @@ function cwdOf(context: JobContext, target: WaitTarget): string {
     return repo?.worktree ?? context.workspace.cwd;
 }
 
-/** The GitHub repository of a target's remote, or null when it is not on GitHub. */
+/**
+ * The GitHub repository of a target: as recorded when it was pushed, else read from its
+ * remote in the worktree; null when it is not on GitHub. A recorded one needs no worktree, so
+ * any worker with `gh` or the token secret can look.
+ */
 async function gitHubOf(context: JobContext, target: WaitTarget): Promise<GitHubRepo | null> {
+    if (target.github !== null) return target.github;
     const url = await git(cwdOf(context, target), ['remote', 'get-url', target.remote]).catch(
         () => '',
     );

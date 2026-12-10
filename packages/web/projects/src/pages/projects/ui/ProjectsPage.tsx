@@ -1,29 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type { Project, WorkerSummary } from '@landed/contracts';
-import { Badge, Button } from '@landed/design-system';
+import type { Project, Repository } from '@landed/contracts';
 import { useShownWorkspace } from '@landed/web-onboarding';
-import {
-    COMMON_NAMESPACE,
-    LoadFailed,
-    WorkspacePath,
-    useApiClient,
-    useDocumentTitle,
-} from '@landed/web-shell';
-import { workerQueries } from '@landed/web-workers';
+import { COMMON_NAMESPACE, LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectTile, projectQueries } from '../../../entities/project';
+import { RepoChips, repositoriesOf, repositoryQueries } from '../../../entities/repository';
 import { NewProjectButton, NewProjectButtonLook } from '../../../features/create-project';
 import { ProjectSection, projectPagePath } from '../../../shared/config/project-paths';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { useCanEditProjects } from '../../../shared/lib/useCanEditProjects';
 import { ProjectsDrawing } from '../../../shared/ui/ProjectsDrawing';
-import { RepoChips } from '../../../shared/ui/RepoChips';
-import { WorkerDot } from '../../../shared/ui/WorkerDot';
-
-/** How often the workers' statuses are read again while the page is open. */
-const WORKER_POLL_MS = 30_000;
 
 export interface ProjectsPageProps {
     /** The shown workspace's id. */
@@ -32,10 +20,9 @@ export interface ProjectsPageProps {
 
 /**
  * `/projects`: the `h1` "Projects", what a project is and "New project" (for an Owner or an
- * Admin), then a card per project — its tile, name (the link to it) and folder, its worker with
- * its status (or "Needs a worker"), its key and description — and a dashed "New project" card.
- * Without projects, what a project is, and "New project", or "Go to Workers" while the
- * workspace has no worker. Titled "Projects – Landed".
+ * Admin), then a card per project — its tile, name (the link to it), its default repositories,
+ * its key and description — and a dashed "New project" card. Without projects, what a project
+ * is, and "New project". Titled "Projects – Landed".
  */
 export function ProjectsPage({ workspaceId }: ProjectsPageProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
@@ -46,45 +33,22 @@ export function ProjectsPage({ workspaceId }: ProjectsPageProps) {
     const canEdit = useCanEditProjects();
     const reasonId = useId();
     const projects = useQuery(projectQueries.list(api, workspaceId));
-    const workers = useQuery({
-        ...workerQueries.list(api, workspaceId),
-        refetchInterval: WORKER_POLL_MS,
-    });
+    const repositories = useQuery(repositoryQueries.list(api, workspaceId));
     const list = projects.data?.projects;
-    const workerList = workers.data?.workers;
+    const repositoryList = repositories.data?.repositories;
     const disabledReasonId = canEdit ? undefined : reasonId;
 
     let content;
-    if (list && list.length === 0 && workerList) {
-        const noWorkers = workerList.length === 0;
+    if (list && list.length === 0) {
         content = (
             <section className="flex flex-col items-center gap-3.5 rounded-panel border border-dashed border-line-3 px-6 py-16 text-center">
                 <ProjectsDrawing />
                 <h2 className="mt-2 text-h2">{t('projects.empty.heading')}</h2>
                 <p className="max-w-110 text-muted-foreground">{t('projects.empty.text')}</p>
-                {noWorkers ? (
-                    <>
-                        <p className="max-w-110 text-muted-foreground">
-                            {t('projects.empty.noWorkers')}
-                        </p>
-                        <Button asChild size="lg" variant="secondary" className="font-medium">
-                            <Link to={WorkspacePath.Workers}>
-                                {t('projects.empty.workers')}
-                                <span aria-hidden="true" className="arr">
-                                    →
-                                </span>
-                            </Link>
-                        </Button>
-                    </>
-                ) : (
-                    <NewProjectButton
-                        workspaceId={workspaceId}
-                        disabledReasonId={disabledReasonId}
-                    />
-                )}
+                <NewProjectButton workspaceId={workspaceId} disabledReasonId={disabledReasonId} />
             </section>
         );
-    } else if (list && workerList) {
+    } else if (list) {
         content = (
             <ul
                 aria-label={t('projects.listLabel', { workspace: workspace.name })}
@@ -92,7 +56,7 @@ export function ProjectsPage({ workspaceId }: ProjectsPageProps) {
             >
                 {list.map((project) => (
                     <li key={project.id} className="flex">
-                        <ProjectCard project={project} workers={workerList} />
+                        <ProjectCard project={project} repositories={repositoryList} />
                     </li>
                 ))}
                 {canEdit && (
@@ -105,15 +69,8 @@ export function ProjectsPage({ workspaceId }: ProjectsPageProps) {
                 )}
             </ul>
         );
-    } else if (projects.isError || workers.isError) {
-        content = (
-            <LoadFailed
-                onRetry={() => {
-                    void projects.refetch();
-                    void workers.refetch();
-                }}
-            />
-        );
+    } else if (projects.isError) {
+        content = <LoadFailed onRetry={() => void projects.refetch()} />;
     } else {
         content = (
             <div
@@ -152,18 +109,17 @@ export function ProjectsPage({ workspaceId }: ProjectsPageProps) {
 }
 
 /**
- * One project as a card: its tile, its name (the link, stretched over the card) and folder;
- * its worker and that worker's status, or "Needs a worker"; its key; its description.
+ * One project as a card: its tile, its name (the link, stretched over the card) and its default
+ * repositories; its key; its description.
  */
 function ProjectCard({
     project,
-    workers,
+    repositories,
 }: {
     readonly project: Project;
-    readonly workers: readonly WorkerSummary[];
+    readonly repositories: readonly Repository[] | undefined;
 }) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
-    const worker = workers.find(({ id }) => id === project.workerId);
     return (
         <article className="relative flex min-w-0 flex-1 flex-col gap-4 rounded-box border border-line bg-background p-5 transition-[border-color,box-shadow] duration-200 focus-within:shadow-focus hover:border-line-3">
             <div className="flex min-w-0 items-start gap-3.5">
@@ -177,28 +133,15 @@ function ProjectCard({
                             {project.name}
                         </Link>
                     </h2>
-                    <RepoChips repositories={project.repositories} compact />
+                    {repositories !== undefined && (
+                        <RepoChips
+                            repositories={repositoriesOf(project.repositoryIds, repositories)}
+                            compact
+                        />
+                    )}
                 </div>
             </div>
             <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-text-2">
-                <div className="flex min-w-0 items-center gap-2">
-                    <dt className="sr-only">{t('projects.worker')}</dt>
-                    <dd className="flex min-w-0 items-center gap-2">
-                        {worker ? (
-                            <>
-                                <WorkerDot status={worker.status} />
-                                <span className="truncate">{worker.name}</span>
-                                <span className="text-small text-muted-foreground">
-                                    {t(`workerStatus.${worker.status}`)}
-                                </span>
-                            </>
-                        ) : (
-                            <Badge variant="warn" dot>
-                                {t('needsWorker')}
-                            </Badge>
-                        )}
-                    </dd>
-                </div>
                 <div className="flex items-center gap-2">
                     <dt className="sr-only">{t('project.key')}</dt>
                     <dd>

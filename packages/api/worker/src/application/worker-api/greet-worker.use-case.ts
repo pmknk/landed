@@ -25,7 +25,7 @@ export class GreetWorker {
     }): Promise<WorkerHelloAnswer> {
         const worker = await this.deps.workers.get(input.worker.workspaceId, input.worker.workerId);
         if (worker === null) throw new InvalidWorkerToken();
-        worker.hello(input.hello.host, this.deps.clock);
+        worker.hello(input.hello.host, input.hello, this.deps.clock);
         await this.deps.workers.recordSeen(worker);
         const workspaceName = (await this.deps.workspaces.nameOf(worker.workspaceId)) ?? '';
         return {

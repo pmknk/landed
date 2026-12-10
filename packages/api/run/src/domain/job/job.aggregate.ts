@@ -5,6 +5,7 @@ import {
     MAX_JOB_LOG_LINE_LENGTH,
     MAX_JOB_STATUS_LINE_LENGTH,
     type JobAnswer,
+    type JobNeeds,
     type QuestionSuggestion,
     type WorkerJob,
 } from '@landed/contracts';
@@ -23,10 +24,16 @@ export interface JobProps {
     readonly id: string;
     readonly workspaceId: string;
     readonly ticketId: string;
-    readonly workerId: string;
+    /**
+     * The worker it is for (a test run's, a pinned ticket's job that needs a repository) or was
+     * claimed by; null while any worker that has what it `needs` may claim it.
+     */
+    readonly workerId: string | null;
     readonly runId: string;
-    /** What the worker gets when it claims the job. */
+    /** What the worker gets when it claims the job; its repositories' folders filled then. */
     readonly payload: WorkerJob;
+    /** What a worker needs to claim it. */
+    readonly needs: JobNeeds;
     readonly state: JobState;
     readonly statusLine: string | null;
     readonly log: string;
@@ -60,13 +67,15 @@ export class Job {
         id: string;
         workspaceId: string;
         ticketId: string;
-        workerId: string;
+        workerId: string | null;
         runId: string;
         payload: WorkerJob;
+        needs?: JobNeeds;
         now: Date;
     }): Job {
         return new Job({
             ...props,
+            needs: props.needs ?? { repos: [], secrets: [], github: null },
             state: JobState.enum.queued,
             statusLine: null,
             log: '',
@@ -94,8 +103,11 @@ export class Job {
     get ticketId(): string {
         return this.props.ticketId;
     }
-    get workerId(): string {
+    get workerId(): string | null {
         return this.props.workerId;
+    }
+    get needs(): JobNeeds {
+        return this.props.needs;
     }
     get runId(): string {
         return this.props.runId;
@@ -144,10 +156,15 @@ export class Job {
         return this.props.log.split('\n').slice(-count);
     }
 
-    /** A worker claimed it: it runs from now. */
-    claim(now: Date): void {
+    /**
+     * A worker claimed it: it runs from now, on that worker, with the payload as that worker
+     * gets it (its repositories' folders there).
+     */
+    claim(now: Date, workerId: string, payload: WorkerJob): void {
         this.props = {
             ...this.props,
+            workerId,
+            payload,
             state: JobState.enum.running,
             claimedAt: now,
             heartbeatAt: now,

@@ -116,5 +116,13 @@
             "too_small": "Give the worker a name.",
             "too_big": "Use at most 60 characters."
         }
+    },
+    "abilities": {
+        "repositories": "Repositories",
+        "noRepositories": "None yet. Add a location in Repositories.",
+        "secrets": "Secrets",
+        "noSecrets": "None",
+        "githubCli": "· GitHub CLI signed in",
+        "noGithubCli": "· No GitHub CLI"
     }
 }

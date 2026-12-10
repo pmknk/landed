@@ -492,14 +492,15 @@
         "usedInEmpty": "No pipeline or agent uses this block yet.",
         "noAgentUses": "No agent has it as a tool.",
         "secrets": "Secrets on workers",
-        "secretsText": "Set each one on every worker with <code>landed secret set</code>. Landed only keeps the names, never the values.",
-        "notChecked": "Not checked yet",
+        "secretsText": "Set each one on the workers that should run this block with <code>landed secret set</code>. Landed only keeps the names, never the values; a job that reads a secret goes to a worker that has it.",
         "noSecrets": "This block reads no secret.",
         "whoCanChange": "Who can change scripts",
         "whoCanChangeText": "A script runs on the worker with its user's rights. Only Owners and Admins can create or edit blocks.",
         "deleteTitle": "Delete {{name}}?",
         "deleteText": "Agents that call it as a tool stop using it. This can't be undone.",
-        "deleted": "{{name}} deleted"
+        "deleted": "{{name}} deleted",
+        "secretOnNoWorker": "On no worker yet",
+        "secretOnWorkers": "On {{names}}"
     },
     "errors": {
         "name": {
@@ -818,11 +819,14 @@
         },
         "startFailed": {
             "offline": "That worker is offline. Pick one that is online.",
-            "failed": "The test run could not start. Try again."
+            "failed": "The test run could not start. Try again.",
+            "notOnWorker": "A repository the test needs has no folder on that worker. Add a location in Repositories, or pick another worker."
         },
         "repositories": "Repositories",
-        "allRepositories": "All repositories",
-        "repositoriesText": "The agent starts in the primary repository, or the first one ticked, and can read and edit the others. Each gets a throwaway worktree on its own landed/test-… branch."
+        "allRepositories": "The project's repositories",
+        "repositoriesText": "The agent starts in the first one ticked and can read and edit the others. Each gets a throwaway worktree on its own landed/test-… branch.",
+        "notOnWorker": "{{key}} (no folder on this worker)",
+        "noRepositories": "This project has no repositories; the agent works in a temporary folder."
     },
     "skillPick": {
         "title": "Will an agent pick it?",

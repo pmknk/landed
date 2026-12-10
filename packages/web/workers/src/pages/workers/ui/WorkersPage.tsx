@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import type { WorkerSummary } from '@landed/contracts';
+import { Link } from '@tanstack/react-router';
+import type { Repository, WorkerSummary } from '@landed/contracts';
 import {
     Button,
     DropdownMenu,
@@ -14,8 +15,9 @@ import {
     useApiClient,
     useDocumentTitle,
     useFocusAfterRender,
+    WorkspacePath,
 } from '@landed/web-shell';
-import { Monitor, MoreHorizontal, Plus, ShieldCheck } from 'lucide-react';
+import { GitBranch, KeyRound, Monitor, MoreHorizontal, Plus, ShieldCheck } from 'lucide-react';
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -24,6 +26,7 @@ import {
     shownVersion,
     useNow,
     workerQueries,
+    workerRepositoriesQuery,
     WorkerStatusBadge,
 } from '../../../entities/worker';
 import { AddWorkerDialog } from '../../../features/add-worker';
@@ -63,10 +66,12 @@ export function WorkersPage({ workspaceId }: WorkersPageProps) {
     useDocumentTitle(t('title'));
     const listHeadingId = useId();
     const [adding, setAdding] = useState(false);
+    const api = useApiClient();
     const list = useQuery({
-        ...workerQueries.list(useApiClient(), workspaceId),
+        ...workerQueries.list(api, workspaceId),
         refetchInterval: REFRESH_INTERVAL_MS,
     });
+    const repositories = useQuery(workerRepositoriesQuery(api, workspaceId)).data?.repositories;
     const workers = list.data?.workers;
     const online = workers?.filter(isOnline).length ?? 0;
 
@@ -77,7 +82,11 @@ export function WorkersPage({ workspaceId }: WorkersPageProps) {
                 <ul aria-labelledby={listHeadingId} className="flex flex-col gap-3">
                     {workers.map((worker, index) => (
                         <li key={worker.id} className="m-rise" style={stagger(index)}>
-                            <WorkerCard workspaceId={workspaceId} worker={worker} />
+                            <WorkerCard
+                                workspaceId={workspaceId}
+                                worker={worker}
+                                repositories={repositories ?? []}
+                            />
                         </li>
                     ))}
                 </ul>
@@ -165,13 +174,16 @@ function NoWorkers({ onAdd }: { readonly onAdd: () => void }) {
 interface WorkerCardProps {
     readonly workspaceId: string;
     readonly worker: WorkerSummary;
+    /** The workspace's repositories, to show the ones cloned on this worker. */
+    readonly repositories: readonly Repository[];
 }
 
 /**
  * One worker: its machine icon with a status dot, its name and where it runs, its status, when
- * it was last seen, and its "⋯" menu (Replace token, Delete worker).
+ * it was last seen, and its "⋯" menu (Replace token, Delete worker); below, the repositories
+ * cloned on it (with their folders) and the names of the secrets it has.
  */
-function WorkerCard({ workspaceId, worker }: WorkerCardProps) {
+function WorkerCard({ workspaceId, worker, repositories }: WorkerCardProps) {
     const { t, i18n } = useTranslation(WORKERS_NAMESPACE);
     const now = useNow(REFRESH_INTERVAL_MS);
     const focusAfterRender = useFocusAfterRender();
@@ -237,6 +249,7 @@ function WorkerCard({ workspaceId, worker }: WorkerCardProps) {
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
+            <WorkerAbilities worker={worker} repositories={repositories} />
             <ReplaceWorkerTokenDialogs
                 workspaceId={workspaceId}
                 worker={worker}
@@ -254,6 +267,74 @@ function WorkerCard({ workspaceId, worker }: WorkerCardProps) {
                 }
             />
         </article>
+    );
+}
+
+/**
+ * What a worker can take: the repositories with a folder on it, each linking to its page with
+ * the folder, and the names of its secrets (never their values) and whether `gh` is signed in.
+ */
+function WorkerAbilities({ worker, repositories }: Omit<WorkerCardProps, 'workspaceId'>) {
+    const { t } = useTranslation(WORKERS_NAMESPACE);
+    const located = repositories.flatMap((repository) =>
+        repository.locations
+            .filter(({ workerId }) => workerId === worker.id)
+            .map(({ folder }) => ({ repository, folder })),
+    );
+    return (
+        <dl className="grid basis-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 border-t border-line pt-2.5 text-small">
+            <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <GitBranch aria-hidden="true" className="size-3.5" />
+                {t('abilities.repositories')}
+            </dt>
+            <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+                {located.length === 0 ? (
+                    <span className="text-muted-foreground">{t('abilities.noRepositories')}</span>
+                ) : (
+                    located.map(({ repository, folder }) => (
+                        <span
+                            key={repository.id}
+                            className="inline-flex min-w-0 items-baseline gap-1.5"
+                        >
+                            <Link
+                                to={`${WorkspacePath.Repositories}/$repoId`}
+                                params={{ repoId: repository.id }}
+                                className="font-mono text-mono-sm font-semibold text-link"
+                            >
+                                {repository.key}
+                            </Link>
+                            <span
+                                className="truncate font-mono text-[0.6875rem] text-muted-foreground"
+                                title={folder}
+                            >
+                                {folder}
+                            </span>
+                        </span>
+                    ))
+                )}
+            </dd>
+            <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <KeyRound aria-hidden="true" className="size-3.5" />
+                {t('abilities.secrets')}
+            </dt>
+            <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                {worker.secretNames.length === 0 ? (
+                    <span className="text-muted-foreground">{t('abilities.noSecrets')}</span>
+                ) : (
+                    worker.secretNames.map((name) => (
+                        <code
+                            key={name}
+                            className="rounded-[5px] bg-code-bg px-1.5 font-mono text-[0.6875rem] text-code-text"
+                        >
+                            {name}
+                        </code>
+                    ))
+                )}
+                <span className="text-muted-foreground">
+                    {worker.githubCli ? t('abilities.githubCli') : t('abilities.noGithubCli')}
+                </span>
+            </dd>
+        </dl>
     );
 }
 

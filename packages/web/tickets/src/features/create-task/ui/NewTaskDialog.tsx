@@ -24,7 +24,7 @@ import {
     SelectValue,
 } from '@landed/design-system';
 import { HelpMeWrite } from '@landed/web-library';
-import { projectQueries } from '@landed/web-projects';
+import { projectQueries, repositoriesOf, repositoryQueries } from '@landed/web-projects';
 import { ApiError, useAnnounce, useApiClient } from '@landed/web-shell';
 import { Play } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
@@ -86,6 +86,7 @@ function NewTaskForm({
     const create = useCreateTask(workspaceId);
     const projects = useQuery(projectQueries.list(api, workspaceId));
     const agents = useQuery(taskAgentsQuery(api, workspaceId));
+    const catalog = useQuery(repositoryQueries.list(api, workspaceId));
     const projectId = useId();
     const agentId = useId();
     const [projectValue, setProject] = useState<string | undefined>(undefined);
@@ -99,6 +100,7 @@ function NewTaskForm({
     const agentList = agents.data?.agents ?? [];
     const project = projectValue ?? projectList[0]?.id;
     const chosen = projectList.find(({ id }) => id === project);
+    const repos = repositoriesOf(chosen?.repositoryIds ?? [], catalog.data?.repositories);
     const agent = agentList.find(({ id }) => id === (agentValue ?? agentList[0]?.id));
     const taskError =
         submitted && task.trim() === ''
@@ -196,8 +198,8 @@ function NewTaskForm({
                         <HelpMeWrite
                             workspaceId={workspaceId}
                             projectId={chosen?.id ?? null}
-                            preferredWorkerId={chosen?.workerId ?? null}
-                            canReadCode={chosen !== undefined}
+                            preferredWorkerId={repos[0]?.locations[0]?.workerId ?? null}
+                            canReadCode={repos.length > 0}
                             field="taskText"
                             fieldLabel={t('newTask.task')}
                             getValue={() => task}
@@ -206,9 +208,7 @@ function NewTaskForm({
                                     { label: 'Project', value: chosen?.name ?? '' },
                                     {
                                         label: 'Repositories',
-                                        value: (chosen?.repositories ?? [])
-                                            .map(({ key }) => key)
-                                            .join(', '),
+                                        value: repos.map(({ key }) => key).join(', '),
                                     },
                                     { label: 'Agent', value: agent?.name ?? '' },
                                     { label: 'Agent description', value: agent?.description ?? '' },

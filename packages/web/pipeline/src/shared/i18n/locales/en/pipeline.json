@@ -307,25 +307,12 @@
         "removeBranch": "Remove the output {{name}}",
         "addBranch": "Add output",
         "otherText": "Other: when no expression holds.",
-        "repositories": {
-            "label": "Repositories",
-            "which": "Which repositories the agent works in",
-            "all": "All repositories",
-            "some": "Chosen repositories",
-            "chosen": "Repositories the agent works in",
-            "primary": "primary",
-            "text": "The agent starts in the primary repository, or the first one chosen, and can read and edit the others.",
-            "flowText": "Repository keys, separated by commas. Leave empty for all of the project's repositories. A key the ticket's project doesn't have fails the job.",
-            "unknown": "The project has no repository {{keys}}."
-        },
         "runIn": {
-            "label": "Run in repository",
-            "primary": "Primary repository",
-            "ticketFolder": "Ticket folder (all repositories)",
-            "other": "Another repository…",
-            "key": "Repository key",
-            "text": "Where the script runs. $LANDED_TICKET_DIR and $LANDED_REPO_<KEY> point at every repository.",
-            "flowText": "A flow runs in any project: a key the ticket's project doesn't have fails the job."
+            "label": "Run in",
+            "first": "Its first repository",
+            "scratch": "The scratch folder",
+            "ticketFolder": "Ticket folder (all its repositories)",
+            "text": "Where the script runs. $LANDED_TICKET_DIR and $LANDED_REPO_<KEY> point at its repositories."
         },
         "push": {
             "text": "Commits what is uncommitted, then pushes the ticket's branch landed/<KEY>-<n> and nothing else. It never force-pushes: if the remote branch has other commits, it fails.",
@@ -387,6 +374,30 @@
             "fieldName": "Field {{index}} name",
             "fieldPath": "Field {{index}} JSONPath",
             "removeField": "Remove field {{index}}"
+        },
+        "repos": {
+            "label": "Repositories",
+            "which": "Which repositories this step works in",
+            "source": {
+                "project": "Project defaults",
+                "specific": "Specific repositories",
+                "ticket": "From the ticket",
+                "data": "From data",
+                "none": "None"
+            },
+            "chosen": "Repositories this step works in",
+            "noRepositories": "The workspace has no repositories yet. Add them on the Repositories page.",
+            "ref": "Reference",
+            "refText": "An @ref to a list of repository keys, e.g. @Triage.repos. A key the workspace doesn't have fails the step.",
+            "unknown": "The workspace has no repository {{keys}}.",
+            "text": {
+                "project": "The running ticket's project's default repositories. It starts in the primary one and can read and edit the others.",
+                "projectScript": "The running ticket's project's primary repository.",
+                "specific": "It starts in the first one ticked and can read and edit the others.",
+                "ticket": "The repositories chosen on the ticket (@Ticket.repos).",
+                "data": "The repositories a block before it handed on.",
+                "none": "No code: it works in an empty scratch folder in the ticket's folder, and makes no branch."
+            }
         }
     },
     "usedIn": {

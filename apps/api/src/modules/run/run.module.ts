@@ -3,8 +3,8 @@ import { GetCurrentSession } from '@landed/identity';
 import type { Clock, IdGenerator } from '@landed/kernel';
 import { ListAgents, ListBlocks, ListSkills } from '@landed/library';
 import { GetPipeline, GetWaitHookSecret } from '@landed/pipeline';
-import { GetProject } from '@landed/project';
-import { GetWorkerStatus, ListWorkers } from '@landed/worker';
+import { GetProject, ListRepositories, ListWorkspaceRepositories } from '@landed/project';
+import { ListWorkers, ListWorkspaceWorkers } from '@landed/worker';
 import {
     ActOnInboxItem,
     ActOnTicket,
@@ -56,7 +56,10 @@ import {
     RUN_PEOPLE,
     RUN_PIPELINES,
     RUN_PROJECTS,
+    RUN_REPOSITORIES,
     RUN_TRANSACTION,
+    RepositoryDirectoryAcl,
+    type Repositories,
     SweepLostJobs,
     TICKET_REPOSITORY,
     type InboxRepository,
@@ -140,9 +143,14 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_WORKERS,
-            inject: [ListWorkers, GetWorkerStatus],
-            useFactory: (list: ListWorkers, status: GetWorkerStatus) =>
-                new WorkerStatusAcl(list, status),
+            inject: [ListWorkers, ListWorkspaceWorkers],
+            useFactory: (list: ListWorkers, listOfWorkspace: ListWorkspaceWorkers) =>
+                new WorkerStatusAcl(list, listOfWorkspace),
+        },
+        {
+            provide: RUN_REPOSITORIES,
+            inject: [ListWorkspaceRepositories],
+            useFactory: (list: ListWorkspaceRepositories) => new RepositoryDirectoryAcl(list),
         },
         {
             provide: RUN_WAIT_HOOKS,
@@ -151,8 +159,9 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_PROJECTS,
-            inject: [GetProject],
-            useFactory: (get: GetProject) => new ProjectDirectoryAcl(get),
+            inject: [GetProject, ListRepositories],
+            useFactory: (get: GetProject, list: ListRepositories) =>
+                new ProjectDirectoryAcl(get, list),
         },
         {
             provide: RUN_PIPELINES,
@@ -172,7 +181,14 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: CreateTicket,
-            inject: [...ENGINE, RUN_PROJECTS, RUN_PIPELINES, RUN_LIBRARY, RUN_PEOPLE],
+            inject: [
+                ...ENGINE,
+                RUN_PROJECTS,
+                RUN_PIPELINES,
+                RUN_LIBRARY,
+                RUN_PEOPLE,
+                RUN_REPOSITORIES,
+            ],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
@@ -181,6 +197,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 pipelines: Pipelines,
                 library: Library,
                 people: People,
+                repositories: Repositories,
             ) =>
                 new CreateTicket({
                     ...engineOf(transaction, clock, ids),
@@ -188,11 +205,12 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     pipelines,
                     library,
                     people,
+                    repositories,
                 }),
         },
         {
             provide: CreateTask,
-            inject: [...ENGINE, RUN_PROJECTS, RUN_LIBRARY, RUN_PEOPLE],
+            inject: [...ENGINE, RUN_PROJECTS, RUN_LIBRARY, RUN_PEOPLE, RUN_REPOSITORIES],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
@@ -200,17 +218,26 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 projects: Projects,
                 library: Library,
                 people: People,
+                repositories: Repositories,
             ) =>
                 new CreateTask({
                     ...engineOf(transaction, clock, ids),
                     projects,
                     library,
                     people,
+                    repositories,
                 }),
         },
         {
             provide: CreateTestRun,
-            inject: [...ENGINE, RUN_PROJECTS, RUN_LIBRARY, RUN_PEOPLE, RUN_WORKERS],
+            inject: [
+                ...ENGINE,
+                RUN_PROJECTS,
+                RUN_LIBRARY,
+                RUN_PEOPLE,
+                RUN_WORKERS,
+                RUN_REPOSITORIES,
+            ],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
@@ -219,7 +246,18 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 library: Library,
                 people: People,
                 workers: Workers,
-            ) => new CreateTestRun({ transaction, clock, ids, projects, library, people, workers }),
+                repositories: Repositories,
+            ) =>
+                new CreateTestRun({
+                    transaction,
+                    clock,
+                    ids,
+                    projects,
+                    library,
+                    people,
+                    workers,
+                    repositories,
+                }),
         },
         {
             provide: GetTestRun,
@@ -266,13 +304,22 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: GetTicket,
-            inject: [TICKET_REPOSITORY, JOB_REPOSITORY, INBOX_REPOSITORY, RUN_PROJECTS],
+            inject: [
+                TICKET_REPOSITORY,
+                JOB_REPOSITORY,
+                INBOX_REPOSITORY,
+                RUN_PROJECTS,
+                RUN_WORKERS,
+                RUN_REPOSITORIES,
+            ],
             useFactory: (
                 tickets: TicketRepository,
                 jobs: JobRepository,
                 inbox: InboxRepository,
                 projects: Projects,
-            ) => new GetTicket({ tickets, jobs, inbox, projects }),
+                workers: Workers,
+                repositories: Repositories,
+            ) => new GetTicket({ tickets, jobs, inbox, projects, workers, repositories }),
         },
         {
             provide: ActOnTicket,
@@ -294,7 +341,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: EditDraft,
-            inject: [...ENGINE, TICKET_REPOSITORY, RUN_PROJECTS, RUN_PEOPLE],
+            inject: [...ENGINE, TICKET_REPOSITORY, RUN_PROJECTS, RUN_PEOPLE, RUN_REPOSITORIES],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
@@ -302,12 +349,14 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 tickets: TicketRepository,
                 projects: Projects,
                 people: People,
+                repositories: Repositories,
             ) =>
                 new EditDraft({
                     ...engineOf(transaction, clock, ids),
                     tickets,
                     projects,
                     people,
+                    repositories,
                 }),
         },
         {
@@ -329,6 +378,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 RUN_PIPELINES,
                 RUN_LIBRARY,
                 RUN_PEOPLE,
+                RUN_REPOSITORIES,
             ],
             useFactory: (
                 transaction: RunTransaction,
@@ -339,6 +389,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 pipelines: Pipelines,
                 library: Library,
                 people: People,
+                repositories: Repositories,
             ) =>
                 new StartTicket({
                     ...engineOf(transaction, clock, ids),
@@ -347,6 +398,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     pipelines,
                     library,
                     people,
+                    repositories,
                 }),
         },
         {
@@ -387,24 +439,38 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 people: People,
             ) => new ActOnInboxItem({ ...engineOf(transaction, clock, ids), inbox, people }),
         },
-        ...[
-            ClaimJob,
-            HeartbeatJob,
-            ReportJobProgress,
-            AskQuestion,
-            FinishJob,
-            FailJob,
-            SweepLostJobs,
-        ].map((UseCase) => ({
-            provide: UseCase,
-            inject: [...ENGINE, JOB_REPOSITORY],
+        {
+            provide: ClaimJob,
+            inject: [...ENGINE, JOB_REPOSITORY, TICKET_REPOSITORY, RUN_REPOSITORIES, RUN_WORKERS],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
                 ids: IdGenerator,
                 jobs: JobRepository,
-            ) => new UseCase({ ...engineOf(transaction, clock, ids), jobs }),
-        })),
+                tickets: TicketRepository,
+                repositories: Repositories,
+                workers: Workers,
+            ) =>
+                new ClaimJob({
+                    ...engineOf(transaction, clock, ids),
+                    jobs,
+                    tickets,
+                    repositories,
+                    workers,
+                }),
+        },
+        ...[HeartbeatJob, ReportJobProgress, AskQuestion, FinishJob, FailJob, SweepLostJobs].map(
+            (UseCase) => ({
+                provide: UseCase,
+                inject: [...ENGINE, JOB_REPOSITORY],
+                useFactory: (
+                    transaction: RunTransaction,
+                    clock: Clock,
+                    ids: IdGenerator,
+                    jobs: JobRepository,
+                ) => new UseCase({ ...engineOf(transaction, clock, ids), jobs }),
+            }),
+        ),
         {
             provide: GetJobState,
             inject: [JOB_REPOSITORY],
@@ -412,14 +478,21 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: WakeWaitingTickets,
-            inject: [...ENGINE, TICKET_REPOSITORY, RUN_WORKERS],
+            inject: [...ENGINE, TICKET_REPOSITORY, RUN_WORKERS, RUN_REPOSITORIES],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
                 ids: IdGenerator,
                 tickets: TicketRepository,
                 workers: Workers,
-            ) => new WakeWaitingTickets({ ...engineOf(transaction, clock, ids), tickets, workers }),
+                repositories: Repositories,
+            ) =>
+                new WakeWaitingTickets({
+                    ...engineOf(transaction, clock, ids),
+                    tickets,
+                    workers,
+                    repositories,
+                }),
         },
         {
             provide: ReceiveWaitHook,

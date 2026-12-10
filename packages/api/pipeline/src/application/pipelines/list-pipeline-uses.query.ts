@@ -1,6 +1,7 @@
 import {
     PipelineNodeKind,
     PipelineUseKind,
+    repositoryUsesOf,
     type PipelineUse,
     type PipelineUseList,
 } from '@landed/contracts';
@@ -50,5 +51,38 @@ export class ListPipelineUses {
         return {
             uses: pipelines.filter(({ projectId }) => projectIds.has(projectId)).flatMap(usesOf),
         };
+    }
+}
+
+/** One block of a saved pipeline that names a repository, by key. */
+export interface PipelineRepositoryUse {
+    readonly projectId: string;
+    readonly repositoryKey: string;
+    readonly nodeId: string;
+    readonly nodeTitle: string;
+}
+
+/**
+ * Which blocks of the workspace's saved pipelines name which repositories, by key: what keeps
+ * a repository from being deleted or renamed. Only the pipelines of projects the workspace
+ * still has count.
+ */
+export class ListPipelineRepositoryUses {
+    constructor(private readonly deps: { pipelines: PipelineRepository; projects: Projects }) {}
+
+    async execute(input: {
+        userId: string;
+        workspaceId: string;
+    }): Promise<PipelineRepositoryUse[]> {
+        const projectIds = await this.deps.projects.idsOf(input.userId, input.workspaceId);
+        const pipelines = await this.deps.pipelines.listByWorkspace(input.workspaceId);
+        return pipelines
+            .filter(({ projectId }) => projectIds.has(projectId))
+            .flatMap((pipeline) =>
+                repositoryUsesOf(pipeline.graph).map((use) => ({
+                    projectId: pipeline.projectId,
+                    ...use,
+                })),
+            );
     }
 }

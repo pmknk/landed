@@ -8,6 +8,7 @@ import {
     type Block,
     type CreateTestRunInput,
     type JobProject,
+    type JobRepository,
     type TestRun as TestRunView,
     type WorkerJob,
     writeModelOf,
@@ -15,10 +16,11 @@ import {
 import { Job } from '../../domain/job/job.aggregate';
 import type { Library } from '../../domain/ports/library';
 import type { People } from '../../domain/ports/people';
-import type { Projects } from '../../domain/ports/projects';
+import type { Projects, RunProject } from '../../domain/ports/projects';
+import type { Repositories } from '../../domain/ports/repositories';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import type { Workers } from '../../domain/ports/workers';
-import { TestRunNotFound, WorkerOffline } from '../../domain/run.errors';
+import { RepositoryNotOnWorker, TestRunNotFound, WorkerOffline } from '../../domain/run.errors';
 import { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { memberOf } from '../access/run-access';
 import { testRunViewOf } from './test-run-view';
@@ -29,13 +31,29 @@ const TEST_TICKET_KEY = 'TEST';
 /** The branch an agent's test run works on, in a throwaway worktree. */
 export const testBranchOf = (testRunId: string): string => `landed/test-${testRunId.slice(0, 8)}`;
 
+/** The repositories a test needs, by key, the first one primary. */
+export function testRepoKeysOf(request: CreateTestRunInput, project: RunProject): string[] {
+    switch (request.kind) {
+        case TestRunKind.enum.agent:
+            return [...(request.repositories ?? project.defaultRepos)];
+        case TestRunKind.enum.block:
+            return request.block.kind === 'script' ? project.defaultRepos.slice(0, 1) : [];
+        case TestRunKind.enum.write:
+            return request.write.readCode ? project.defaultRepos.slice(0, 1) : [];
+        default:
+            return [];
+    }
+}
+
 /**
  * Any member runs a test on a worker of the workspace that is online: a block with inputs, an
  * agent with a task, a skill's pick test, an MCP server's tool list, or the worker's folder
  * dialog ("Choose folder"), or "Help me write" on a text field. It runs in a temporary
- * folder, or in a throwaway worktree of the project chosen (a help that reads the code: in the
- * project's primary repository folder, read only), and never on a ticket's branch. A worker
- * that is not online is refused with `WorkerOffline`.
+ * folder, or in throwaway worktrees of the repositories it needs in the project chosen (an
+ * agent: those picked, or the project's defaults; a script, and a help that reads the code: the
+ * project's primary one, read only for a help), and never on a ticket's branch. A worker that
+ * is not online is refused with `WorkerOffline`; one without a folder of a repository the test
+ * needs with `RepositoryNotOnWorker`.
  */
 export class CreateTestRun {
     constructor(
@@ -44,6 +62,7 @@ export class CreateTestRun {
             people: People;
             projects: Projects;
             workers: Workers;
+            repositories: Repositories;
             library: Library;
             clock: Clock;
             ids: IdGenerator;
@@ -70,20 +89,22 @@ export class CreateTestRun {
         const testRunId = this.deps.ids.next();
         const jobId = this.deps.ids.next();
         const now = this.deps.clock.now();
+        const repositories =
+            project === null
+                ? []
+                : await this.reposOn(
+                      input.workspaceId,
+                      request.workerId,
+                      testRepoKeysOf(request, project),
+                  );
         const payload = await this.payloadOf(input, request, {
             testRunId,
             jobId,
             now,
             project:
-                project === null ||
-                (request.kind === TestRunKind.enum.write && !request.write.readCode)
+                project === null || repositories.length === 0
                     ? null
-                    : {
-                          id: project.id,
-                          repositories: project.repositories.map((repository) => ({
-                              ...repository,
-                          })),
-                      },
+                    : { id: project.id, repositories },
         });
         const testRun = TestRun.queue({
             id: testRunId,
@@ -112,6 +133,29 @@ export class CreateTestRun {
         return testRunViewOf(testRun, job);
     }
 
+    /** The repositories by key with their folders on the worker, the first one primary. */
+    private async reposOn(
+        workspaceId: string,
+        workerId: string,
+        keys: readonly string[],
+    ): Promise<JobRepository[]> {
+        if (keys.length === 0) return [];
+        const all = await this.deps.repositories.list(workspaceId);
+        return keys.map((key, index) => {
+            const repository = all.find((one) => one.key === key);
+            const folder = repository?.locations.find((one) => one.workerId === workerId)?.folder;
+            if (repository === undefined || folder === undefined) throw new RepositoryNotOnWorker();
+            return {
+                key,
+                name: repository.name,
+                folder,
+                mainBranch: repository.mainBranch,
+                primary: index === 0,
+                remoteUrl: repository.remoteUrl,
+            };
+        });
+    }
+
     /**
      * The job the worker gets: a block, an agent, a skill's pick test, a tool list or a folder
      * dialog.
@@ -131,11 +175,12 @@ export class CreateTestRun {
                 description: request.kind === TestRunKind.enum.agent ? request.task : '',
             },
             project: at.project,
+            // The job is for the worker picked, with its folders filled in already.
+            needs: { repos: [], secrets: [], github: null },
             branch: testBranchOf(at.testRunId),
             attempt: 1,
             agent: null,
             block: null,
-            repositories: null,
             runIn: null,
             push: null,
             ciPoll: null,
@@ -186,7 +231,6 @@ export class CreateTestRun {
                     ...common,
                     kind: JobKind.enum.agent,
                     node: { id: 'test', title: request.agent.name },
-                    repositories: request.repositories === null ? null : [...request.repositories],
                     inputs: {},
                     agent: {
                         agent: {

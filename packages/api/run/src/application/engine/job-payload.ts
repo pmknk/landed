@@ -1,15 +1,112 @@
 import {
     agentNodeRules,
+    blockSecretsOf,
     blockToolNames,
+    hasRepoChanges,
     milestoneToolName,
+    nodeReposOf,
     JobKind,
     PipelineNodeKind,
+    TICKET_FOLDER,
+    type AgentNode,
     type Block,
     type CreateJobEffect,
+    type ExpressionValue,
     type JobCheck,
+    type JobNeeds,
+    type LibraryBlockNode,
     type WorkerJob,
 } from '@landed/contracts';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
+
+/** The job for the engine's effect, with what a worker needs to claim it; or why it cannot run. */
+export type JobBuild =
+    | { readonly kind: 'job'; readonly payload: WorkerJob; readonly needs: JobNeeds }
+    | { readonly kind: 'fail'; readonly error: string };
+
+/** The keys a block's data reference handed on: a list, or a text that holds one. */
+export function repoKeysOfValue(value: ExpressionValue | undefined): string[] | null {
+    if (value === undefined || value === null) return null;
+    if (Array.isArray(value)) {
+        return value.every((item) => typeof item === 'string')
+            ? value.map((item) => String(item).trim()).filter((key) => key !== '')
+            : null;
+    }
+    if (typeof value !== 'string') return null;
+    const text = value.trim();
+    if (text.startsWith('[')) {
+        try {
+            return repoKeysOfValue(JSON.parse(text) as ExpressionValue);
+        } catch {
+            return null;
+        }
+    }
+    return text.split(/[\s,]+/).filter((key) => key !== '');
+}
+
+/** The names of a list, quoted and joined: `"a", "b"`. */
+const quoted = (keys: readonly string[]): string => keys.map((key) => `"${key}"`).join(', ');
+
+/**
+ * The repositories an agent or a script block works in, by key, the one it starts in first:
+ * the project's defaults (a script: the primary one), the block's own, the ticket's, those an
+ * upstream block handed on, or none. A key the ticket's workspace did not have is an error.
+ */
+export function reposOfNode(
+    ticket: Ticket,
+    node: AgentNode | LibraryBlockNode,
+    effect: CreateJobEffect,
+): { keys: string[] } | { error: string } {
+    const choice = nodeReposOf(node);
+    let keys: string[];
+    switch (choice.source) {
+        case 'project':
+            keys =
+                node.kind === PipelineNodeKind.enum.agent
+                    ? [...ticket.defaultRepos]
+                    : ticket.defaultRepos.slice(0, 1);
+            break;
+        case 'specific':
+            keys = [...choice.keys];
+            break;
+        case 'ticket':
+            keys = [...ticket.repos];
+            break;
+        case 'none':
+            keys = [];
+            break;
+        case 'data': {
+            const fromData = repoKeysOfValue(effect.reposValue);
+            if (fromData === null) {
+                return {
+                    error: `${choice.ref} has no list of repository keys, so "${node.title}" does not know which repositories to work in.`,
+                };
+            }
+            keys = fromData;
+            break;
+        }
+    }
+    keys = [...new Set(keys)];
+    if (node.kind === PipelineNodeKind.enum.block) {
+        const runIn = node.repository;
+        if (runIn !== null && runIn !== TICKET_FOLDER && !keys.includes(runIn)) {
+            if (choice.source === 'project' && node.repos === null) keys = [runIn];
+            else {
+                return {
+                    error: `"${node.title}" runs in the repository "${runIn}", which is not one of its repositories (${keys.length === 0 ? 'none' : quoted(keys)}).`,
+                };
+            }
+        }
+    }
+    const known = new Set(ticket.repositories.map(({ key }) => key));
+    const unknown = keys.filter((key) => !known.has(key));
+    if (unknown.length > 0) {
+        return {
+            error: `"${node.title}" names ${unknown.length === 1 ? 'the repository' : 'the repositories'} ${quoted(unknown)}, which the workspace does not have${known.size === 0 ? '' : ` (it has ${[...known].join(', ')})`}.`,
+        };
+    }
+    return { keys };
+}
 
 /**
  * What the worker gets for a job the engine asked for: the ticket, the project's repositories
@@ -21,11 +118,11 @@ import type { Ticket } from '../../domain/ticket/ticket.aggregate';
  * secrets they read, never a value. Null when the block cannot run (its agent or block is
  * missing from the copy).
  */
-export function jobPayloadOf(
-    ticket: Ticket,
-    effect: CreateJobEffect,
-    jobId: string,
-): WorkerJob | null {
+export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: string): JobBuild {
+    const missing: JobBuild = {
+        kind: 'fail',
+        error: "The block's agent or library block is missing from this ticket.",
+    };
     const node = ticket.runGraph.nodes.find(({ id }) => id === effect.nodeId);
     const library = ticket.library;
     const blocksById = new Map(library.blocks.map((block) => [block.id, block]));
@@ -37,26 +134,26 @@ export function jobPayloadOf(
             title: ticket.title,
             description: ticket.description,
         },
-        // A child run of a test run in a temporary folder has no project.
+        // A child run of a test run in a temporary folder has no project. The repositories'
+        // folders are filled in when a worker claims the job.
         project:
-            ticket.repositories.length === 0
+            ticket.kind === 'child' && ticket.repositories.length === 0
                 ? null
-                : {
-                      id: ticket.projectId,
-                      repositories: ticket.repositories.map((repository) => ({ ...repository })),
-                  },
+                : { id: ticket.projectId, repositories: [] },
+        needs: { repos: [], secrets: [], github: null },
         branch: ticket.branch,
         attempt: effect.attempt,
         inputs: { ...effect.inputs },
         testRun: null,
-        repositories: null,
         runIn: null,
         push: null,
         ciPoll: null,
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
         const agent = library.agents.find(({ id }) => id === node.agentId);
-        if (agent === undefined) return null;
+        if (agent === undefined) return missing;
+        const repos = reposOfNode(ticket, node, effect);
+        if ('error' in repos) return { kind: 'fail', error: repos.error };
         const toolIds = [...new Set([...agent.tools, ...node.extraTools])];
         const tools = toolIds
             .map((id) => blocksById.get(id))
@@ -77,11 +174,17 @@ export function jobPayloadOf(
             const block = blocksById.get(check.blockId);
             return block === undefined ? [] : [{ check, block }];
         });
-        return {
+        const secrets = [
+            ...tools.flatMap(blockSecretsOf),
+            ...rules.flatMap(({ block }) => blockSecretsOf(block)),
+            ...checks.flatMap(({ block }) => (block === null ? [] : blockSecretsOf(block))),
+        ];
+        const needs = { repos: repos.keys, secrets: [...new Set(secrets)], github: null };
+        const payload: WorkerJob = {
             ...common,
+            needs,
             kind: JobKind.enum.agent,
             node: { id: node.id, title: node.title },
-            repositories: node.repositories === null ? null : [...node.repositories],
             agent: {
                 agent,
                 skills: library.skills.filter(({ id }) => agent.skillIds.includes(id)),
@@ -104,14 +207,24 @@ export function jobPayloadOf(
             },
             block: null,
         };
+        return { kind: 'job', payload, needs };
     }
     if (node?.kind === PipelineNodeKind.enum.push) {
         const text = (name: string) => {
             const value = effect.inputs[name];
             return typeof value === 'string' ? value : '';
         };
-        return {
+        const touched = ticket.run.repoChanges;
+        const keys =
+            node.repositories === 'picked'
+                ? [...node.repositoryKeys]
+                : node.repositories === 'all'
+                  ? touched.map(({ key }) => key)
+                  : touched.filter(hasRepoChanges).map(({ key }) => key);
+        const needs = { repos: [...new Set(keys)], secrets: [], github: node.tokenSecret };
+        const payload: WorkerJob = {
             ...common,
+            needs,
             inputs: {},
             kind: JobKind.enum.push,
             node: { id: node.id, title: node.title },
@@ -128,12 +241,18 @@ export function jobPayloadOf(
                 tokenSecret: node.tokenSecret,
             },
         };
+        return { kind: 'job', payload, needs };
     }
     if (node?.kind === PipelineNodeKind.enum.wait) {
         const targets = effect.waitTargets ?? [];
-        if (node.mode !== 'ci' || targets.length === 0) return null;
-        return {
+        if (node.mode !== 'ci' || targets.length === 0) return missing;
+        // A target whose GitHub repository was recorded at push time is polled from any
+        // worker; one without (pushed before Landed recorded it) needs its worktree.
+        const local = targets.filter(({ github }) => github === null).map(({ repo }) => repo);
+        const needs = { repos: [...new Set(local)], secrets: [], github: node.tokenSecret };
+        const payload: WorkerJob = {
             ...common,
+            needs,
             inputs: {},
             kind: JobKind.enum.ciPoll,
             node: { id: node.id, title: node.title },
@@ -145,18 +264,28 @@ export function jobPayloadOf(
                 tokenSecret: node.tokenSecret,
             },
         };
+        return { kind: 'job', payload, needs };
     }
     if (node?.kind === PipelineNodeKind.enum.block) {
         const block = node.blockId === null ? undefined : blocksById.get(node.blockId);
-        if (block === undefined || block.kind === 'subpipeline') return null;
-        return {
+        if (block === undefined || block.kind === 'subpipeline') return missing;
+        let repoKeys: string[] = [];
+        if (block.kind === 'script') {
+            const repos = reposOfNode(ticket, node, effect);
+            if ('error' in repos) return { kind: 'fail', error: repos.error };
+            repoKeys = repos.keys;
+        }
+        const needs = { repos: repoKeys, secrets: blockSecretsOf(block), github: null };
+        const payload: WorkerJob = {
             ...common,
+            needs,
             kind: block.kind,
             node: { id: node.id, title: node.title },
             runIn: block.kind === 'script' ? node.repository : null,
             agent: null,
             block,
         };
+        return { kind: 'job', payload, needs };
     }
-    return null;
+    return missing;
 }

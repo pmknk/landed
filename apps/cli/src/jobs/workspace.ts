@@ -6,16 +6,18 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
     TICKET_FOLDER,
-    type ProjectRepository,
+    type JobRepository,
     type RepoChange,
     type WorkerJob,
 } from '@landed/contracts';
 import { childEnv } from '../shared/child-process';
 
 // The folder a job works in. Each ticket has its folder on the worker,
-// `<landed home>/tickets/<KEY>-<n>/`, with a git worktree of each of the project's repositories
-// at `<key>/`, on the ticket's branch `landed/<KEY>-<n>` in that repository, made from the
-// repository's main branch on first use and reused afterwards. `<landed home>` is `~/.landed`,
+// `<landed home>/tickets/<KEY>-<n>/`, made by its first job. A job that needs repositories gets
+// a git worktree of each at `<key>/`, on the ticket's branch `landed/<KEY>-<n>` in that
+// repository, made from the repository's main branch when a job first needs it and reused
+// afterwards, so a ticket that never touches code makes no branch. A job without repositories
+// works in the ticket's scratch folder `_work/`. `<landed home>` is `~/.landed`,
 // or `LANDED_HOME`. The worktrees' metadata lives in each repository's `.git`, and `.landed/`
 // (an agent's run folder in its worktree) is kept out of git through `.git/info/exclude`, never
 // the repository's `.gitignore`. Only the ticket's own `landed/…` branch is ever made, and no
@@ -43,9 +45,12 @@ export class WorkspaceError extends Error {
     override readonly name = 'WorkspaceError';
 }
 
+/** The ticket's scratch folder, where a job without repositories works. */
+export const SCRATCH_FOLDER = '_work';
+
 /** One repository's worktree in the ticket's folder. */
 export interface RepoWorktree {
-    readonly repository: ProjectRepository;
+    readonly repository: JobRepository;
     /** `<ticket folder>/<key>`. */
     readonly worktree: string;
     /** Where work in it happens: the repository folder's place inside the worktree. */
@@ -57,9 +62,12 @@ export interface RepoWorktree {
 export interface Workspace {
     /** The ticket's folder: the parent of every repository's worktree (or a temporary folder). */
     readonly ticketDir: string;
-    /** The repositories' worktrees, the primary one first; none in a temporary folder. */
+    /** The job's repositories' worktrees, the primary one first; none without repositories. */
     readonly repos: readonly RepoWorktree[];
-    /** Where a job runs by default: the primary repository (or the temporary folder). */
+    /**
+     * Where a job runs by default: the primary repository, or the ticket's scratch folder (or
+     * the temporary folder).
+     */
     readonly cwd: string;
     /** Whether a worktree was made by this job. */
     readonly created: boolean;
@@ -92,7 +100,7 @@ async function primaryRepoFolder(
 ): Promise<Workspace> {
     const primary =
         project?.repositories.find(({ primary }) => primary) ?? project?.repositories[0];
-    if (primary === undefined) throw new WorkspaceError('The project has no repository.');
+    if (primary === undefined) throw new WorkspaceError('The help has no repository to read.');
     const named = `The repository "${primary.key}"`;
     if (!isAbsolute(primary.folder)) {
         throw new WorkspaceError(`${named}: its folder ${primary.folder} is not an absolute path.`);
@@ -186,7 +194,11 @@ export function workspaceEnv(workspace: Workspace): Record<string, string> {
     };
 }
 
-/** Makes sure each repository has the ticket's worktree, and says where the job runs. */
+/**
+ * Makes the ticket's folder, makes sure each of the job's repositories has the ticket's
+ * worktree (the others are left alone), and says where the job runs: the primary repository,
+ * or the ticket's scratch folder when the job needs none.
+ */
 export async function prepareWorkspace(
     job: Pick<WorkerJob, 'project' | 'branch' | 'testRun'>,
     log: (line: string) => void,
@@ -197,6 +209,8 @@ export async function prepareWorkspace(
     }
     if (job.testRun?.folder === 'repo') return primaryRepoFolder(job.project, log);
     if (job.project === null) return temporaryWorkspace(log);
+    const test = job.testRun !== null;
+    if (test && job.project.repositories.length === 0) return temporaryWorkspace(log);
     const branch = job.branch;
     if (!/^landed\/[A-Za-z0-9._-]+$/.test(branch)) {
         throw new WorkspaceError(`The ticket branch ${branch} is not a Landed branch.`);
@@ -205,7 +219,6 @@ export async function prepareWorkspace(
     const ordered = [...job.project.repositories].sort(
         (a, b) => Number(b.primary) - Number(a.primary),
     );
-    const test = job.testRun !== null;
     const repos: RepoWorktree[] = [];
     let created = false;
     const dispose = async () => {
@@ -220,6 +233,7 @@ export async function prepareWorkspace(
         await rm(ticketDir, { recursive: true, force: true });
         log(`Removed the test folder ${ticketDir} and its branches ${branch}`);
     };
+    await mkdir(ticketDir, { recursive: true });
     try {
         for (const repository of ordered) {
             const made = await repoWorktree(repository, ticketDir, branch, log);
@@ -231,8 +245,13 @@ export async function prepareWorkspace(
         throw error;
     }
     const primary = repos[0];
-    if (primary === undefined) throw new WorkspaceError('The project has no repository.');
-    return { ticketDir, repos, cwd: primary.cwd, created, dispose: test ? dispose : keep };
+    if (primary !== undefined) {
+        return { ticketDir, repos, cwd: primary.cwd, created, dispose: test ? dispose : keep };
+    }
+    const scratch = join(ticketDir, SCRATCH_FOLDER);
+    await mkdir(scratch, { recursive: true });
+    log(`Working in the ticket's scratch folder ${scratch}`);
+    return { ticketDir, repos, cwd: scratch, created: false, dispose: keep };
 }
 
 /** The git directory all worktrees of a repository share, as a real path. */
@@ -244,7 +263,7 @@ async function commonDirOf(folder: string): Promise<string | null> {
 
 /** Checks one repository and makes sure the ticket's worktree of it exists. */
 async function repoWorktree(
-    repository: ProjectRepository,
+    repository: JobRepository,
     ticketDir: string,
     branch: string,
     log: (line: string) => void,
@@ -436,39 +455,20 @@ export async function repoChangesOf(
     return changes;
 }
 
-/** Why a job that names repositories the project does not have cannot run. */
-export function unknownRepositoryMessage(workspace: Workspace, keys: readonly string[]): string {
-    const known = workspace.repos.map(({ repository }) => repository.key).join(', ');
-    const named = keys.map((key) => `"${key}"`).join(', ');
-    return `The block names ${keys.length === 1 ? 'the repository' : 'the repositories'} ${named}, which this project does not have${known === '' ? '' : ` (it has ${known})`}.`;
-}
-
 /**
  * Where a script runs: its repository's worktree by key, the ticket's folder for `@ticket`, the
- * primary repository by default. A key the project does not have throws `WorkspaceError`.
+ * primary repository (or the scratch folder) by default. A key that is not one of the job's
+ * repositories throws `WorkspaceError`.
  */
 export function scriptCwdOf(workspace: Workspace, runIn: string | null): string {
-    if (runIn === null || workspace.repos.length === 0) return workspace.cwd;
+    if (runIn === null) return workspace.cwd;
     if (runIn === TICKET_FOLDER) return workspace.ticketDir;
     const repo = workspace.repos.find(({ repository }) => repository.key === runIn);
-    if (repo === undefined) throw new WorkspaceError(unknownRepositoryMessage(workspace, [runIn]));
-    return repo.cwd;
-}
-
-/**
- * The repositories an agent works in: the chosen ones (all when `keys` is null), the primary
- * one first when chosen. Keys the project does not have throw `WorkspaceError`.
- */
-export function agentReposOf(
-    workspace: Workspace,
-    keys: readonly string[] | null,
-): readonly RepoWorktree[] {
-    if (keys === null) return workspace.repos;
-    const unknown = keys.filter(
-        (key) => !workspace.repos.some(({ repository }) => repository.key === key),
-    );
-    if (unknown.length > 0 && workspace.repos.length > 0) {
-        throw new WorkspaceError(unknownRepositoryMessage(workspace, unknown));
+    if (repo === undefined) {
+        const known = workspace.repos.map(({ repository }) => repository.key).join(', ');
+        throw new WorkspaceError(
+            `The block runs in the repository "${runIn}", which is not one of its repositories${known === '' ? '' : ` (${known})`}.`,
+        );
     }
-    return workspace.repos.filter(({ repository }) => keys.includes(repository.key));
+    return repo.cwd;
 }

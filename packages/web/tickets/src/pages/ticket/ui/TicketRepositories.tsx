@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 
 /**
- * "Repositories" beside the ticket: each of its project's repositories (the primary first) with
+ * "Repositories" beside the ticket: each repository it works in (the primary first) with
  * the ticket's branch in it, what that branch changed against the main branch ("4 files, +120
  * −8, 2 commits", or "No changes") as the worker last reported it, and the worktree's path on
  * the worker with a copy button, and its pull request once a Push & PR block opened one (or
@@ -17,9 +17,13 @@ export function TicketRepositories({ ticket }: { readonly ticket: TicketDetail }
     const headingId = useId();
     const changes = new Map(ticket.repoChanges.map((change) => [change.key, change]));
     const pushed = new Map(ticket.pullRequests.map((one) => [one.repo, one]));
-    const repositories = [...ticket.repositories].sort(
-        (a, b) => Number(b.primary) - Number(a.primary),
-    );
+    // Its chosen repositories in their order (the first is primary), then any other it worked in.
+    const rank = (key: string) => {
+        const index = ticket.repos.indexOf(key);
+        return index === -1 ? ticket.repos.length : index;
+    };
+    const repositories = [...ticket.repositories].sort((a, b) => rank(a.key) - rank(b.key));
+    const primary = ticket.repos[0] ?? null;
     if (repositories.length === 0) return null;
     return (
         <section
@@ -40,7 +44,7 @@ export function TicketRepositories({ ticket }: { readonly ticket: TicketDetail }
                         >
                             <div className="flex flex-wrap items-baseline gap-x-2">
                                 <span className="font-mono font-semibold">{repository.key}</span>
-                                {repository.primary && (
+                                {repository.key === primary && (
                                     <span className="text-small text-muted-foreground">
                                         {t('repositories.primary')}
                                     </span>

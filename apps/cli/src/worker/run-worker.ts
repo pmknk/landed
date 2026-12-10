@@ -1,5 +1,6 @@
-import { hostname } from 'node:os';
-import { JOB_POLL_SECONDS, type WorkerHost } from '@landed/contracts';
+import { homedir, hostname } from 'node:os';
+import { JOB_POLL_SECONDS, type WorkerAbilities, type WorkerHost } from '@landed/contracts';
+import { ghReady } from '../jobs/github';
 import { runJob } from '../jobs/run-job';
 import { SecretStore } from '../secrets/secret-store';
 import { SecretMask } from '../shared/secret-mask';
@@ -10,7 +11,10 @@ import { parseWorkerArguments, WORKER_USAGE, type WorkerConfig } from './worker-
 // sends a heartbeat and runs the workspace's jobs, one at a time, until Ctrl+C or SIGTERM
 // (exit 0; a job in progress is stopped and reported as failed). A refused token exits 1;
 // while Landed cannot be reached it retries, waiting 2, 4, 8 … up to 30 seconds, and says
-// hello again once it is back. The token and secret values are never printed.
+// hello again once it is back. The token and secret values are never printed. The hello and
+// each heartbeat tell Landed what this worker has: the NAMES of its secrets (read afresh each
+// time, so `landed secret set` and `unset` show up at the next heartbeat) and whether `gh` is
+// signed in; Landed gives it the jobs that need them.
 
 /** The CLI's name and version, as `main.ts` knows them. */
 export interface Tool {
@@ -43,12 +47,26 @@ function sleep(seconds: number): Promise<void> {
     });
 }
 
+/** How long whether `gh` is signed in is trusted before it is checked again. */
+const GH_CHECK_MS = 5 * 60_000;
+let ghChecked: { at: number; ready: boolean } | null = null;
+
+/** What this worker has for jobs: its secrets' names (never their values) and `gh`. */
+async function abilities(): Promise<WorkerAbilities> {
+    const secretNames = await new SecretStore().names().catch(() => []);
+    if (ghChecked === null || Date.now() - ghChecked.at > GH_CHECK_MS) {
+        const ready = await ghReady(homedir(), stop.signal).catch(() => false);
+        ghChecked = { at: Date.now(), ready };
+    }
+    return { secretNames, githubCli: ghChecked.ready };
+}
+
 /** Sends a heartbeat every `seconds` until the worker is stopped; throws when one fails. */
 async function beat(api: WorkerApiClient, seconds: number): Promise<void> {
     for (;;) {
         await sleep(seconds);
         if (stop.signal.aborted) return;
-        await api.heartbeat(stop.signal);
+        await api.heartbeat(await abilities(), stop.signal);
     }
 }
 
@@ -103,7 +121,7 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
     let exitCode = 0;
     while (!stop.signal.aborted) {
         try {
-            const answer = await api.hello({ host }, stop.signal);
+            const answer = await api.hello({ host, ...(await abilities()) }, stop.signal);
             console.log(`✓ Connected to ${answer.workspaceName} as "${answer.workerName}"`);
             retrySeconds = FIRST_RETRY_SECONDS;
             jobs ??= work(api, config.token).catch((error: unknown) => {

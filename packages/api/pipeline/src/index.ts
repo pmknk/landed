@@ -1,5 +1,9 @@
 export { GetPipeline } from './application/pipelines/get-pipeline.query';
-export { ListPipelineUses } from './application/pipelines/list-pipeline-uses.query';
+export {
+    ListPipelineRepositoryUses,
+    ListPipelineUses,
+    type PipelineRepositoryUse,
+} from './application/pipelines/list-pipeline-uses.query';
 export { SavePipeline } from './application/pipelines/save-pipeline.use-case';
 export {
     CreateWaitHook,

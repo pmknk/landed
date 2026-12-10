@@ -32,6 +32,7 @@ import {
 } from '../../../features/start-ticket';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
 import { TicketRepositories } from './TicketRepositories';
+import { WorkerWaitNotice } from './WorkerWaitNotice';
 import { projectTicketsPath } from '../../../shared/config/ticket-paths';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
@@ -220,7 +221,6 @@ function TicketView({
                 <NewTicketDialog
                     workspaceId={workspaceId}
                     project={project}
-                    workerName={null}
                     open={editing}
                     onOpenChange={setEditing}
                     onCreated={() => undefined}
@@ -239,6 +239,7 @@ function TicketView({
                     </AlertDescription>
                 </Alert>
             )}
+            {!draft && ticket.workerWait !== null && <WorkerWaitNotice wait={ticket.workerWait} />}
             {!draft && (
                 <section aria-labelledby="ticket-map" className="flex flex-col gap-2">
                     <h2 id="ticket-map" className="text-h3">

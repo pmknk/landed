@@ -12,9 +12,9 @@ import {
     type NodeRunRecord,
     type PipelineCatalog,
     type PipelineGraph,
-    type ProjectRepository,
     type TicketEarlierRun,
     type TicketLibrary,
+    type TicketRepository,
     type TicketRunState,
 } from '@landed/contracts';
 
@@ -35,10 +35,15 @@ export interface TicketParent {
     readonly blockId: string;
 }
 
-/** What a ticket runs with, copied when it starts: where it runs, its pipeline and library. */
+/**
+ * What a ticket runs with, copied when it starts: the workspace's repositories, the project's
+ * default ones, its pipeline and library.
+ */
 export interface TicketSnapshot {
-    readonly workerId: string;
-    readonly repositories: readonly ProjectRepository[];
+    /** The workspace's repositories as they were, by key. */
+    readonly repositories: readonly TicketRepository[];
+    /** The project's default repositories, by key, the primary one first. */
+    readonly defaultRepos: readonly string[];
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
     readonly library: TicketLibrary;
@@ -69,13 +74,20 @@ export interface TicketState {
     readonly labels: readonly string[];
     readonly createdBy: string;
     readonly createdByName: string;
-    /** Where it runs, as the project was when it started; null for a draft without one. */
+    /**
+     * The worker it is pinned to: the one that claimed its first job that needed a repository;
+     * null until then. Its later jobs that need a repository go there.
+     */
     readonly workerId: string | null;
     /**
-     * The project's repositories as they were when it started; none for a child run of a test
-     * run in a temporary folder.
+     * The workspace's repositories as they were when it started, by key; none for a child run
+     * of a test run in a temporary folder.
      */
-    readonly repositories: readonly ProjectRepository[];
+    readonly repositories: readonly TicketRepository[];
+    /** The project's default repositories when it started, by key, the primary one first. */
+    readonly defaultRepos: readonly string[];
+    /** Its chosen repositories (`@Ticket.repos`), by key, the primary one first. */
+    readonly repos: readonly string[];
     /** The pipeline and the library items it started with. */
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
@@ -236,8 +248,14 @@ export class Ticket {
     get workerId(): string | null {
         return this.props.workerId;
     }
-    get repositories(): readonly ProjectRepository[] {
+    get repositories(): readonly TicketRepository[] {
         return this.props.repositories;
+    }
+    get defaultRepos(): readonly string[] {
+        return this.props.defaultRepos;
+    }
+    get repos(): readonly string[] {
+        return this.props.repos;
     }
     get pipelineVersion(): number {
         return this.props.pipelineVersion;
@@ -336,7 +354,7 @@ export class Ticket {
                 description: this.props.description,
                 type: this.props.type,
                 labels: this.props.labels,
-                repos: this.props.repositories.map(({ key }) => key),
+                repos: this.props.repos,
                 key: this.key,
             },
         });
@@ -345,12 +363,13 @@ export class Ticket {
         return { effects: result.effects, ignored: false };
     }
 
-    /** A draft's new title, description, type and labels. */
-    edit(fields: TicketFields, now: Date): void {
+    /** A draft's new title, description, type, labels and repositories. */
+    edit(fields: TicketFields & { readonly repos: readonly string[] }, now: Date): void {
         this.props = {
             ...this.props,
             ...fields,
             labels: [...fields.labels],
+            repos: [...fields.repos],
             version: this.props.version + 1,
             updatedAt: now,
         };
@@ -378,12 +397,25 @@ export class Ticket {
         this.props = {
             ...this.props,
             ...snapshot,
+            // A ticket started again keeps its worker: its worktrees are there.
+            workerId: this.props.workerId,
             run: initialRunState(),
             earlierRuns: [...this.props.earlierRuns, ...earlier],
             version: this.props.version + 1,
             updatedAt: now,
             startedAt: now,
             finishedAt: null,
+        };
+    }
+
+    /** Pins it to the worker that claimed its first job that needs a repository. */
+    pin(workerId: string, now: Date): void {
+        if (this.props.workerId !== null) return;
+        this.props = {
+            ...this.props,
+            workerId,
+            version: this.props.version + 1,
+            updatedAt: now,
         };
     }
 

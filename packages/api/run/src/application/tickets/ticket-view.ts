@@ -8,6 +8,7 @@ import {
     type TicketDetail,
     type TicketFlow,
     type TicketSummary,
+    type WorkerWait,
 } from '@landed/contracts';
 import type { InboxItem } from '../../domain/inbox/inbox-item.aggregate';
 import type { Job } from '../../domain/job/job.aggregate';
@@ -49,11 +50,15 @@ export function summaryOf(ticket: Ticket): TicketSummary {
     };
 }
 
-/** The ticket as its page shows it, with its jobs' logs and its open Inbox items. */
+/**
+ * The ticket as its page shows it, with its jobs' logs, its open Inbox items and, while a job
+ * of it waits for a worker that has what it needs, what that is.
+ */
 export function detailOf(
     ticket: Ticket,
     jobs: readonly Job[],
     openItems: readonly InboxItem[],
+    workerWait: WorkerWait | null = null,
 ): TicketDetail {
     const catalog = ticket.catalog;
     const jobsById = new Map(jobs.map((job) => [job.id, job]));
@@ -94,7 +99,9 @@ export function detailOf(
         description: ticket.description,
         branch: ticket.branch,
         workerId: ticket.workerId,
+        repos: [...ticket.repos],
         repositories: ticket.repositories.map((repository) => ({ ...repository })),
+        workerWait,
         repoChanges: [...run.repoChanges],
         pullRequests: [...run.pullRequests],
         pipelineVersion: ticket.pipelineVersion,

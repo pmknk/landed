@@ -11,3 +11,4 @@ export const RUN_PEOPLE = Symbol('run.People');
 export const TEST_RUN_REPOSITORY = Symbol('run.TestRunRepository');
 export const RUN_WORKERS = Symbol('run.Workers');
 export const RUN_WAIT_HOOKS = Symbol('run.WaitHooks');
+export const RUN_REPOSITORIES = Symbol('run.Repositories');

@@ -13,7 +13,6 @@ import {
     type PipelineGraph,
     type PipelineNode,
     type PipelineOutput,
-    type ProjectRepository,
     type ReturnMode,
 } from '@landed/contracts';
 import {
@@ -49,7 +48,7 @@ import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
 import { PushSettings } from './PushSettings';
-import { AgentRepositoriesField, RunInRepositoryField } from './RepositoryFields';
+import { NodeReposField, RunInField, type MapRepository } from './RepositoryFields';
 import { TEXTAREA } from './text-styles';
 import { WaitSettings, type WaitChange, type WaitHookPlace } from './WaitSettings';
 
@@ -84,8 +83,8 @@ export interface InspectorProps {
         branches: readonly ConditionBranch[],
         renamed?: ReadonlyMap<string, string>,
     ) => void;
-    /** The project's repositories; undefined on a flow's map, which runs in any project. */
-    readonly repositories?: readonly ProjectRepository[];
+    /** The workspace's repositories, for the blocks that pick theirs. */
+    readonly repositories: readonly MapRepository[];
     /** Where "Help me write" runs: the workspace, and the project's worker first. */
     readonly writeHelp?: WriteHelpPlace;
     /** Where a Wait block's webhook is made: the map's project; undefined on a flow's map. */
@@ -507,11 +506,11 @@ function AgentSettings({
                     }
                 />
             </Field>
-            <AgentRepositoriesField
+            <NodeReposField
                 node={node}
                 repositories={repositories}
                 readOnly={readOnly}
-                onChange={change}
+                onChange={onChange}
             />
             <AgentInputs
                 node={node}
@@ -885,7 +884,7 @@ function LibraryBlockSettings({
 }: {
     readonly node: Extract<PipelineNode, { kind: 'block' }>;
     readonly block: Block | undefined;
-    readonly repositories: readonly ProjectRepository[] | undefined;
+    readonly repositories: readonly MapRepository[];
     readonly readOnly: boolean;
     readonly onChange: (update: (node: PipelineNode) => PipelineNode) => void;
 }) {
@@ -939,12 +938,15 @@ function LibraryBlockSettings({
                 </section>
             )}
             {block.kind === 'script' && (
-                <RunInRepositoryField
-                    node={node}
-                    repositories={repositories}
-                    readOnly={readOnly}
-                    onChange={onChange}
-                />
+                <>
+                    <NodeReposField
+                        node={node}
+                        repositories={repositories}
+                        readOnly={readOnly}
+                        onChange={onChange}
+                    />
+                    <RunInField node={node} readOnly={readOnly} onChange={onChange} />
+                </>
             )}
         </>
     );
