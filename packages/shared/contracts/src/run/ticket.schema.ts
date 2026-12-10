@@ -2,13 +2,8 @@ import { z } from 'zod';
 import { Agent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
-import {
-    PipelineGraph,
-    PipelineNodeId,
-    PipelineNodeKind,
-    RunNodeId,
-} from '../pipeline/pipeline.schema';
-import { ProjectId } from '../project/project.schema';
+import { PipelineGraph, PipelineNodeKind, RunNodeId } from '../pipeline/pipeline.schema';
+import { ProjectId, TicketTypeName } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 
 // Ticket contracts shared by the web app and the API. A ticket is one piece of work run through
@@ -27,12 +22,13 @@ export const MAX_TICKET_TITLE_LENGTH = 200;
 export const MAX_TICKET_DESCRIPTION_LENGTH = 20_000;
 
 /**
- * Where a ticket is: `running` while a worker works on it, `waiting` on a person (a question)
- * or on a worker (a job not picked up yet), `stuck` until a person decides (a loop used up, a
- * condition that failed, a lost job, an answer that did not match the outputs), `done` at a
- * Done block and `stopped` by a person or at an output that is not wired.
+ * Where a ticket is: a `draft` until a person starts it, `running` while a worker works on it,
+ * `waiting` on a person (a question) or on a worker (a job not picked up yet), `stuck` until a
+ * person decides (a loop used up, a condition that failed, a lost job, an answer that did not
+ * match the outputs), `done` at a Done block and `stopped` by a person or at an output that is
+ * not wired.
  */
-export const TicketStatus = z.enum(['running', 'waiting', 'stuck', 'done', 'stopped']);
+export const TicketStatus = z.enum(['draft', 'running', 'waiting', 'stuck', 'done', 'stopped']);
 export type TicketStatus = z.infer<typeof TicketStatus>;
 
 /** Whether a ticket is over: nothing moves it any more. */
@@ -208,6 +204,30 @@ export type TicketLibrary = z.infer<typeof TicketLibrary>;
 
 export const TicketTitle = z.string().trim().min(1).max(MAX_TICKET_TITLE_LENGTH);
 
+/** The longest label, and how many a ticket may have. */
+export const MAX_TICKET_LABEL_LENGTH = 30;
+export const MAX_TICKET_LABELS = 20;
+
+/** A free-form tag on a ticket ("urgent"): one line, no comma. */
+export const TicketLabel = z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_TICKET_LABEL_LENGTH)
+    .regex(/^[^,\r\n]+$/);
+export type TicketLabel = z.infer<typeof TicketLabel>;
+
+/** A ticket's labels: each once, without regard to case. */
+export const TicketLabels = z
+    .array(TicketLabel)
+    .max(MAX_TICKET_LABELS)
+    .transform((labels) =>
+        labels.filter(
+            (label, index) =>
+                labels.findIndex((one) => one.toLowerCase() === label.toLowerCase()) === index,
+        ),
+    );
+
 /**
  * What a ticket is: one run through its project's `pipeline`, or a `task` — one agent given an
  * ad-hoc task from the Inbox, outside the pipeline.
@@ -242,12 +262,29 @@ export const TASK_ACCEPT_KEY = 'accept';
 export const TASK_SEND_BACK_KEY = 'send_back';
 export const TASK_COMMENT_FIELD = 'comment';
 
-/** `POST /api/workspaces/:workspaceId/projects/:projectId/tickets`: creates and starts it. */
-export const CreateTicketInput = z.object({
+/** What a person writes on a ticket: its title, description, type and labels. */
+const ticketFields = {
     title: TicketTitle,
     description: z.string().trim().max(MAX_TICKET_DESCRIPTION_LENGTH),
-});
+    /** One of the project's ticket types, or none. */
+    type: TicketTypeName.nullable().default(null),
+    labels: TicketLabels.default([]),
+};
+
+/**
+ * `POST /api/workspaces/:workspaceId/projects/:projectId/tickets`: creates it and starts it at
+ * once, or keeps it as a draft (`start: false`) until a person starts it. A type the project
+ * does not have is refused with `422` `UnknownTicketType`.
+ */
+export const CreateTicketInput = z.object({ ...ticketFields, start: z.boolean().default(true) });
 export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
+
+/**
+ * `PUT …/tickets/:number`: a draft's title, description, type and labels; `409`
+ * `TicketNotDraft` once it started.
+ */
+export const UpdateTicketInput = z.object(ticketFields);
+export type UpdateTicketInput = z.infer<typeof UpdateTicketInput>;
 
 /** The id people see: the project's key and the ticket's number, `WEB-12`. */
 export const ticketKeyOf = (projectKey: string, number: number): string =>
@@ -270,6 +307,11 @@ export const TicketSummary = z.object({
     kind: TicketKind.default('pipeline'),
     /** Tasks: the agent's name. */
     agentName: z.string().nullable().default(null),
+    /** One of its project's ticket types, or none. */
+    type: z.string().nullable().default(null),
+    labels: z.array(z.string()).default([]),
+    /** 1 for its first run through the pipeline; "Start again" makes 2, 3… */
+    runNumber: z.number().int().positive().default(1),
     status: TicketStatus,
     waitingOn: TicketWaitingOn.nullable(),
     /** The title of the block it is at; null before it starts. */
@@ -285,8 +327,15 @@ export type TicketSummary = z.infer<typeof TicketSummary>;
 export const TicketList = z.object({ tickets: z.array(TicketSummary) });
 export type TicketList = z.infer<typeof TicketList>;
 
-/** `?status=` of the ticket list: one status, or every ticket when absent. */
-export const TicketListQuery = z.object({ status: TicketStatus.optional() });
+/**
+ * `?status=`, `?type=` and `?label=` of the ticket list: the tickets with that status, of that
+ * type and with that label; every ticket when absent.
+ */
+export const TicketListQuery = z.object({
+    status: TicketStatus.optional(),
+    type: TicketTypeName.optional(),
+    label: TicketLabel.optional(),
+});
 export type TicketListQuery = z.infer<typeof TicketListQuery>;
 
 /** One output of a block on the ticket's map, with its fields. */
@@ -300,7 +349,8 @@ export type TicketNodeOutput = z.infer<typeof TicketNodeOutput>;
 
 /** One block of the ticket's pipeline, as the ticket page draws it. */
 export const TicketNode = z.object({
-    id: PipelineNodeId,
+    /** A block of a flow is `<flow>/<block>`. */
+    id: RunNodeId,
     kind: PipelineNodeKind,
     title: z.string(),
     /** Library blocks: `http`, `script`, `mcp` or `subpipeline`. */
@@ -333,6 +383,30 @@ export const TicketLoop = z.object({
 });
 export type TicketLoop = z.infer<typeof TicketLoop>;
 
+/** A flow on the ticket's map, as the ticket started with it: its map, to draw it opened. */
+export const TicketFlow = z.object({
+    blockId: z.uuid(),
+    name: z.string(),
+    version: z.number().int().positive(),
+    graph: PipelineGraph,
+    /** Its outputs' labels, by key, for its Output nodes. */
+    outputs: z.array(z.object({ key: z.string(), label: z.string() })),
+});
+export type TicketFlow = z.infer<typeof TicketFlow>;
+
+/** An earlier run of the ticket through its pipeline, kept when it was started again. */
+export const TicketEarlierRun = z.object({
+    /** 1 for its first run, then 2… */
+    number: z.number().int().positive(),
+    pipelineVersion: z.number().int().min(0),
+    status: TicketStatus,
+    reason: TicketReason.nullable(),
+    startedAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime().nullable(),
+    runs: z.array(NodeRunRecord),
+});
+export type TicketEarlierRun = z.infer<typeof TicketEarlierRun>;
+
 /** `GET /api/workspaces/:workspaceId/projects/:projectId/tickets/:number`. */
 export const TicketDetail = TicketSummary.extend({
     description: z.string(),
@@ -343,6 +417,8 @@ export const TicketDetail = TicketSummary.extend({
     /** The ticket's pipeline, as it started, block by block in the map's order. */
     nodes: z.array(TicketNode),
     graph: PipelineGraph,
+    /** The flows on its map, and the flows inside them, as it started with them. */
+    flows: z.array(TicketFlow).default([]),
     currentNodeId: z.string().nullable(),
     reason: TicketReason.nullable(),
     runs: z.array(NodeRunView),
@@ -351,6 +427,8 @@ export const TicketDetail = TicketSummary.extend({
     costUsd: z.number().min(0),
     /** Its Inbox items that wait on a person, oldest first. */
     openInboxItemIds: z.array(z.uuid()),
+    /** Its earlier runs through the pipeline, oldest first, when it was started again. */
+    earlierRuns: z.array(TicketEarlierRun).default([]),
 });
 export type TicketDetail = z.infer<typeof TicketDetail>;
 
@@ -359,7 +437,8 @@ export type TicketDetail = z.infer<typeof TicketDetail>;
  * `TicketNotFound` (404); `PipelineNotReady` (422) when the project's pipeline is not saved or
  * has problems; `ProjectNeedsWorker` (422) when the project has no worker; `TicketNotStuck`
  * (409) for a retry of a ticket that is not stuck; `TicketFinished` (409) for an action on a
- * ticket that is done or stopped.
+ * ticket that is done or stopped; `TicketNotDraft`, `TicketNotFinished` and
+ * `UnknownTicketType` as their codes say.
  */
 export const TicketErrorCode = z.enum([
     'TicketNotFound',
@@ -367,5 +446,11 @@ export const TicketErrorCode = z.enum([
     'ProjectNeedsWorker',
     'TicketNotStuck',
     'TicketFinished',
+    /** An edit, a delete or a start of a ticket that is not a draft (409). */
+    'TicketNotDraft',
+    /** "Start again" of a ticket that is not done or stopped (409). */
+    'TicketNotFinished',
+    /** A type the project does not have (422). */
+    'UnknownTicketType',
 ]);
 export type TicketErrorCode = z.infer<typeof TicketErrorCode>;

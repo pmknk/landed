@@ -6,6 +6,7 @@ import {
     TASK_AGENT_NODE_ID,
     type PipelineNode,
     type TicketDetail,
+    type TicketFlow,
     type TicketSummary,
 } from '@landed/contracts';
 import type { InboxItem } from '../../domain/inbox/inbox-item.aggregate';
@@ -32,6 +33,9 @@ export function summaryOf(ticket: Ticket): TicketSummary {
         title: ticket.title,
         kind: ticket.kind === 'task' ? 'task' : 'pipeline',
         agentName: ticket.library.agents.find(({ id }) => id === taskAgentId)?.name ?? null,
+        type: ticket.type,
+        labels: [...ticket.labels],
+        runNumber: ticket.runNumber,
         status: run.status,
         waitingOn: run.waitingOn,
         currentNodeTitle:
@@ -70,9 +74,12 @@ export function detailOf(
                 ] as const,
         ),
     );
+    const blockOf = (node: PipelineNode) =>
+        node.kind === PipelineNodeKind.enum.block && node.blockId !== null
+            ? blocks.get(node.blockId)
+            : undefined;
     const blockCountOf = (node: PipelineNode): number | null => {
-        if (node.kind !== PipelineNodeKind.enum.block) return null;
-        const block = blocks.get(node.blockId);
+        const block = blockOf(node);
         return block?.kind === 'subpipeline'
             ? block.graph.nodes.filter(
                   ({ kind }) =>
@@ -92,10 +99,7 @@ export function detailOf(
             id: node.id,
             kind: node.kind,
             title: titles.get(node.id) ?? node.id,
-            blockKind:
-                node.kind === PipelineNodeKind.enum.block
-                    ? (blocks.get(node.blockId)?.kind ?? null)
-                    : null,
+            blockKind: blockOf(node)?.kind ?? null,
             blockCount: blockCountOf(node),
             outputs: nodeOutputs(node, catalog).map(({ key, label, fields, tone }) => ({
                 key,
@@ -107,6 +111,25 @@ export function detailOf(
             agentVersion: agentOf(node)?.version ?? null,
         })),
         graph: ticket.graph,
+        flows: runGraph.nodes.reduce<TicketFlow[]>((flows, node) => {
+            const block = blockOf(node);
+            if (
+                block?.kind !== 'subpipeline' ||
+                flows.some(({ blockId }) => blockId === block.id)
+            ) {
+                return flows;
+            }
+            return [
+                ...flows,
+                {
+                    blockId: block.id,
+                    name: block.name,
+                    version: block.version,
+                    graph: block.graph,
+                    outputs: block.outputs.map(({ key, label }) => ({ key, label })),
+                },
+            ];
+        }, []),
         currentNodeId: run.currentNodeId,
         reason: run.reason,
         runs: run.runs.map((record) => {
@@ -129,5 +152,6 @@ export function detailOf(
         costUsd:
             Math.round(run.runs.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0) * 100) / 100,
         openInboxItemIds: openItems.map(({ id }) => id),
+        earlierRuns: [...ticket.earlierRuns],
     };
 }

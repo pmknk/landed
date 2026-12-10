@@ -7,13 +7,18 @@ import {
     type TicketDetail,
     type TicketLibrary,
 } from '@landed/contracts';
-import { PipelineNotReady, ProjectNeedsWorker, TicketNotFound } from '../../domain/run.errors';
+import {
+    PipelineNotReady,
+    ProjectNeedsWorker,
+    TicketNotFound,
+    UnknownTicketType,
+} from '../../domain/run.errors';
 import type { Library } from '../../domain/ports/library';
 import type { People } from '../../domain/ports/people';
 import type { Pipelines } from '../../domain/ports/pipelines';
-import type { Projects } from '../../domain/ports/projects';
+import type { Projects, RunProject } from '../../domain/ports/projects';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
-import { Ticket } from '../../domain/ticket/ticket.aggregate';
+import { Ticket, type TicketSnapshot } from '../../domain/ticket/ticket.aggregate';
 import { memberOf } from '../access/run-access';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { detailOf } from './ticket-view';
@@ -69,25 +74,70 @@ function collectFrom(graph: PipelineGraph, agentIds: Set<string>, blockIds: Set<
                 if (check.kind === 'script') blockIds.add(check.blockId);
             });
         }
-        if (node.kind === PipelineNodeKind.enum.block) blockIds.add(node.blockId);
+        if (node.kind === PipelineNodeKind.enum.block && node.blockId !== null) {
+            blockIds.add(node.blockId);
+        }
     }
 }
 
+/** The project's ticket type named `type`, as the project spells it; null for none. */
+export function ticketTypeOf(project: RunProject, type: string | null): string | null {
+    if (type === null) return null;
+    const found = project.ticketTypes.find((one) => one.toLowerCase() === type.toLowerCase());
+    if (found === undefined) throw new UnknownTicketType();
+    return found;
+}
+
+/** What starting a ticket needs. */
+export interface StartDeps {
+    readonly pipelines: Pipelines;
+    readonly library: Library;
+}
+
 /**
- * Any member creates a ticket in a project and starts it at once: it gets the project's next
- * number and keeps the pipeline and the library items it starts with. A project without a
- * worker is refused with `ProjectNeedsWorker`, and one whose pipeline is not saved or breaks
- * the rules with `PipelineNotReady`.
+ * What a ticket of the project runs with if it starts now: the project's worker and folder,
+ * its saved pipeline and the library items it uses. A project without a worker is refused with
+ * `ProjectNeedsWorker`, one whose pipeline is not saved or breaks the rules with
+ * `PipelineNotReady`.
+ */
+export async function snapshotFor(
+    deps: StartDeps,
+    project: RunProject,
+    input: { userId: string; workspaceId: string },
+): Promise<TicketSnapshot> {
+    if (project.workerId === null) throw new ProjectNeedsWorker();
+    const pipeline = await deps.pipelines.get(input.userId, input.workspaceId, project.id);
+    if (pipeline.graph === null) throw new PipelineNotReady();
+    const graph = pipeline.graph;
+    const contents = await deps.library.contentsOf(input.userId, input.workspaceId);
+    if (pipelineProblems(graph, catalogOfLibrary(contents)).length > 0) {
+        throw new PipelineNotReady();
+    }
+    return {
+        workerId: project.workerId,
+        folder: project.folder,
+        mainBranch: project.mainBranch,
+        pipelineVersion: pipeline.version,
+        graph,
+        library: libraryUsedBy(graph, contents),
+    };
+}
+
+/**
+ * Any member creates a ticket in a project, with a title, a description, one of the project's
+ * ticket types (`UnknownTicketType` otherwise) and labels. It gets the project's next number
+ * and either starts at once — keeping the pipeline and the library items it starts with — or
+ * is kept as a draft that a person starts later. Starting needs a worker
+ * (`ProjectNeedsWorker`) and a saved pipeline without problems (`PipelineNotReady`).
  */
 export class CreateTicket {
     constructor(
-        private readonly deps: EngineDeps & {
-            transaction: RunTransaction;
-            projects: Projects;
-            pipelines: Pipelines;
-            library: Library;
-            people: People;
-        },
+        private readonly deps: EngineDeps &
+            StartDeps & {
+                transaction: RunTransaction;
+                projects: Projects;
+                people: People;
+            },
     ) {}
 
     async execute(input: {
@@ -102,25 +152,11 @@ export class CreateTicket {
             input.projectId,
         );
         const member = await memberOf(this.deps.people, input, () => new TicketNotFound());
-        if (project.workerId === null) throw new ProjectNeedsWorker();
-        const pipeline = await this.deps.pipelines.get(
-            input.userId,
-            input.workspaceId,
-            input.projectId,
-        );
-        if (pipeline.graph === null) throw new PipelineNotReady();
-        const graph = pipeline.graph;
-        const contents = await this.deps.library.contentsOf(input.userId, input.workspaceId);
-        if (pipelineProblems(graph, catalogOfLibrary(contents)).length > 0) {
-            throw new PipelineNotReady();
-        }
-        const library = libraryUsedBy(graph, contents);
-        const workerId = project.workerId;
+        const type = ticketTypeOf(project, input.ticket.type);
+        const snapshot = input.ticket.start ? await snapshotFor(this.deps, project, input) : null;
 
         return this.deps.transaction.runLocked(`project:${project.id}`, async (scope) => {
-            const ticket = Ticket.create({
-                kind: 'pipeline',
-                parent: null,
+            const fields = {
                 id: this.deps.ids.next(),
                 workspaceId: input.workspaceId,
                 projectId: project.id,
@@ -128,18 +164,23 @@ export class CreateTicket {
                 number: await scope.tickets.nextNumber(project.id),
                 title: input.ticket.title,
                 description: input.ticket.description,
+                type,
+                labels: input.ticket.labels,
                 createdBy: member.userId,
                 createdByName: member.name,
-                workerId,
-                folder: project.folder,
-                mainBranch: project.mainBranch,
-                pipelineVersion: pipeline.version,
-                graph,
-                library,
                 createdAt: this.deps.clock.now(),
-            });
+            };
+            const ticket =
+                snapshot === null
+                    ? Ticket.createDraft({
+                          ...fields,
+                          workerId: project.workerId,
+                          folder: project.folder,
+                          mainBranch: project.mainBranch,
+                      })
+                    : Ticket.create({ ...fields, ...snapshot, kind: 'pipeline', parent: null });
             await scope.tickets.add(ticket);
-            await advance(scope, ticket, { type: 'start' }, this.deps);
+            if (snapshot !== null) await advance(scope, ticket, { type: 'start' }, this.deps);
             return detailOf(
                 ticket,
                 await scope.jobs.listByTicket(ticket.id),

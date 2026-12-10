@@ -1,5 +1,6 @@
 import { FAILED_OUTPUT_KEY } from '../library/block.schema';
 import {
+    CONDITION_OTHER_KEY,
     INPUT_OUTPUT_KEY,
     loopEdgeIds,
     nodeOutputs,
@@ -13,6 +14,7 @@ import {
     type PipelineCatalog,
 } from '../pipeline/pipeline-rules';
 import {
+    MAX_FLOW_DEPTH,
     PipelineNodeKind,
     type AgentNode,
     type LibraryBlockNode,
@@ -53,43 +55,58 @@ import {
 // followed more than its max the ticket is stuck. An output without a wire stops the ticket,
 // and Done finishes it.
 //
-// A sub-pipeline on the map runs inline, within the ticket: its blocks join the map as
-// `<sub-pipeline>/<block>` (`runGraphOf`), its run starts, then its Input node hands on the
-// sub-pipeline's inputs and its blocks run as any other, their `@refs` read inside it. Its run
-// finishes with the output of the Output node it reaches, with that output's fields read from
-// its blocks; an output inside it without a wire finishes it with Failed instead.
+// A flow (a sub-pipeline) on the map runs inline, within the ticket: its blocks join the map as
+// `<flow>/<block>` (`runGraphOf`), its run starts, then its Input node hands on the flow's
+// inputs and its blocks run as any other, their `@refs` read inside it. Its run finishes with
+// the output of the Output node it reaches, with that output's fields read from its blocks; an
+// output inside it without a wire finishes it with Failed instead. A flow may hold flows that
+// hold none: their blocks are `<flow>/<inner flow>/<block>`.
 
 /** What separates a sub-pipeline block's id from the id of a block of its map. */
 export const SUB_NODE_SEPARATOR = '/';
 
-/** The sub-pipeline block a block of a sub-pipeline belongs to; null for a map's own block. */
+/** The flow block a block of a flow belongs to; null for a map's own block. */
 export const parentNodeIdOf = (nodeId: string): string | null => {
-    const at = nodeId.indexOf(SUB_NODE_SEPARATOR);
+    const at = nodeId.lastIndexOf(SUB_NODE_SEPARATOR);
     return at === -1 ? null : nodeId.slice(0, at);
 };
 
+/** How many flows deep a block sits: 0 on the map, 1 inside a flow, 2 inside a nested one. */
+export const flowDepthOf = (nodeId: string): number => nodeId.split(SUB_NODE_SEPARATOR).length - 1;
+
+/** The flow blocks a block sits in, outermost first: `a/b/c` is in `a` and `a/b`. */
+export function ancestorNodeIdsOf(nodeId: string): string[] {
+    const parts = nodeId.split(SUB_NODE_SEPARATOR);
+    return parts.slice(1).map((_, index) => parts.slice(0, index + 1).join(SUB_NODE_SEPARATOR));
+}
+
 /**
- * The map a ticket runs: the pipeline's blocks and wires, and for each sub-pipeline on it the
- * blocks and wires of its map, their ids as `<sub-pipeline>/<id>`.
+ * The map a ticket runs: the pipeline's blocks and wires, and for each flow on it the blocks
+ * and wires of its map, their ids as `<flow>/<id>`; a flow inside a flow the same way again,
+ * down to main map → flow → flow.
  */
 export function runGraphOf(graph: PipelineGraph, catalog: PipelineCatalog): PipelineGraph {
-    const nodes: PipelineNode[] = [...graph.nodes];
-    const edges: PipelineEdge[] = [...graph.edges];
-    for (const node of graph.nodes) {
-        if (node.kind !== PipelineNodeKind.enum.block) continue;
-        const sub = catalog.blocks.get(node.blockId)?.graph;
-        if (sub === undefined) continue;
-        const inner = (id: string) => `${node.id}${SUB_NODE_SEPARATOR}${id}`;
-        nodes.push(...sub.nodes.map((child) => ({ ...child, id: inner(child.id) })));
+    const nodes: PipelineNode[] = [];
+    const edges: PipelineEdge[] = [];
+    const add = (map: PipelineGraph, prefix: string, depth: number) => {
+        const inner = (id: string) => (prefix === '' ? id : `${prefix}${SUB_NODE_SEPARATOR}${id}`);
+        nodes.push(...map.nodes.map((child) => ({ ...child, id: inner(child.id) })));
         edges.push(
-            ...sub.edges.map((edge) => ({
+            ...map.edges.map((edge) => ({
                 ...edge,
                 id: inner(edge.id),
                 source: inner(edge.source),
                 target: inner(edge.target),
             })),
         );
-    }
+        if (depth >= MAX_FLOW_DEPTH) return;
+        for (const node of map.nodes) {
+            if (node.kind !== PipelineNodeKind.enum.block || node.blockId === null) continue;
+            const sub = catalog.blocks.get(node.blockId)?.graph;
+            if (sub !== undefined) add(sub, inner(node.id), depth + 1);
+        }
+    };
+    add(graph, '', 0);
     return { nodes, edges };
 }
 
@@ -101,8 +118,13 @@ export interface EngineContext {
     readonly newId: () => string;
     /** The ticket's library, for library blocks' outputs. */
     readonly catalog: PipelineCatalog;
-    /** The ticket itself: what `@Ticket.title` and `@Ticket.description` read. */
-    readonly ticket: { readonly title: string; readonly description: string };
+    /** The ticket itself: what `@Ticket.title`, `.description`, `.type` and `.labels` read. */
+    readonly ticket: {
+        readonly title: string;
+        readonly description: string;
+        readonly type?: string | null;
+        readonly labels?: readonly string[];
+    };
 }
 
 /** Something that happened to a ticket. */
@@ -318,7 +340,8 @@ class Engine {
     private dispatch(event: EngineEvent): boolean {
         const finished =
             this.state.status === TicketStatus.enum.done ||
-            this.state.status === TicketStatus.enum.stopped;
+            this.state.status === TicketStatus.enum.stopped ||
+            this.state.status === TicketStatus.enum.draft;
         if (finished) return false;
         switch (event.type) {
             case 'start': {
@@ -445,11 +468,12 @@ class Engine {
                     current.status = NodeRunStatus.enum.stopped;
                     current.finishedAt = this.context.now;
                 }
-                const parentId = parentNodeIdOf(this.state.currentNodeId ?? '');
-                const parent = parentId === null ? undefined : this.lastRunOf(parentId);
-                if (parent !== undefined && isRunActive(parent.status)) {
-                    parent.status = NodeRunStatus.enum.stopped;
-                    parent.finishedAt = this.context.now;
+                for (const parentId of ancestorNodeIdsOf(this.state.currentNodeId ?? '')) {
+                    const parent = this.lastRunOf(parentId);
+                    if (parent !== undefined && isRunActive(parent.status)) {
+                        parent.status = NodeRunStatus.enum.stopped;
+                        parent.finishedAt = this.context.now;
+                    }
                 }
                 this.stop(reasonOf(TicketReasonCode.enum.stoppedByPerson, { by: event.by }));
                 return true;
@@ -645,7 +669,7 @@ class Engine {
                     parentId,
                     output === FAILED_OUTPUT_KEY && error
                         ? `${runTitleOf(node)} failed: ${error}`
-                        : `${runTitleOf(node)} finished with "${output}", which goes nowhere in the sub-pipeline.`,
+                        : `${runTitleOf(node)} finished with "${output}", which goes nowhere in the flow.`,
                 );
                 return;
             }
@@ -708,6 +732,8 @@ class Engine {
                 this.finishRun(run, START_OUTPUT_KEY, {
                     title: this.context.ticket.title,
                     description: this.context.ticket.description,
+                    type: this.context.ticket.type ?? null,
+                    labels: [...(this.context.ticket.labels ?? [])],
                 });
                 this.follow(node, START_OUTPUT_KEY, false);
                 return;
@@ -741,8 +767,11 @@ class Engine {
                 return;
             }
             case PipelineNodeKind.enum.block: {
-                const sub = this.context.catalog.blocks.get(node.blockId)?.graph;
-                if (sub !== undefined && parentNodeIdOf(node.id) === null) {
+                const sub =
+                    node.blockId === null
+                        ? undefined
+                        : this.context.catalog.blocks.get(node.blockId)?.graph;
+                if (sub !== undefined && flowDepthOf(node.id) < MAX_FLOW_DEPTH) {
                     this.enterSub(node, sub);
                     return;
                 }
@@ -781,12 +810,21 @@ class Engine {
             }
             case PipelineNodeKind.enum.condition: {
                 const run = this.newRun(node, NodeRunStatus.enum.running);
-                let answer: boolean;
+                let output: string;
                 try {
                     const scope = parentNodeIdOf(node.id);
-                    answer = evaluateCondition(node.expression, (title, field) =>
-                        this.valueOf(title, field, scope),
-                    );
+                    const resolve = (title: string, field: string) =>
+                        this.valueOf(title, field, scope);
+                    if (node.branches.length > 0) {
+                        output =
+                            node.branches.find(({ expression }) =>
+                                evaluateCondition(expression, resolve),
+                            )?.key ?? CONDITION_OTHER_KEY;
+                    } else {
+                        output = evaluateCondition(node.expression, resolve)
+                            ? CONDITION_YES_KEY
+                            : CONDITION_NO_KEY;
+                    }
                 } catch (error) {
                     const message =
                         error instanceof ConditionExpressionError
@@ -803,7 +841,6 @@ class Engine {
                     );
                     return;
                 }
-                const output = answer ? CONDITION_YES_KEY : CONDITION_NO_KEY;
                 this.finishRun(run, output, {});
                 this.follow(node, output, false);
                 return;
@@ -831,7 +868,7 @@ class Engine {
                 ? undefined
                 : this.nodes.get(`${node.id}${SUB_NODE_SEPARATOR}${input.id}`);
         if (inner === undefined) {
-            this.failSub(node.id, 'The sub-pipeline has no Input node.');
+            this.failSub(node.id, 'The flow has no Input node.');
             return;
         }
         const inputs = Object.fromEntries(
@@ -856,12 +893,12 @@ class Engine {
         const parentRun = parentId === null ? undefined : this.lastRunOf(parentId);
         if (parentId === null || parent === undefined || parentRun === undefined) return;
         const block =
-            parent.kind === PipelineNodeKind.enum.block
+            parent.kind === PipelineNodeKind.enum.block && parent.blockId !== null
                 ? this.context.catalog.blocks.get(parent.blockId)
                 : undefined;
         const output = block?.outputs.find(({ key }) => key === node.output);
         if (output === undefined) {
-            this.failSub(parentId, `The sub-pipeline has no output "${node.output}".`);
+            this.failSub(parentId, `The flow has no output "${node.output}".`);
             return;
         }
         const data: OutputData = {};
@@ -873,7 +910,7 @@ class Engine {
         if (missing.length > 0) {
             this.failSub(
                 parentId,
-                `The sub-pipeline finished with "${output.label}" without ${missing.map(({ name }) => name).join(', ')}.`,
+                `The flow finished with "${output.label}" without ${missing.map(({ name }) => name).join(', ')}.`,
             );
             return;
         }
@@ -919,6 +956,8 @@ class Engine {
         if (wanted === START_REF_TITLE.toLowerCase()) {
             if (field === 'title') return this.context.ticket.title;
             if (field === 'description') return this.context.ticket.description;
+            if (field === 'type') return this.context.ticket.type ?? null;
+            if (field === 'labels') return [...(this.context.ticket.labels ?? [])];
         }
         for (let index = this.state.runs.length - 1; index >= 0; index -= 1) {
             const run = this.state.runs[index];

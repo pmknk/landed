@@ -1,4 +1,5 @@
-import { integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 // The project context's tables only. No foreign key to workspace's workspaces or worker's
 // workers: a context never reads another's tables, so a project's workspace is trusted as
@@ -22,6 +23,12 @@ export const projects = pgTable(
         folder: text('folder').notNull(),
         mainBranch: text('main_branch').notNull(),
         description: text('description').notNull(),
+        /** The kinds of ticket it has, `[{ name, color }]`; checked by the contract when read. */
+        ticketTypes: jsonb('ticket_types')
+            .notNull()
+            .default(
+                sql`'[{"name":"Feature","color":"blue"},{"name":"Bug","color":"red"},{"name":"Chore","color":"gray"}]'::jsonb`,
+            ),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),

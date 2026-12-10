@@ -17,7 +17,8 @@ import {
 const instant = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 
 /**
- * Tickets. `graph` and `library` are the pipeline and the library items it started with;
+ * Tickets. A draft has an empty `graph` and `library` until a person starts it; then they are
+ * the pipeline and the library items it started with;
  * `run` is the engine's whole state (where it is, its loops, every run of a block), checked by
  * the contract's schema when it is read. `status` repeats `run.status` for the lists.
  */
@@ -35,19 +36,31 @@ export const tickets = pgTable(
         number: integer('number').notNull(),
         title: text('title').notNull(),
         description: text('description').notNull(),
+        /** One of the project's ticket types, or null. */
+        ticketType: text('ticket_type'),
+        labels: jsonb('labels')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
         createdBy: uuid('created_by').notNull(),
         createdByName: text('created_by_name').notNull(),
-        workerId: uuid('worker_id').notNull(),
+        /** Null for a draft of a project without a worker. */
+        workerId: uuid('worker_id'),
         folder: text('folder').notNull(),
         mainBranch: text('main_branch').notNull(),
         pipelineVersion: integer('pipeline_version').notNull(),
         graph: jsonb('graph').notNull(),
         library: jsonb('library').notNull(),
         run: jsonb('run').notNull(),
+        /** Its earlier runs, when it was started again: each one's state, oldest first. */
+        earlierRuns: jsonb('earlier_runs')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
         status: text('status').notNull(),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),
+        /** When its current run started; null for a draft (and for rows from before drafts). */
+        startedAt: instant('started_at'),
         finishedAt: instant('finished_at'),
     },
     (table) => [

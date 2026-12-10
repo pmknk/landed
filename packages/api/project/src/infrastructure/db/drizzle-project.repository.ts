@@ -1,3 +1,4 @@
+import { DEFAULT_TICKET_TYPES, TicketTypeList } from '@landed/contracts';
 import { and, asc, eq } from 'drizzle-orm';
 import { ConcurrencyError, ProjectKeyTaken } from '../../domain/project.errors';
 import type { ProjectRepository } from '../../domain/ports/project.repository';
@@ -21,6 +22,10 @@ function toDomain(row: ProjectRow): Project {
             folder: row.folder,
             mainBranch: row.mainBranch,
             description: row.description,
+            // Written only from checked values; a row that no longer parses gets the defaults.
+            ticketTypes: TicketTypeList.safeParse(row.ticketTypes).data ?? [
+                ...DEFAULT_TICKET_TYPES,
+            ],
         },
         version: row.version,
         createdAt: row.createdAt,

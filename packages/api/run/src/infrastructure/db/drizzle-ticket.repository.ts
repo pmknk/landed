@@ -1,7 +1,7 @@
-import { PipelineGraph, TicketLibrary, TicketRunState, type TicketStatus } from '@landed/contracts';
-import { and, desc, eq, gt, inArray, max, ne, notInArray, or } from 'drizzle-orm';
+import { PipelineGraph, TicketEarlierRun, TicketLibrary, TicketRunState } from '@landed/contracts';
+import { and, desc, eq, gt, inArray, max, ne, notInArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { TicketRepository } from '../../domain/ports/ticket.repository';
+import type { TicketFilter, TicketRepository } from '../../domain/ports/ticket.repository';
 import { Ticket, type TicketKindOf, type TicketParent } from '../../domain/ticket/ticket.aggregate';
 import type { RunDatabase } from './database';
 import { tickets } from './schema';
@@ -18,6 +18,9 @@ const StoredParent = z.object({
 
 const KINDS: readonly TicketKindOf[] = ['pipeline', 'task', 'child'];
 
+const StoredLabels = z.array(z.string());
+const StoredEarlierRuns = z.array(TicketEarlierRun);
+
 function toDomain(row: TicketRow): Ticket {
     const parent: TicketParent | null = row.parent === null ? null : StoredParent.parse(row.parent);
     return Ticket.restore({
@@ -30,6 +33,8 @@ function toDomain(row: TicketRow): Ticket {
         number: row.number,
         title: row.title,
         description: row.description,
+        type: row.ticketType,
+        labels: StoredLabels.parse(row.labels),
         createdBy: row.createdBy,
         createdByName: row.createdByName,
         workerId: row.workerId,
@@ -40,11 +45,36 @@ function toDomain(row: TicketRow): Ticket {
         graph: PipelineGraph.parse(row.graph),
         library: TicketLibrary.parse(row.library),
         run: TicketRunState.parse(row.run),
+        earlierRuns: StoredEarlierRuns.parse(row.earlierRuns),
         version: row.version,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
+        startedAt: row.startedAt,
         finishedAt: row.finishedAt,
     });
+}
+
+/** The columns a ticket's save writes: everything a draft's edit or a start may change. */
+function changedRow(ticket: Ticket) {
+    return {
+        title: ticket.title,
+        description: ticket.description,
+        ticketType: ticket.type,
+        labels: [...ticket.labels],
+        workerId: ticket.workerId,
+        folder: ticket.folder,
+        mainBranch: ticket.mainBranch,
+        pipelineVersion: ticket.pipelineVersion,
+        graph: ticket.graph,
+        library: ticket.library,
+        run: ticket.run,
+        earlierRuns: ticket.earlierRuns,
+        status: ticket.run.status,
+        version: ticket.version,
+        updatedAt: ticket.updatedAt,
+        startedAt: ticket.startedAt,
+        finishedAt: ticket.finishedAt,
+    };
 }
 
 /** Stores tickets in Postgres, one statement per call. */
@@ -60,36 +90,19 @@ export class DrizzleTicketRepository implements TicketRepository {
             projectId: ticket.projectId,
             projectKey: ticket.projectKey,
             number: ticket.number,
-            title: ticket.title,
-            description: ticket.description,
             createdBy: ticket.createdBy,
             createdByName: ticket.createdByName,
-            workerId: ticket.workerId,
-            folder: ticket.folder,
-            mainBranch: ticket.mainBranch,
-            pipelineVersion: ticket.pipelineVersion,
-            graph: ticket.graph,
-            library: ticket.library,
-            run: ticket.run,
-            status: ticket.run.status,
-            version: ticket.version,
             createdAt: ticket.createdAt,
-            updatedAt: ticket.updatedAt,
-            finishedAt: ticket.finishedAt,
+            ...changedRow(ticket),
         });
     }
 
     async save(ticket: Ticket): Promise<void> {
-        await this.db
-            .update(tickets)
-            .set({
-                run: ticket.run,
-                status: ticket.run.status,
-                version: ticket.version,
-                updatedAt: ticket.updatedAt,
-                finishedAt: ticket.finishedAt,
-            })
-            .where(eq(tickets.id, ticket.id));
+        await this.db.update(tickets).set(changedRow(ticket)).where(eq(tickets.id, ticket.id));
+    }
+
+    async delete(ticket: Ticket): Promise<void> {
+        await this.db.delete(tickets).where(eq(tickets.id, ticket.id));
     }
 
     async get(workspaceId: string, ticketId: string): Promise<Ticket | null> {
@@ -122,8 +135,9 @@ export class DrizzleTicketRepository implements TicketRepository {
     async listByProject(
         workspaceId: string,
         projectId: string,
-        status: TicketStatus | undefined,
+        filter: TicketFilter,
     ): Promise<Ticket[]> {
+        const { status, type, label } = filter;
         const rows = await this.db
             .select()
             .from(tickets)
@@ -133,6 +147,12 @@ export class DrizzleTicketRepository implements TicketRepository {
                     eq(tickets.projectId, projectId),
                     ne(tickets.kind, 'child'),
                     status === undefined ? undefined : eq(tickets.status, status),
+                    type === undefined
+                        ? undefined
+                        : sql`lower(${tickets.ticketType}) = lower(${type})`,
+                    label === undefined
+                        ? undefined
+                        : sql`exists (select 1 from jsonb_array_elements_text(${tickets.labels}) as label where lower(label) = lower(${label}))`,
                 ),
             )
             .orderBy(desc(tickets.number));

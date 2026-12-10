@@ -1,8 +1,30 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
-import { ActOnTicket, CreateTicket, GetTicket, ListTickets, TicketAction } from '@landed/run';
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    HttpCode,
+    HttpStatus,
+    Param,
+    Post,
+    Put,
+    Query,
+} from '@nestjs/common';
+import {
+    ActOnTicket,
+    CreateTicket,
+    DeleteDraft,
+    EditDraft,
+    GetTicket,
+    ListTickets,
+    StartMode,
+    StartTicket,
+    TicketAction,
+} from '@landed/run';
 import {
     CreateTicketInput,
     TicketListQuery,
+    UpdateTicketInput,
     type TicketDetail,
     type TicketList,
 } from '@landed/contracts';
@@ -10,9 +32,10 @@ import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.d
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
 /**
- * A project's tickets, for any member of its workspace: list, create (which starts it), read
- * one by its number, stop it, or run a stuck one's block again. To anyone outside the
- * workspace, or for a project it does not have, it answers 404 `ProjectNotFound`.
+ * A project's tickets, for any member of its workspace: list, create (started at once, or kept
+ * as a draft), read one by its number, edit, delete or start a draft, stop a ticket, run a
+ * stuck one's block again, or start a finished one again. To anyone outside the workspace, or
+ * for a project it does not have, it answers 404 `ProjectNotFound`.
  */
 @Controller('workspaces/:workspaceId/projects/:projectId/tickets')
 export class TicketsController {
@@ -21,9 +44,12 @@ export class TicketsController {
         private readonly createTicket: CreateTicket,
         private readonly getTicket: GetTicket,
         private readonly actOnTicket: ActOnTicket,
+        private readonly editDraft: EditDraft,
+        private readonly deleteDraft: DeleteDraft,
+        private readonly startTicket: StartTicket,
     ) {}
 
-    /** The project's tickets, newest first; `?status=` keeps one status. */
+    /** The project's tickets, newest first; `?status=`, `?type=` and `?label=` filter them. */
     @Get()
     list(
         @SignedIn() { userId }: SignedInSession,
@@ -31,12 +57,13 @@ export class TicketsController {
         @Param('projectId') projectId: string,
         @Query(new ZodValidationPipe(TicketListQuery)) query: TicketListQuery,
     ): Promise<TicketList> {
-        return this.listTickets.execute({ userId, workspaceId, projectId, status: query.status });
+        return this.listTickets.execute({ userId, workspaceId, projectId, filter: query });
     }
 
     /**
-     * Creates a ticket and starts it at Start; `422` `ProjectNeedsWorker` or `PipelineNotReady`
-     * when it cannot run.
+     * Creates a ticket and starts it at Start, or keeps it as a draft (`start: false`); `422`
+     * `ProjectNeedsWorker` or `PipelineNotReady` when it cannot run, `UnknownTicketType` for a
+     * type the project does not have.
      */
     @Post()
     @HttpCode(HttpStatus.CREATED)
@@ -93,6 +120,69 @@ export class TicketsController {
             projectId,
             number,
             action: TicketAction.Retry,
+        });
+    }
+
+    /** A draft's new title, description, type and labels; `409` `TicketNotDraft` otherwise. */
+    @Put(':number')
+    edit(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+        @Body(new ZodValidationPipe(UpdateTicketInput)) ticket: UpdateTicketInput,
+    ): Promise<TicketDetail> {
+        return this.editDraft.execute({ userId, workspaceId, projectId, number, ticket });
+    }
+
+    /** Deletes a draft; `409` `TicketNotDraft` otherwise. */
+    @Delete(':number')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    remove(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+    ): Promise<void> {
+        return this.deleteDraft.execute({ userId, workspaceId, projectId, number });
+    }
+
+    /** Starts a draft at Start with the pipeline as it is now; `409` `TicketNotDraft` otherwise. */
+    @Post(':number/start')
+    @HttpCode(HttpStatus.OK)
+    start(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+    ): Promise<TicketDetail> {
+        return this.startTicket.execute({
+            userId,
+            workspaceId,
+            projectId,
+            number,
+            mode: StartMode.Draft,
+        });
+    }
+
+    /**
+     * Starts a ticket that is done or stopped again, from Start with the pipeline as it is now,
+     * keeping its earlier runs; `409` `TicketNotFinished` otherwise.
+     */
+    @Post(':number/start-again')
+    @HttpCode(HttpStatus.OK)
+    startAgain(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+    ): Promise<TicketDetail> {
+        return this.startTicket.execute({
+            userId,
+            workspaceId,
+            projectId,
+            number,
+            mode: StartMode.Again,
         });
     }
 }

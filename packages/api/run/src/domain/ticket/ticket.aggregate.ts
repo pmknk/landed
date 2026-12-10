@@ -1,4 +1,5 @@
 import {
+    TicketStatus,
     advanceTicket,
     catalogOfLibrary,
     runGraphOf,
@@ -11,6 +12,7 @@ import {
     type NodeRunRecord,
     type PipelineCatalog,
     type PipelineGraph,
+    type TicketEarlierRun,
     type TicketLibrary,
     type TicketRunState,
 } from '@landed/contracts';
@@ -32,6 +34,24 @@ export interface TicketParent {
     readonly blockId: string;
 }
 
+/** What a ticket runs with, copied when it starts: where it runs, its pipeline and library. */
+export interface TicketSnapshot {
+    readonly workerId: string;
+    readonly folder: string;
+    readonly mainBranch: string;
+    readonly pipelineVersion: number;
+    readonly graph: PipelineGraph;
+    readonly library: TicketLibrary;
+}
+
+/** What a person writes on a ticket. */
+export interface TicketFields {
+    readonly title: string;
+    readonly description: string;
+    readonly type: string | null;
+    readonly labels: readonly string[];
+}
+
 /** Everything a ticket holds, as it is stored. */
 export interface TicketState {
     readonly kind: TicketKindOf;
@@ -44,10 +64,13 @@ export interface TicketState {
     readonly number: number;
     readonly title: string;
     readonly description: string;
+    /** One of its project's ticket types, or none. */
+    readonly type: string | null;
+    readonly labels: readonly string[];
     readonly createdBy: string;
     readonly createdByName: string;
-    /** Where it runs, as the project was when it started. */
-    readonly workerId: string;
+    /** Where it runs, as the project was when it started; null for a draft without one. */
+    readonly workerId: string | null;
     readonly folder: string;
     readonly mainBranch: string;
     /** The pipeline and the library items it started with. */
@@ -55,11 +78,22 @@ export interface TicketState {
     readonly graph: PipelineGraph;
     readonly library: TicketLibrary;
     readonly run: TicketRunState;
+    /** Its earlier runs through the pipeline, oldest first, when it was started again. */
+    readonly earlierRuns: readonly TicketEarlierRun[];
     readonly version: number;
     readonly createdAt: Date;
     readonly updatedAt: Date;
+    /** When its current run started; null for a draft. */
+    readonly startedAt: Date | null;
     readonly finishedAt: Date | null;
 }
+
+/** A draft's run state: nothing ran, and it waits for a person to start it. */
+const draftRunState = (): TicketRunState => ({
+    ...initialRunState(),
+    status: TicketStatus.enum.draft,
+    waitingOn: null,
+});
 
 /** What the engine needs from the outside world for one event. */
 export interface AdvanceContext {
@@ -77,13 +111,64 @@ export class Ticket {
 
     /** A new ticket, before Start: `advance` it with `start` to set it off. */
     static create(
-        props: Omit<TicketState, 'run' | 'version' | 'updatedAt' | 'finishedAt'>,
+        props: Omit<
+            TicketState,
+            | 'run'
+            | 'version'
+            | 'updatedAt'
+            | 'finishedAt'
+            | 'startedAt'
+            | 'earlierRuns'
+            | 'type'
+            | 'labels'
+        > &
+            Partial<Pick<TicketState, 'type' | 'labels'>>,
     ): Ticket {
         return new Ticket({
             ...props,
+            type: props.type ?? null,
+            labels: props.labels ?? [],
             run: initialRunState(),
+            earlierRuns: [],
             version: 0,
             updatedAt: props.createdAt,
+            startedAt: props.createdAt,
+            finishedAt: null,
+        });
+    }
+
+    /**
+     * A new draft: written but not started, so it runs with nothing yet. `start` copies what it
+     * runs with when a person starts it.
+     */
+    static createDraft(
+        props: Omit<
+            TicketState,
+            | 'run'
+            | 'version'
+            | 'updatedAt'
+            | 'finishedAt'
+            | 'startedAt'
+            | 'earlierRuns'
+            | 'kind'
+            | 'parent'
+            | 'pipelineVersion'
+            | 'graph'
+            | 'library'
+        >,
+    ): Ticket {
+        return new Ticket({
+            ...props,
+            kind: 'pipeline',
+            parent: null,
+            pipelineVersion: 0,
+            graph: { nodes: [], edges: [] },
+            library: { agents: [], skills: [], blocks: [] },
+            run: draftRunState(),
+            earlierRuns: [],
+            version: 0,
+            updatedAt: props.createdAt,
+            startedAt: null,
             finishedAt: null,
         });
     }
@@ -120,13 +205,32 @@ export class Ticket {
     get description(): string {
         return this.props.description;
     }
+    get type(): string | null {
+        return this.props.type;
+    }
+    get labels(): readonly string[] {
+        return this.props.labels;
+    }
+    get earlierRuns(): readonly TicketEarlierRun[] {
+        return this.props.earlierRuns;
+    }
+    get startedAt(): Date | null {
+        return this.props.startedAt === null ? null : new Date(this.props.startedAt.getTime());
+    }
+    get isDraft(): boolean {
+        return this.props.run.status === TicketStatus.enum.draft;
+    }
+    /** 1 for its first run through the pipeline, then 2… */
+    get runNumber(): number {
+        return this.props.earlierRuns.length + 1;
+    }
     get createdBy(): string {
         return this.props.createdBy;
     }
     get createdByName(): string {
         return this.props.createdByName;
     }
-    get workerId(): string {
+    get workerId(): string | null {
         return this.props.workerId;
     }
     get folder(): string {
@@ -202,11 +306,58 @@ export class Ticket {
             now: context.now.toISOString(),
             newId: context.newId,
             catalog: this.catalog,
-            ticket: { title: this.props.title, description: this.props.description },
+            ticket: {
+                title: this.props.title,
+                description: this.props.description,
+                type: this.props.type,
+                labels: this.props.labels,
+            },
         });
         if (result.ignored) return { effects: [], ignored: true };
         this.touch(result.state, context.now);
         return { effects: result.effects, ignored: false };
+    }
+
+    /** A draft's new title, description, type and labels. */
+    edit(fields: TicketFields, now: Date): void {
+        this.props = {
+            ...this.props,
+            ...fields,
+            labels: [...fields.labels],
+            version: this.props.version + 1,
+            updatedAt: now,
+        };
+    }
+
+    /**
+     * Readies a draft, or a ticket that is done or stopped, for a run through the pipeline as it
+     * is now: it copies what it runs with, and its run starts over (`advance` it with `start`).
+     * A finished run is kept as an earlier run.
+     */
+    begin(snapshot: TicketSnapshot, now: Date): void {
+        const earlier: TicketEarlierRun[] = this.isDraft
+            ? []
+            : [
+                  {
+                      number: this.runNumber,
+                      pipelineVersion: this.props.pipelineVersion,
+                      status: this.props.run.status,
+                      reason: this.props.run.reason,
+                      startedAt: (this.props.startedAt ?? this.props.createdAt).toISOString(),
+                      finishedAt: this.props.finishedAt?.toISOString() ?? null,
+                      runs: this.props.run.runs,
+                  },
+              ];
+        this.props = {
+            ...this.props,
+            ...snapshot,
+            run: initialRunState(),
+            earlierRuns: [...this.props.earlierRuns, ...earlier],
+            version: this.props.version + 1,
+            updatedAt: now,
+            startedAt: now,
+            finishedAt: null,
+        };
     }
 
     /** Notes the job that runs a run of a block. */

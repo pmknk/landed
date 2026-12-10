@@ -42,15 +42,19 @@ export const PipelineNodeId = z
     .regex(/^[A-Za-z0-9_-]+$/);
 export type PipelineNodeId = z.infer<typeof PipelineNodeId>;
 
+/** How deep flows nest: the main map holds flows, and a flow may hold flows that hold none. */
+export const MAX_FLOW_DEPTH = 2;
+
 /**
- * The id of a block a ticket runs: a map block's id, or for a block of a sub-pipeline on the
- * map, the sub-pipeline block's id and the inner block's id, as `<outer>/<inner>`.
+ * The id of a block a ticket runs: a map block's id, or for a block of a flow on the map, the
+ * flow block's id and the inner block's id, as `<outer>/<inner>`; a flow inside a flow adds one
+ * more level (`feature/review/approve`).
  */
 export const RunNodeId = z
     .string()
     .min(1)
-    .max(81)
-    .regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)?$/);
+    .max(122)
+    .regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+){0,2}$/);
 export type RunNodeId = z.infer<typeof RunNodeId>;
 
 /** A wire's id on the map, made by the web app. */
@@ -177,24 +181,41 @@ export const PersonNode = z.object({
 export type PersonNode = z.infer<typeof PersonNode>;
 
 /**
- * An HTTP or script block of the library. Its outputs are the library block's, plus
- * `failed`; the map only wires them.
+ * A block of the library: an HTTP, script or MCP block, or a flow. Its outputs are the library
+ * block's, plus `failed`; the map only wires them. `blockId` is null on a flow block whose flow
+ * is not picked yet ("Pick a flow"): it then has one output, `next`, where the flow's outputs go
+ * once it is picked.
  */
 export const LibraryBlockNode = z.object({
     ...nodeShape,
     kind: z.literal(PipelineNodeKind.enum.block),
     title: PipelineTitle,
-    blockId: BlockId,
+    blockId: BlockId.nullable(),
     inputs: z.array(PipelineBlockInput).max(MAX_PIPELINE_LIST_LENGTH),
 });
 export type LibraryBlockNode = z.infer<typeof LibraryBlockNode>;
 
-/** Picks Yes or No by an expression over upstream data (`@Write code.files > 20`). */
+/**
+ * One branch of a condition with several outputs: its output's key and label, and the
+ * expression that picks it (`@Ticket.type == "Bug"`).
+ */
+export const ConditionBranch = z.object({
+    key: BlockName,
+    label: z.string().trim().min(1).max(40),
+    expression: z.string().trim().max(MAX_PIPELINE_EXPRESSION_LENGTH),
+});
+export type ConditionBranch = z.infer<typeof ConditionBranch>;
+
+/**
+ * Picks Yes or No by an expression over upstream data (`@Write code.files > 20`); or, with
+ * `branches`, the first branch whose expression is true, and Other when none is.
+ */
 export const ConditionNode = z.object({
     ...nodeShape,
     kind: z.literal(PipelineNodeKind.enum.condition),
     title: PipelineTitle,
     expression: z.string().trim().max(MAX_PIPELINE_EXPRESSION_LENGTH),
+    branches: z.array(ConditionBranch).max(MAX_PIPELINE_LIST_LENGTH).default([]),
 });
 export type ConditionNode = z.infer<typeof ConditionNode>;
 
@@ -349,8 +370,16 @@ export const PipelineProblemCode = z.enum([
     'checkNotScript',
     /** An Input or Output node on a project's pipeline, or Start or Done in a sub-pipeline. */
     'notAllowedHere',
-    /** A sub-pipeline inside a sub-pipeline (or itself): sub-pipelines do not nest. */
+    /** Kept for old answers: a sub-pipeline inside a sub-pipeline. */
     'nestedSubPipeline',
+    /** A flow block whose flow was not picked. */
+    'flowMissing',
+    /** A flow that holds itself, directly or through another flow. */
+    'flowCycle',
+    /** Flows nested deeper than main map → flow → flow. */
+    'flowTooDeep',
+    /** A condition with two branches of one output, or a branch named Other. */
+    'duplicateBranch',
     /** A sub-pipeline without its Input node. */
     'noInput',
     /** A sub-pipeline with more than one Input node. */
@@ -359,7 +388,7 @@ export const PipelineProblemCode = z.enum([
     'outputNotReached',
     /** An Output node of an output the sub-pipeline does not have. */
     'unknownSubOutput',
-    /** An agent or a person block in a sub-pipeline agents call as a tool. */
+    /** An agent, a person block or a flow in a flow agents call as a tool. */
     'notToolSafe',
 ]);
 export type PipelineProblemCode = z.infer<typeof PipelineProblemCode>;

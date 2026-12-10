@@ -6,6 +6,8 @@ export interface RunProject {
     readonly workerId: string | null;
     readonly folder: string;
     readonly mainBranch: string;
+    /** The kinds of ticket it has, by name. */
+    readonly ticketTypes: readonly string[];
 }
 
 /** The projects, as the project context answers for them. */

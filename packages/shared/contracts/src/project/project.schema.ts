@@ -66,6 +66,54 @@ export const ProjectBranch = z
     .regex(/^(?![/-])(?!.*\/\/)(?!.*\.\.)(?!.*\/$)(?!.*\.lock$)[A-Za-z0-9._/-]+$/);
 export type ProjectBranch = z.infer<typeof ProjectBranch>;
 
+/** The longest ticket type name. */
+export const MAX_TICKET_TYPE_LENGTH = 30;
+/** How many ticket types a project may have. */
+export const MAX_TICKET_TYPES = 20;
+
+/** A ticket type's name ("Bug"): one line, compared without regard to case. */
+export const TicketTypeName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_TICKET_TYPE_LENGTH)
+    .regex(/^[^\r\n]+$/);
+export type TicketTypeName = z.infer<typeof TicketTypeName>;
+
+/** The colours a ticket type may be shown in. */
+export const TicketTypeColor = z.enum(['gray', 'blue', 'green', 'amber', 'red', 'violet']);
+export type TicketTypeColor = z.infer<typeof TicketTypeColor>;
+
+/** One kind of ticket a project has ("Bug"), with the colour it is shown in, if any. */
+export const TicketType = z.object({ name: TicketTypeName, color: TicketTypeColor.nullable() });
+export type TicketType = z.infer<typeof TicketType>;
+
+/** The ticket types a project starts with. */
+export const DEFAULT_TICKET_TYPES: readonly TicketType[] = [
+    { name: 'Feature', color: 'blue' },
+    { name: 'Bug', color: 'red' },
+    { name: 'Chore', color: 'gray' },
+];
+
+/** A project's ticket types: each name once, without regard to case. */
+export const TicketTypeList = z
+    .array(TicketType)
+    .max(MAX_TICKET_TYPES)
+    .superRefine((types, ctx) => {
+        const seen = new Set<string>();
+        types.forEach(({ name }, index) => {
+            const key = name.toLowerCase();
+            if (seen.has(key)) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: [index, 'name'],
+                    params: { reason: 'duplicateType' },
+                });
+            }
+            seen.add(key);
+        });
+    });
+
 /** Everything a person sets on a project. */
 export const ProjectSettings = z.object({
     name: ProjectName,
@@ -75,6 +123,8 @@ export const ProjectSettings = z.object({
     folder: ProjectFolder,
     mainBranch: ProjectBranch,
     description: z.string().trim().max(MAX_PROJECT_DESCRIPTION_LENGTH),
+    /** The kinds of ticket it has; a ticket may be one of them. */
+    ticketTypes: TicketTypeList.default(() => DEFAULT_TICKET_TYPES.map((type) => ({ ...type }))),
 });
 export type ProjectSettings = z.infer<typeof ProjectSettings>;
 

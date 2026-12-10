@@ -1,6 +1,7 @@
 {
     "cancel": "Cancel",
     "status": {
+        "draft": "Draft",
         "running": "Running",
         "waiting": "Waiting",
         "waiting_person": "Waits for a person",

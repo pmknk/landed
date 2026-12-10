@@ -1,4 +1,4 @@
-import type { TicketList, TicketStatus } from '@landed/contracts';
+import type { TicketList, TicketListQuery } from '@landed/contracts';
 import type { Projects } from '../../domain/ports/projects';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
 import { summaryOf } from './ticket-view';
@@ -11,13 +11,13 @@ export class ListTickets {
         userId: string;
         workspaceId: string;
         projectId: string;
-        status: TicketStatus | undefined;
+        filter: TicketListQuery;
     }): Promise<TicketList> {
         await this.deps.projects.get(input.userId, input.workspaceId, input.projectId);
         const tickets = await this.deps.tickets.listByProject(
             input.workspaceId,
             input.projectId,
-            input.status,
+            input.filter,
         );
         return { tickets: tickets.map(summaryOf) };
     }

@@ -96,7 +96,7 @@ export function jobPayloadOf(
         };
     }
     if (node?.kind === PipelineNodeKind.enum.block) {
-        const block = blocksById.get(node.blockId);
+        const block = node.blockId === null ? undefined : blocksById.get(node.blockId);
         if (block === undefined || block.kind === 'subpipeline') return null;
         return {
             ...common,

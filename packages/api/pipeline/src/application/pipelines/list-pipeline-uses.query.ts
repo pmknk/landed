@@ -28,7 +28,7 @@ function usesOf(pipeline: Pipeline): PipelineUse[] {
                 ),
             ];
         }
-        if (node.kind === PipelineNodeKind.enum.block) {
+        if (node.kind === PipelineNodeKind.enum.block && node.blockId !== null) {
             return [use(node.id, node.title, PipelineUseKind.enum.block, node.blockId)];
         }
         return [];

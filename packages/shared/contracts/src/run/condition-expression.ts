@@ -6,13 +6,15 @@
 //   or         := and ("or" and)*
 //   and        := not ("and" not)*
 //   not        := "not" not | comparison
-//   comparison := value (("==" | "!=" | ">" | ">=" | "<" | "<=") value)?
+//   comparison := value (("==" | "!=" | ">" | ">=" | "<" | "<=" | "contains") value)?
 //   value      := number | string | "true" | "false" | "null" | @ref | "(" expression ")"
 //
 // Strings are in single or double quotes, with `\` escaping the next character. A reference is
 // `@<block title>.<field>`. `==` and `!=` compare numbers as numbers (a numeric string counts
 // as its number) and anything else by value; `>`, `>=`, `<` and `<=` compare numbers, or two
-// strings in code point order. `and`, `or` and `not` take any value: false, null, 0, "" and an
+// strings in code point order. `contains` asks whether a list holds a value (strings compared
+// without regard to case: `@Ticket.labels contains "urgent"`) or a string holds another.
+// `and`, `or` and `not` take any value: false, null, 0, "" and an
 // empty list are false, and everything else is true.
 
 /** A JSON value an expression reads or works out. */
@@ -29,7 +31,7 @@ export class ConditionExpressionError extends Error {
     override readonly name = 'ConditionExpressionError';
 }
 
-type ComparisonOperator = '==' | '!=' | '>' | '>=' | '<' | '<=';
+type ComparisonOperator = '==' | '!=' | '>' | '>=' | '<' | '<=' | 'contains';
 
 type Token =
     | { readonly type: 'number'; readonly value: number }
@@ -60,7 +62,7 @@ const REF = /@([^@.\r\n]+?)\.([a-z][a-z0-9_]*)/y;
 const NUMBER = /-?(?:\d+(?:\.\d+)?|\.\d+)/y;
 const WORD = /[A-Za-z_]+/y;
 const OPERATORS: readonly ComparisonOperator[] = ['==', '!=', '>=', '<=', '>', '<'];
-const WORDS = new Set(['and', 'or', 'not', 'true', 'false', 'null']);
+const WORDS = new Set(['and', 'or', 'not', 'true', 'false', 'null', 'contains']);
 
 /** The tokens of an expression; throws `ConditionExpressionError` at the first it cannot read. */
 function tokenize(text: string): Token[] {
@@ -117,6 +119,11 @@ function tokenize(text: string): Token[] {
             continue;
         }
         const word = matchAt(WORD);
+        if (word !== null && word[0].toLowerCase() === 'contains') {
+            tokens.push({ type: 'op', value: 'contains' });
+            at += word[0].length;
+            continue;
+        }
         if (word !== null && WORDS.has(word[0].toLowerCase())) {
             tokens.push({ type: 'word', value: word[0].toLowerCase() });
             at += word[0].length;
@@ -232,7 +239,22 @@ function equal(left: ExpressionValue, right: ExpressionValue): boolean {
     return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** Whether a list holds a value, or a string another; strings without regard to case. */
+function contains(left: ExpressionValue, right: ExpressionValue): boolean {
+    const folded = (value: ExpressionValue) =>
+        typeof value === 'string' ? value.trim().toLowerCase() : value;
+    if (Array.isArray(left)) return left.some((item) => equal(folded(item), folded(right)));
+    if (typeof left === 'string' && typeof right === 'string') {
+        return left.toLowerCase().includes(right.toLowerCase());
+    }
+    if (left === null) return false;
+    throw new ConditionExpressionError(
+        `${JSON.stringify(left)} is not a list or a text, so "contains" cannot look into it.`,
+    );
+}
+
 function compare(operator: ComparisonOperator, left: ExpressionValue, right: ExpressionValue) {
+    if (operator === 'contains') return contains(left, right);
     if (operator === '==') return equal(left, right);
     if (operator === '!=') return !equal(left, right);
     const [a, b] = [numberOf(left), numberOf(right)];

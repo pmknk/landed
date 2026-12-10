@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "ticket_types" jsonb DEFAULT '[{"name":"Feature","color":"blue"},{"name":"Bug","color":"red"},{"name":"Chore","color":"gray"}]'::jsonb NOT NULL;

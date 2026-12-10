@@ -1,13 +1,25 @@
 import type { TicketStatus } from '@landed/contracts';
 import type { Ticket } from '../ticket/ticket.aggregate';
 
+/** Which of a project's tickets a list keeps; every one when a field is absent. */
+export interface TicketFilter {
+    readonly status?: TicketStatus | undefined;
+    /** Of this type, without regard to case. */
+    readonly type?: string | undefined;
+    /** With this label, without regard to case. */
+    readonly label?: string | undefined;
+}
+
 /** Stores tickets. */
 export interface TicketRepository {
     /** Stores a new ticket. */
     add(ticket: Ticket): Promise<void>;
 
-    /** Writes the ticket's run, version and times. */
+    /** Writes what the ticket may change: its fields, what it runs with, its run and times. */
     save(ticket: Ticket): Promise<void>;
+
+    /** Removes a ticket (a draft). */
+    delete(ticket: Ticket): Promise<void>;
 
     /** The workspace's ticket with this id; null when it has none. */
     get(workspaceId: string, ticketId: string): Promise<Ticket | null>;
@@ -15,12 +27,8 @@ export interface TicketRepository {
     /** The project's ticket with this number; null when it has none. */
     getByNumber(workspaceId: string, projectId: string, number: number): Promise<Ticket | null>;
 
-    /** The project's tickets, newest first; only those with `status` when it is given. */
-    listByProject(
-        workspaceId: string,
-        projectId: string,
-        status: TicketStatus | undefined,
-    ): Promise<Ticket[]>;
+    /** The project's tickets, newest first; only those the filter keeps. */
+    listByProject(workspaceId: string, projectId: string, filter: TicketFilter): Promise<Ticket[]>;
 
     /**
      * The workspace's tasks that are not over or finished after `finishedSince`, newest first,

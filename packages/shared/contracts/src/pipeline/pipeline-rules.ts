@@ -11,6 +11,7 @@ import { FAILED_OUTPUT_KEY, type BlockKind } from '../library/block.schema';
 import type { BlockInput, SubPipelineOutput } from '../library/block.schema';
 import {
     DEFAULT_PIPELINE_LOOPS,
+    MAX_FLOW_DEPTH,
     PipelineNodeKind,
     type AgentNode,
     type PipelineEdge,
@@ -31,9 +32,15 @@ export const START_OUTPUT_KEY = 'ticket';
 export const INPUT_REF_TITLE = 'Input';
 /** A sub-pipeline's Input node's one output. */
 export const INPUT_OUTPUT_KEY = 'input';
+/** The fields the Start block hands on: `@Ticket.title`, `@Ticket.type`… */
+export const START_FIELDS = ['title', 'description', 'type', 'labels'] as const;
 /** A condition's outputs. */
 export const CONDITION_YES_KEY = 'yes';
 export const CONDITION_NO_KEY = 'no';
+/** A condition with branches: the output when no branch's expression is true. */
+export const CONDITION_OTHER_KEY = 'other';
+/** A flow block whose flow is not picked yet: its one output, where the flow's outputs go. */
+export const FLOW_NEXT_KEY = 'next';
 /** A person block's outputs when it is added. */
 export const PERSON_ANSWERED_KEY = 'answered';
 export const PERSON_CANCEL_KEY = 'cancel';
@@ -117,7 +124,7 @@ export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeO
                 {
                     key: START_OUTPUT_KEY,
                     label: START_REF_TITLE,
-                    fields: ['title', 'description'],
+                    fields: [...START_FIELDS],
                     tone: 'output',
                 },
             ];
@@ -142,11 +149,27 @@ export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeO
                 tone: 'output',
             }));
         case PipelineNodeKind.enum.condition:
+            if (node.branches.length > 0) {
+                return [
+                    ...node.branches.map(
+                        ({ key, label }): NodeOutput => ({
+                            key,
+                            label,
+                            fields: [],
+                            tone: 'output',
+                        }),
+                    ),
+                    { key: CONDITION_OTHER_KEY, label: 'Other', fields: [], tone: 'output' },
+                ];
+            }
             return [
                 { key: CONDITION_NO_KEY, label: 'No', fields: [], tone: 'output' },
                 { key: CONDITION_YES_KEY, label: 'Yes', fields: [], tone: 'output' },
             ];
         case PipelineNodeKind.enum.block: {
+            if (node.blockId === null) {
+                return [{ key: FLOW_NEXT_KEY, label: 'Next', fields: [], tone: 'output' }];
+            }
             const block = catalog.blocks.get(node.blockId);
             const own: NodeOutput[] = (block?.outputs ?? []).map((output) => ({
                 key: output.key,
@@ -210,7 +233,9 @@ export function nodeTexts(node: PipelineNode): string[] {
         case PipelineNodeKind.enum.block:
             return node.inputs.map(({ value }) => value);
         case PipelineNodeKind.enum.condition:
-            return [node.expression];
+            return node.branches.length > 0
+                ? node.branches.map(({ expression }) => expression)
+                : [node.expression];
         default:
             return [];
     }
@@ -321,6 +346,67 @@ interface SubPipelineScope {
     readonly selfId: string | null;
     /** Whether agents call it as a tool: then only library blocks and conditions. */
     readonly toolSafe: boolean;
+    /** Whether another flow holds it: then it may hold no flow. */
+    readonly heldByFlow: boolean;
+}
+
+/** The flows a map holds, by their block ids, each once. */
+export function flowIdsIn(graph: PipelineGraph, catalog: PipelineCatalog): string[] {
+    const ids = graph.nodes.flatMap((node) =>
+        node.kind === PipelineNodeKind.enum.block &&
+        node.blockId !== null &&
+        catalog.blocks.get(node.blockId)?.kind === 'subpipeline'
+            ? [node.blockId]
+            : [],
+    );
+    return [...new Set(ids)];
+}
+
+/**
+ * How many levels of flows a flow is: 1 when it holds no flow, 2 when it holds flows that
+ * hold none, and so on. A flow that holds itself counts as too deep.
+ */
+export function flowLevels(
+    catalog: PipelineCatalog,
+    flowId: string,
+    seen: ReadonlySet<string> = new Set(),
+): number {
+    if (seen.has(flowId)) return MAX_FLOW_DEPTH + 1;
+    const graph = catalog.blocks.get(flowId)?.graph;
+    if (graph === undefined) return 1;
+    const next = new Set([...seen, flowId]);
+    const inner = flowIdsIn(graph, catalog).map((id) => flowLevels(catalog, id, next));
+    return 1 + Math.max(0, ...inner);
+}
+
+/** Whether the flow `flowId` holds the flow `targetId`, directly or through other flows. */
+export function flowHolds(
+    catalog: PipelineCatalog,
+    flowId: string,
+    targetId: string,
+    seen: Set<string> = new Set(),
+): boolean {
+    if (seen.has(flowId)) return false;
+    seen.add(flowId);
+    const graph = catalog.blocks.get(flowId)?.graph;
+    if (graph === undefined) return false;
+    return flowIdsIn(graph, catalog).some(
+        (id) => id === targetId || flowHolds(catalog, id, targetId, seen),
+    );
+}
+
+/** The flows of the library that hold the flow `flowId` on their map. */
+export function flowsHolding(catalog: PipelineCatalog, flowId: string): string[] {
+    return [...catalog.blocks.entries()].flatMap(([id, block]) =>
+        id !== flowId &&
+        block.kind === 'subpipeline' &&
+        block.graph !== undefined &&
+        block.graph.nodes.some(
+            (node) => node.kind === PipelineNodeKind.enum.block && node.blockId === flowId,
+        )
+            ? [id]
+            : [],
+    );
 }
 
 /** What a sub-pipeline's rules read of its settings. */
@@ -350,6 +436,7 @@ export function subPipelineProblems(
     const problems = mapProblems(graph, inner, {
         selfId,
         toolSafe: subpipeline.usableAsTool,
+        heldByFlow: selfId !== null && flowsHolding(catalog, selfId).length > 0,
     });
     const outputNodes = graph.nodes.filter(
         (node): node is Extract<PipelineNode, { kind: 'output' }> =>
@@ -476,14 +563,25 @@ function mapProblems(
                 .forEach(() => problems.push({ code: 'unknownBlock', nodeId: node.id }));
         }
         if (node.kind === PipelineNodeKind.enum.block) {
-            const block = catalog.blocks.get(node.blockId);
-            if (block === undefined) problems.push({ code: 'unknownBlock', nodeId: node.id });
-            else if (
-                sub !== null &&
-                (block.kind === 'subpipeline' || node.blockId === sub.selfId)
-            ) {
-                problems.push({ code: 'nestedSubPipeline', nodeId: node.id });
+            if (node.blockId === null) {
+                problems.push({ code: 'flowMissing', nodeId: node.id });
+                continue;
             }
+            const block = catalog.blocks.get(node.blockId);
+            const self = sub !== null && node.blockId === sub.selfId;
+            if (block === undefined && !self) {
+                problems.push({ code: 'unknownBlock', nodeId: node.id });
+            } else if (self || block?.kind === 'subpipeline') {
+                problems.push(...flowNodeProblems(node.id, node.blockId, catalog, sub));
+            }
+        }
+        if (node.kind === PipelineNodeKind.enum.condition) {
+            const keys = node.branches.map(({ key }) => key);
+            keys.forEach((key, index) => {
+                if (key === CONDITION_OTHER_KEY || keys.indexOf(key) !== index) {
+                    problems.push({ code: 'duplicateBranch', nodeId: node.id, output: key });
+                }
+            });
         }
     }
 
@@ -540,6 +638,30 @@ function mapProblems(
         }
     }
     return problems;
+}
+
+/**
+ * What is wrong with a flow on a map: a flow that holds itself (`flowCycle`), flows nested
+ * deeper than main map → flow → flow (`flowTooDeep`), or a flow inside a flow agents call as a
+ * tool (`notToolSafe`).
+ */
+function flowNodeProblems(
+    nodeId: string,
+    flowId: string,
+    catalog: PipelineCatalog,
+    sub: SubPipelineScope | null,
+): PipelineProblem[] {
+    if (sub !== null && sub.toolSafe) return [{ code: 'notToolSafe', nodeId }];
+    const selfId = sub?.selfId ?? null;
+    if (selfId !== null && (flowId === selfId || flowHolds(catalog, flowId, selfId))) {
+        return [{ code: 'flowCycle', nodeId }];
+    }
+    // The level the flow sits at: 1 on the main map, 2 inside a flow.
+    const level = sub === null ? 1 : 2;
+    if (sub?.heldByFlow === true || level - 1 + flowLevels(catalog, flowId) > MAX_FLOW_DEPTH) {
+        return [{ code: 'flowTooDeep', nodeId }];
+    }
+    return [];
 }
 
 /** What is wrong with an agent block's milestones, rules and checks. */
@@ -723,6 +845,80 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 maxLoops: DEFAULT_PIPELINE_LOOPS,
             },
             edge('review-code', 'approved', 'done'),
+        ],
+    };
+}
+
+/** The starter maps a project with nothing saved offers: `simple` or `triage`. */
+export type StarterPipeline = 'simple' | 'triage';
+
+/**
+ * The "Triage and flows" starter: New ticket → "Type?", a condition on `@Ticket.type` with
+ * the outputs Bug, Feature and Other; Bug and Feature go to a flow block whose flow is left to
+ * pick ("Pick a flow"), Other to a Triage agent block; each ends at Done.
+ */
+export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): PipelineGraph {
+    const reviewer = agents.find((agent) => agent.template === 'reviewer')?.id ?? null;
+    const flow = (id: string, title: string, x: number) => ({
+        id,
+        kind: PipelineNodeKind.enum.block,
+        position: { x, y: 2 * DEFAULT_ROW },
+        title,
+        blockId: null,
+        inputs: [],
+    });
+    return {
+        nodes: [
+            { id: 'start', kind: PipelineNodeKind.enum.start, position: { x: 340, y: 0 } },
+            {
+                id: 'type',
+                kind: PipelineNodeKind.enum.condition,
+                position: { x: 240, y: DEFAULT_ROW },
+                title: 'Type?',
+                expression: '',
+                branches: [
+                    { key: 'bug', label: 'Bug', expression: '@Ticket.type == "Bug"' },
+                    { key: 'feature', label: 'Feature', expression: '@Ticket.type == "Feature"' },
+                ],
+            },
+            flow('bug-flow', 'Bug flow', 0),
+            flow('feature-flow', 'Feature flow', 280),
+            {
+                id: 'triage',
+                kind: PipelineNodeKind.enum.agent,
+                position: { x: 560, y: 2 * DEFAULT_ROW },
+                title: 'Triage',
+                agentId: reviewer,
+                instructions:
+                    'Read the ticket and say what it is and what should happen next, in a few lines.',
+                inputs: ['@Ticket.title', '@Ticket.description'],
+                lastRunNotes: false,
+                extraTools: [],
+                milestones: [],
+                rules: [],
+                checks: [],
+                outputs: [
+                    {
+                        key: 'triaged',
+                        label: 'Triaged',
+                        fields: [{ name: 'summary', description: 'What the ticket is.' }],
+                    },
+                ],
+            },
+            {
+                id: 'done',
+                kind: PipelineNodeKind.enum.done,
+                position: { x: 375, y: 3 * DEFAULT_ROW + 40 },
+            },
+        ],
+        edges: [
+            edge('start', START_OUTPUT_KEY, 'type'),
+            edge('type', 'bug', 'bug-flow'),
+            edge('type', 'feature', 'feature-flow'),
+            edge('type', CONDITION_OTHER_KEY, 'triage'),
+            edge('bug-flow', FLOW_NEXT_KEY, 'done'),
+            edge('feature-flow', FLOW_NEXT_KEY, 'done'),
+            edge('triage', 'triaged', 'done'),
         ],
     };
 }

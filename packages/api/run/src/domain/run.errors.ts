@@ -45,6 +45,33 @@ export class TicketFinished extends DomainError {
     }
 }
 
+/** An edit, a delete or a start of a ticket that is no longer a draft. */
+export class TicketNotDraft extends DomainError {
+    override readonly name = 'TicketNotDraft';
+
+    constructor() {
+        super('Only a draft can be edited, deleted or started.');
+    }
+}
+
+/** "Start again" of a ticket that is not done or stopped, or is not a pipeline ticket. */
+export class TicketNotFinished extends DomainError {
+    override readonly name = 'TicketNotFinished';
+
+    constructor() {
+        super('Only a pipeline ticket that is done or stopped can start again.');
+    }
+}
+
+/** A ticket type the project does not have. */
+export class UnknownTicketType extends DomainError {
+    override readonly name = 'UnknownTicketType';
+
+    constructor() {
+        super("The ticket's type is not one of the project's ticket types.");
+    }
+}
+
 /** An Inbox item the workspace does not have, or a caller who is not its member. */
 export class InboxItemNotFound extends DomainError {
     override readonly name = 'InboxItemNotFound';

@@ -335,7 +335,9 @@ function Card({
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const map = useMap();
     const block =
-        node.kind === PipelineNodeKind.enum.block ? map.blocks.get(node.blockId) : undefined;
+        node.kind === PipelineNodeKind.enum.block && node.blockId !== null
+            ? map.blocks.get(node.blockId)
+            : undefined;
     const look = NODE_LOOK[lookOf(node, block?.kind)];
     const Icon = look.icon;
     const title = 'title' in node ? node.title : '';
@@ -426,7 +428,7 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
             ? t('map.personEyebrow', { who: node.who.trim() })
             : t('kind.person');
     } else if (node.kind === PipelineNodeKind.enum.block) {
-        const block = map.blocks.get(node.blockId);
+        const block = node.blockId === null ? undefined : map.blocks.get(node.blockId);
         warn = block === undefined;
         text =
             block === undefined

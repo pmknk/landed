@@ -12,6 +12,12 @@ export { GetTestRun } from './application/test-runs/get-test-run.query';
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';
 export { CreateTask } from './application/tickets/create-task.use-case';
 export { CreateTicket } from './application/tickets/create-ticket.use-case';
+export {
+    DeleteDraft,
+    EditDraft,
+    StartMode,
+    StartTicket,
+} from './application/tickets/draft-tickets.use-cases';
 export { GetTicket } from './application/tickets/get-ticket.query';
 export { ListTickets } from './application/tickets/list-tickets.query';
 export { ClaimJob } from './application/worker-jobs/claim-job.use-case';
@@ -36,6 +42,9 @@ export {
     PipelineNotReady,
     ProjectNeedsWorker,
     TicketFinished,
+    TicketNotDraft,
+    TicketNotFinished,
+    UnknownTicketType,
     TicketNotFound,
     TicketNotStuck,
     TestRunNotFound,

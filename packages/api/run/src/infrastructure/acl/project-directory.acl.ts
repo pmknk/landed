@@ -18,6 +18,7 @@ export class ProjectDirectoryAcl implements Projects {
             workerId: project.workerId,
             folder: project.folder,
             mainBranch: project.mainBranch,
+            ticketTypes: project.ticketTypes.map(({ name }) => name),
         };
     }
 }

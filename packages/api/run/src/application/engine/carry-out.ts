@@ -120,7 +120,8 @@ async function carryOut(
         case 'createJob': {
             const jobId = deps.ids.next();
             const payload = jobPayloadOf(ticket, effect, jobId);
-            if (payload === null) {
+            const workerId = ticket.workerId;
+            if (payload === null || workerId === null) {
                 return {
                     type: 'jobFailed',
                     runId: effect.runId,
@@ -134,7 +135,7 @@ async function carryOut(
                     id: jobId,
                     workspaceId: ticket.workspaceId,
                     ticketId: ticket.id,
-                    workerId: ticket.workerId,
+                    workerId,
                     runId: effect.runId,
                     payload,
                     now,

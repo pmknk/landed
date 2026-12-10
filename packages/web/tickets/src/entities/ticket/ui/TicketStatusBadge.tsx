@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 
 const VARIANT: Record<TicketStatus, NonNullable<BadgeProps['variant']>> = {
+    draft: 'neutral',
     running: 'info',
     waiting: 'warn',
     stuck: 'err',

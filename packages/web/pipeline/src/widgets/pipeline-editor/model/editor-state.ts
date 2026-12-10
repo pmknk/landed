@@ -334,6 +334,7 @@ export function newConditionNode({ position, title }: NewNodeOptions): Condition
         position,
         title,
         expression: '',
+        branches: [],
     };
 }
 

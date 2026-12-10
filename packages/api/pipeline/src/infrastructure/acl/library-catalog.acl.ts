@@ -5,8 +5,8 @@ import type { Library } from '../../domain/ports/library';
 /**
  * Pipeline's `Library` port on library's public `ListAgents` and `ListBlocks`: the
  * anti-corruption layer that copies only what the pipeline rules read of an agent (its id,
- * tools, milestones, rules and checks) and of a block (its kind, inputs and outputs), never an
- * agent's instructions or a block's request.
+ * tools, milestones, rules and checks) and of a block (its kind, inputs, outputs and a flow's
+ * map), never an agent's instructions or a block's request.
  */
 export class LibraryCatalogAcl implements Library {
     constructor(
@@ -45,6 +45,8 @@ export class LibraryCatalogAcl implements Library {
                             label,
                             fields: fields.map(({ name }) => ({ name })),
                         })),
+                        // A flow's map: how deep the flows on a map nest.
+                        ...(block.kind === 'subpipeline' ? { graph: block.graph } : {}),
                     },
                 ]),
             ),
