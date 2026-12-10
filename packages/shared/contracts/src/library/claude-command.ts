@@ -1,14 +1,17 @@
 import type { AgentSettings } from './agent.schema';
 
 // How a worker runs an agent: the `claude -p` command line built from the agent's settings.
-// Pure, so the web app previews exactly what a worker will run.
+// Pure, so the web app previews exactly what a worker will run. For each job the worker writes
+// a run folder in the ticket's branch folder: a plugin with the agent and its skills, and the
+// MCP config of the server that serves the agent's block tools and "Ask a person".
 
-/** The tools every agent has: planning its work and loading its skills. */
-const ALWAYS_ALLOWED = ['TodoWrite', 'Skill'] as const;
+/** The tools every agent has: loading its skills. */
+const ALWAYS_ALLOWED = ['Skill'] as const;
 
 /** The settings the command line is built from. */
 export type AgentCommandSettings = Pick<
     AgentSettings,
+    | 'name'
     | 'model'
     | 'filesAccess'
     | 'commands'
@@ -19,11 +22,35 @@ export type AgentCommandSettings = Pick<
     | 'maxSpendUsd'
 >;
 
-/** Where a worker writes the MCP server config that serves an agent's block tools. */
-export const TOOLS_MCP_CONFIG = '.landed/run/tools.json';
-
 /** The MCP server, on the worker, that serves blocks to agents as tools. */
-const TOOLS_SERVER = 'landed';
+export const TOOLS_SERVER = 'landed';
+
+/** The plugin a worker packs an agent and its skills in; its agent is `landed-run:<name>`. */
+export const RUN_PLUGIN_NAME = 'landed-run';
+
+/** The built-in tool every agent has to ask a person and wait for the answer. */
+export const ASK_PERSON_TOOL = `mcp__${TOOLS_SERVER}__ask_person`;
+
+/** Where a job's run folder is, in the ticket's branch folder, as the preview shows it. */
+const RUN_FOLDER_PREVIEW = '.landed/run-<job>';
+
+/** Where a worker writes the MCP server config that serves an agent's tools. */
+export const TOOLS_MCP_CONFIG = `${RUN_FOLDER_PREVIEW}/tools.json`;
+
+/**
+ * The agent's file name in the run plugin, and the name `--agent` finds it by: its name in
+ * lower-case kebab case (`Spec writer` → `spec-writer`).
+ */
+export function agentFileName(agentName: string): string {
+    const kebab = agentName
+        .normalize('NFKD')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60)
+        .replace(/-+$/, '');
+    return kebab === '' ? 'agent' : kebab;
+}
 
 /**
  * A block's tool name for `claude`: `mcp__landed__<snake_name>`, its name in lower-case
@@ -41,14 +68,15 @@ export function blockToolName(blockName: string): string {
 
 /**
  * The tool names of an agent's blocks, in order; a name another block of the list already
- * has gets `_2`, `_3`… so each tool is told apart.
+ * has, or the built-in `ask_person`, gets `_2`, `_3`… so each tool is told apart.
  */
 export function blockToolNames(blocks: readonly { readonly name: string }[]): string[] {
     const names: string[] = [];
+    const taken = (name: string) => name === ASK_PERSON_TOOL || names.includes(name);
     for (const { name } of blocks) {
         const base = blockToolName(name);
         let candidate = base;
-        for (let count = 2; names.includes(candidate); count += 1) candidate = `${base}_${count}`;
+        for (let count = 2; taken(candidate); count += 1) candidate = `${base}_${count}`;
         names.push(candidate);
     }
     return names;
@@ -57,8 +85,8 @@ export function blockToolNames(blocks: readonly { readonly name: string }[]): st
 /**
  * The tools the agent may use without asking, in `--allowedTools` order: reading files, and
  * editing them with `edit` access; the tools every agent has; each command as `Bash(<command>)`;
- * then the web, all of it or `WebFetch(domain:<host>)` per site; then `Task` for helper agents;
- * then its block tools (`mcp__landed__<name>`).
+ * then the web, all of it or `WebFetch(domain:<host>)` per site; then `Agent` for helper agents;
+ * then its block tools (`mcp__landed__<name>`) and "Ask a person".
  */
 export function allowedToolsOf(
     agent: AgentCommandSettings,
@@ -72,38 +100,107 @@ export function allowedToolsOf(
     if (agent.internet === 'sites') {
         tools.push(...agent.sites.map((site) => `WebFetch(domain:${site})`));
     }
-    if (agent.subAgents) tools.push('Task');
-    tools.push(...toolNames);
+    if (agent.subAgents) tools.push('Agent');
+    tools.push(...toolNames, ASK_PERSON_TOOL);
     return tools;
+}
+
+/** The tool `claude --json-schema` adds for the agent to give its answer with. */
+export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
+
+/**
+ * The tools the agent has at all, for its definition's `tools` field: each allowed tool by its
+ * name, once (`Bash(git diff *)` → `Bash`), and `StructuredOutput`, which the agent answers
+ * with: a `tools` list is an allowlist, so a tool left out of it is not offered.
+ */
+export function agentToolsOf(allowedTools: readonly string[]): string[] {
+    const names = allowedTools.map((tool) => tool.replace(/\(.*\)$/, ''));
+    return [...new Set([...names, STRUCTURED_OUTPUT_TOOL])];
 }
 
 /** The spend limit as `claude` takes it: dollars with two decimals. */
 export const budgetOf = (usd: number): string => usd.toFixed(2);
 
+/** The files of one run, as the worker wrote them, and the session it resumes, if any. */
+export interface ClaudeRunFiles {
+    /** The plugin folder with the agent and its skills (`--plugin-dir`). */
+    readonly pluginDir: string;
+    /** The MCP config of the tools server (`--mcp-config`). */
+    readonly mcpConfig: string;
+    /** The JSON Schema of the answer, as JSON text (`--json-schema`). */
+    readonly jsonSchema: string;
+    /** The session to resume (`--resume`), or null for a new one. */
+    readonly resumeSessionId?: string | null;
+}
+
 /**
- * The command line a worker runs for one step of this agent, one argument per line ending in
- * ` \`, as it is shown: `claude -p "<task>"`, the model, `--permission-mode dontAsk` (anything
- * not allowed is refused, never asked), with block tools the MCP config that serves them (and
- * no other MCP server), the allowed tools, the limits and JSON output. `toolNames` are the
- * agent's block tools, from `blockToolNames`.
+ * The arguments of `claude` for one job of this agent, in order, with no shell in between:
+ * print mode with the prompt (null when it goes on stdin), the agent from the run plugin, the
+ * model, `--permission-mode dontAsk` (anything not allowed is refused, never asked), the MCP
+ * config of the tools server and no other MCP server, the allowed tools, the limits, the
+ * answer's JSON Schema and streamed JSON output. `toolNames` are the agent's block tools,
+ * from `blockToolNames`.
+ */
+export function claudeCommandArgs(
+    agent: AgentCommandSettings,
+    prompt: string | null,
+    toolNames: readonly string[],
+    files: ClaudeRunFiles,
+): string[] {
+    return [
+        '-p',
+        ...(prompt === null ? [] : [prompt]),
+        '--agent',
+        `${RUN_PLUGIN_NAME}:${agentFileName(agent.name)}`,
+        '--plugin-dir',
+        files.pluginDir,
+        '--model',
+        agent.model,
+        '--permission-mode',
+        'dontAsk',
+        '--mcp-config',
+        files.mcpConfig,
+        '--strict-mcp-config',
+        '--allowedTools',
+        allowedToolsOf(agent, toolNames).join(','),
+        '--max-turns',
+        String(agent.maxTurns),
+        '--max-budget-usd',
+        budgetOf(agent.maxSpendUsd),
+        '--json-schema',
+        files.jsonSchema,
+        '--output-format',
+        'stream-json',
+        '--verbose',
+        ...(files.resumeSessionId ? ['--resume', files.resumeSessionId] : []),
+    ];
+}
+
+/** An argument as the preview shows it: in double quotes when a shell would split it. */
+const shown = (arg: string): string => (/^[\w./:@=+-]+$/.test(arg) ? arg : `"${arg}"`);
+
+/**
+ * The command line a worker runs for one job of this agent, as it is shown: one flag and its
+ * value per line, each but the last ending in ` \`, with the run folder's files as
+ * `.landed/run-<job>/…` and the answer's schema as `<outputs>`.
  */
 export function claudeCommandLines(
     agent: AgentCommandSettings,
     task: string,
     toolNames: readonly string[] = [],
 ): string[] {
-    const lines = [
-        `claude -p "${task}"`,
-        `--model ${agent.model}`,
-        '--permission-mode dontAsk',
-        ...(toolNames.length > 0
-            ? [`--mcp-config ${TOOLS_MCP_CONFIG}`, '--strict-mcp-config']
-            : []),
-        `--allowedTools "${allowedToolsOf(agent, toolNames).join(',')}"`,
-        `--max-turns ${agent.maxTurns}`,
-        `--max-budget-usd ${budgetOf(agent.maxSpendUsd)}`,
-        '--output-format json',
-    ];
+    const args = claudeCommandArgs(agent, task, toolNames, {
+        pluginDir: `${RUN_FOLDER_PREVIEW}/plugin`,
+        mcpConfig: TOOLS_MCP_CONFIG,
+        jsonSchema: '<outputs>',
+    });
+    const lines: string[] = [];
+    for (const [index, arg] of args.entries()) {
+        const isFlag = arg.startsWith('-');
+        if (index === 0) lines.push(`claude ${arg}`);
+        else if (isFlag) lines.push(arg);
+        else lines[lines.length - 1] += ` ${shown(arg)}`;
+    }
     return lines.map((line, index) =>
         index === 0 ? `${line} \\` : index === lines.length - 1 ? `  ${line}` : `  ${line} \\`,
     );

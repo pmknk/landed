@@ -243,34 +243,48 @@ export type JsonSchema = { readonly [key: string]: JsonSchemaValue };
 type JsonSchemaValue = string | number | boolean | null | JsonSchema | readonly JsonSchemaValue[];
 
 /**
- * The JSON Schema an agent's final answer must match (`claude --json-schema`): one of the
- * block's outputs by key, that output's fields as strings, and the notes for its next run.
+ * The JSON Schema an agent's final answer must match (`claude --json-schema`): the key of one
+ * of the block's outputs, that output's fields as strings in `data`, and the notes for its next
+ * run. Its root is a plain object, as a tool's input schema must be (no `oneOf` at the root):
+ * `data` lists the fields of every output, each saying which output it belongs to, and the
+ * worker checks that the picked output's fields are all there.
  */
 export function jobOutputJsonSchema(outputs: readonly PipelineOutput[]): JsonSchema {
+    const fields = new Map<string, string[]>();
+    for (const output of outputs) {
+        for (const field of output.fields) {
+            const said = `For "${output.key}": ${field.description || field.name}`;
+            fields.set(field.name, [...(fields.get(field.name) ?? []), said]);
+        }
+    }
     return {
         type: 'object',
-        oneOf: outputs.map((output) => ({
-            type: 'object',
-            properties: {
-                output: { const: output.key, description: output.label },
-                data: {
-                    type: 'object',
-                    properties: Object.fromEntries(
-                        output.fields.map((field) => [
-                            field.name,
-                            { type: 'string', description: field.description },
-                        ]),
-                    ),
-                    required: output.fields.map(({ name }) => name),
-                    additionalProperties: false,
-                },
-                notes: {
-                    type: 'string',
-                    description: 'Notes for your next run on this ticket, if it comes back.',
-                },
+        properties: {
+            output: {
+                type: 'string',
+                enum: outputs.map(({ key }) => key),
+                description: `The one output you finish with: ${outputs
+                    .map(({ key, label }) => `"${key}" (${label})`)
+                    .join(', ')}.`,
             },
-            required: ['output', 'data'],
-            additionalProperties: false,
-        })),
+            data: {
+                type: 'object',
+                description: "The fields of the output you picked, and only that output's.",
+                properties: Object.fromEntries(
+                    [...fields].map(([name, said]) => [
+                        name,
+                        { type: 'string', description: said.join(' ') },
+                    ]),
+                ),
+                additionalProperties: false,
+            },
+            notes: {
+                type: 'string',
+                description:
+                    'Notes for your next run on this ticket, if it comes back: what you did, what you learned, what is left.',
+            },
+        },
+        required: ['output', 'data', 'notes'],
+        additionalProperties: false,
     };
 }
