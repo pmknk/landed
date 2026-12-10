@@ -6,6 +6,7 @@ import {
     ChevronsUpDown,
     FolderGit2,
     House,
+    Layers,
     Menu,
     Monitor,
     Moon,
@@ -63,6 +64,7 @@ const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Projects]: FolderGit2,
     [WorkspacePath.Agents]: Bot,
     [WorkspacePath.Skills]: BookOpen,
+    [WorkspacePath.Blocks]: Layers,
     [WorkspacePath.Workers]: Monitor,
     [WorkspacePath.Settings]: Settings,
 };
@@ -97,7 +99,7 @@ const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleU
 /**
  * The workspace frame, on the `surface` ground: the workspace navigation — the workspace's tile
  * and name, "Search or jump to…" (⌘K / Ctrl+K), the "Workspace" group (Home, Projects, Agents,
- * Skills, Workers, Settings, the shown one marked `aria-current="page"`, every one but Home also
+ * Skills, Blocks, Workers, Settings, the shown one marked `aria-current="page"`, every one but Home also
  * on the pages below them) and the account menu at the bottom —, a 48px top bar with the
  * breadcrumb "<workspace> / <page>" (the `breadcrumb` trail, else the one the shown page sets
  * with `usePageBreadcrumb`, else the page from `WORKSPACE_PAGES` the current path is or is

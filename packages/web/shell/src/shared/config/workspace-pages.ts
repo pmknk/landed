@@ -5,9 +5,11 @@
 export const WorkspacePath = {
     Home: '/',
     Projects: '/projects',
-    // The roles pipeline steps run, and the know-how they pick up.
+    // The roles pipeline steps run, the know-how they pick up, and the pieces pipelines and
+    // agents call.
     Agents: '/agents',
     Skills: '/skills',
+    Blocks: '/blocks',
     // The machines Landed reaches the code through.
     Workers: '/workers',
     Settings: '/settings',
@@ -19,6 +21,7 @@ export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Projects, label: 'workspaceNav.projects' },
     { path: WorkspacePath.Agents, label: 'workspaceNav.agents' },
     { path: WorkspacePath.Skills, label: 'workspaceNav.skills' },
+    { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks' },
     { path: WorkspacePath.Workers, label: 'workspaceNav.workers' },
     { path: WorkspacePath.Settings, label: 'workspaceNav.settings' },
 ] as const satisfies ReadonlyArray<{ path: WorkspacePath; label: `workspaceNav.${string}` }>;
