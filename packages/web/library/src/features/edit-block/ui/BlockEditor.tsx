@@ -3,10 +3,12 @@ import {
     HttpMethod,
     ScriptLanguage,
     blockToolName,
+    mcpToolNameOf,
     placeholdersOf,
     secretsOf,
-    type Agent,
     Block,
+    type Agent,
+    type WorkerBlock,
 } from '@landed/contracts';
 import {
     Alert,
@@ -24,7 +26,7 @@ import {
     SelectValue,
 } from '@landed/design-system';
 import { ApiError, useAnnounce } from '@landed/web-shell';
-import { Bot, Play, ShieldAlert } from 'lucide-react';
+import { Bot, ShieldAlert } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { BlockIcon } from '../../../entities/block';
@@ -34,11 +36,13 @@ import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { CODE_TEXTAREA, TEXTAREA } from '../../../shared/ui/text-styles';
-import { useUpdateBlock } from '../api/update-block.mutation';
+import { BlockTestPanel } from '../../../entities/test-run';
+import { useUpdateBlock } from '../../../entities/block';
 import {
     blockErrorsOf,
     draftOf,
     refusalsOf,
+    settingsOf,
     updateOf,
     type BlockDraft,
     type BlockErrors,
@@ -46,6 +50,7 @@ import {
 import { AddButton } from './AddButton';
 import { HeadersField } from './HeadersField';
 import { InputsField } from './InputsField';
+import { McpServerFields } from './McpServerFields';
 import { OutputsField } from './OutputsField';
 
 const FORBIDDEN = 403;
@@ -67,8 +72,8 @@ const NO_BODY: readonly HttpMethod[] = [HttpMethod.enum.GET, HttpMethod.enum.DEL
 
 export interface BlockEditorProps {
     readonly workspaceId: string;
-    /** The block as last loaded. */
-    readonly block: Block;
+    /** The block as last loaded: an HTTP, script or MCP block. */
+    readonly block: WorkerBlock;
     /** The workspace's agents, for "Used in". */
     readonly agents: readonly Agent[];
     /** Only an Owner or an Admin may change it; anyone else sees it read-only. */
@@ -105,7 +110,7 @@ export function BlockEditor({
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const announce = useAnnounce();
     const update = useUpdateBlock(workspaceId, block.id);
-    const [saved, setSaved] = useState(block);
+    const [saved, setSaved] = useState<WorkerBlock>(block);
     const [draft, setDraft] = useState<BlockDraft>(() => draftOf(block));
     const [errors, setErrors] = useState<BlockErrors>({});
     const [failure, setFailure] = useState<Failure | null>(null);
@@ -113,6 +118,7 @@ export function BlockEditor({
     const titleId = useId();
     const readOnly = !canEdit;
     const http = draft.kind === 'http';
+    const mcp = draft.kind === 'mcp';
     const usedBy = agents.filter((agent) => agent.tools.includes(block.id));
 
     function change<K extends keyof BlockDraft>(key: K, value: BlockDraft[K]): void {
@@ -145,6 +151,7 @@ export function BlockEditor({
         setErrors({});
         try {
             const next = await update.mutateAsync(parsed.data);
+            if (next.kind === 'subpipeline') return;
             setSaved(next);
             setDraft(draftOf(next));
             announce(t('block.saved'), { snackbar: 'ok' });
@@ -175,8 +182,22 @@ export function BlockEditor({
               ),
           ].filter((name) => !inputNames.has(name))
         : [];
-    const secrets = secretsOf(draft.request.headers).filter((name) => name !== '');
-    const toolName = blockToolName(draft.name);
+    const settings = settingsOf(draft);
+    const secrets = (
+        http
+            ? secretsOf(draft.request.headers)
+            : mcp
+              ? [
+                    ...new Set([
+                        ...secretsOf(draft.mcp.server.env),
+                        ...secretsOf(draft.mcp.server.headers),
+                    ]),
+                ]
+              : []
+    ).filter((name) => name !== '');
+    const toolName = mcp
+        ? mcpToolNameOf(draft.mcp.server.name, draft.mcp.tool)
+        : blockToolName(draft.name);
 
     return (
         <form
@@ -192,9 +213,13 @@ export function BlockEditor({
                 <BlockIcon look={saved.kind} size="lg" />
                 <div className="flex min-w-0 flex-1 flex-col">
                     <span
-                        className={`text-caption font-semibold tracking-[0.06em] uppercase ${http ? 'text-ok-text' : 'text-muted-foreground'}`}
+                        className={`text-caption font-semibold tracking-[0.06em] uppercase ${http ? 'text-ok-text' : mcp ? 'text-tile-4-text' : 'text-muted-foreground'}`}
                     >
-                        {http ? t('block.eyebrowHttp') : t('block.eyebrowScript')}
+                        {http
+                            ? t('block.eyebrowHttp')
+                            : mcp
+                              ? t('mcp.eyebrow')
+                              : t('block.eyebrowScript')}
                     </span>
                     <div className="flex flex-wrap items-baseline gap-2">
                         <h1
@@ -270,7 +295,13 @@ export function BlockEditor({
 
                 <EditorSection
                     title={t('block.inputs')}
-                    text={http ? t('block.inputsHttpText') : t('block.inputsScriptText')}
+                    text={
+                        http
+                            ? t('block.inputsHttpText')
+                            : mcp
+                              ? t('mcp.inputsText')
+                              : t('block.inputsScriptText')
+                    }
                 >
                     <InputsField
                         kind={draft.kind}
@@ -281,7 +312,18 @@ export function BlockEditor({
                     />
                 </EditorSection>
 
-                {http ? (
+                {mcp ? (
+                    <EditorSection title={t('mcp.section')} text={t('mcp.sectionText')}>
+                        <McpServerFields
+                            workspaceId={workspaceId}
+                            mcp={draft.mcp}
+                            onChange={(next) => change('mcp', next)}
+                            onInputs={(inputs) => change('inputs', inputs)}
+                            readOnly={readOnly}
+                            errors={errors}
+                        />
+                    </EditorSection>
+                ) : http ? (
                     <EditorSection title={t('block.request')} text={t('block.requestText')}>
                         <div className="flex flex-col gap-1.5">
                             <div className="flex flex-wrap gap-2">
@@ -515,7 +557,13 @@ export function BlockEditor({
 
                 <EditorSection
                     title={t('block.outputs')}
-                    text={http ? t('block.outputsHttpText') : t('block.outputsScriptText')}
+                    text={
+                        http
+                            ? t('block.outputsHttpText')
+                            : mcp
+                              ? t('mcp.outputsText')
+                              : t('block.outputsScriptText')
+                    }
                 >
                     <OutputsField
                         kind={draft.kind}
@@ -551,13 +599,16 @@ export function BlockEditor({
             </div>
 
             <aside aria-label={t('block.rail')} className="flex min-w-0 flex-col gap-4">
-                <RailCard title={t('block.testRun')}>
-                    <p className="text-small text-muted-foreground">{t('block.testRunText')}</p>
-                    <Button type="button" variant="secondary" disabled className="self-start">
-                        <Play aria-hidden="true" className="size-3.5!" />
-                        {t('block.testRunButton')}
-                    </Button>
-                </RailCard>
+                <BlockTestPanel
+                    workspaceId={workspaceId}
+                    block={settings}
+                    inputs={draft.inputs}
+                    outputLabel={(key) =>
+                        key === 'failed'
+                            ? t('block.failed')
+                            : (draft.outputs.find((output) => output.key === key)?.label ?? key)
+                    }
+                />
                 <VersionsPanel
                     workspaceId={workspaceId}
                     kind="block"
@@ -567,6 +618,7 @@ export function BlockEditor({
                     canRestore={canEdit}
                     dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(saved))}
                     onRestored={(next) => {
+                        if (next.kind === 'subpipeline') return;
                         setSaved(next);
                         setDraft(draftOf(next));
                     }}
@@ -622,7 +674,7 @@ export function BlockEditor({
                         )}
                     </div>
                 </RailCard>
-                {http ? (
+                {http || mcp ? (
                     <RailCard title={t('block.secrets')}>
                         <p className="text-small text-muted-foreground">
                             <Trans

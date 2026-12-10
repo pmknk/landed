@@ -1,5 +1,17 @@
-import type { PipelineNodeKind } from '@landed/contracts';
-import { Bot, Check, GitBranch, Globe, SquareTerminal, Ticket, UserRound } from 'lucide-react';
+import type { BlockKind, PipelineNodeKind } from '@landed/contracts';
+import {
+    Bot,
+    Check,
+    GitBranch,
+    Globe,
+    Layers,
+    LogOut,
+    Play,
+    SquareTerminal,
+    Ticket,
+    UserRound,
+    Wrench,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 /** Each block kind's icon and tile, as the pipeline map draws them. */
@@ -11,12 +23,16 @@ const LOOK: Record<string, { readonly icon: LucideIcon; readonly tile: string }>
     script: { icon: SquareTerminal, tile: 'bg-muted-bg text-text-2' },
     http: { icon: Globe, tile: 'bg-ok-bg text-ok-text' },
     condition: { icon: GitBranch, tile: 'bg-mod-bg text-mod-text' },
+    mcp: { icon: Wrench, tile: 'bg-tile-4 text-tile-4-text' },
+    subpipeline: { icon: Layers, tile: 'bg-tile-1 text-tile-1-text' },
+    input: { icon: Play, tile: 'bg-primary text-primary-foreground' },
+    output: { icon: LogOut, tile: 'bg-ok-bg text-ok-text' },
 };
 
 export interface NodeKindIconProps {
     readonly kind: PipelineNodeKind;
-    /** Library blocks: `http` or `script`. */
-    readonly blockKind?: 'http' | 'script' | null;
+    /** Library blocks: their kind. */
+    readonly blockKind?: BlockKind | null;
     readonly size?: 'sm' | 'md';
 }
 

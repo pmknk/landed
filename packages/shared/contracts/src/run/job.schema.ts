@@ -6,9 +6,9 @@ import {
     DEFAULT_CHECK_TRIES,
     Milestone,
 } from '../library/agent.schema';
-import { Block } from '../library/block.schema';
-import { Skill } from '../library/skill.schema';
-import { PipelineNodeId, PipelineOutput } from '../pipeline/pipeline.schema';
+import { Block, McpServer } from '../library/block.schema';
+import { Skill, SkillSettings } from '../library/skill.schema';
+import { PipelineOutput, RunNodeId } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
 import { OutputData, RunEvent, TicketId } from './ticket.schema';
@@ -24,6 +24,14 @@ import { OutputData, RunEvent, TicketId } from './ticket.schema';
 //   POST /jobs/:jobId/questions   JobQuestionInput → 201 JobQuestionAnswer ("Ask a person")
 //   POST /jobs/:jobId/finish      JobFinishInput → 200 JobFinishAnswer
 //   POST /jobs/:jobId/fail        JobFailInput → 204
+//   POST /jobs/:jobId/child-runs  StartChildRunInput → 201 ChildRunStarted (a sub-pipeline tool)
+//   GET  /child-runs/:id          → 200 ChildRunState (polled until it is over)
+//   POST /child-runs/:id/stop     → 204 (its time limit passed)
+//
+// A claim may name a child run (`ClaimJobInput`): it then gets only that run's jobs, which the
+// worker runs while the agent that called the sub-pipeline waits. Test runs (a block, an agent,
+// a skill's pick test or an MCP server's tool list, started from the library) are jobs too:
+// their `testRun` says so, and they belong to no ticket.
 //
 // A job of another worker, or one that does not exist, is `404` `JobNotFound`; a report on a
 // job that is over (finished, failed, lost or stopped) is `409` `JobOver`. Secret values never
@@ -56,8 +64,11 @@ export const MAX_JOB_NOTES_LENGTH = 20_000;
 /** The longest error a worker reports, in characters. */
 export const MAX_JOB_ERROR_LENGTH = 20_000;
 
-/** What a job runs: an agent with `claude -p`, an HTTP block or a script block. */
-export const JobKind = z.enum(['agent', 'http', 'script']);
+/**
+ * What a job runs: an agent with `claude -p`, an HTTP, script or MCP block; for test runs also
+ * a skill's pick test (`skillPick`) or the tool list of an MCP server (`listTools`).
+ */
+export const JobKind = z.enum(['agent', 'http', 'script', 'mcp', 'skillPick', 'listTools']);
 export type JobKind = z.infer<typeof JobKind>;
 
 /**
@@ -162,6 +173,19 @@ export const AgentJobSpec = z.object({
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 
+/** What a test run tests, as its job carries it. */
+export const JobTestRun = z.object({
+    id: z.uuid(),
+    /** `temp`: a new temporary folder; `project`: a throwaway worktree of the project. */
+    folder: z.enum(['temp', 'project']),
+    /** `skillPick`: the skill, and the tasks it is tried against. */
+    skill: SkillSettings.nullable(),
+    tasks: z.array(z.string()),
+    /** `listTools`: the MCP server whose tools are listed. */
+    server: McpServer.nullable(),
+});
+export type JobTestRun = z.infer<typeof JobTestRun>;
+
 /**
  * `POST /api/worker-api/jobs/claim`: the next job of this worker, oldest first. The worker works
  * in a folder of the ticket's branch (`branch`, made from `project.mainBranch` when it does not
@@ -172,19 +196,58 @@ export const WorkerJob = z.object({
     id: JobId,
     kind: JobKind,
     ticket: JobTicket,
-    project: JobProject,
-    /** `landed/WEB-12`. */
+    /** Null for a test run in a temporary folder. */
+    project: JobProject.nullable(),
+    /** `landed/WEB-12`; `landed/test-<id>` for a test run in a project's folder. */
     branch: z.string(),
-    node: z.object({ id: PipelineNodeId, title: z.string() }),
+    node: z.object({ id: RunNodeId, title: z.string() }),
     /** 1 for the block's first run on the ticket, then 2, 3… */
     attempt: z.number().int().positive(),
     inputs: z.record(z.string(), z.json()),
     /** For `agent` jobs. */
     agent: AgentJobSpec.nullable(),
-    /** For `http` and `script` jobs: the block, with the names of the secrets it reads. */
+    /** For `http`, `script` and `mcp` jobs: the block, with the names of the secrets it reads. */
     block: Block.nullable(),
+    /** Test runs: what to test; null for a ticket's job. */
+    testRun: JobTestRun.nullable().default(null),
 });
 export type WorkerJob = z.infer<typeof WorkerJob>;
+
+/** `POST /api/worker-api/jobs/claim`'s body: none, or the child run whose jobs to claim. */
+export const ClaimJobInput = z.object({ childRunId: z.uuid().optional() }).default({});
+export type ClaimJobInput = z.infer<typeof ClaimJobInput>;
+
+/**
+ * `POST /api/worker-api/jobs/:jobId/child-runs`: an agent called a sub-pipeline as a tool. Landed
+ * runs it as a child run of the job's ticket, with the inputs the agent passed; the worker
+ * claims its jobs and polls for its result, up to the sub-pipeline's time limit.
+ */
+export const StartChildRunInput = z.object({
+    blockId: z.uuid(),
+    inputs: z.record(z.string(), z.string().max(MAX_JOB_NOTES_LENGTH)),
+});
+export type StartChildRunInput = z.infer<typeof StartChildRunInput>;
+
+/** The `201` of a child run: its id and how long the agent may wait for it. */
+export const ChildRunStarted = z.object({
+    id: z.uuid(),
+    timeoutSeconds: z.number().int().positive(),
+});
+export type ChildRunStarted = z.infer<typeof ChildRunStarted>;
+
+/**
+ * `GET /api/worker-api/child-runs/:id`: `running`, or over — `finished` with the sub-pipeline's
+ * output and its fields, or `failed` with why (its Failed output, a stop, a stuck block).
+ */
+export const ChildRunState = z.object({
+    id: z.uuid(),
+    state: z.enum(['running', 'finished', 'failed']),
+    output: z.string().nullable(),
+    label: z.string().nullable(),
+    data: OutputData.nullable(),
+    error: z.string().nullable(),
+});
+export type ChildRunState = z.infer<typeof ChildRunState>;
 
 /** A person's answer to the agent's question, delivered on the job. */
 export const JobAnswer = z.object({
@@ -276,7 +339,7 @@ export const JobFailInput = z.object({
 export type JobFailInput = z.input<typeof JobFailInput>;
 
 /** The codes the job endpoints answer with besides the shared ones. */
-export const JobErrorCode = z.enum(['JobNotFound', 'JobOver']);
+export const JobErrorCode = z.enum(['JobNotFound', 'JobOver', 'ChildRunNotFound']);
 export type JobErrorCode = z.infer<typeof JobErrorCode>;
 
 /** A JSON Schema, as plain data. */

@@ -1,5 +1,6 @@
 import type { InboxRepository } from './inbox.repository';
 import type { JobRepository } from './job.repository';
+import type { TestRunRepository } from './test-run.repository';
 import type { TicketRepository } from './ticket.repository';
 
 /** The stores one run of work reads and writes through. */
@@ -7,6 +8,7 @@ export interface RunScope {
     readonly tickets: TicketRepository;
     readonly jobs: JobRepository;
     readonly inbox: InboxRepository;
+    readonly testRuns: TestRunRepository;
 }
 
 /**

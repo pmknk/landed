@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { WorkerJob } from '@landed/contracts';
@@ -10,6 +11,10 @@ import { childEnv } from '../shared/child-process';
 // reused afterwards. `.landed/` is kept out of git through `.git/info/exclude`, never the
 // project's `.gitignore`. Only the ticket's own `landed/…` branch is ever made; nothing is
 // pushed and no other branch is touched.
+//
+// A test run never touches a ticket's branch: it runs in a new temporary folder, or in a
+// throwaway worktree of the project on its own `landed/test-<id>` branch, and both are removed
+// (the branch deleted) once its job is over.
 
 const run = promisify(execFile);
 
@@ -28,6 +33,22 @@ export interface Workspace {
     readonly cwd: string;
     /** Whether the worktree was made by this job. */
     readonly created: boolean;
+    /** Removes what only this job needed: a test run's folder and branch. */
+    readonly dispose: () => Promise<void>;
+}
+
+const keep = async (): Promise<void> => undefined;
+
+/** A new temporary folder, removed afterwards. */
+async function temporaryWorkspace(log: (line: string) => void): Promise<Workspace> {
+    const folder = await mkdtemp(join(tmpdir(), 'landed-test-'));
+    log(`Working in a new temporary folder ${folder}`);
+    return {
+        worktree: folder,
+        cwd: folder,
+        created: true,
+        dispose: () => rm(folder, { recursive: true, force: true }),
+    };
 }
 
 async function git(cwd: string, args: readonly string[]): Promise<string> {
@@ -86,10 +107,34 @@ function worktreeName(branch: string): string {
 
 /** Makes sure the ticket's branch has its worktree, and says where the job runs. */
 export async function prepareWorkspace(
-    job: Pick<WorkerJob, 'project' | 'branch'>,
+    job: Pick<WorkerJob, 'project' | 'branch' | 'testRun'>,
     log: (line: string) => void,
 ): Promise<Workspace> {
-    const { folder, mainBranch } = job.project;
+    if (job.project === null) return temporaryWorkspace(log);
+    const workspace = await ticketWorkspace(job.project, job.branch, log);
+    if (job.testRun === null) return workspace;
+    const folder = job.project.folder;
+    return {
+        ...workspace,
+        dispose: async () => {
+            await git(folder, ['worktree', 'remove', '--force', workspace.worktree]).catch(() =>
+                rm(workspace.worktree, { recursive: true, force: true }),
+            );
+            await git(folder, ['worktree', 'prune']).catch(() => undefined);
+            await git(folder, ['branch', '-D', job.branch]).catch(() => undefined);
+            log(`Removed the test worktree and its branch ${job.branch}`);
+        },
+    };
+}
+
+/** The ticket's worktree in the project folder, made on first use. */
+async function ticketWorkspace(
+    project: NonNullable<WorkerJob['project']>,
+    branch: string,
+    log: (line: string) => void,
+): Promise<Workspace> {
+    const job = { branch };
+    const { folder, mainBranch } = project;
     if (!isAbsolute(folder)) {
         throw new WorkspaceError(`The project folder ${folder} is not an absolute path.`);
     }
@@ -128,7 +173,7 @@ export async function prepareWorkspace(
             );
         }
         log(`Using the worktree of ${job.branch} at ${worktree}`);
-        return { worktree, cwd, created: false };
+        return { worktree, cwd, created: false, dispose: keep };
     }
 
     await git(folder, ['worktree', 'prune']);
@@ -152,5 +197,5 @@ export async function prepareWorkspace(
         await git(folder, ['worktree', 'add', '-b', job.branch, worktree, mainBranch]);
         log(`Made ${job.branch} from ${mainBranch} in a new worktree at ${worktree}`);
     }
-    return { worktree, cwd, created: true };
+    return { worktree, cwd, created: true, dispose: keep };
 }

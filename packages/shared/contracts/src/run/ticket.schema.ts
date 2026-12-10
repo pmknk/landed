@@ -1,8 +1,13 @@
 import { z } from 'zod';
 import { Agent } from '../library/agent.schema';
-import { Block } from '../library/block.schema';
+import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
-import { PipelineGraph, PipelineNodeId, PipelineNodeKind } from '../pipeline/pipeline.schema';
+import {
+    PipelineGraph,
+    PipelineNodeId,
+    PipelineNodeKind,
+    RunNodeId,
+} from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 
@@ -142,7 +147,8 @@ export type RunEvent = z.infer<typeof RunEvent>;
 /** One run of one block on a ticket, as the engine keeps it. */
 export const NodeRunRecord = z.object({
     id: z.uuid(),
-    nodeId: PipelineNodeId,
+    /** The block's id; a block of a sub-pipeline on the map is `<sub-pipeline>/<block>`. */
+    nodeId: RunNodeId,
     kind: PipelineNodeKind,
     /** The block's title (`Done` for a Done block). */
     title: z.string(),
@@ -202,6 +208,40 @@ export type TicketLibrary = z.infer<typeof TicketLibrary>;
 
 export const TicketTitle = z.string().trim().min(1).max(MAX_TICKET_TITLE_LENGTH);
 
+/**
+ * What a ticket is: one run through its project's `pipeline`, or a `task` — one agent given an
+ * ad-hoc task from the Inbox, outside the pipeline.
+ */
+export const TicketKind = z.enum(['pipeline', 'task']);
+export type TicketKind = z.infer<typeof TicketKind>;
+
+/** The longest task, in characters. */
+export const MAX_TASK_LENGTH = 20_000;
+
+/**
+ * `POST /api/workspaces/:workspaceId/tasks`: gives an agent of the library an ad-hoc task in a
+ * project: a ticket of kind `task` with one agent block, which asks in the Inbox when it needs a
+ * person. With `askBeforeFinish`, its final answer goes to the Inbox first: Accept finishes the
+ * task, Send back returns it with a comment and resumes the same session.
+ */
+export const CreateTaskInput = z.object({
+    projectId: ProjectId,
+    agentId: z.uuid(),
+    task: z.string().trim().min(1).max(MAX_TASK_LENGTH),
+    askBeforeFinish: z.boolean(),
+});
+export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
+
+/** A task's agent block, its output and the approval block "Ask me before it finishes" adds. */
+export const TASK_AGENT_NODE_ID = 'task';
+export const TASK_AGENT_TITLE = 'Task';
+export const TASK_RESULT_FIELD = 'result';
+export const TASK_REVIEW_NODE_ID = 'review';
+export const TASK_REVIEW_TITLE = 'Your review';
+export const TASK_ACCEPT_KEY = 'accept';
+export const TASK_SEND_BACK_KEY = 'send_back';
+export const TASK_COMMENT_FIELD = 'comment';
+
 /** `POST /api/workspaces/:workspaceId/projects/:projectId/tickets`: creates and starts it. */
 export const CreateTicketInput = z.object({
     title: TicketTitle,
@@ -226,6 +266,10 @@ export const TicketSummary = z.object({
     /** `WEB-12`. */
     key: z.string(),
     title: z.string(),
+    /** A pipeline ticket, or an ad-hoc task from the Inbox. */
+    kind: TicketKind.default('pipeline'),
+    /** Tasks: the agent's name. */
+    agentName: z.string().nullable().default(null),
     status: TicketStatus,
     waitingOn: TicketWaitingOn.nullable(),
     /** The title of the block it is at; null before it starts. */
@@ -259,8 +303,10 @@ export const TicketNode = z.object({
     id: PipelineNodeId,
     kind: PipelineNodeKind,
     title: z.string(),
-    /** Library blocks: `http` or `script`. */
-    blockKind: z.enum(['http', 'script']).nullable(),
+    /** Library blocks: `http`, `script`, `mcp` or `subpipeline`. */
+    blockKind: BlockKind.nullable(),
+    /** Sub-pipelines: how many blocks their map has, Input and Output nodes left out. */
+    blockCount: z.number().int().min(0).nullable().default(null),
     outputs: z.array(TicketNodeOutput),
     /** Agent blocks: the agent and its version as the ticket started with them. */
     agentName: z.string().nullable().default(null),

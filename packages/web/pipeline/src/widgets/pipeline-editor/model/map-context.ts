@@ -27,6 +27,8 @@ export interface MapContextValue {
     readonly onToggleOpen?: (nodeId: string) => void;
     /** "+ Add rule" on an opened agent block. */
     readonly onAddRule?: (nodeId: string) => void;
+    /** On a sub-pipeline's map: its outputs' labels, by key, for its Output nodes. */
+    readonly subOutputLabels?: ReadonlyMap<string, string>;
     /** A ticket's way through the map, on the ticket page. */
     readonly trail?: MapTrail;
 }

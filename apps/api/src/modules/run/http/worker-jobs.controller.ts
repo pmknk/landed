@@ -18,12 +18,16 @@ import {
     GetJobState,
     HeartbeatJob,
     ReportJobProgress,
+    StartChildRun,
 } from '@landed/run';
 import {
+    ClaimJobInput,
     JobFailInput,
     JobFinishInput,
     JobProgressInput,
     JobQuestionInput,
+    StartChildRunInput,
+    type ChildRunStarted,
     type JobFinishAnswer,
     type JobQuestionAnswer,
     type WorkerJob,
@@ -53,15 +57,20 @@ export class WorkerJobsController {
         private readonly askQuestion: AskQuestion,
         private readonly finishJob: FinishJob,
         private readonly failJob: FailJob,
+        private readonly startChildRun: StartChildRun,
     ) {}
 
-    /** The worker's next job, now running; `204` when it has none. */
+    /**
+     * The worker's next job, now running; `204` when it has none. With `childRunId`, only that
+     * child run's jobs.
+     */
     @Post('claim')
     async claim(
         @CurrentWorker() worker: AuthenticatedWorker,
+        @Body(new ZodValidationPipe(ClaimJobInput)) body: ClaimJobInput,
         @Res({ passthrough: true }) res: Response,
     ): Promise<WorkerJob | undefined> {
-        const job = await this.claimJob.execute({ worker });
+        const job = await this.claimJob.execute({ worker, childRunId: body.childRunId });
         if (job === null) {
             res.status(HttpStatus.NO_CONTENT);
             return undefined;
@@ -131,5 +140,16 @@ export class WorkerJobsController {
         @Body(new ZodValidationPipe(JobFailInput)) failure: JobFailInput,
     ): Promise<void> {
         return this.failJob.execute({ worker, jobId, failure });
+    }
+
+    /** The job's agent called a sub-pipeline as a tool: it starts as a child run. */
+    @Post(':jobId/child-runs')
+    @HttpCode(HttpStatus.CREATED)
+    childRun(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Body(new ZodValidationPipe(StartChildRunInput)) child: StartChildRunInput,
+    ): Promise<ChildRunStarted> {
+        return this.startChildRun.execute({ worker, jobId, child });
     }
 }

@@ -28,6 +28,8 @@ export interface ClaudeResult {
 export interface StreamEvents {
     readonly log: (line: string) => void;
     readonly status: (line: string) => void;
+    /** Told of every tool the agent calls, with its input. */
+    readonly toolUse?: (name: string, input: unknown) => void;
 }
 
 /** The longest summary of a tool's input in the log. */
@@ -170,6 +172,7 @@ export class ClaudeStream {
                 }
             } else if (block['type'] === 'tool_use') {
                 const name = text(block['name']) ?? 'tool';
+                this.events.toolUse?.(name, block['input']);
                 if (name === STRUCTURED_OUTPUT_TOOL) {
                     const id = text(block['id']);
                     if (id) this.hiddenCalls.add(id);

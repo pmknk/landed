@@ -8,12 +8,33 @@ import {
     SKILL_FILE_NAME,
     TOOLS_SERVER,
     type AgentJobSpec,
+    type McpServer,
     type Skill,
 } from '@landed/contracts';
 
 // A job's run folder, `<worktree>/.landed/run-<jobId>/`: a plugin with the agent and its
-// skills (`--plugin-dir`), and the MCP config of the tools server (`--mcp-config`). It is
-// removed when the job is over.
+// skills (`--plugin-dir`), and the MCP config (`--mcp-config`, with `--strict-mcp-config`):
+// the tools server, and the MCP servers of the agent's tool blocks. Their secrets are read on
+// the worker and written into the config (0600), never logged: `claude` reads credential
+// variables in a remote server's headers as empty, so they are not left to `${VAR}` expansion.
+// The folder is removed when the job is over.
+
+/** An MCP server of the agent's tool blocks, with its secrets read. */
+export interface RunMcpServer {
+    readonly server: McpServer;
+    /** The longest its tool calls may take. */
+    readonly timeoutSeconds: number;
+    readonly env: Readonly<Record<string, string>>;
+    readonly headers: Readonly<Record<string, string>>;
+}
+
+/** A tool block's server as `claude`'s MCP config holds it. */
+function serverConfig({ server, timeoutSeconds, env, headers }: RunMcpServer): object {
+    const timeout = timeoutSeconds * 1000;
+    return server.transport === 'stdio'
+        ? { type: 'stdio', command: server.command, args: [...server.args], env, timeout }
+        : { type: 'http', url: server.url, headers, timeout };
+}
 
 export interface RunFolder {
     readonly path: string;
@@ -42,7 +63,7 @@ async function writeInside(root: string, path: string, content: string): Promise
     await writeFile(target, content, { mode: 0o600 });
 }
 
-async function writeSkill(skillsDir: string, skill: Skill): Promise<void> {
+export async function writeSkill(skillsDir: string, skill: Skill): Promise<void> {
     const folder = join(skillsDir, skill.folderName);
     const head = frontmatter({
         name: skill.folderName,
@@ -74,6 +95,7 @@ export async function writeRunFolder(
     jobId: string,
     spec: AgentJobSpec,
     tools: { readonly endpoint: string; readonly key: string },
+    servers: readonly RunMcpServer[] = [],
 ): Promise<RunFolder> {
     const pluginDir = join(path, 'plugin');
     await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true, mode: 0o700 });
@@ -114,6 +136,9 @@ export async function writeRunFolder(
         `${JSON.stringify(
             {
                 mcpServers: {
+                    ...Object.fromEntries(
+                        servers.map((entry) => [entry.server.name, serverConfig(entry)]),
+                    ),
                     [TOOLS_SERVER]: {
                         type: 'stdio',
                         command: server.command,

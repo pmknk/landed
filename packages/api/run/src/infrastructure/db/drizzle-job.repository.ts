@@ -85,11 +85,17 @@ export class DrizzleJobRepository implements JobRepository {
         return row === undefined ? null : toDomain(row);
     }
 
-    async nextQueued(workerId: string): Promise<Job | null> {
+    async nextQueued(workerId: string, ticketId?: string): Promise<Job | null> {
         const [row] = await this.db
             .select()
             .from(jobs)
-            .where(and(eq(jobs.workerId, workerId), eq(jobs.state, JobState.enum.queued)))
+            .where(
+                and(
+                    eq(jobs.workerId, workerId),
+                    eq(jobs.state, JobState.enum.queued),
+                    ticketId === undefined ? undefined : eq(jobs.ticketId, ticketId),
+                ),
+            )
             .orderBy(asc(jobs.createdAt))
             .limit(1);
         return row === undefined ? null : toDomain(row);

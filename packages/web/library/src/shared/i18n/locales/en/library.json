@@ -344,7 +344,10 @@
         "scriptCode": "#!/usr/bin/env bash\nset -euo pipefail\n\n# Inputs are environment variables: $LANDED_IN_<NAME>.\n# JSON written to $LANDED_OUTPUT becomes the output's fields.\necho '{}' > \"$LANDED_OUTPUT\"\n",
         "okLabel": "OK",
         "create": "Create block",
-        "created": "{{name}} created"
+        "created": "{{name}} created",
+        "mcpName": "New MCP tool",
+        "subPipelineName": "New sub-pipeline",
+        "doneLabel": "Done"
     },
     "block": {
         "title": "{{name}} – Blocks – Landed",
@@ -431,16 +434,14 @@
         "failedLog": "last 200 lines of output",
         "useAs": "Use as",
         "useOnMap": "Block on a pipeline map",
-        "useOnMapText": "Every block can go on a map. Pipelines come later.",
+        "useOnMapText": "Every block can go on a pipeline map.",
         "useAsTool": "Tool an agent can call",
         "useAsToolText": "Agents you give it to call it as <code>{{tool}}</code>.",
         "rail": "Test run and use",
         "testRun": "Test run",
-        "testRunText": "Runs on a worker — comes with tickets.",
-        "testRunButton": "Run on the worker",
         "useIt": "Use it",
         "useItMap": "As a map block",
-        "useItMapText": "Put it on a pipeline map; its outputs pick the next block. Comes with pipelines.",
+        "useItMapText": "Put it on a pipeline map; its outputs pick the next block.",
         "useItTool": "As an agent tool",
         "useItToolText": "Add it in an agent's Tools. The agent calls <code>{{tool}}</code>.",
         "useItToolOff": "Not offered to agents. Turn on \"Tool an agent can call\".",
@@ -711,5 +712,82 @@
             "script": "Script",
             "usableAsTool": "Agents may call it"
         }
+    },
+    "mcp": {
+        "eyebrow": "Tool block · MCP server",
+        "section": "MCP server and tool",
+        "sectionText": "The server the worker starts or calls, and the tool of it this block runs.",
+        "serverName": "Server name",
+        "serverNameHint": "How agents know it: tools are named mcp__<server>__<tool>.",
+        "transport": "Transport",
+        "transports": {
+            "stdio": "Command (stdio)",
+            "http": "URL (HTTP)"
+        },
+        "command": "Command",
+        "commandHint": "Started on the worker, in the run's folder.",
+        "args": "Arguments",
+        "argsHint": "One per line.",
+        "env": "Environment",
+        "addEnv": "Add variable",
+        "envNameOf": "Name of variable {{index}}",
+        "url": "Server URL",
+        "tool": "Tool",
+        "toolHint": "The tool's name on the server. Type it, or pick it from List tools.",
+        "listTools": "List tools",
+        "noTools": "The server lists no tools.",
+        "toolsFound": "Tools on the server",
+        "inputsText": "The tool's arguments, by name. Each takes text with @refs on the map.",
+        "outputsText": "OK when the tool answers; its fields are read by JSONPath from the structured content, or else from the JSON of its text.",
+        "whenOk": "when the tool answers",
+        "failed": "Failed: an error, a time-out or a result marked as an error",
+        "failedError": "error text"
+    },
+    "testRun": {
+        "worker": "Worker",
+        "pickWorker": "Pick a worker",
+        "noWorkerOnline": "No worker is online. Start one with landed worker start.",
+        "offlineWorker": "{{name}} (offline)",
+        "project": "Folder",
+        "tempFolder": "A temporary folder",
+        "runOnWorker": "Run on the worker",
+        "running": "Running…",
+        "fixFirst": "Fix the block's settings first.",
+        "agentTitle": "Test run",
+        "task": "Task",
+        "taskPlaceholder": "What the agent should do in this test.",
+        "costNotice": "Uses the worker's Claude Code; costs up to ${{cost}}.",
+        "done": "Done",
+        "duration": "{{ms}} ms",
+        "cost": "${{cost}}",
+        "turns_one": "{{count}} turn",
+        "turns_other": "{{count}} turns",
+        "log_one": "Log · {{count}} line",
+        "log_other": "Log · {{count}} lines",
+        "milestone": "Milestone · {{label}}",
+        "checkFailed": "Check failed: {{message}}",
+        "state": {
+            "queued": "Waiting for the worker",
+            "running": "Running",
+            "finished": "Finished",
+            "failed": "Failed",
+            "cancelled": "Cancelled",
+            "lost": "The worker stopped answering"
+        },
+        "startFailed": {
+            "offline": "That worker is offline. Pick one that is online.",
+            "failed": "The test run could not start. Try again."
+        }
+    },
+    "skillPick": {
+        "title": "Will an agent pick it?",
+        "text": "Each task runs once with claude -p on Haiku, with only this skill and the Skill tool. A pick is a call of the Skill tool.",
+        "another": "Add a task",
+        "remove": "Remove the task “{{task}}”",
+        "run": "Try the tasks",
+        "picks": "Picked",
+        "skips": "Not picked",
+        "note": "Only for skills an agent picks itself.",
+        "summary": "Picked for {{count}} of {{total}} tasks."
     }
 }

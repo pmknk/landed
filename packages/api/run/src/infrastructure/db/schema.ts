@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
     index,
     integer,
@@ -26,6 +27,10 @@ export const tickets = pgTable(
         id: uuid('id').primaryKey(),
         workspaceId: uuid('workspace_id').notNull(),
         projectId: uuid('project_id').notNull(),
+        /** `pipeline`, `task`, or `child` (a sub-pipeline an agent called; never listed). */
+        kind: text('kind').notNull().default('pipeline'),
+        /** Child runs: the job that called them, and its ticket's key and branch. */
+        parent: jsonb('parent'),
         projectKey: text('project_key').notNull(),
         number: integer('number').notNull(),
         title: text('title').notNull(),
@@ -46,7 +51,9 @@ export const tickets = pgTable(
         finishedAt: instant('finished_at'),
     },
     (table) => [
-        uniqueIndex('tickets_project_number_unique').on(table.projectId, table.number),
+        uniqueIndex('tickets_project_number_unique')
+            .on(table.projectId, table.number)
+            .where(sql`${table.kind} <> 'child'`),
         index('tickets_workspace_project_index').on(table.workspaceId, table.projectId),
     ],
 );
@@ -105,4 +112,29 @@ export const inboxItems = pgTable(
         index('inbox_items_workspace_state_index').on(table.workspaceId, table.state),
         index('inbox_items_ticket_index').on(table.ticketId),
     ],
+);
+
+/**
+ * Test runs: a job that is not part of a ticket (a block, an agent, a skill's pick test, an MCP
+ * server's tool list), on the worker a person picked. `request` is what was asked; `result` what
+ * the job finished or failed with. Its job lives in `jobs`, under the test run's id.
+ */
+export const testRuns = pgTable(
+    'test_runs',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        createdBy: uuid('created_by').notNull(),
+        kind: text('kind').notNull(),
+        workerId: uuid('worker_id').notNull(),
+        projectId: uuid('project_id'),
+        jobId: uuid('job_id').notNull(),
+        request: jsonb('request').notNull(),
+        state: text('state').notNull(),
+        result: jsonb('result'),
+        createdAt: instant('created_at').notNull(),
+        startedAt: instant('started_at'),
+        finishedAt: instant('finished_at'),
+    },
+    (table) => [index('test_runs_workspace_index').on(table.workspaceId, table.createdAt)],
 );

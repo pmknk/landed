@@ -1,6 +1,4 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from '@landed/design-system';
 import { Layers } from 'lucide-react';
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
@@ -11,19 +9,33 @@ export type AddChoice =
     | 'person'
     | 'script'
     | 'http'
+    | 'mcp'
     | 'condition'
+    | 'subpipeline'
     | 'done'
+    | 'output'
     | 'fromBlocks';
 
-const ENTRIES: readonly { readonly look: NodeLook; readonly choice: AddChoice | null }[] = [
+const PIPELINE_ENTRIES: readonly { readonly look: NodeLook; readonly choice: AddChoice }[] = [
     { look: 'agent', choice: 'agent' },
     { look: 'person', choice: 'person' },
     { look: 'script', choice: 'script' },
     { look: 'http', choice: 'http' },
-    { look: 'tool', choice: null },
+    { look: 'tool', choice: 'mcp' },
     { look: 'condition', choice: 'condition' },
-    { look: 'subPipeline', choice: null },
+    { look: 'subPipeline', choice: 'subpipeline' },
     { look: 'done', choice: 'done' },
+];
+
+/** A sub-pipeline's map: no sub-pipeline inside, and it ends at an Output node. */
+const SUB_PIPELINE_ENTRIES: readonly { readonly look: NodeLook; readonly choice: AddChoice }[] = [
+    { look: 'agent', choice: 'agent' },
+    { look: 'person', choice: 'person' },
+    { look: 'script', choice: 'script' },
+    { look: 'http', choice: 'http' },
+    { look: 'tool', choice: 'mcp' },
+    { look: 'condition', choice: 'condition' },
+    { look: 'output', choice: 'output' },
 ];
 
 const CHIP =
@@ -31,12 +43,17 @@ const CHIP =
 
 /**
  * "Add": Agent, Person, Script, API, Tool, Condition, Sub-pipeline and Done; then "From
- * Blocks". Tool and Sub-pipeline come later: they stay disabled with "Soon" (on hover and on
- * focus, since they keep their place in the tab order).
+ * Blocks". On a sub-pipeline's map, Output takes Done's place and there is no Sub-pipeline.
  */
-export function AddToolbar({ onAdd }: { readonly onAdd: (choice: AddChoice) => void }) {
+export function AddToolbar({
+    onAdd,
+    subPipeline = false,
+}: {
+    readonly onAdd: (choice: AddChoice) => void;
+    readonly subPipeline?: boolean;
+}) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
-    const soonId = useId();
+    const entries = subPipeline ? SUB_PIPELINE_ENTRIES : PIPELINE_ENTRIES;
     return (
         <div
             role="toolbar"
@@ -49,41 +66,9 @@ export function AddToolbar({ onAdd }: { readonly onAdd: (choice: AddChoice) => v
             >
                 {t('toolbar.add')}
             </span>
-            <span id={soonId} className="sr-only">
-                {t('toolbar.soon')}
-            </span>
-            {ENTRIES.map(({ look, choice }) => {
+            {entries.map(({ look, choice }) => {
                 const { icon: Icon, tile } = NODE_LOOK[look];
                 const label = t(`toolbar.${look}`);
-                const content = (
-                    <>
-                        <span
-                            aria-hidden="true"
-                            className={`inline-flex size-5 flex-none items-center justify-center rounded-[6px] ${tile}`}
-                        >
-                            <Icon className="size-3" strokeWidth={2} />
-                        </span>
-                        {label}
-                    </>
-                );
-                if (choice === null) {
-                    return (
-                        <Tooltip key={look}>
-                            <TooltipTrigger asChild>
-                                <button
-                                    type="button"
-                                    aria-disabled="true"
-                                    aria-describedby={soonId}
-                                    aria-label={t('toolbar.addNamed', { name: label })}
-                                    className={`${CHIP} cursor-not-allowed opacity-55 hover:bg-background`}
-                                >
-                                    {content}
-                                </button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t('toolbar.soon')}</TooltipContent>
-                        </Tooltip>
-                    );
-                }
                 return (
                     <button
                         key={look}
@@ -92,7 +77,13 @@ export function AddToolbar({ onAdd }: { readonly onAdd: (choice: AddChoice) => v
                         className={CHIP}
                         onClick={() => onAdd(choice)}
                     >
-                        {content}
+                        <span
+                            aria-hidden="true"
+                            className={`inline-flex size-5 flex-none items-center justify-center rounded-[6px] ${tile}`}
+                        >
+                            <Icon className="size-3" strokeWidth={2} />
+                        </span>
+                        {label}
                     </button>
                 );
             })}

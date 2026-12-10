@@ -44,7 +44,15 @@ import {
     useApiClient,
 } from '@landed/web-shell';
 import { NodeChangeset, ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { useCallback, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+    useCallback,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+    type CSSProperties,
+    type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { pipelineQueries } from '../../../entities/pipeline';
 import { useSavePipeline } from '../../../features/save-pipeline';
@@ -58,6 +66,7 @@ import {
     newAgentNode,
     newConditionNode,
     newDoneNode,
+    newOutputNode,
     newLibraryBlockNode,
     newPersonNode,
     removeNode,
@@ -115,7 +124,7 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
     if (pipeline.data && agents.data && blocks.data) {
         return (
             <ReactFlowProvider key={loadCount}>
-                <LoadedEditor
+                <LoadedPipeline
                     workspaceId={workspaceId}
                     projectId={projectId}
                     graph={pipeline.data.graph ?? defaultPipelineGraph(agents.data.agents)}
@@ -157,11 +166,11 @@ type EditorProblem =
 const SaveFailure = { None: 'none', Conflict: 'conflict', Failed: 'failed' } as const;
 type SaveFailure = (typeof SaveFailure)[keyof typeof SaveFailure];
 
-function LoadedEditor({
+function LoadedPipeline({
     workspaceId,
     projectId,
-    graph: loaded,
-    version: loadedVersion,
+    graph,
+    version,
     agents,
     blocks,
     onReload,
@@ -175,11 +184,140 @@ function LoadedEditor({
     readonly onReload: () => void;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
-    const announce = useAnnounce();
     const canEdit = useCanEditPipeline();
-    const readOnly = !canEdit;
-    const flow = useReactFlow<MapFlowNode, MapWire>();
+    const save = useSavePipeline(workspaceId, projectId);
+    const announce = useAnnounce();
     const headingId = useId();
+    return (
+        <MapEditor
+            graph={graph}
+            version={version}
+            agents={agents}
+            blocks={blocks}
+            readOnly={!canEdit}
+            onReload={onReload}
+            saving={save.isPending}
+            labelledBy={headingId}
+            problemsOf={pipelineProblems}
+            persist={(next, at, done) =>
+                save.mutate(
+                    { graph: next, version: at },
+                    {
+                        onSuccess: (saved) => {
+                            done.saved(saved.version);
+                            announce(t('saved'), { snackbar: 'ok' });
+                        },
+                        onError: (error) => {
+                            const body =
+                                error instanceof ApiError && error.status === UNPROCESSABLE
+                                    ? InvalidPipelineBody.safeParse(error.body)
+                                    : null;
+                            done.failed(error, body?.success ? body.data.problems : null);
+                        },
+                    },
+                )
+            }
+            header={({ dirty, version: at, onSave }) => (
+                <>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-0.5">
+                            <h2 id={headingId} className="text-h2">
+                                {t('heading')}
+                            </h2>
+                            <p className="text-muted-foreground">
+                                {canEdit ? t('intro') : t('readOnly')}
+                            </p>
+                        </div>
+                        {canEdit && (
+                            <div className="flex items-center gap-3">
+                                <span
+                                    aria-live="polite"
+                                    className="text-small text-muted-foreground"
+                                >
+                                    {dirty ? t('unsaved') : at === 0 ? t('notSavedYet') : ''}
+                                </span>
+                                <Button type="button" onClick={onSave} disabled={save.isPending}>
+                                    {t('save')}
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                    {at === 0 && !dirty && canEdit && (
+                        <Alert variant="info">
+                            <AlertDescription>{t('defaultNote')}</AlertDescription>
+                        </Alert>
+                    )}
+                </>
+            )}
+        />
+    );
+}
+
+/** What a save hands back to the map editor. */
+export interface MapSaveOutcome {
+    readonly saved: (version: number) => void;
+    /** A refusal; `problems` when the API listed the map's problems. */
+    readonly failed: (error: unknown, problems: readonly PipelineProblem[] | null) => void;
+}
+
+/** A sub-pipeline's map: what it adds to the editor. */
+export interface SubPipelineMapSettings {
+    /** The names of its inputs, which its Input node hands on. */
+    readonly inputNames: readonly string[];
+    /** Its outputs, which its Output nodes finish with. */
+    readonly outputs: readonly { readonly key: string; readonly label: string }[];
+    /** What the map shows beside it while no block is selected: the sub-pipeline's settings. */
+    readonly rail: ReactNode;
+    /** Whether a setting beside the map changed since the last save. */
+    readonly settingsDirty: boolean;
+}
+
+export interface MapEditorProps {
+    readonly graph: PipelineGraph;
+    readonly version: number;
+    readonly agents: readonly Agent[];
+    readonly blocks: readonly Block[];
+    readonly readOnly: boolean;
+    readonly onReload: () => void;
+    readonly saving: boolean;
+    /** The id of the heading the editor is named by. */
+    readonly labelledBy: string;
+    /** The map's problems, by the rules of its kind. */
+    readonly problemsOf: (graph: PipelineGraph, catalog: PipelineCatalog) => PipelineProblem[];
+    /** Saves the map on `version`; the outcome says how it went. */
+    readonly persist: (graph: PipelineGraph, version: number, done: MapSaveOutcome) => void;
+    /** The heading and the Save button, above the banners. */
+    readonly header: (state: {
+        readonly dirty: boolean;
+        readonly version: number;
+        readonly onSave: () => void;
+    }) => ReactNode;
+    /** Set on a sub-pipeline's map. */
+    readonly subPipeline?: SubPipelineMapSettings;
+}
+
+/**
+ * The map editor: the header, the banners, the Add toolbar, the map and the selected block's
+ * inspector. A project's pipeline and a sub-pipeline share it; a sub-pipeline also has its
+ * settings beside the map while no block is selected.
+ */
+export function MapEditor({
+    graph: loaded,
+    version: loadedVersion,
+    agents,
+    blocks,
+    readOnly,
+    onReload,
+    saving,
+    labelledBy,
+    problemsOf,
+    persist,
+    header,
+    subPipeline,
+}: MapEditorProps) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const announce = useAnnounce();
+    const flow = useReactFlow<MapFlowNode, MapWire>();
     const bannerRef = useRef<HTMLDivElement>(null);
     const [state, setState] = useState<EditorState>(() => initialEditor(loaded));
     const [version, setVersion] = useState(loadedVersion);
@@ -190,8 +328,8 @@ function LoadedEditor({
         open: false,
         kind: null,
     });
-    const save = useSavePipeline(workspaceId, projectId);
     const { graph } = state;
+    const dirty = state.dirty || (subPipeline?.settingsDirty ?? false);
 
     const change = useCallback((update: (current: EditorState) => EditorState) => {
         setState(update);
@@ -199,8 +337,8 @@ function LoadedEditor({
     }, []);
 
     // Unsaved changes: leaving the page asks first; closing the tab asks the browser.
-    const dirtyRef = useRef(state.dirty);
-    dirtyRef.current = state.dirty;
+    const dirtyRef = useRef(dirty);
+    dirtyRef.current = dirty;
     const blocker = useBlocker({
         shouldBlockFn: () => dirtyRef.current,
         enableBeforeUnload: () => dirtyRef.current,
@@ -212,8 +350,17 @@ function LoadedEditor({
             agentIds: new Set(agents.map(({ id }) => id)),
             blocks: new Map(blocks.map((block) => [block.id, block])),
             agents: new Map(agents.map((agent) => [agent.id, agent])),
+            ...(subPipeline ? { inputNames: subPipeline.inputNames } : {}),
         }),
-        [agents, blocks],
+        [agents, blocks, subPipeline],
+    );
+    const subOutputs = subPipeline?.outputs;
+    const outputLabels = useMemo(
+        () =>
+            subOutputs === undefined
+                ? undefined
+                : new Map(subOutputs.map(({ key, label }) => [key, label])),
+        [subOutputs],
     );
     const outputsOf = useCallback(
         (node: PipelineNode): NodeOutput[] =>
@@ -230,21 +377,23 @@ function LoadedEditor({
         [catalog, t],
     );
     const loops = useMemo(() => loopEdgeIds(graph), [graph]);
-    const labelOf = useNodeLabel(graph);
+    const labelOf = useNodeLabel(graph, outputLabels);
 
     const problems = useMemo<readonly EditorProblem[]>(() => {
         if (!showProblems) return [];
         if (serverProblems !== null) return serverProblems;
-        return [...schemaProblems(graph), ...pipelineProblems(graph, catalog)];
-    }, [showProblems, serverProblems, graph, catalog]);
+        return [...schemaProblems(graph), ...problemsOf(graph, catalog)];
+    }, [showProblems, serverProblems, graph, catalog, problemsOf]);
 
     const describe = useCallback(
         (problem: EditorProblem): string => {
             const node = graph.nodes.find(({ id }) => id === problem.nodeId);
             const output =
-                'output' in problem && node
-                    ? (outputsOf(node).find(({ key }) => key === problem.output)?.label ??
-                      problem.output)
+                'output' in problem && problem.output !== undefined
+                    ? node && node.kind !== PipelineNodeKind.enum.output
+                        ? (outputsOf(node).find(({ key }) => key === problem.output)?.label ??
+                          problem.output)
+                        : (outputLabels?.get(problem.output) ?? problem.output)
                     : undefined;
             return t(`problems.${problem.code}`, {
                 node: labelOf(node),
@@ -252,7 +401,7 @@ function LoadedEditor({
                 output,
             });
         },
-        [graph, labelOf, outputsOf, t],
+        [graph, labelOf, outputsOf, outputLabels, t],
     );
     const problemsByNode = useMemo(() => {
         const byNode = new Map<string, string[]>();
@@ -316,8 +465,10 @@ function LoadedEditor({
             openId: open?.id ?? null,
             onToggleOpen: toggleOpen,
             onAddRule: addRule,
+            subOutputLabels: outputLabels,
         }),
         [
+            outputLabels,
             graph,
             catalog,
             agentsById,
@@ -407,7 +558,13 @@ function LoadedEditor({
     };
 
     const add = (choice: AddChoice) => {
-        if (choice === 'script' || choice === 'http' || choice === 'fromBlocks') {
+        if (
+            choice === 'script' ||
+            choice === 'http' ||
+            choice === 'mcp' ||
+            choice === 'subpipeline' ||
+            choice === 'fromBlocks'
+        ) {
             setPicker({ open: true, kind: choice === 'fromBlocks' ? null : choice });
             return;
         }
@@ -419,7 +576,9 @@ function LoadedEditor({
                   ? newPersonNode({ position, title: uniqueTitleOf(t('toolbar.person')) })
                   : choice === 'condition'
                     ? newConditionNode({ position, title: uniqueTitleOf(t('toolbar.condition')) })
-                    : newDoneNode(position);
+                    : choice === 'output'
+                      ? newOutputNode(position, subOutputs?.[0]?.key ?? 'done')
+                      : newDoneNode(position);
         change((current) => addNode(current, node));
         announce(t('added', { name: labelOf(node) }));
     };
@@ -432,66 +591,37 @@ function LoadedEditor({
     };
 
     const onSave = () => {
+        if (saving) return;
         setShowProblems(true);
         setServerProblems(null);
         setFailure(SaveFailure.None);
         const parsed = PipelineGraph.safeParse(graph);
-        const local = [...schemaProblems(graph), ...pipelineProblems(graph, catalog)];
+        const local = [...schemaProblems(graph), ...problemsOf(graph, catalog)];
         if (!parsed.success || local.length > 0) {
             announce(t('problemsFound', { count: local.length }));
             requestAnimationFrame(() => bannerRef.current?.focus());
             return;
         }
-        save.mutate(
-            { graph: parsed.data, version },
-            {
-                onSuccess: (saved) => {
-                    setVersion(saved.version);
-                    setState((current) => ({ ...current, dirty: false }));
-                    setShowProblems(false);
-                    announce(t('saved'), { snackbar: 'ok' });
-                },
-                onError: (error) => {
-                    if (error instanceof ApiError && error.status === CONFLICT) {
-                        setFailure(SaveFailure.Conflict);
-                    } else if (error instanceof ApiError && error.status === UNPROCESSABLE) {
-                        const body = InvalidPipelineBody.safeParse(error.body);
-                        if (body.success) {
-                            setServerProblems(body.data.problems);
-                        } else setFailure(SaveFailure.Failed);
-                    } else setFailure(SaveFailure.Failed);
-                    requestAnimationFrame(() => bannerRef.current?.focus());
-                },
+        persist(parsed.data, version, {
+            saved: (next) => {
+                setVersion(next);
+                setState((current) => ({ ...current, dirty: false }));
+                setShowProblems(false);
             },
-        );
+            failed: (error, listed) => {
+                if (error instanceof ApiError && error.status === CONFLICT) {
+                    setFailure(SaveFailure.Conflict);
+                } else if (listed !== null) {
+                    setServerProblems(listed);
+                } else setFailure(SaveFailure.Failed);
+                requestAnimationFrame(() => bannerRef.current?.focus());
+            },
+        });
     };
 
     return (
-        <section aria-labelledby={headingId} className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-                <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-0.5">
-                    <h2 id={headingId} className="text-h2">
-                        {t('heading')}
-                    </h2>
-                    <p className="text-muted-foreground">{readOnly ? t('readOnly') : t('intro')}</p>
-                </div>
-                {!readOnly && (
-                    <div className="flex items-center gap-3">
-                        <span aria-live="polite" className="text-small text-muted-foreground">
-                            {state.dirty ? t('unsaved') : version === 0 ? t('notSavedYet') : ''}
-                        </span>
-                        <Button type="button" onClick={onSave} disabled={save.isPending}>
-                            {t('save')}
-                        </Button>
-                    </div>
-                )}
-            </div>
-
-            {version === 0 && !state.dirty && !readOnly && (
-                <Alert variant="info">
-                    <AlertDescription>{t('defaultNote')}</AlertDescription>
-                </Alert>
-            )}
+        <section aria-labelledby={labelledBy} className="flex flex-col gap-4">
+            {header({ dirty, version, onSave })}
             {failure === SaveFailure.Conflict && (
                 <Alert variant="warn" ref={bannerRef} tabIndex={-1}>
                     <AlertDescription className="flex flex-wrap items-center gap-3">
@@ -548,7 +678,9 @@ function LoadedEditor({
                     style={WIRE_VARIABLES}
                     className="overflow-hidden rounded-[14px] border border-line bg-background"
                 >
-                    {!readOnly && <AddToolbar onAdd={add} />}
+                    {!readOnly && (
+                        <AddToolbar onAdd={add} subPipeline={subPipeline !== undefined} />
+                    )}
                     <div className="flex flex-col lg:h-[max(44rem,calc(100dvh-19rem))] lg:flex-row">
                         <div className="relative h-[32rem] min-w-0 flex-1 lg:h-auto">
                             <MapContext.Provider value={mapContext}>
@@ -566,11 +698,16 @@ function LoadedEditor({
                                             wireOutput(current, source, output, target),
                                         )
                                     }
-                                    isValidConnection={(source, target) =>
-                                        source !== target &&
-                                        graph.nodes.find(({ id }) => id === target)?.kind !==
-                                            PipelineNodeKind.enum.start
-                                    }
+                                    isValidConnection={(source, target) => {
+                                        const kind = graph.nodes.find(
+                                            ({ id }) => id === target,
+                                        )?.kind;
+                                        return (
+                                            source !== target &&
+                                            kind !== PipelineNodeKind.enum.start &&
+                                            kind !== PipelineNodeKind.enum.input
+                                        );
+                                    }}
                                     onSelect={(id) => change((current) => selectNode(current, id))}
                                 />
                             </MapContext.Provider>
@@ -586,6 +723,7 @@ function LoadedEditor({
                                 outputsOf={outputsOf}
                                 loops={loops}
                                 readOnly={readOnly}
+                                subOutputs={subOutputs}
                                 onChange={(update) =>
                                     change((current) => updateNode(current, selected.id, update))
                                 }
@@ -612,6 +750,14 @@ function LoadedEditor({
                                 onClose={() => change((current) => selectNode(current, null))}
                             />
                         )}
+                        {!selected && subPipeline && (
+                            <aside
+                                aria-label={t('sub.settings')}
+                                className="flex w-full flex-col gap-5 overflow-y-auto border-t border-line p-4 text-[0.8125rem] lg:w-[23rem] lg:flex-none lg:border-t-0 lg:border-l"
+                            >
+                                {subPipeline.rail}
+                            </aside>
+                        )}
                     </div>
                 </div>
             </TooltipProvider>
@@ -619,7 +765,9 @@ function LoadedEditor({
             <BlockPicker
                 open={picker.open}
                 kind={picker.kind}
-                blocks={blocks}
+                blocks={
+                    subPipeline ? blocks.filter((block) => block.kind !== 'subpipeline') : blocks
+                }
                 onOpenChange={(open) => setPicker((current) => ({ ...current, open }))}
                 onPick={(block) => {
                     const node = newLibraryBlockNode(block, {

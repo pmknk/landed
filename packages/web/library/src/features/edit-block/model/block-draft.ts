@@ -2,9 +2,10 @@ import {
     UpdateBlockInput,
     blockScriptDefaults,
     httpRequestDefaults,
-    type Block,
+    mcpServerDefaults,
     type BlockInput,
-    type BlockKind,
+    type McpServer,
+    type WorkerBlock,
     type BlockOutputField,
     type BlockScript,
     type HttpRequest,
@@ -26,7 +27,7 @@ export interface OutputDraft {
  * saved) and the numbers as typed, so any text can be typed.
  */
 export interface BlockDraft {
-    readonly kind: BlockKind;
+    readonly kind: WorkerBlock['kind'];
     readonly name: string;
     readonly description: string;
     readonly inputs: BlockInput[];
@@ -36,11 +37,17 @@ export interface BlockDraft {
         readonly retries: string;
     };
     readonly script: Omit<BlockScript, 'timeoutSeconds'> & { readonly timeoutSeconds: string };
+    /** MCP blocks: the server, the tool and its time limit as typed. */
+    readonly mcp: {
+        readonly server: McpServer;
+        readonly tool: string;
+        readonly timeoutSeconds: string;
+    };
     readonly outputs: OutputDraft[];
 }
 
 /** The draft a block's editor starts from. */
-export function draftOf(block: Block): BlockDraft {
+export function draftOf(block: WorkerBlock): BlockDraft {
     const request = block.kind === 'http' ? block.request : httpRequestDefaults();
     const script = block.kind === 'script' ? block.script : blockScriptDefaults();
     return structuredClone({
@@ -55,7 +62,15 @@ export function draftOf(block: Block): BlockDraft {
             retries: String(request.retries),
         },
         script: { ...script, timeoutSeconds: String(script.timeoutSeconds) },
-        outputs: block.outputs,
+        mcp:
+            block.kind === 'mcp'
+                ? {
+                      server: block.server,
+                      tool: block.tool,
+                      timeoutSeconds: String(block.timeoutSeconds),
+                  }
+                : { server: mcpServerDefaults(), tool: '', timeoutSeconds: '60' },
+        outputs: block.outputs.map((output) => ({ when: '', ...output })),
     });
 }
 
@@ -73,39 +88,51 @@ export function outputKeyOf(label: string): string {
     return /^[a-z]/.test(snake) ? snake : `out_${snake}`.replace(/_$/, '').slice(0, 40);
 }
 
-/** The save the draft makes, checked by the schema the API checks it with. */
-export function updateOf(
-    draft: BlockDraft,
-    version: number,
-): z.ZodSafeParseResult<UpdateBlockInput> {
+/** The block's settings the draft holds, as its kind saves them (not yet checked). */
+export function settingsOf(draft: BlockDraft): Record<string, unknown> {
     const common = {
         name: draft.name,
         description: draft.description,
         inputs: draft.inputs,
         usableAsTool: draft.usableAsTool,
-        outputs: draft.outputs,
-        version,
     };
-    return UpdateBlockInput.safeParse(
-        draft.kind === 'http'
-            ? {
-                  ...common,
-                  kind: draft.kind,
-                  request: {
-                      ...draft.request,
-                      timeoutSeconds: numberOf(draft.request.timeoutSeconds),
-                      retries: numberOf(draft.request.retries),
-                  },
-              }
-            : {
-                  ...common,
-                  kind: draft.kind,
-                  script: {
-                      ...draft.script,
-                      timeoutSeconds: numberOf(draft.script.timeoutSeconds),
-                  },
-              },
-    );
+    switch (draft.kind) {
+        case 'http':
+            return {
+                ...common,
+                kind: draft.kind,
+                outputs: draft.outputs,
+                request: {
+                    ...draft.request,
+                    timeoutSeconds: numberOf(draft.request.timeoutSeconds),
+                    retries: numberOf(draft.request.retries),
+                },
+            };
+        case 'script':
+            return {
+                ...common,
+                kind: draft.kind,
+                outputs: draft.outputs,
+                script: { ...draft.script, timeoutSeconds: numberOf(draft.script.timeoutSeconds) },
+            };
+        case 'mcp':
+            return {
+                ...common,
+                kind: draft.kind,
+                outputs: draft.outputs.map(({ key, label, fields }) => ({ key, label, fields })),
+                server: draft.mcp.server,
+                tool: draft.mcp.tool,
+                timeoutSeconds: numberOf(draft.mcp.timeoutSeconds),
+            };
+    }
+}
+
+/** The save the draft makes, checked by the schema the API checks it with. */
+export function updateOf(
+    draft: BlockDraft,
+    version: number,
+): z.ZodSafeParseResult<UpdateBlockInput> {
+    return UpdateBlockInput.safeParse({ ...settingsOf(draft), version });
 }
 
 /** Errors by the dotted path of the setting they are about (`outputs.0.fields.1.source`). */

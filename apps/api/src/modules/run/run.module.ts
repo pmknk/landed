@@ -4,13 +4,25 @@ import type { Clock, IdGenerator } from '@landed/kernel';
 import { ListAgents, ListBlocks, ListSkills } from '@landed/library';
 import { GetPipeline } from '@landed/pipeline';
 import { GetProject } from '@landed/project';
+import { ListWorkers } from '@landed/worker';
 import {
     ActOnInboxItem,
     ActOnTicket,
     AnswerInboxItem,
     AskQuestion,
     ClaimJob,
+    CreateTask,
+    CreateTestRun,
     CreateTicket,
+    GetChildRun,
+    GetTestRun,
+    StartChildRun,
+    StopChildRun,
+    DrizzleTestRunRepository,
+    RUN_WORKERS,
+    TEST_RUN_REPOSITORY,
+    WorkerStatusAcl,
+    type Workers,
     DrizzleInboxRepository,
     DrizzleJobRepository,
     DrizzleRunTransaction,
@@ -54,7 +66,10 @@ import { LibraryModule } from '../library/library.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { ProjectModule } from '../project/project.module';
 import { WorkerModule } from '../worker/worker.module';
+import { ChildRunsController } from './http/child-runs.controller';
 import { InboxController } from './http/inbox.controller';
+import { TasksController } from './http/tasks.controller';
+import { TestRunsController } from './http/test-runs.controller';
 import { TicketsController } from './http/tickets.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
 import { LostJobSweeper } from './lost-job-sweeper';
@@ -73,7 +88,14 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
  */
 @Module({
     imports: [IdentityModule, WorkerModule, LibraryModule, ProjectModule, PipelineModule],
-    controllers: [TicketsController, InboxController, WorkerJobsController],
+    controllers: [
+        TicketsController,
+        TasksController,
+        InboxController,
+        TestRunsController,
+        WorkerJobsController,
+        ChildRunsController,
+    ],
     providers: [
         {
             provide: RUN_TRANSACTION,
@@ -94,6 +116,16 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
             provide: INBOX_REPOSITORY,
             inject: [DATABASE],
             useFactory: (db: NodePgDatabase) => new DrizzleInboxRepository(db),
+        },
+        {
+            provide: TEST_RUN_REPOSITORY,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleTestRunRepository(db),
+        },
+        {
+            provide: RUN_WORKERS,
+            inject: [ListWorkers],
+            useFactory: (list: ListWorkers) => new WorkerStatusAcl(list),
         },
         {
             provide: RUN_PROJECTS,
@@ -137,6 +169,59 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 }),
         },
         {
+            provide: CreateTask,
+            inject: [...ENGINE, RUN_PROJECTS, RUN_LIBRARY, RUN_PEOPLE],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                projects: Projects,
+                library: Library,
+                people: People,
+            ) =>
+                new CreateTask({
+                    ...engineOf(transaction, clock, ids),
+                    projects,
+                    library,
+                    people,
+                }),
+        },
+        {
+            provide: CreateTestRun,
+            inject: [...ENGINE, RUN_PROJECTS, RUN_LIBRARY, RUN_PEOPLE, RUN_WORKERS],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                projects: Projects,
+                library: Library,
+                people: People,
+                workers: Workers,
+            ) => new CreateTestRun({ transaction, clock, ids, projects, library, people, workers }),
+        },
+        {
+            provide: GetTestRun,
+            inject: [RUN_TRANSACTION, RUN_PEOPLE],
+            useFactory: (transaction: RunTransaction, people: People) =>
+                new GetTestRun({ transaction, people }),
+        },
+        ...[StartChildRun, StopChildRun].map((UseCase) => ({
+            provide: UseCase,
+            inject: [...ENGINE, JOB_REPOSITORY, RUN_LIBRARY],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                jobs: JobRepository,
+                library: Library,
+            ) => new UseCase({ ...engineOf(transaction, clock, ids), jobs, library }),
+        })),
+        {
+            provide: GetChildRun,
+            inject: [RUN_TRANSACTION],
+            useFactory: (transaction: RunTransaction) => new GetChildRun({ transaction }),
+        },
+        {
             provide: ListTickets,
             inject: [TICKET_REPOSITORY, RUN_PROJECTS],
             useFactory: (tickets: TicketRepository, projects: Projects) =>
@@ -172,9 +257,13 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: ListInbox,
-            inject: [INBOX_REPOSITORY, RUN_PEOPLE],
-            useFactory: (inbox: InboxRepository, people: People) =>
-                new ListInbox({ inbox, people }),
+            inject: [INBOX_REPOSITORY, TICKET_REPOSITORY, RUN_PEOPLE, CLOCK],
+            useFactory: (
+                inbox: InboxRepository,
+                tickets: TicketRepository,
+                people: People,
+                clock: Clock,
+            ) => new ListInbox({ inbox, tickets, people, clock }),
         },
         {
             provide: GetInboxItem,
@@ -234,6 +323,13 @@ export class RunModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {
         consumer
             .apply(JsonBodyOnlyMiddleware)
-            .forRoutes(TicketsController, InboxController, WorkerJobsController);
+            .forRoutes(
+                TicketsController,
+                TasksController,
+                InboxController,
+                TestRunsController,
+                WorkerJobsController,
+                ChildRunsController,
+            );
     }
 }

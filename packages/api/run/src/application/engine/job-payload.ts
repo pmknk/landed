@@ -24,7 +24,7 @@ export function jobPayloadOf(
     effect: CreateJobEffect,
     jobId: string,
 ): WorkerJob | null {
-    const node = ticket.graph.nodes.find(({ id }) => id === effect.nodeId);
+    const node = ticket.runGraph.nodes.find(({ id }) => id === effect.nodeId);
     const library = ticket.library;
     const blocksById = new Map(library.blocks.map((block) => [block.id, block]));
     const common = {
@@ -35,10 +35,15 @@ export function jobPayloadOf(
             title: ticket.title,
             description: ticket.description,
         },
-        project: { id: ticket.projectId, folder: ticket.folder, mainBranch: ticket.mainBranch },
+        // A child run of a test run in a temporary folder has no project.
+        project:
+            ticket.folder === ''
+                ? null
+                : { id: ticket.projectId, folder: ticket.folder, mainBranch: ticket.mainBranch },
         branch: ticket.branch,
         attempt: effect.attempt,
         inputs: { ...effect.inputs },
+        testRun: null,
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
         const agent = library.agents.find(({ id }) => id === node.agentId);
@@ -92,10 +97,10 @@ export function jobPayloadOf(
     }
     if (node?.kind === PipelineNodeKind.enum.block) {
         const block = blocksById.get(node.blockId);
-        if (block === undefined) return null;
+        if (block === undefined || block.kind === 'subpipeline') return null;
         return {
             ...common,
-            kind: block.kind === 'http' ? JobKind.enum.http : JobKind.enum.script,
+            kind: block.kind,
             node: { id: node.id, title: node.title },
             agent: null,
             block,

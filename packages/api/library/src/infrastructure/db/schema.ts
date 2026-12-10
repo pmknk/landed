@@ -3,9 +3,8 @@ import type {
     AgentRule,
     BlockInput,
     Milestone,
-    BlockScript,
     HttpOutput,
-    HttpRequest,
+    McpOutput,
     ScriptOutput,
     SkillFile,
 } from '@landed/contracts';
@@ -102,13 +101,16 @@ export const blocks = pgTable(
         workspaceId: uuid('workspace_id').notNull(),
         name: text('name').notNull(),
         description: text('description').notNull(),
-        /** `http` or `script`. */
+        /** `http`, `script`, `mcp` or `subpipeline`. */
         kind: text('kind').notNull(),
         inputs: jsonb('inputs').$type<BlockInput[]>().notNull(),
         /** The outputs a person added; the built-in `failed` one is not stored. */
-        outputs: jsonb('outputs').$type<(HttpOutput | ScriptOutput)[]>().notNull(),
-        /** An HTTP block's request or a script block's script. */
-        config: jsonb('config').$type<HttpRequest | BlockScript>().notNull(),
+        outputs: jsonb('outputs').$type<(HttpOutput | ScriptOutput | McpOutput)[]>().notNull(),
+        /**
+         * An HTTP block's request, a script block's script, an MCP block's server, tool and time
+         * limit, or a sub-pipeline's map and time limit as a tool.
+         */
+        config: jsonb('config').$type<unknown>().notNull(),
         usableAsTool: boolean('usable_as_tool').notNull(),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),

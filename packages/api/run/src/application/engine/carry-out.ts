@@ -2,6 +2,7 @@ import type { Clock, IdGenerator } from '@landed/kernel';
 import {
     InboxItemType,
     nodeOutputs,
+    nodeTitle,
     PipelineNodeKind,
     type EngineEffect,
     type EngineEvent,
@@ -34,11 +35,11 @@ const titleOf = (node: PipelineNode | undefined, fallback: string): string =>
           ? 'Ticket'
           : node.kind === PipelineNodeKind.enum.done
             ? 'Done'
-            : node.title;
+            : (nodeTitle(node) ?? fallback);
 
 /** What an Inbox item the engine opens shows. */
 function contentOf(ticket: Ticket, effect: OpenInboxEffect): InboxItemContent {
-    const node = ticket.graph.nodes.find(({ id }) => id === effect.nodeId);
+    const node = ticket.runGraph.nodes.find(({ id }) => id === effect.nodeId);
     const agent =
         node?.kind === PipelineNodeKind.enum.agent
             ? ticket.library.agents.find(({ id }) => id === node.agentId)
@@ -48,6 +49,7 @@ function contentOf(ticket: Ticket, effect: OpenInboxEffect): InboxItemContent {
         ticketNumber: ticket.number,
         ticketKey: ticket.key,
         ticketTitle: ticket.title,
+        ticketKind: ticket.kind === 'task' ? 'task' : 'pipeline',
         nodeId: effect.nodeId,
         nodeTitle: titleOf(node, effect.nodeId),
         nodeKind: node?.kind ?? PipelineNodeKind.enum.agent,
@@ -142,6 +144,8 @@ async function carryOut(
             return null;
         }
         case 'openInbox': {
+            // A child run has no one to ask: its parent's agent sees it fail instead.
+            if (ticket.kind === 'child') return null;
             const run = effect.runId === null ? undefined : ticket.runOf(effect.runId);
             const item = InboxItem.open({
                 id: effect.itemId,

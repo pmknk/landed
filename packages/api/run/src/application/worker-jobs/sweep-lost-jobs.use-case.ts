@@ -2,6 +2,7 @@ import { JOB_LOST_AFTER_SECONDS, JobState } from '@landed/contracts';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import { advance, type EngineDeps } from '../engine/carry-out';
+import { onTestRunOf } from '../test-runs/test-run-jobs';
 
 /**
  * Marks running jobs lost once `JOB_LOST_AFTER_SECONDS` pass without a heartbeat or a report:
@@ -24,8 +25,10 @@ export class SweepLostJobs {
                     const beat = job?.heartbeatAt ?? null;
                     if (job === null || job.state !== JobState.enum.running) return false;
                     if (beat !== null && beat >= cutoff) return false;
-                    job.lose(this.deps.clock.now());
+                    const now = this.deps.clock.now();
+                    job.lose(now);
                     await scope.jobs.save(job);
+                    await onTestRunOf(scope, job, (testRun) => testRun.lose(now));
                     const ticket = await scope.tickets.get(job.workspaceId, job.ticketId);
                     if (ticket !== null) {
                         await advance(

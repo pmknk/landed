@@ -18,3 +18,5 @@ export * from './run/job.schema';
 export * from './run/condition-expression';
 export * from './run/run-engine';
 export * from './run/ticket-library';
+export * from './run/test-run.schema';
+export * from './run/ad-hoc-graphs';

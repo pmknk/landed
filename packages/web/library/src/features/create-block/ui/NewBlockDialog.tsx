@@ -20,9 +20,9 @@ import { ChoiceCard } from '../../../shared/ui/ChoiceCard';
 import { Code } from '../../../shared/ui/Code';
 import { CODE_TEXTAREA } from '../../../shared/ui/text-styles';
 import { useCreateBlock } from '../api/create-block.mutation';
-import { newHttpBlock, newScriptBlock } from '../model/new-block';
+import { newHttpBlock, newMcpBlock, newScriptBlock, newSubPipelineBlock } from '../model/new-block';
 
-/** What kind of block to make; only HTTP and script blocks are there yet. */
+/** What kind of block to make. */
 const Kind = { Http: 'http', Script: 'script', Mcp: 'mcp', SubPipeline: 'subPipeline' } as const;
 type Kind = (typeof Kind)[keyof typeof Kind];
 
@@ -37,7 +37,7 @@ export interface NewBlockDialogProps {
 /**
  * "New block": what kind — "API request" (with "Paste a curl command", read as it is pasted:
  * the request it makes, the inputs its placeholders name and the worker secrets its tokens
- * become) or "Script"; "Tool from an MCP server" and "Sub-pipeline" are shown as coming soon.
+ * become), "Script", "Tool from an MCP server" or "Sub-pipeline".
  * "Create block" saves it at once and hands it on, to open its editor.
  */
 export function NewBlockDialog({
@@ -93,10 +93,17 @@ function NewBlockForm({
                       { name: t('newBlock.scriptName'), okLabel: t('newBlock.okLabel') },
                       t('newBlock.scriptCode'),
                   )
-                : newHttpBlock(
-                      { name: t('newBlock.httpName'), okLabel: t('newBlock.okLabel') },
-                      parsed?.ok ? parsed.value : null,
-                  );
+                : kind === Kind.Mcp
+                  ? newMcpBlock({ name: t('newBlock.mcpName'), okLabel: t('newBlock.okLabel') })
+                  : kind === Kind.SubPipeline
+                    ? newSubPipelineBlock({
+                          name: t('newBlock.subPipelineName'),
+                          okLabel: t('newBlock.doneLabel'),
+                      })
+                    : newHttpBlock(
+                          { name: t('newBlock.httpName'), okLabel: t('newBlock.okLabel') },
+                          parsed?.ok ? parsed.value : null,
+                      );
         try {
             const block = await create.mutateAsync(input);
             announce(t('newBlock.created', { name: block.name }), { snackbar: 'ok' });
@@ -157,7 +164,6 @@ function NewBlockForm({
                             tone={BLOCK_LOOK.tool.tone}
                             title={t('newBlock.mcp')}
                             text={t('newBlock.mcpText')}
-                            soonLabel={t('soon')}
                         />
                         <ChoiceCard
                             name={kindName}
@@ -168,7 +174,6 @@ function NewBlockForm({
                             tone={BLOCK_LOOK.subPipeline.tone}
                             title={t('newBlock.subPipeline')}
                             text={t('newBlock.subPipelineText')}
-                            soonLabel={t('soon')}
                         />
                     </div>
                 </fieldset>

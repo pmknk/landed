@@ -1,4 +1,6 @@
 import {
+    ChildRunStarted,
+    ChildRunState,
     JobFinishAnswer,
     JobQuestionAnswer,
     WorkerHelloAnswer,
@@ -8,6 +10,7 @@ import {
     type JobFinishInput,
     type JobProgressInput,
     type JobQuestionInput,
+    type StartChildRunInput,
     type WorkerHello,
 } from '@landed/contracts';
 import type { z } from 'zod';
@@ -79,9 +82,40 @@ export class WorkerApiClient {
     }
 
     /** The next job of this worker, or null when there is nothing to do. */
-    async claimJob(signal: AbortSignal): Promise<WorkerJob | null> {
-        const body = await this.post('/worker-api/jobs/claim', undefined, signal);
+    async claimJob(signal: AbortSignal, childRunId?: string): Promise<WorkerJob | null> {
+        const body = await this.post(
+            '/worker-api/jobs/claim',
+            childRunId === undefined ? {} : { childRunId },
+            signal,
+        );
         return body === undefined ? null : this.parse(WorkerJob, body, 'the job');
+    }
+
+    /** The job's agent called a sub-pipeline as a tool: Landed starts it as a child run. */
+    async startChildRun(
+        jobId: string,
+        child: StartChildRunInput,
+        signal: AbortSignal,
+    ): Promise<ChildRunStarted> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/child-runs`, child, signal);
+        return this.parse(ChildRunStarted, body, 'the child run');
+    }
+
+    /** Where a child run is. */
+    async childRun(childRunId: string, signal: AbortSignal): Promise<ChildRunState> {
+        const body = await this.call(
+            'GET',
+            `/worker-api/child-runs/${childRunId}`,
+            undefined,
+            signal,
+        );
+        return this.parse(ChildRunState, body, 'the child run');
+    }
+
+    /** Stops a child run the agent gave up waiting for. */
+    async stopChildRun(childRunId: string, signal: AbortSignal): Promise<ChildRunState> {
+        const body = await this.post(`/worker-api/child-runs/${childRunId}/stop`, {}, signal);
+        return this.parse(ChildRunState, body, 'the child run');
     }
 
     /** Where a job is: whether it was stopped, and the answer it waits for. */

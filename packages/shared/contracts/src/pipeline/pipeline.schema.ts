@@ -6,7 +6,7 @@ import {
     MAX_AGENT_RULE_LIST_LENGTH,
     Milestone,
 } from '../library/agent.schema';
-import { BlockId, BlockName } from '../library/block.schema';
+import { BlockId, BlockName } from '../library/block-base';
 import { ProjectId } from '../project/project.schema';
 
 // Pipeline contracts shared by the web app and the API. Every project has one pipeline: a map
@@ -42,12 +42,36 @@ export const PipelineNodeId = z
     .regex(/^[A-Za-z0-9_-]+$/);
 export type PipelineNodeId = z.infer<typeof PipelineNodeId>;
 
+/**
+ * The id of a block a ticket runs: a map block's id, or for a block of a sub-pipeline on the
+ * map, the sub-pipeline block's id and the inner block's id, as `<outer>/<inner>`.
+ */
+export const RunNodeId = z
+    .string()
+    .min(1)
+    .max(81)
+    .regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)?$/);
+export type RunNodeId = z.infer<typeof RunNodeId>;
+
 /** A wire's id on the map, made by the web app. */
 export const PipelineEdgeId = PipelineNodeId;
 export type PipelineEdgeId = z.infer<typeof PipelineEdgeId>;
 
-/** What a block on the map is. `start` and `done` are fixed; `block` is a library block. */
-export const PipelineNodeKind = z.enum(['start', 'done', 'agent', 'person', 'block', 'condition']);
+/**
+ * What a block on the map is. `start` and `done` are fixed; `block` is a library block (a
+ * sub-pipeline too). A sub-pipeline's own map starts at `input` and ends at an `output`
+ * instead; those two are only on a sub-pipeline's map.
+ */
+export const PipelineNodeKind = z.enum([
+    'start',
+    'done',
+    'agent',
+    'person',
+    'block',
+    'condition',
+    'input',
+    'output',
+]);
 export type PipelineNodeKind = z.infer<typeof PipelineNodeKind>;
 
 /**
@@ -174,6 +198,21 @@ export const ConditionNode = z.object({
 });
 export type ConditionNode = z.infer<typeof ConditionNode>;
 
+/**
+ * Where a sub-pipeline starts: its inputs, as the caller passed them, referred to as
+ * `@Input.<name>`. A sub-pipeline's map has exactly one.
+ */
+export const InputNode = z.object({ ...nodeShape, kind: z.literal(PipelineNodeKind.enum.input) });
+export type InputNode = z.infer<typeof InputNode>;
+
+/** Where a sub-pipeline finishes, with one of its outputs (`output`, the output's key). */
+export const OutputNode = z.object({
+    ...nodeShape,
+    kind: z.literal(PipelineNodeKind.enum.output),
+    output: BlockName,
+});
+export type OutputNode = z.infer<typeof OutputNode>;
+
 export const PipelineNode = z.discriminatedUnion('kind', [
     StartNode,
     DoneNode,
@@ -181,6 +220,8 @@ export const PipelineNode = z.discriminatedUnion('kind', [
     PersonNode,
     LibraryBlockNode,
     ConditionNode,
+    InputNode,
+    OutputNode,
 ]);
 export type PipelineNode = z.infer<typeof PipelineNode>;
 
@@ -306,6 +347,20 @@ export const PipelineProblemCode = z.enum([
     'unknownCheckField',
     /** A custom check whose block is not a script block. */
     'checkNotScript',
+    /** An Input or Output node on a project's pipeline, or Start or Done in a sub-pipeline. */
+    'notAllowedHere',
+    /** A sub-pipeline inside a sub-pipeline (or itself): sub-pipelines do not nest. */
+    'nestedSubPipeline',
+    /** A sub-pipeline without its Input node. */
+    'noInput',
+    /** A sub-pipeline with more than one Input node. */
+    'manyInputs',
+    /** A sub-pipeline output that no Output node finishes with. */
+    'outputNotReached',
+    /** An Output node of an output the sub-pipeline does not have. */
+    'unknownSubOutput',
+    /** An agent or a person block in a sub-pipeline agents call as a tool. */
+    'notToolSafe',
 ]);
 export type PipelineProblemCode = z.infer<typeof PipelineProblemCode>;
 

@@ -13,15 +13,27 @@ function valueText(value: unknown): string {
 
 export function agentPrompt(job: WorkerJob, spec: AgentJobSpec): string {
     const parts: string[] = [];
-    parts.push(`# Ticket ${job.ticket.key}: ${job.ticket.title}`);
-    if (job.ticket.description.trim() !== '') parts.push(job.ticket.description.trim());
-    parts.push(
-        `You work in the folder of the ticket's branch \`${job.branch}\` (made from \`${job.project.mainBranch}\`). Never push, and never switch to or change another branch.`,
-    );
+    if (job.testRun !== null) {
+        parts.push('# Test run');
+        parts.push(
+            job.project === null
+                ? 'You work in a new, empty temporary folder. Never push.'
+                : `You work in a throwaway copy of the project on the branch \`${job.branch}\` (made from \`${job.project.mainBranch}\`), deleted afterwards. Never push, and never switch to or change another branch.`,
+        );
+    } else {
+        parts.push(`# Ticket ${job.ticket.key}: ${job.ticket.title}`);
+        if (job.ticket.description.trim() !== '') parts.push(job.ticket.description.trim());
+        parts.push(
+            job.project === null
+                ? 'You work in a temporary folder. Never push.'
+                : `You work in the folder of the ticket's branch \`${job.branch}\` (made from \`${job.project.mainBranch}\`). Never push, and never switch to or change another branch.`,
+        );
+    }
 
     parts.push(`## Task: ${job.node.title}`, spec.task.trim() || '(No instructions.)');
 
-    const inputs = Object.entries(job.inputs);
+    // An input with nothing in it yet (a person's comment before any review) is left out.
+    const inputs = Object.entries(job.inputs).filter(([, value]) => value !== null && value !== '');
     if (inputs.length > 0) {
         parts.push('## Inputs');
         for (const [name, value] of inputs) parts.push(`### ${name}\n\n${valueText(value)}`);

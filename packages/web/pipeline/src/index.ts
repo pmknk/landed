@@ -3,8 +3,10 @@
 // the package's messages.
 export {
     PipelineEditor,
+    SubPipelineEditor,
     TicketMap,
     type PipelineEditorProps,
+    type SubPipelineEditorProps,
     type TicketMapProps,
 } from './widgets/pipeline-editor';
 export {

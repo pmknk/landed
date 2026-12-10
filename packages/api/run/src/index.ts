@@ -2,7 +2,15 @@ export { AnswerInboxItem } from './application/inbox/answer-inbox-item.use-case'
 export { ActOnInboxItem } from './application/inbox/act-on-inbox-item.use-case';
 export { GetInboxItem } from './application/inbox/get-inbox-item.query';
 export { ListInbox } from './application/inbox/list-inbox.query';
+export {
+    GetChildRun,
+    StartChildRun,
+    StopChildRun,
+} from './application/child-runs/child-runs.use-cases';
+export { CreateTestRun } from './application/test-runs/create-test-run.use-case';
+export { GetTestRun } from './application/test-runs/get-test-run.query';
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';
+export { CreateTask } from './application/tickets/create-task.use-case';
 export { CreateTicket } from './application/tickets/create-ticket.use-case';
 export { GetTicket } from './application/tickets/get-ticket.query';
 export { ListTickets } from './application/tickets/list-tickets.query';
@@ -18,6 +26,7 @@ export {
 export { SweepLostJobs } from './application/worker-jobs/sweep-lost-jobs.use-case';
 export type { CallingWorker } from './application/worker-jobs/worker-job-access';
 export {
+    ChildRunNotFound,
     ConcurrencyError,
     InboxItemClosed,
     InboxItemNotFound,
@@ -29,7 +38,14 @@ export {
     TicketFinished,
     TicketNotFound,
     TicketNotStuck,
+    TestRunNotFound,
+    UnknownTaskAgent,
+    WorkerOffline,
 } from './domain/run.errors';
+export type { TestRunRepository } from './domain/ports/test-run.repository';
+export type { Workers } from './domain/ports/workers';
+export { WorkerStatusAcl } from './infrastructure/acl/worker-status.acl';
+export { DrizzleTestRunRepository } from './infrastructure/db/drizzle-test-run.repository';
 export type { InboxRepository } from './domain/ports/inbox.repository';
 export type { JobRepository } from './domain/ports/job.repository';
 export type { Library } from './domain/ports/library';
@@ -54,5 +70,7 @@ export {
     RUN_PIPELINES,
     RUN_PROJECTS,
     RUN_TRANSACTION,
+    RUN_WORKERS,
+    TEST_RUN_REPOSITORY,
     TICKET_REPOSITORY,
 } from './tokens';

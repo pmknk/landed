@@ -1,3 +1,4 @@
+import type { PipelineProblem } from '@landed/contracts';
 import { DomainError } from '@landed/kernel';
 
 /**
@@ -111,5 +112,14 @@ export class VersionNotFound extends DomainError {
 
     constructor() {
         super('The version was not found.');
+    }
+}
+
+/** A sub-pipeline whose map breaks the rules; `problems` says where. */
+export class InvalidSubPipeline extends DomainError {
+    override readonly name = 'InvalidSubPipeline';
+
+    constructor(readonly problems: readonly PipelineProblem[]) {
+        super('The sub-pipeline has problems.');
     }
 }

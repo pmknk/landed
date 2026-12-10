@@ -44,7 +44,14 @@
         "unknownCheckOutput": "{{node}}: a check is about {{output}}, which isn't one of its outputs.",
         "unknownCheckField": "{{node}}: a check needs {{ref}} on {{output}}, which has no such field.",
         "checkNotScript": "{{node}}: the custom check {{ref}} must be a script block.",
-        "invalidSettings": "{{node}} has a setting that isn't valid. Check its title, outputs and fields."
+        "invalidSettings": "{{node}} has a setting that isn't valid. Check its title, outputs and fields.",
+        "notAllowedHere": "{{node}} cannot be on this map.",
+        "nestedSubPipeline": "{{node}} is a sub-pipeline; sub-pipelines do not go inside one another.",
+        "noInput": "The map has no Input block.",
+        "manyInputs": "The map has more than one Input block: remove {{node}}.",
+        "outputNotReached": "No Output block finishes with “{{output}}”.",
+        "unknownSubOutput": "{{node}} finishes with an output the sub-pipeline does not have.",
+        "notToolSafe": "{{node}} cannot be in a sub-pipeline agents call as a tool: only library blocks and conditions."
     },
     "map": {
         "label": "Pipeline map",
@@ -72,7 +79,9 @@
             "agent": "Agent block {{name}}",
             "person": "Person block {{name}}",
             "block": "Block {{name}}",
-            "condition": "Condition {{name}}"
+            "condition": "Condition {{name}}",
+            "input": "{{name}}: where the sub-pipeline starts",
+            "output": "{{name}}: the sub-pipeline finishes"
         },
         "summaryTools_one": "{{count}} tool",
         "summaryTools_other": "{{count}} tools",
@@ -81,13 +90,21 @@
         "summaryCheck": "check",
         "open": "Open",
         "openAgent": "Open {{name}}",
-        "loopCount": "{{count}} of {{max}}"
+        "loopCount": "{{count}} of {{max}}",
+        "input": "Input",
+        "inputNamed": "Input · {{names}}",
+        "outputNamed": "Output · {{name}}",
+        "subPipelineEyebrow_one": "Sub-pipeline · {{count}} block",
+        "subPipelineEyebrow_other": "Sub-pipeline · {{count}} blocks",
+        "mcpEyebrow": "Tool · {{server}}"
     },
     "kind": {
         "person": "Person",
         "condition": "Condition",
         "http": "API",
-        "script": "Script"
+        "script": "Script",
+        "mcp": "Tool",
+        "subpipeline": "Sub-pipeline"
     },
     "model": {
         "opus": "Opus",
@@ -98,7 +115,6 @@
         "label": "Add blocks",
         "add": "Add",
         "addNamed": "Add {{name}}",
-        "soon": "Soon",
         "agent": "Agent",
         "person": "Person",
         "script": "Script",
@@ -108,7 +124,8 @@
         "subPipeline": "Sub-pipeline",
         "done": "Done",
         "start": "New ticket",
-        "fromBlocks": "From Blocks"
+        "fromBlocks": "From Blocks",
+        "output": "Output"
     },
     "zoom": {
         "label": "Zoom",
@@ -127,7 +144,9 @@
         "title": "Add a block from Blocks",
         "titleOf": {
             "http": "Add an API block",
-            "script": "Add a script block"
+            "script": "Add a script block",
+            "mcp": "Add a tool block",
+            "subpipeline": "Add a sub-pipeline"
         },
         "description": "Blocks are shared by every project. Its outputs come from the block; you connect them here.",
         "close": "Close",
@@ -135,7 +154,9 @@
         "empty": {
             "all": "No blocks yet.",
             "http": "No API blocks yet.",
-            "script": "No script blocks yet."
+            "script": "No script blocks yet.",
+            "mcp": "No tool blocks yet.",
+            "subpipeline": "No sub-pipelines yet."
         },
         "noMatch": "No block matches.",
         "missing": "Need another one?",
@@ -150,7 +171,11 @@
             "condition": "Condition",
             "http": "API block",
             "script": "Script block",
-            "block": "Block"
+            "block": "Block",
+            "mcp": "Tool block",
+            "subpipeline": "Sub-pipeline",
+            "input": "Input",
+            "output": "Output"
         },
         "close": "Close the block's settings",
         "title": "Title",
@@ -172,7 +197,9 @@
         "fromAgent": "From the agent",
         "toolWait": {
             "http": "Waits for the result · up to {{seconds}} s",
-            "script": "Runs on the worker · up to {{seconds}} s"
+            "script": "Runs on the worker · up to {{seconds}} s",
+            "mcp": "Calls the MCP tool · up to {{seconds}} s",
+            "subpipeline": "Waits for the sub-pipeline · up to {{seconds}} s"
         },
         "removeTool": "Remove {{name}}",
         "askPersonText": "Pauses, goes on after the answer",
@@ -215,7 +242,10 @@
         "remove": "Remove",
         "milestones": "Milestones",
         "rules": "Rules",
-        "checks": "Check before it hands off"
+        "checks": "Check before it hands off",
+        "inputText": "Where the sub-pipeline starts. Its blocks read what the caller passed as @Input.<name>.",
+        "outputText": "Where the sub-pipeline finishes, with one of its outputs.",
+        "output": "Output"
     },
     "usedIn": {
         "failed": "Couldn't load where it's used.",
@@ -251,5 +281,49 @@
         "nodeLabel": "{{name}}: show its runs",
         "newer": "This ticket runs on pipeline v{{ticket}}; the project is on v{{project}} now.",
         "openPipeline": "Open the pipeline"
+    },
+    "sub": {
+        "settings": "Sub-pipeline settings",
+        "eyebrow_one": "Sub-pipeline · {{count}} block",
+        "eyebrow_other": "Sub-pipeline · {{count}} blocks",
+        "version": "v{{version}}",
+        "cancel": "Cancel",
+        "save": "Save block",
+        "saving": "Saving…",
+        "saved": "Sub-pipeline saved.",
+        "invalid": "Some settings beside the map aren't valid. Names use lower-case letters, digits and _; each output needs a label, each field an @ref, and the time limit is 1 to 3600 seconds.",
+        "name": "Name",
+        "input": "Input",
+        "inputText": "What the caller passes in. Blocks read it as @Input.<name>.",
+        "inputName": "Name of input {{index}}",
+        "required": "Required",
+        "removeInput": "Remove the input {{name}}",
+        "addInput": "Add field",
+        "outputs": "Outputs",
+        "outputsText": "What comes back. Each Output block on the map is one of these.",
+        "outputLabel": "Label of the output {{key}}",
+        "removeOutput": "Remove the output {{name}}",
+        "newOutput": "Found",
+        "addOutput": "Add output",
+        "noData": "no data",
+        "fieldName": "Name of field {{index}} of {{output}}",
+        "fieldSource": "Where {{name}} is read from",
+        "removeField": "Remove the field {{name}}",
+        "addField": "Add field",
+        "failedText": "Any other error, a timeout or an answer the map does not expect returns Failed.",
+        "useAs": "Use as",
+        "useOnMap": "Block on a pipeline map",
+        "useAsTool": "Tool an agent can call",
+        "useAsToolText": "Then only library blocks and conditions may be inside.",
+        "when": "When the agent should call it",
+        "waits": "The agent waits for the result. There is no Person block inside.",
+        "timeLimit": "Time limit",
+        "seconds": "s",
+        "secrets": "Secrets",
+        "secretsText": "Kept on the worker. Never sent to Landed.",
+        "noSecrets": "Its blocks read no secrets.",
+        "usedBy": "Used by",
+        "asTool": "as a tool",
+        "usedByEmpty": "Nothing uses it yet."
     }
 }

@@ -7,11 +7,13 @@ import {
     LibraryErrorCode,
     PipelineErrorCode,
     ProjectErrorCode,
+    TestRunErrorCode,
     TicketErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
 } from '@landed/contracts';
 import { SignInThrottled } from '@landed/identity';
+import { InvalidSubPipeline } from '@landed/library';
 import { InvalidPipeline } from '@landed/pipeline';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
@@ -40,6 +42,7 @@ interface DomainErrorAnswer {
         | TicketErrorCode
         | InboxErrorCode
         | JobErrorCode
+        | TestRunErrorCode
         | GenericErrorCode;
 }
 
@@ -159,6 +162,11 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: PipelineErrorCode.enum.InvalidPipeline,
     },
+    // A sub-pipeline whose map breaks the rules; the body also lists its `problems`.
+    InvalidSubPipeline: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.InvalidSubPipeline,
+    },
     // A ticket the project does not have, or a caller who is not a member.
     TicketNotFound: { status: HttpStatus.NOT_FOUND, code: TicketErrorCode.enum.TicketNotFound },
     // A ticket of a project whose pipeline is not saved, or breaks the rules.
@@ -193,6 +201,20 @@ export const DOMAIN_ERROR_ANSWERS = {
     JobOver: { status: HttpStatus.CONFLICT, code: JobErrorCode.enum.JobOver },
     // A save that lost a race the use case did not settle itself: the client may retry.
     ConcurrencyError: { status: HttpStatus.CONFLICT, code: GenericErrorCode.Conflict },
+    // A child run another worker's job started, or none.
+    ChildRunNotFound: { status: HttpStatus.NOT_FOUND, code: JobErrorCode.enum.ChildRunNotFound },
+    // A test run of another workspace, or a caller who is not a member.
+    TestRunNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: TestRunErrorCode.enum.TestRunNotFound,
+    },
+    // A test run asked of a worker that is not online.
+    WorkerOffline: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TestRunErrorCode.enum.WorkerOffline,
+    },
+    // A task for an agent the workspace does not have.
+    UnknownTaskAgent: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.AgentNotFound },
 } as const satisfies Readonly<Record<string, DomainErrorAnswer>>;
 
 const ANSWERS: Readonly<Record<string, DomainErrorAnswer | undefined>> = DOMAIN_ERROR_ANSWERS;
@@ -217,7 +239,7 @@ export class DomainErrorFilter extends BaseExceptionFilter {
             res.end();
             return;
         }
-        if (error instanceof InvalidPipeline) {
+        if (error instanceof InvalidPipeline || error instanceof InvalidSubPipeline) {
             res.json({ code: answer.code, problems: error.problems });
             return;
         }

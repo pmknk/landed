@@ -4,6 +4,8 @@ import {
     GitBranch,
     Globe,
     Layers,
+    LogOut,
+    Play,
     SquareTerminal,
     Ticket,
     UserRound,
@@ -21,7 +23,11 @@ export type NodeLook =
     | 'http'
     | 'tool'
     | 'condition'
-    | 'subPipeline';
+    | 'subPipeline'
+    | 'mcp'
+    | 'subpipeline'
+    | 'input'
+    | 'output';
 
 /** Each look's icon, its tile colours and the colour of its small capitals ("AGENT · …"). */
 export const NODE_LOOK: Record<
@@ -37,4 +43,9 @@ export const NODE_LOOK: Record<
     tool: { icon: Wrench, tile: 'bg-tile-4 text-tile-4-text', eyebrow: 'text-tile-4-text' },
     condition: { icon: GitBranch, tile: 'bg-mod-bg text-mod-text', eyebrow: 'text-mod-text' },
     subPipeline: { icon: Layers, tile: 'bg-tile-1 text-tile-1-text', eyebrow: 'text-tile-1-text' },
+    // Library blocks by their kind, and a sub-pipeline's own ends.
+    mcp: { icon: Wrench, tile: 'bg-tile-4 text-tile-4-text', eyebrow: 'text-tile-4-text' },
+    subpipeline: { icon: Layers, tile: 'bg-tile-1 text-tile-1-text', eyebrow: 'text-tile-1-text' },
+    input: { icon: Play, tile: 'bg-primary text-primary-foreground', eyebrow: 'text-info-text' },
+    output: { icon: LogOut, tile: 'bg-ok-bg text-ok-text', eyebrow: 'text-ok-text' },
 };

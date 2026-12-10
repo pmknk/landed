@@ -51,6 +51,8 @@ export interface InspectorProps {
     readonly outputsOf: (node: PipelineNode) => NodeOutput[];
     readonly loops: ReadonlySet<string>;
     readonly readOnly: boolean;
+    /** On a sub-pipeline's map: its outputs, which an Output node finishes with. */
+    readonly subOutputs?: readonly { readonly key: string; readonly label: string }[];
     readonly onChange: (update: (node: PipelineNode) => PipelineNode) => void;
     readonly onOutputs: (
         outputs: readonly PipelineOutput[],
@@ -72,8 +74,10 @@ export interface InspectorProps {
 export function Inspector(props: InspectorProps) {
     const { node, graph, blocks, readOnly, onChange, onRemove, onClose } = props;
     const { t } = useTranslation(PIPELINE_NAMESPACE);
-    const labelOf = useNodeLabel(graph);
+    const outputLabels = new Map((props.subOutputs ?? []).map(({ key, label }) => [key, label]));
+    const labelOf = useNodeLabel(graph, outputLabels);
     const headingId = useId();
+    const outputId = useId();
     const block =
         node.kind === PipelineNodeKind.enum.block
             ? blocks.find(({ id }) => id === node.blockId)
@@ -205,19 +209,56 @@ export function Inspector(props: InspectorProps) {
                 <p className="text-muted-foreground">{t('inspector.doneText')}</p>
             )}
 
-            {node.kind !== PipelineNodeKind.enum.done && (
-                <OutputsSection
-                    node={node}
-                    graph={graph}
-                    outputs={props.outputs}
-                    loops={props.loops}
-                    readOnly={readOnly}
-                    onWire={props.onWire}
-                    onLoopMax={props.onLoopMax}
-                    onReturnMode={props.onReturnMode}
-                    onOutputs={props.onOutputs}
-                />
+            {node.kind === PipelineNodeKind.enum.input && (
+                <p className="text-muted-foreground">{t('inspector.inputText')}</p>
             )}
+            {node.kind === PipelineNodeKind.enum.output && (
+                <>
+                    <p className="text-muted-foreground">{t('inspector.outputText')}</p>
+                    <div className="flex items-center gap-2">
+                        <label htmlFor={outputId} className="w-14 flex-none text-muted-foreground">
+                            {t('inspector.output')}
+                        </label>
+                        <Select
+                            value={node.output}
+                            disabled={readOnly}
+                            onValueChange={(output) =>
+                                onChange((one) =>
+                                    one.kind === PipelineNodeKind.enum.output
+                                        ? { ...one, output }
+                                        : one,
+                                )
+                            }
+                        >
+                            <SelectTrigger id={outputId} inputSize="sm">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {(props.subOutputs ?? []).map((one) => (
+                                    <SelectItem key={one.key} value={one.key}>
+                                        {one.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </>
+            )}
+
+            {node.kind !== PipelineNodeKind.enum.done &&
+                node.kind !== PipelineNodeKind.enum.output && (
+                    <OutputsSection
+                        node={node}
+                        graph={graph}
+                        outputs={props.outputs}
+                        loops={props.loops}
+                        readOnly={readOnly}
+                        onWire={props.onWire}
+                        onLoopMax={props.onLoopMax}
+                        onReturnMode={props.onReturnMode}
+                        onOutputs={props.onOutputs}
+                    />
+                )}
             {node.kind === PipelineNodeKind.enum.agent && (
                 <p className="text-small text-muted-foreground">{t('inspector.toolNote')}</p>
             )}
@@ -237,16 +278,18 @@ export function Inspector(props: InspectorProps) {
                         </Link>
                     </Button>
                 )}
-                {!readOnly && node.kind !== PipelineNodeKind.enum.start && (
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        className="border-err-line text-err-text"
-                        onClick={onRemove}
-                    >
-                        {t('inspector.remove')}
-                    </Button>
-                )}
+                {!readOnly &&
+                    node.kind !== PipelineNodeKind.enum.start &&
+                    node.kind !== PipelineNodeKind.enum.input && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            className="border-err-line text-err-text"
+                            onClick={onRemove}
+                        >
+                            {t('inspector.remove')}
+                        </Button>
+                    )}
             </div>
         </aside>
     );
@@ -569,10 +612,7 @@ function CanCall({
                             icon={<BlockIcon look={block?.kind ?? 'tool'} size="sm" />}
                             name={block?.name ?? t('map.missingBlock')}
                             text={t(`inspector.toolWait.${block?.kind ?? 'script'}`, {
-                                seconds:
-                                    block?.kind === 'http'
-                                        ? block.request.timeoutSeconds
-                                        : block?.script.timeoutSeconds,
+                                seconds: block === undefined ? undefined : toolSecondsOf(block),
                             })}
                             onRemove={
                                 readOnly
@@ -742,4 +782,18 @@ function LibraryBlockSettings({
             )}
         </>
     );
+}
+
+/** How long an agent waits for a block it calls, in seconds. */
+function toolSecondsOf(block: Block): number {
+    switch (block.kind) {
+        case 'http':
+            return block.request.timeoutSeconds;
+        case 'script':
+            return block.script.timeoutSeconds;
+        case 'mcp':
+            return block.timeoutSeconds;
+        case 'subpipeline':
+            return block.toolTimeoutSeconds;
+    }
 }

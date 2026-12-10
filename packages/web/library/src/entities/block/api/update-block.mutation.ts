@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Block, type UpdateBlockInput } from '@landed/contracts';
 import { useApiClient } from '@landed/web-shell';
-import { BLOCK_QUERY_ROOT, blockPath, blockQueries } from '../../../entities/block';
+import { BLOCK_QUERY_ROOT, blockPath, blockQueries } from './block.queries';
 
 /**
  * `PUT /api/workspaces/:workspaceId/blocks/:blockId`: a `200` answers the block as its new

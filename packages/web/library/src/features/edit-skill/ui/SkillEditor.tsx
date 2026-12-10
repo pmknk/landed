@@ -20,6 +20,7 @@ import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { CODE_TEXTAREA, NATIVE_CHOICE, TEXTAREA } from '../../../shared/ui/text-styles';
+import { SkillPickPanel } from '../../../entities/test-run';
 import { useUpdateSkill } from '../api/update-skill.mutation';
 import { SkillFilesField } from './SkillFilesField';
 
@@ -314,6 +315,9 @@ export function SkillEditor({
             </div>
 
             <aside aria-label={t('skill.usedBy')} className="flex min-w-0 flex-col gap-4">
+                {canEdit && draft.invocation === SkillInvocation.enum.auto && (
+                    <SkillPickPanel workspaceId={workspaceId} skill={draft} />
+                )}
                 <RailCard title={t('skill.usedBy')}>
                     {usedBy.length > 0 ? (
                         <ul className="flex flex-col gap-2">

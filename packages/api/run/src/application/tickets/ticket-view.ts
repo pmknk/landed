@@ -3,6 +3,7 @@ import {
     nodeOutputs,
     nodeTitle,
     PipelineNodeKind,
+    TASK_AGENT_NODE_ID,
     type PipelineNode,
     type TicketDetail,
     type TicketSummary,
@@ -17,13 +18,20 @@ const LOG_TAIL_LINES = 40;
 /** The ticket as a list shows it. */
 export function summaryOf(ticket: Ticket): TicketSummary {
     const run = ticket.run;
-    const current = ticket.graph.nodes.find(({ id }) => id === run.currentNodeId);
+    const current = ticket.runGraph.nodes.find(({ id }) => id === run.currentNodeId);
+    const taskNode = ticket.graph.nodes.find(({ id }) => id === TASK_AGENT_NODE_ID);
+    const taskAgentId =
+        ticket.kind === 'task' && taskNode?.kind === PipelineNodeKind.enum.agent
+            ? taskNode.agentId
+            : null;
     return {
         id: ticket.id,
         projectId: ticket.projectId,
         number: ticket.number,
         key: ticket.key,
         title: ticket.title,
+        kind: ticket.kind === 'task' ? 'task' : 'pipeline',
+        agentName: ticket.library.agents.find(({ id }) => id === taskAgentId)?.name ?? null,
         status: run.status,
         waitingOn: run.waitingOn,
         currentNodeTitle:
@@ -51,10 +59,28 @@ export function detailOf(
         node.kind === PipelineNodeKind.enum.agent && node.agentId !== null
             ? agents.get(node.agentId)
             : undefined;
+    const runGraph = ticket.runGraph;
     const titles = new Map(
-        ticket.graph.nodes.map((node) => [node.id, nodeTitle(node) ?? 'Done'] as const),
+        runGraph.nodes.map(
+            (node) =>
+                [
+                    node.id,
+                    nodeTitle(node) ??
+                        (node.kind === PipelineNodeKind.enum.output ? node.output : 'Done'),
+                ] as const,
+        ),
     );
-    const loops = loopEdgeIds(ticket.graph);
+    const blockCountOf = (node: PipelineNode): number | null => {
+        if (node.kind !== PipelineNodeKind.enum.block) return null;
+        const block = blocks.get(node.blockId);
+        return block?.kind === 'subpipeline'
+            ? block.graph.nodes.filter(
+                  ({ kind }) =>
+                      kind !== PipelineNodeKind.enum.input && kind !== PipelineNodeKind.enum.output,
+              ).length
+            : null;
+    };
+    const loops = loopEdgeIds(runGraph);
     const run = ticket.run;
     return {
         ...summaryOf(ticket),
@@ -62,7 +88,7 @@ export function detailOf(
         branch: ticket.branch,
         workerId: ticket.workerId,
         pipelineVersion: ticket.pipelineVersion,
-        nodes: ticket.graph.nodes.map((node) => ({
+        nodes: runGraph.nodes.map((node) => ({
             id: node.id,
             kind: node.kind,
             title: titles.get(node.id) ?? node.id,
@@ -70,6 +96,7 @@ export function detailOf(
                 node.kind === PipelineNodeKind.enum.block
                     ? (blocks.get(node.blockId)?.kind ?? null)
                     : null,
+            blockCount: blockCountOf(node),
             outputs: nodeOutputs(node, catalog).map(({ key, label, fields, tone }) => ({
                 key,
                 label,
@@ -90,7 +117,7 @@ export function detailOf(
                 logTail: job?.logTail(LOG_TAIL_LINES) ?? [],
             };
         }),
-        loops: ticket.graph.edges
+        loops: runGraph.edges
             .filter(({ id }) => loops.has(id))
             .map((edge) => ({
                 edgeId: edge.id,

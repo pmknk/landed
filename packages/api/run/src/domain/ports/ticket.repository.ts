@@ -22,6 +22,15 @@ export interface TicketRepository {
         status: TicketStatus | undefined,
     ): Promise<Ticket[]>;
 
+    /**
+     * The workspace's tasks that are not over or finished after `finishedSince`, newest first,
+     * at most `limit`.
+     */
+    listTasks(workspaceId: string, finishedSince: Date, limit: number): Promise<Ticket[]>;
+
+    /** The tickets with these ids, of any workspace. */
+    listByIds(ticketIds: readonly string[]): Promise<Ticket[]>;
+
     /** The number the project's next ticket gets: 1 more than its highest, 1 for its first. */
     nextNumber(projectId: string): Promise<number>;
 }

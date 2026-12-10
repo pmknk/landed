@@ -33,6 +33,7 @@ import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { CODE_TEXTAREA, NATIVE_CHOICE } from '../../../shared/ui/text-styles';
+import { AgentTestPanel } from '../../../entities/test-run';
 import { useUpdateAgent } from '../api/update-agent.mutation';
 import { draftOf, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
 import { AgentCommandPreview } from './AgentCommandPreview';
@@ -576,6 +577,12 @@ export function AgentEditor({
             </div>
 
             <aside aria-label={t('agent.howItRuns')} className="flex min-w-0 flex-col gap-4">
+                {canEdit && (
+                    <AgentTestPanel
+                        workspaceId={workspaceId}
+                        agent={updateOf(draft, saved.version).data ?? null}
+                    />
+                )}
                 <RailCard title={t('agent.usedIn')}>
                     {usedIn ?? (
                         <p className="text-small text-muted-foreground">{t('agent.usedInEmpty')}</p>

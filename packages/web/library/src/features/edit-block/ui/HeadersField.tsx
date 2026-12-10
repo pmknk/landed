@@ -12,6 +12,10 @@ export interface HeadersFieldProps {
     readonly onChange: (headers: HttpHeader[]) => void;
     readonly readOnly: boolean;
     readonly errors: BlockErrors;
+    /** Where the refusals are keyed: `request.headers` (HTTP), `mcp.server.env`… */
+    readonly errorPath?: string;
+    /** Names the list and its "Add" button: headers, or an MCP server's env variables. */
+    readonly what?: 'headers' | 'env';
 }
 
 /**
@@ -20,7 +24,14 @@ export interface HeadersFieldProps {
  * the secret (`Bearer`) and the secret's name with a lock. The lock button switches between
  * the two; switching to a secret drops the typed value, so it never reaches Landed.
  */
-export function HeadersField({ headers, onChange, readOnly, errors }: HeadersFieldProps) {
+export function HeadersField({
+    headers,
+    onChange,
+    readOnly,
+    errors,
+    errorPath = 'request.headers',
+    what = 'headers',
+}: HeadersFieldProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
 
     function change(index: number, header: HttpHeader): void {
@@ -31,14 +42,14 @@ export function HeadersField({ headers, onChange, readOnly, errors }: HeadersFie
         <div className="flex flex-col gap-2">
             {headers.length > 0 && (
                 <ul
-                    aria-label={t('block.headers')}
+                    aria-label={what === 'env' ? t('mcp.env') : t('block.headers')}
                     className="overflow-hidden rounded-box border border-line"
                 >
                     {headers.map((header, index) => {
                         const error =
-                            errors[`request.headers.${index}.name`] ??
-                            errors[`request.headers.${index}.value.secret`] ??
-                            errors[`request.headers.${index}.value`];
+                            errors[`${errorPath}.${index}.name`] ??
+                            errors[`${errorPath}.${index}.value.secret`] ??
+                            errors[`${errorPath}.${index}.value`];
                         const secret = isSecretValue(header.value) ? header.value : null;
                         return (
                             <li
@@ -46,7 +57,12 @@ export function HeadersField({ headers, onChange, readOnly, errors }: HeadersFie
                                 className="grid items-center gap-x-3 gap-y-1.5 border-t border-line px-3.5 py-2 first:border-t-0 sm:grid-cols-[11rem_minmax(0,1fr)_auto]"
                             >
                                 <Input
-                                    aria-label={t('block.headerNameOf', { index: index + 1 })}
+                                    aria-label={t(
+                                        what === 'env' ? 'mcp.envNameOf' : 'block.headerNameOf',
+                                        {
+                                            index: index + 1,
+                                        },
+                                    )}
                                     value={header.name}
                                     readOnly={readOnly}
                                     autoComplete="off"
@@ -64,7 +80,7 @@ export function HeadersField({ headers, onChange, readOnly, errors }: HeadersFie
                                             })}
                                             value={secret.prefix}
                                             readOnly={readOnly}
-                                            placeholder="Bearer "
+                                            placeholder={what === 'env' ? undefined : 'Bearer '}
                                             autoComplete="off"
                                             spellCheck={false}
                                             className="w-24 font-mono"
@@ -178,7 +194,7 @@ export function HeadersField({ headers, onChange, readOnly, errors }: HeadersFie
             )}
             {!readOnly && (
                 <AddButton
-                    label={t('block.addHeader')}
+                    label={what === 'env' ? t('mcp.addEnv') : t('block.addHeader')}
                     onClick={() => onChange([...headers, { name: '', value: '' }])}
                 />
             )}

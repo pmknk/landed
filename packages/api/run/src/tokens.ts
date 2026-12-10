@@ -8,3 +8,5 @@ export const RUN_PROJECTS = Symbol('run.Projects');
 export const RUN_PIPELINES = Symbol('run.Pipelines');
 export const RUN_LIBRARY = Symbol('run.Library');
 export const RUN_PEOPLE = Symbol('run.People');
+export const TEST_RUN_REPOSITORY = Symbol('run.TestRunRepository');
+export const RUN_WORKERS = Symbol('run.Workers');

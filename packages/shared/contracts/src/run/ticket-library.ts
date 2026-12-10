@@ -17,8 +17,9 @@ export function catalogOfLibrary(library: TicketLibrary): PipelineCatalog {
                     outputs: block.outputs.map(({ key, label, fields }) => ({
                         key,
                         label,
-                        fields: fields.map(({ name }) => ({ name })),
+                        fields: fields.map(({ name, source }) => ({ name, source })),
                     })),
+                    ...(block.kind === 'subpipeline' ? { graph: block.graph } : {}),
                 },
             ]),
         ),

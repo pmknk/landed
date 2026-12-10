@@ -13,6 +13,7 @@ export function inboxViewOf(item: InboxItem): InboxItemView {
         ticketNumber: content.ticketNumber,
         ticketKey: content.ticketKey,
         ticketTitle: content.ticketTitle,
+        ticketKind: content.ticketKind,
         nodeId: content.nodeId,
         nodeTitle: content.nodeTitle,
         nodeKind: content.nodeKind,

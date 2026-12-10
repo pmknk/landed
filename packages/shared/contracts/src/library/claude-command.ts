@@ -1,4 +1,5 @@
 import type { AgentSettings } from './agent.schema';
+import { mcpToolNameOf } from './block.schema';
 
 // How a worker runs an agent: the `claude -p` command line built from the agent's settings.
 // Pure, so the web app previews exactly what a worker will run. For each job the worker writes
@@ -66,15 +67,29 @@ export function blockToolName(blockName: string): string {
     return `mcp__${TOOLS_SERVER}__${/^[a-z]/.test(snake) ? snake : `block_${snake}`.replace(/_$/, '')}`;
 }
 
+/** What a tool's name is made from: a block's name, or an MCP block's server and tool. */
+export interface ToolNameSource {
+    readonly name: string;
+    readonly kind?: string;
+    readonly server?: { readonly name: string };
+    readonly tool?: string;
+}
+
 /**
- * The tool names of an agent's blocks, in order; a name another block of the list already
- * has, or the built-in `ask_person`, gets `_2`, `_3`… so each tool is told apart.
+ * The tool names of an agent's blocks, in order. An MCP block's tool is its server's own,
+ * `mcp__<server>__<tool>`, which `claude` reaches directly; every other block is served by
+ * Landed's tools server, and a name another block of the list already has, or the built-in
+ * `ask_person`, gets `_2`, `_3`… so each tool is told apart.
  */
-export function blockToolNames(blocks: readonly { readonly name: string }[]): string[] {
+export function blockToolNames(blocks: readonly ToolNameSource[]): string[] {
     const names: string[] = [];
     const taken = (name: string) => name === ASK_PERSON_TOOL || names.includes(name);
-    for (const { name } of blocks) {
-        const base = blockToolName(name);
+    for (const block of blocks) {
+        if (block.kind === 'mcp' && block.server !== undefined && block.tool !== undefined) {
+            names.push(mcpToolNameOf(block.server.name, block.tool));
+            continue;
+        }
+        const base = blockToolName(block.name);
         let candidate = base;
         for (let count = 2; taken(candidate); count += 1) candidate = `${base}_${count}`;
         names.push(candidate);

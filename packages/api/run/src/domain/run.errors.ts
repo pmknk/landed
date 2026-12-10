@@ -98,3 +98,39 @@ export class ConcurrencyError extends DomainError {
         super('It was changed meanwhile; load it again and retry.');
     }
 }
+
+/** A child run the worker's job did not start, or one of another workspace. */
+export class ChildRunNotFound extends DomainError {
+    override readonly name = 'ChildRunNotFound';
+
+    constructor() {
+        super('There is no such child run.');
+    }
+}
+
+/** A test run the workspace does not have, or a caller who is not its member. */
+export class TestRunNotFound extends DomainError {
+    override readonly name = 'TestRunNotFound';
+
+    constructor() {
+        super('There is no such test run.');
+    }
+}
+
+/** A test run asked of a worker that is not online. */
+export class WorkerOffline extends DomainError {
+    override readonly name = 'WorkerOffline';
+
+    constructor() {
+        super('The worker must be online to run a test.');
+    }
+}
+
+/** A task asked of an agent the workspace does not have. */
+export class UnknownTaskAgent extends DomainError {
+    override readonly name = 'UnknownTaskAgent';
+
+    constructor() {
+        super('There is no such agent.');
+    }
+}

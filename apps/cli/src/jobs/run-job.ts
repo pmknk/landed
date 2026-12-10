@@ -15,8 +15,16 @@ import type { BlockRunContext } from './block-result';
 import { runHttpBlock } from './http-block';
 import type { JobContext, JobOutcome } from './job-context';
 import { JobReporter } from './job-reporter';
+import {
+    connectServer,
+    listServerTools,
+    missingSecretMessage,
+    resolveServer,
+    runMcpBlock,
+} from './mcp-block';
 import { runScriptBlock } from './script-block';
-import { prepareWorkspace } from './workspace';
+import { runSkillPick } from './skill-pick';
+import { prepareWorkspace, type Workspace } from './workspace';
 
 // Runs one claimed job to its end: the ticket's worktree, then the agent or the block, with
 // a heartbeat every 30 s, the job's state read every 5 s (a stopped job's child is killed at
@@ -63,7 +71,8 @@ export interface RunJobOptions {
 
 export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<void> {
     const { api, mask } = options;
-    const title = `${job.ticket.key} · ${job.node.title}`;
+    const title =
+        job.testRun === null ? `${job.ticket.key} · ${job.node.title}` : `Test · ${job.node.title}`;
     console.log(`▶ ${title} (${job.kind}${job.attempt > 1 ? `, attempt ${job.attempt}` : ''})`);
 
     const stop = new AbortController();
@@ -78,7 +87,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
 
     const reporter = new JobReporter(api, job.id, mask, job.ticket.key);
     reporter.start();
-    reporter.status('Preparing the ticket branch');
+    reporter.status(job.testRun === null ? 'Preparing the ticket branch' : 'Preparing the test');
 
     // The job's state every 5 s and a heartbeat every 30 s; either says when it was stopped.
     const onState = (state: WorkerJobState) => {
@@ -100,8 +109,9 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
     }, JOB_POLL_SECONDS * 1000);
 
     let outcome: JobOutcome;
+    let workspace: Workspace | undefined;
     try {
-        const workspace = await prepareWorkspace(job, (line) => reporter.log(line));
+        workspace = await prepareWorkspace(job, (line) => reporter.log(line));
         const context: JobContext = {
             api,
             reporter,
@@ -110,6 +120,8 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
             secrets: options.secrets,
             cancel,
             retry: (call) => retried(call, stop.signal),
+            runChildJob: (child) => runJob(child, { ...options, workerStop: stop.signal }),
+            mask: (text) => mask.mask(text),
         };
         outcome = await runWork(job, context);
     } catch (error) {
@@ -120,6 +132,11 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
     } finally {
         clearInterval(watch);
         options.workerStop.removeEventListener('abort', onWorkerStop);
+        await workspace?.dispose().catch((error: unknown) => {
+            reporter.log(
+                `! Could not remove the test folder: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        });
     }
 
     if (cancelled) {
@@ -177,6 +194,8 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
         if (job.agent === null) throw new Error('The job has no agent to run.');
         return runAgentJob(context, job, job.agent);
     }
+    if (job.kind === 'skillPick') return runSkillPick(context, job);
+    if (job.kind === 'listTools') return listTools(job, context);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {
@@ -189,6 +208,36 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     const result =
         block.kind === 'http'
             ? await runHttpBlock(block, job.inputs, blockContext)
-            : await runScriptBlock(block, job.inputs, blockContext);
+            : block.kind === 'mcp'
+              ? await runMcpBlock(block, job.inputs, blockContext)
+              : block.kind === 'script'
+                ? await runScriptBlock(block, job.inputs, blockContext)
+                : null;
+    if (result === null) throw new Error('A sub-pipeline does not run as one job.');
     return { kind: 'finish', finish: { output: result.output, data: result.data } };
+}
+
+/** "List tools": the MCP server's tools, with their input schemas. */
+async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcome> {
+    const server = job.testRun?.server ?? null;
+    if (server === null) throw new Error('The job has no MCP server to list.');
+    const resolved = resolveServer(server, context.secrets);
+    if ('missing' in resolved) {
+        return { kind: 'fail', failure: { error: missingSecretMessage(resolved.missing) } };
+    }
+    context.reporter.status(`Listing the tools of ${server.name}`);
+    const client = await connectServer(server, resolved, {
+        cwd: context.workspace.cwd,
+        log: (line) => context.reporter.log(line),
+        signal: context.signal,
+    });
+    try {
+        const tools = await listServerTools(client, context.signal);
+        context.reporter.log(
+            `${server.name} has ${tools.length} tools: ${tools.map(({ name }) => name).join(', ')}`,
+        );
+        return { kind: 'finish', finish: { output: 'done', data: { tools } } };
+    } finally {
+        await client.close().catch(() => undefined);
+    }
 }

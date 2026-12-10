@@ -1,0 +1,273 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import {
+    isSecretValue,
+    MCP_OK_OUTPUT_KEY,
+    mcpInputNameOf,
+    type McpBlock,
+    type McpEnvVar,
+    type McpServer,
+    type McpToolInfo,
+} from '@landed/contracts';
+import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
+import { childEnv } from '../shared/child-process';
+import { failedResult, inputText, type BlockResult, type BlockRunContext } from './block-result';
+import { fieldsOf } from './http-block';
+
+// MCP servers on the worker: a tool block's server is started (stdio) or reached (http) with
+// `@modelcontextprotocol/sdk`, its tool called with the block's inputs as arguments, and the
+// OK output's fields read by JSONPath from the result's structured content, or else from the
+// JSON of its text. Env variables and headers may name worker secrets, read here and never
+// logged. Any error, a result marked as an error, or the time limit is the built-in Failed.
+
+/** How much of a tool's text result is logged. */
+const MAX_LOGGED_TEXT = 4_000;
+/** How long listing a server's tools may take. */
+const LIST_TIMEOUT_MS = 60_000;
+
+/** The server's env variables and headers with their secrets read; or the secret missing. */
+export function resolveServer(
+    server: McpServer,
+    secrets: Readonly<Record<string, string>>,
+): { env: Record<string, string>; headers: Record<string, string> } | { missing: string } {
+    const resolve = (
+        values: readonly McpEnvVar[],
+    ): { values: Record<string, string> } | { missing: string } => {
+        const out: Record<string, string> = {};
+        for (const { name, value } of values) {
+            if (isSecretValue(value)) {
+                const secret = secrets[value.secret];
+                if (secret === undefined) return { missing: value.secret };
+                out[name] = `${value.prefix}${secret}`;
+            } else {
+                out[name] = value;
+            }
+        }
+        return { values: out };
+    };
+    const env = resolve(server.env);
+    if ('missing' in env) return { missing: env.missing };
+    const headers = resolve(server.headers);
+    if ('missing' in headers) return { missing: headers.missing };
+    return { env: env.values, headers: headers.values };
+}
+
+/** Why a server could not be used because a secret is not set. */
+export const missingSecretMessage = (secret: string): string =>
+    `The secret ${secret} is not set on this worker: run \`landed secret set ${secret}\` there.`;
+
+/** Connects to the server: starts it in `cwd` (stdio), or reaches it by its URL (http). */
+export async function connectServer(
+    server: McpServer,
+    resolved: { env: Record<string, string>; headers: Record<string, string> },
+    options: { cwd: string; log: (line: string) => void; signal: AbortSignal },
+): Promise<Client> {
+    let transport: Transport;
+    if (server.transport === 'stdio') {
+        const env = Object.fromEntries(
+            Object.entries(childEnv(resolved.env)).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string',
+            ),
+        );
+        const stdio = new StdioClientTransport({
+            command: server.command,
+            args: [...server.args],
+            env,
+            cwd: options.cwd,
+            stderr: 'pipe',
+        });
+        const stderr = stdio.stderr as Readable | null;
+        if (stderr !== null) {
+            createInterface({ input: stderr }).on('line', (line) =>
+                options.log(`[${server.name}] ${line}`),
+            );
+        }
+        transport = stdio;
+    } else {
+        transport = new StreamableHTTPClientTransport(new URL(server.url), {
+            requestInit: { headers: resolved.headers },
+        });
+    }
+    const client = new Client({ name: 'landed-worker', version: '1.0.0' });
+    const onAbort = () => void client.close().catch(() => undefined);
+    options.signal.addEventListener('abort', onAbort, { once: true });
+    await client.connect(transport, { signal: options.signal });
+    return client;
+}
+
+/** The server's tools, with their input schemas. */
+export async function listServerTools(client: Client, signal: AbortSignal): Promise<McpToolInfo[]> {
+    const tools: McpToolInfo[] = [];
+    let cursor: string | undefined;
+    do {
+        const page = await client.listTools(cursor === undefined ? {} : { cursor }, {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(LIST_TIMEOUT_MS)]),
+        });
+        for (const tool of page.tools) {
+            tools.push({
+                name: tool.name,
+                description: tool.description ?? '',
+                inputSchema: JSON.parse(
+                    JSON.stringify(tool.inputSchema),
+                ) as McpToolInfo['inputSchema'],
+            });
+        }
+        cursor = page.nextCursor;
+    } while (cursor !== undefined);
+    return tools;
+}
+
+/** The arguments a tool's schema lists, by name. */
+function propertiesOf(tool: McpToolInfo | undefined): Record<string, unknown> {
+    const properties = tool?.inputSchema['properties'];
+    return typeof properties === 'object' && properties !== null && !Array.isArray(properties)
+        ? (properties as Record<string, unknown>)
+        : {};
+}
+
+/** The argument an input is passed as: the tool's argument whose name maps to it, or its own. */
+function argumentNameOf(tool: McpToolInfo | undefined, input: string): string {
+    const names = Object.keys(propertiesOf(tool));
+    return (
+        names.find((name) => name === input) ??
+        names.find((name) => mcpInputNameOf(name) === input) ??
+        input
+    );
+}
+
+/** The JSON type a tool's schema gives an argument, if any. */
+function argumentType(tool: McpToolInfo | undefined, name: string): string | null {
+    const property = propertiesOf(tool)[name];
+    if (typeof property !== 'object' || property === null) return null;
+    const type = (property as Record<string, unknown>)['type'];
+    return typeof type === 'string' ? type : null;
+}
+
+/** An input as the argument the tool's schema asks for: a number, a boolean, JSON or text. */
+function argumentOf(text: string, type: string | null): unknown {
+    switch (type) {
+        case 'number':
+        case 'integer': {
+            const number = Number(text);
+            return Number.isFinite(number) ? number : text;
+        }
+        case 'boolean':
+            return text === 'true' ? true : text === 'false' ? false : text;
+        case 'object':
+        case 'array':
+            try {
+                return JSON.parse(text);
+            } catch {
+                return text;
+            }
+        default:
+            return text;
+    }
+}
+
+/** The text parts of a tool's result, joined. */
+function textOf(content: readonly unknown[]): string {
+    return content
+        .map((part) =>
+            typeof part === 'object' &&
+            part !== null &&
+            'type' in part &&
+            part.type === 'text' &&
+            'text' in part &&
+            typeof part.text === 'string'
+                ? part.text
+                : '',
+        )
+        .filter((text) => text !== '')
+        .join('\n');
+}
+
+export async function runMcpBlock(
+    block: McpBlock,
+    inputs: Readonly<Record<string, unknown>>,
+    context: BlockRunContext,
+): Promise<BlockResult> {
+    const missing = block.inputs.filter(
+        ({ name, required }) => required && inputText(inputs[name]) === '',
+    );
+    if (missing.length > 0) {
+        return failedResult(`Missing input: ${missing.map(({ name }) => name).join(', ')}`);
+    }
+    const resolved = resolveServer(block.server, context.secrets);
+    if ('missing' in resolved) return failedResult(missingSecretMessage(resolved.missing));
+    const signal = AbortSignal.any([
+        context.signal,
+        AbortSignal.timeout(block.timeoutSeconds * 1000),
+    ]);
+    const where =
+        block.server.transport === 'stdio' ? block.server.command : new URL(block.server.url).host;
+    context.status(`${block.server.name} · ${block.tool}`);
+    context.log(`→ ${block.server.name} (${block.server.transport}: ${where}) · ${block.tool}`);
+    let client: Client | undefined;
+    const started = Date.now();
+    try {
+        client = await connectServer(block.server, resolved, {
+            cwd: context.cwd,
+            log: context.log,
+            signal,
+        });
+        const tools = await listServerTools(client, signal).catch(() => []);
+        const tool = tools.find(({ name }) => name === block.tool);
+        if (tools.length > 0 && tool === undefined) {
+            return failedResult(`The server ${block.server.name} has no tool ${block.tool}.`);
+        }
+        const args: Record<string, unknown> = {};
+        for (const input of block.inputs) {
+            const text = inputText(inputs[input.name]);
+            if (text === '' && !input.required) continue;
+            const name = argumentNameOf(tool, input.name);
+            args[name] = argumentOf(text, argumentType(tool, name));
+        }
+        const result = await client.callTool({ name: block.tool, arguments: args }, undefined, {
+            signal,
+            timeout: block.timeoutSeconds * 1000,
+        });
+        const content = Array.isArray(result.content) ? (result.content as unknown[]) : [];
+        const text = textOf(content);
+        context.log(
+            `← ${result.isError === true ? 'error' : 'result'} (${Date.now() - started} ms)`,
+        );
+        if (text !== '') {
+            context.log(
+                text.length > MAX_LOGGED_TEXT
+                    ? `${text.slice(0, MAX_LOGGED_TEXT)}… (${text.length} characters)`
+                    : text,
+            );
+        }
+        if (result.isError === true) {
+            return failedResult(text === '' ? 'The tool answered with an error.' : text);
+        }
+        let body: unknown = result.structuredContent;
+        if (body === undefined) {
+            try {
+                body = text === '' ? null : JSON.parse(text);
+            } catch {
+                body = text;
+            }
+        }
+        const output = block.outputs[0];
+        if (output === undefined) return failedResult('The block has no OK output.');
+        const fields = fieldsOf(output, body);
+        if ('error' in fields) return failedResult(fields.error);
+        context.log(`Output: ${output.label}`);
+        return { output: output.key || MCP_OK_OUTPUT_KEY, data: fields.data };
+    } catch (error) {
+        if (context.signal.aborted) return failedResult('The job was stopped.');
+        if (signal.aborted) {
+            return failedResult(`Timed out: no result within ${block.timeoutSeconds} s.`);
+        }
+        return failedResult(
+            `The MCP server failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+    } finally {
+        await client?.close().catch(() => undefined);
+    }
+}

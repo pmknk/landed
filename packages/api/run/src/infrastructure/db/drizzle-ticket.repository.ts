@@ -1,15 +1,29 @@
 import { PipelineGraph, TicketLibrary, TicketRunState, type TicketStatus } from '@landed/contracts';
-import { and, desc, eq, max } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, max, ne, notInArray, or } from 'drizzle-orm';
+import { z } from 'zod';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
-import { Ticket } from '../../domain/ticket/ticket.aggregate';
+import { Ticket, type TicketKindOf, type TicketParent } from '../../domain/ticket/ticket.aggregate';
 import type { RunDatabase } from './database';
 import { tickets } from './schema';
 
 type TicketRow = typeof tickets.$inferSelect;
 
+const StoredParent = z.object({
+    jobId: z.uuid(),
+    ticketId: z.uuid(),
+    key: z.string(),
+    branch: z.string(),
+    blockId: z.uuid(),
+});
+
+const KINDS: readonly TicketKindOf[] = ['pipeline', 'task', 'child'];
+
 function toDomain(row: TicketRow): Ticket {
+    const parent: TicketParent | null = row.parent === null ? null : StoredParent.parse(row.parent);
     return Ticket.restore({
         id: row.id,
+        kind: KINDS.find((kind) => kind === row.kind) ?? 'pipeline',
+        parent,
         workspaceId: row.workspaceId,
         projectId: row.projectId,
         projectKey: row.projectKey,
@@ -40,6 +54,8 @@ export class DrizzleTicketRepository implements TicketRepository {
     async add(ticket: Ticket): Promise<void> {
         await this.db.insert(tickets).values({
             id: ticket.id,
+            kind: ticket.kind,
+            parent: ticket.parent,
             workspaceId: ticket.workspaceId,
             projectId: ticket.projectId,
             projectKey: ticket.projectKey,
@@ -97,6 +113,7 @@ export class DrizzleTicketRepository implements TicketRepository {
                     eq(tickets.workspaceId, workspaceId),
                     eq(tickets.projectId, projectId),
                     eq(tickets.number, number),
+                    ne(tickets.kind, 'child'),
                 ),
             );
         return row === undefined ? null : toDomain(row);
@@ -114,10 +131,39 @@ export class DrizzleTicketRepository implements TicketRepository {
                 and(
                     eq(tickets.workspaceId, workspaceId),
                     eq(tickets.projectId, projectId),
+                    ne(tickets.kind, 'child'),
                     status === undefined ? undefined : eq(tickets.status, status),
                 ),
             )
             .orderBy(desc(tickets.number));
+        return rows.map(toDomain);
+    }
+
+    async listTasks(workspaceId: string, finishedSince: Date, limit: number): Promise<Ticket[]> {
+        const rows = await this.db
+            .select()
+            .from(tickets)
+            .where(
+                and(
+                    eq(tickets.workspaceId, workspaceId),
+                    eq(tickets.kind, 'task'),
+                    or(
+                        notInArray(tickets.status, ['done', 'stopped']),
+                        gt(tickets.finishedAt, finishedSince),
+                    ),
+                ),
+            )
+            .orderBy(desc(tickets.createdAt))
+            .limit(limit);
+        return rows.map(toDomain);
+    }
+
+    async listByIds(ticketIds: readonly string[]): Promise<Ticket[]> {
+        if (ticketIds.length === 0) return [];
+        const rows = await this.db
+            .select()
+            .from(tickets)
+            .where(inArray(tickets.id, [...ticketIds]));
         return rows.map(toDomain);
     }
 

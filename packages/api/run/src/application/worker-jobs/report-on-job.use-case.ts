@@ -15,6 +15,7 @@ import type { RunScope, RunTransaction } from '../../domain/ports/run-transactio
 import { JobOver } from '../../domain/run.errors';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 import { advance, type EngineDeps } from '../engine/carry-out';
+import { finishedWith, onTestRunOf } from '../test-runs/test-run-jobs';
 import { jobOfWorker, jobStateOf, type CallingWorker } from './worker-job-access';
 
 type Deps = EngineDeps & { transaction: RunTransaction; jobs: JobRepository };
@@ -77,6 +78,7 @@ export class ReportJobProgress {
         return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
             job.report(progress.lines, progress.statusLine, this.deps.clock.now());
             await scope.jobs.save(job);
+            await onTestRunOf(scope, job, (testRun) => testRun.addEvents(progress.events));
             if (ticket !== null && progress.events.length > 0) {
                 await advance(
                     scope,
@@ -150,9 +152,21 @@ export class FinishJob {
         const finish = JobFinishInput.parse(input.finish);
         return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
             if (job.over) throw new JobOver();
-            job.finish(this.deps.clock.now());
+            const now = this.deps.clock.now();
+            job.finish(now);
             await scope.jobs.save(job);
-            const node = ticket?.graph.nodes.find(({ id }) => id === job.payload.node.id);
+            const tested = await onTestRunOf(scope, job, (testRun) =>
+                testRun.finish(
+                    {
+                        ...finishedWith(finish.output, finish.data),
+                        costUsd: finish.costUsd,
+                        turns: finish.turns,
+                    },
+                    now,
+                ),
+            );
+            if (tested) return { accepted: true, unknownOutput: false, missingFields: [] };
+            const node = ticket?.runGraph.nodes.find(({ id }) => id === job.payload.node.id);
             const output =
                 node === undefined || ticket === null
                     ? undefined
@@ -192,8 +206,15 @@ export class FailJob {
         const failure = JobFailInput.parse(input.failure);
         return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
             if (job.over) throw new JobOver();
-            job.fail(this.deps.clock.now());
+            const now = this.deps.clock.now();
+            job.fail(now);
             await scope.jobs.save(job);
+            await onTestRunOf(scope, job, (testRun) =>
+                testRun.fail(
+                    { error: failure.error, costUsd: failure.costUsd, turns: failure.turns },
+                    now,
+                ),
+            );
             if (ticket !== null) {
                 await advance(
                     scope,

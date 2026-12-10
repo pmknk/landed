@@ -8,6 +8,7 @@ import {
     type Milestone,
 } from '../library/agent.schema';
 import { FAILED_OUTPUT_KEY, type BlockKind } from '../library/block.schema';
+import type { BlockInput, SubPipelineOutput } from '../library/block.schema';
 import {
     DEFAULT_PIPELINE_LOOPS,
     PipelineNodeKind,
@@ -26,6 +27,10 @@ import {
 export const START_REF_TITLE = 'Ticket';
 /** The Start block's one output. */
 export const START_OUTPUT_KEY = 'ticket';
+/** The title a sub-pipeline's Input node is referred to by: `@Input.<name>`. */
+export const INPUT_REF_TITLE = 'Input';
+/** A sub-pipeline's Input node's one output. */
+export const INPUT_OUTPUT_KEY = 'input';
 /** A condition's outputs. */
 export const CONDITION_YES_KEY = 'yes';
 export const CONDITION_NO_KEY = 'no';
@@ -42,8 +47,10 @@ export interface CatalogBlock {
     readonly outputs: readonly {
         readonly key: string;
         readonly label: string;
-        readonly fields: readonly { readonly name: string }[];
+        readonly fields: readonly { readonly name: string; readonly source?: string }[];
     }[];
+    /** Sub-pipelines: their map. */
+    readonly graph?: PipelineGraph;
 }
 
 /** What the rules need to know of an agent: what it brings to every block that runs it. */
@@ -62,6 +69,8 @@ export interface PipelineCatalog {
     readonly agentIds: ReadonlySet<string>;
     readonly agents?: ReadonlyMap<string, CatalogAgent>;
     readonly blocks: ReadonlyMap<string, CatalogBlock>;
+    /** A sub-pipeline's map: the names of its inputs, which its Input node hands on. */
+    readonly inputNames?: readonly string[];
 }
 
 /** What an agent block runs with: its agent's milestones, rules and checks, then its own. */
@@ -113,7 +122,17 @@ export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeO
                 },
             ];
         case PipelineNodeKind.enum.done:
+        case PipelineNodeKind.enum.output:
             return [];
+        case PipelineNodeKind.enum.input:
+            return [
+                {
+                    key: INPUT_OUTPUT_KEY,
+                    label: INPUT_REF_TITLE,
+                    fields: [...(catalog.inputNames ?? [])],
+                    tone: 'output',
+                },
+            ];
         case PipelineNodeKind.enum.agent:
         case PipelineNodeKind.enum.person:
             return node.outputs.map((output) => ({
@@ -146,7 +165,10 @@ export function nodeOutputs(node: PipelineNode, catalog: PipelineCatalog): NodeO
 /** The title other blocks refer to a block by; null for Done, which hands nothing on. */
 export function nodeTitle(node: PipelineNode): string | null {
     if (node.kind === PipelineNodeKind.enum.start) return START_REF_TITLE;
-    if (node.kind === PipelineNodeKind.enum.done) return null;
+    if (node.kind === PipelineNodeKind.enum.input) return INPUT_REF_TITLE;
+    if (node.kind === PipelineNodeKind.enum.done || node.kind === PipelineNodeKind.enum.output) {
+        return null;
+    }
     return node.title;
 }
 
@@ -277,23 +299,129 @@ export function loopEdgeIds(graph: PipelineGraph): Set<string> {
             }
         }
     };
-    const starts = graph.nodes.filter(({ kind }) => kind === PipelineNodeKind.enum.start);
-    starts.forEach(({ id }) => walk(id));
+    const roots = graph.nodes.filter(
+        ({ kind }) => kind === PipelineNodeKind.enum.start || kind === PipelineNodeKind.enum.input,
+    );
+    roots.forEach(({ id }) => walk(id));
     graph.nodes.forEach(({ id }) => walk(id));
     return loops;
 }
 
-/** Everything wrong with a map, in a stable order; empty when it may be saved. */
+/** Everything wrong with a project's pipeline, in a stable order; empty when it may be saved. */
 export function pipelineProblems(
     graph: PipelineGraph,
     catalog: PipelineCatalog,
 ): PipelineProblem[] {
+    return mapProblems(graph, catalog, null);
+}
+
+/** What a sub-pipeline's map is checked with besides the library. */
+interface SubPipelineScope {
+    /** The sub-pipeline's own id, when it is saved: it may not hold itself. */
+    readonly selfId: string | null;
+    /** Whether agents call it as a tool: then only library blocks and conditions. */
+    readonly toolSafe: boolean;
+}
+
+/** What a sub-pipeline's rules read of its settings. */
+export interface SubPipelineShape {
+    readonly inputs: readonly Pick<BlockInput, 'name'>[];
+    readonly outputs: readonly SubPipelineOutput[];
+    readonly graph: PipelineGraph;
+    readonly usableAsTool: boolean;
+}
+
+/**
+ * Everything wrong with a sub-pipeline, in a stable order: its map's rules (it starts at its
+ * one Input node, has no Start or Done, and holds no sub-pipeline), each output finished by an
+ * Output node with its fields read from blocks before it, and, when agents call it as a tool,
+ * only library blocks and conditions.
+ */
+export function subPipelineProblems(
+    subpipeline: SubPipelineShape,
+    catalog: PipelineCatalog,
+    selfId: string | null = null,
+): PipelineProblem[] {
+    const inner: PipelineCatalog = {
+        ...catalog,
+        inputNames: subpipeline.inputs.map(({ name }) => name),
+    };
+    const graph = subpipeline.graph;
+    const problems = mapProblems(graph, inner, {
+        selfId,
+        toolSafe: subpipeline.usableAsTool,
+    });
+    const outputNodes = graph.nodes.filter(
+        (node): node is Extract<PipelineNode, { kind: 'output' }> =>
+            node.kind === PipelineNodeKind.enum.output,
+    );
+    const keys = new Set(subpipeline.outputs.map(({ key }) => key));
+    for (const node of outputNodes) {
+        if (!keys.has(node.output)) {
+            problems.push({ code: 'unknownSubOutput', nodeId: node.id, output: node.output });
+        }
+    }
+    const byTitle = new Map<string, PipelineNode>();
+    for (const node of graph.nodes) {
+        const title = nodeTitle(node)?.trim().toLowerCase();
+        if (title !== undefined && !byTitle.has(title)) byTitle.set(title, node);
+    }
+    for (const output of subpipeline.outputs) {
+        const ends = outputNodes.filter((node) => node.output === output.key);
+        if (ends.length === 0) {
+            problems.push({ code: 'outputNotReached', output: output.key });
+            continue;
+        }
+        const upstream = new Set(ends.flatMap((node) => [...upstreamOf(graph, node.id)]));
+        for (const field of output.fields) {
+            for (const { ref, title, field: name } of refsIn(field.source)) {
+                const target = byTitle.get(title.toLowerCase());
+                const at = { nodeId: ends[0]?.id, output: output.key, ref };
+                if (target === undefined) problems.push({ code: 'unknownRef', ...at });
+                else if (!upstream.has(target.id)) problems.push({ code: 'refNotUpstream', ...at });
+                else if (!nodeOutputs(target, inner).some(({ fields }) => fields.includes(name))) {
+                    problems.push({ code: 'unknownField', ...at });
+                }
+            }
+        }
+    }
+    return problems;
+}
+
+/**
+ * The rules of a map: a project's pipeline (`sub` null), which enters at Start, or a
+ * sub-pipeline's, which enters at its Input node.
+ */
+function mapProblems(
+    graph: PipelineGraph,
+    catalog: PipelineCatalog,
+    sub: SubPipelineScope | null,
+): PipelineProblem[] {
     const problems: PipelineProblem[] = [];
     const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 
-    const starts = graph.nodes.filter(({ kind }) => kind === PipelineNodeKind.enum.start);
-    if (starts.length === 0) problems.push({ code: 'noStart' });
-    starts.slice(1).forEach(({ id }) => problems.push({ code: 'manyStarts', nodeId: id }));
+    const rootKind = sub === null ? PipelineNodeKind.enum.start : PipelineNodeKind.enum.input;
+    const starts = graph.nodes.filter(({ kind }) => kind === rootKind);
+    if (starts.length === 0) problems.push({ code: sub === null ? 'noStart' : 'noInput' });
+    starts
+        .slice(1)
+        .forEach(({ id }) =>
+            problems.push({ code: sub === null ? 'manyStarts' : 'manyInputs', nodeId: id }),
+        );
+    const notHere: readonly PipelineNode['kind'][] =
+        sub === null
+            ? [PipelineNodeKind.enum.input, PipelineNodeKind.enum.output]
+            : [PipelineNodeKind.enum.start, PipelineNodeKind.enum.done];
+    for (const node of graph.nodes) {
+        if (notHere.includes(node.kind)) problems.push({ code: 'notAllowedHere', nodeId: node.id });
+        if (
+            sub?.toolSafe === true &&
+            (node.kind === PipelineNodeKind.enum.agent ||
+                node.kind === PipelineNodeKind.enum.person)
+        ) {
+            problems.push({ code: 'notToolSafe', nodeId: node.id });
+        }
+    }
 
     // Wires: both ends on the map, from an output the block has, one target per output.
     const targetsOf = new Map<string, number>();
@@ -330,7 +458,7 @@ export function pipelineProblems(
     if (start !== undefined) {
         const reached = reachableFrom(graph, start.id);
         for (const node of graph.nodes) {
-            if (!reached.has(node.id) && node.kind !== PipelineNodeKind.enum.start) {
+            if (!reached.has(node.id) && node.kind !== rootKind) {
                 problems.push({ code: 'unreachable', nodeId: node.id });
             }
         }
@@ -347,8 +475,15 @@ export function pipelineProblems(
                 .filter((id) => !catalog.blocks.has(id))
                 .forEach(() => problems.push({ code: 'unknownBlock', nodeId: node.id }));
         }
-        if (node.kind === PipelineNodeKind.enum.block && !catalog.blocks.has(node.blockId)) {
-            problems.push({ code: 'unknownBlock', nodeId: node.id });
+        if (node.kind === PipelineNodeKind.enum.block) {
+            const block = catalog.blocks.get(node.blockId);
+            if (block === undefined) problems.push({ code: 'unknownBlock', nodeId: node.id });
+            else if (
+                sub !== null &&
+                (block.kind === 'subpipeline' || node.blockId === sub.selfId)
+            ) {
+                problems.push({ code: 'nestedSubPipeline', nodeId: node.id });
+            }
         }
     }
 
@@ -363,7 +498,7 @@ export function pipelineProblems(
         nodes.slice(1).forEach(({ id, kind }) =>
             problems.push({
                 code: 'duplicateTitle',
-                nodeId: kind === PipelineNodeKind.enum.start ? (nodes[0]?.id ?? id) : id,
+                nodeId: kind === rootKind ? (nodes[0]?.id ?? id) : id,
             }),
         );
     }

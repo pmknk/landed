@@ -12,6 +12,7 @@ import {
     type ConditionNode,
     type DoneNode,
     type LibraryBlockNode,
+    type OutputNode,
     type PersonNode,
     type PipelineEdge,
     type PipelineGraph,
@@ -338,6 +339,11 @@ export function newConditionNode({ position, title }: NewNodeOptions): Condition
 
 export function newDoneNode(position: PipelinePosition): DoneNode {
     return { id: newNodeId('done'), kind: PipelineNodeKind.enum.done, position };
+}
+
+/** A sub-pipeline's Output node, finishing with the output `output`. */
+export function newOutputNode(position: PipelinePosition, output: string): OutputNode {
+    return { id: newNodeId('output'), kind: PipelineNodeKind.enum.output, position, output };
 }
 
 export function newLibraryBlockNode(

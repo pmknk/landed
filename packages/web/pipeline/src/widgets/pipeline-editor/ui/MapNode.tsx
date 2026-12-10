@@ -3,8 +3,10 @@ import {
     agentNodeRules,
     type NodeOutput,
     type PipelineNode,
+    type BlockKind,
     type PipelineOutputTone,
 } from '@landed/contracts';
+import { subPipelineBlockCount } from '@landed/web-library';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { CircleAlert, Maximize2 } from 'lucide-react';
 import { memo, type CSSProperties, type ReactNode } from 'react';
@@ -23,6 +25,10 @@ export function cardWidth(node: PipelineNode, outputs: number, open = false): nu
             return 180;
         case PipelineNodeKind.enum.done:
             return 110;
+        case PipelineNodeKind.enum.input:
+            return 220;
+        case PipelineNodeKind.enum.output:
+            return 190;
         case PipelineNodeKind.enum.agent:
             return Math.max(320, outputs * 130);
         default:
@@ -38,7 +44,7 @@ const TONE: Record<PipelineOutputTone, { readonly label: string; readonly port: 
 };
 
 /** The look of a block on the map. */
-export function lookOf(node: PipelineNode, blockKind: 'http' | 'script' | undefined): NodeLook {
+export function lookOf(node: PipelineNode, blockKind: BlockKind | undefined): NodeLook {
     if (node.kind === PipelineNodeKind.enum.block) return blockKind ?? 'script';
     return node.kind;
 }
@@ -84,9 +90,18 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
             style={{ width }}
             data-trail={trailState}
         >
-            {node.kind !== PipelineNodeKind.enum.start && <TargetHandles />}
+            {node.kind !== PipelineNodeKind.enum.start &&
+                node.kind !== PipelineNodeKind.enum.input && <TargetHandles />}
             {node.kind === PipelineNodeKind.enum.start ? (
                 <StartPill selected={selected} invalid={problems.length > 0} />
+            ) : node.kind === PipelineNodeKind.enum.input ? (
+                <InputPill selected={selected} invalid={problems.length > 0} />
+            ) : node.kind === PipelineNodeKind.enum.output ? (
+                <OutputPill
+                    label={map.subOutputLabels?.get(node.output) ?? node.output}
+                    selected={selected}
+                    invalid={problems.length > 0}
+                />
             ) : node.kind === PipelineNodeKind.enum.done ? (
                 <DonePill selected={selected} invalid={problems.length > 0} />
             ) : open && node.kind === PipelineNodeKind.enum.agent ? (
@@ -113,7 +128,10 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
                         open ? openPortLeft(index, outputs.length) : portLeft(index, outputs.length)
                     }
                     wired={wired.has(output.key)}
-                    showStops={node.kind !== PipelineNodeKind.enum.start}
+                    showStops={
+                        node.kind !== PipelineNodeKind.enum.start &&
+                        node.kind !== PipelineNodeKind.enum.input
+                    }
                     connectable={!map.readOnly}
                 />
             ))}
@@ -248,6 +266,58 @@ function DonePill({
     );
 }
 
+/** A sub-pipeline's Input node: "Input · <its inputs>". */
+function InputPill({
+    selected,
+    invalid,
+}: {
+    readonly selected: boolean;
+    readonly invalid: boolean;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
+    const Icon = NODE_LOOK.input.icon;
+    const names = map.catalog.inputNames ?? [];
+    return (
+        <div
+            className={`flex h-10 items-center justify-center gap-1.5 rounded-full border bg-info-bg px-3 text-[0.8125rem] font-semibold text-info-text ${
+                invalid ? 'border-err' : 'border-info-line'
+            } ${selected ? 'outline-2 outline-offset-2 outline-primary' : ''}`}
+        >
+            <Icon aria-hidden="true" className="size-3.5 flex-none" strokeWidth={2} />
+            <span className="truncate">
+                {names.length > 0
+                    ? t('map.inputNamed', { names: names.join(', ') })
+                    : t('map.input')}
+            </span>
+        </div>
+    );
+}
+
+/** A sub-pipeline's Output node: "Output · <label>". */
+function OutputPill({
+    label,
+    selected,
+    invalid,
+}: {
+    readonly label: string;
+    readonly selected: boolean;
+    readonly invalid: boolean;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const Icon = NODE_LOOK.output.icon;
+    return (
+        <div
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-full border bg-ok-bg px-3 text-[0.8125rem] font-semibold text-ok-text ${
+                invalid ? 'border-err' : 'border-ok-line'
+            } ${selected ? 'shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent)] outline-1 outline-primary' : ''}`}
+        >
+            <Icon aria-hidden="true" className="size-3.5 flex-none" strokeWidth={2} />
+            <span className="truncate">{t('map.outputNamed', { name: label })}</span>
+        </div>
+    );
+}
+
 /** An agent, person, library block or condition: header, its extra line, then its outputs. */
 function Card({
     node,
@@ -277,9 +347,10 @@ function Card({
             ? 'border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_16%,transparent),0_6px_16px_-4px_#0f10111a]'
             : 'border-line shadow-[0_1px_2px_#0f10110f,0_6px_16px_-4px_#0f101114]';
 
-    return (
+    const stacked = block?.kind === 'subpipeline';
+    const card = (
         <div
-            className={`flex cursor-pointer flex-col overflow-hidden rounded-[12px] border bg-background ${border}`}
+            className={`relative flex cursor-pointer flex-col overflow-hidden rounded-[12px] border bg-background ${border}`}
         >
             <div className="flex min-h-[46px] items-center gap-2.5 px-3 pt-2 pb-1.5">
                 <span
@@ -323,6 +394,21 @@ function Card({
             </div>
         </div>
     );
+    if (!stacked) return card;
+    // A sub-pipeline is drawn as a stack: two cards peek out behind it.
+    return (
+        <div className="relative">
+            <span
+                aria-hidden="true"
+                className="absolute inset-x-4 -bottom-3 h-full rounded-[12px] border border-line-3 bg-surface"
+            />
+            <span
+                aria-hidden="true"
+                className="absolute inset-x-2 -bottom-1.5 h-full rounded-[12px] border border-line-3 bg-background"
+            />
+            {card}
+        </div>
+    );
 }
 
 /** The small capitals above a title: what the block is, and its agent or role. */
@@ -342,7 +428,14 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
     } else if (node.kind === PipelineNodeKind.enum.block) {
         const block = map.blocks.get(node.blockId);
         warn = block === undefined;
-        text = block ? t(`kind.${block.kind}`) : t('map.missingBlock');
+        text =
+            block === undefined
+                ? t('map.missingBlock')
+                : block.kind === 'subpipeline'
+                  ? t('map.subPipelineEyebrow', { count: subPipelineBlockCount(block) })
+                  : block.kind === 'mcp'
+                    ? t('map.mcpEyebrow', { server: block.server.name })
+                    : t(`kind.${block.kind}`);
     } else if (node.kind === PipelineNodeKind.enum.condition) {
         text = t('kind.condition');
     }

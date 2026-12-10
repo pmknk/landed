@@ -5,6 +5,7 @@ import {
     type PipelineNodeKind,
     type QuestionSource,
     type QuestionSuggestion,
+    type TicketKind,
     type TicketNodeOutput,
     type TicketReason,
 } from '@landed/contracts';
@@ -15,6 +16,7 @@ export interface InboxItemContent {
     readonly ticketNumber: number;
     readonly ticketKey: string;
     readonly ticketTitle: string;
+    readonly ticketKind: TicketKind;
     readonly nodeId: string;
     readonly nodeTitle: string;
     readonly nodeKind: PipelineNodeKind;

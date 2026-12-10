@@ -12,13 +12,16 @@ import {
     type Block,
     type JobMilestone,
     type JobRule,
+    type JobTool,
     type OutputData,
     type WorkerJob,
 } from '@landed/contracts';
 import { childEnv, runChild } from '../../shared/child-process';
 import type { BlockResult } from '../block-result';
+import { failedResult } from '../block-result';
 import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
+import { missingSecretMessage, resolveServer, runMcpBlock } from '../mcp-block';
 import { runScriptBlock } from '../script-block';
 import { LANDED_FOLDER } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
@@ -35,6 +38,8 @@ import { ToolsEndpoint, type AskPersonInput, type ToolAnswer } from './tools-end
 const MAX_PROMPT_ARGUMENT_BYTES = 100_000;
 /** How often the job's state is read while a person is asked, in milliseconds. */
 const ANSWER_POLL_MS = 5_000;
+/** How often a child run is looked at while the agent waits for it, in milliseconds. */
+const CHILD_RUN_POLL_MS = 1_000;
 
 const sleep = (ms: number, signal: AbortSignal) =>
     new Promise<void>((resolve) => {
@@ -156,9 +161,63 @@ export async function runAgentJob(
             status: (line: string) => reporter.status(`${label} · ${line}`),
             onExitCode,
         };
-        return block.kind === 'http'
-            ? runHttpBlock(block, args, blockContext)
-            : runScriptBlock(block, args, blockContext);
+        switch (block.kind) {
+            case 'http':
+                return runHttpBlock(block, args, blockContext);
+            case 'script':
+                return runScriptBlock(block, args, blockContext);
+            case 'mcp':
+                return runMcpBlock(block, args, blockContext);
+            case 'subpipeline':
+                return runSubPipeline(block.id, block.name, args);
+        }
+    };
+
+    /**
+     * Runs a sub-pipeline the agent called as a tool: Landed starts it as a child run, this
+     * worker claims and runs its jobs, and the agent waits for its output, up to its time limit.
+     */
+    const runSubPipeline = async (
+        blockId: string,
+        name: string,
+        args: Readonly<Record<string, unknown>>,
+    ): Promise<BlockResult> => {
+        const inputs = Object.fromEntries(
+            Object.entries(args).map(([key, value]) => [
+                key,
+                typeof value === 'string' ? value : JSON.stringify(value),
+            ]),
+        );
+        const started = await context.retry(() =>
+            context.api.startChildRun(job.id, { blockId, inputs }, signal),
+        );
+        reporter.log(`  [${name}] child run ${started.id}, up to ${started.timeoutSeconds} s`);
+        const deadline = Date.now() + started.timeoutSeconds * 1000;
+        while (!signal.aborted) {
+            const child = await context.api.claimJob(signal, started.id).catch(() => null);
+            if (child !== null) {
+                await context.runChildJob(child);
+                continue;
+            }
+            const state = await context.api.childRun(started.id, signal).catch(() => null);
+            if (state !== null && state.state !== 'running') {
+                reporter.log(
+                    `  [${name}] ${state.state === 'finished' ? `→ ${state.label ?? state.output ?? ''}` : `✗ ${state.error ?? 'failed'}`}`,
+                );
+                return state.state === 'finished' && state.output !== null
+                    ? { output: state.output, data: state.data ?? {} }
+                    : failedResult(state.error ?? 'The sub-pipeline failed.');
+            }
+            if (Date.now() >= deadline) {
+                await context.api.stopChildRun(started.id, signal).catch(() => null);
+                return failedResult(
+                    `The sub-pipeline did not finish within ${started.timeoutSeconds} s.`,
+                );
+            }
+            await sleep(CHILD_RUN_POLL_MS, signal);
+        }
+        await context.api.stopChildRun(started.id, AbortSignal.timeout(10_000)).catch(() => null);
+        return failedResult('The job was stopped.');
     };
 
     /** Runs a rule's block, again on Failed up to its retries; the last result and its runs. */
@@ -327,7 +386,9 @@ export async function runAgentJob(
         return failures;
     };
 
-    const endpoint = new ToolsEndpoint(spec.tools, spec.milestones, {
+    // MCP tools are served by their own servers, which `claude` starts from tools.json.
+    const servedTools: JobTool[] = spec.tools.filter(({ block }) => block.kind !== 'mcp');
+    const endpoint = new ToolsEndpoint(servedTools, spec.milestones, {
         runBlock: (tool, args) => runLibraryBlock(tool.block, args, 'block tool'),
         askPerson,
         milestone,
@@ -335,7 +396,20 @@ export async function runAgentJob(
     try {
         const tools = await endpoint.start();
         reporter.status('Packing the agent');
-        const folder = await writeRunFolder(runPath, job.id, spec, tools);
+        const servers = [];
+        for (const { block } of spec.tools) {
+            if (block.kind !== 'mcp') continue;
+            const resolved = resolveServer(block.server, context.secrets);
+            if ('missing' in resolved) {
+                return { kind: 'fail', failure: { error: missingSecretMessage(resolved.missing) } };
+            }
+            servers.push({
+                server: block.server,
+                timeoutSeconds: block.timeoutSeconds,
+                ...resolved,
+            });
+        }
+        const folder = await writeRunFolder(runPath, job.id, spec, tools, servers);
         const jsonSchema = JSON.stringify(jobOutputJsonSchema(spec.outputs));
 
         /** One `claude` run of the job: a new session, or `resumeSessionId` resumed. */

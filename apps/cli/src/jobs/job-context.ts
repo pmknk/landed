@@ -1,4 +1,4 @@
-import type { JobFailInput, JobFinishInput } from '@landed/contracts';
+import type { JobFailInput, JobFinishInput, WorkerJob } from '@landed/contracts';
 import type { WorkerApiClient } from '../worker/api-client';
 import type { JobReporter } from './job-reporter';
 import type { Workspace } from './workspace';
@@ -21,4 +21,8 @@ export interface JobContext {
     readonly cancel: () => void;
     /** Retries a call while Landed cannot be reached. */
     readonly retry: <T>(call: () => Promise<T>) => Promise<T>;
+    /** Runs a job of a child run this job started (a sub-pipeline its agent called). */
+    readonly runChildJob: (child: WorkerJob) => Promise<void>;
+    /** Logs a value with every secret masked, as it is reported. */
+    readonly mask: (text: string) => string;
 }

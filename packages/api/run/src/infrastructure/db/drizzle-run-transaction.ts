@@ -3,6 +3,7 @@ import type { RunScope, RunTransaction } from '../../domain/ports/run-transactio
 import type { RunDatabase } from './database';
 import { DrizzleInboxRepository } from './drizzle-inbox.repository';
 import { DrizzleJobRepository } from './drizzle-job.repository';
+import { DrizzleTestRunRepository } from './drizzle-test-run.repository';
 import { DrizzleTicketRepository } from './drizzle-ticket.repository';
 
 /**
@@ -21,6 +22,7 @@ export class DrizzleRunTransaction implements RunTransaction {
                 tickets: new DrizzleTicketRepository(tx),
                 jobs: new DrizzleJobRepository(tx),
                 inbox: new DrizzleInboxRepository(tx),
+                testRuns: new DrizzleTestRunRepository(tx),
             });
         });
     }

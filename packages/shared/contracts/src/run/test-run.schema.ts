@@ -1,0 +1,160 @@
+import { z } from 'zod';
+import { AgentSettings } from '../library/agent.schema';
+import {
+    HttpBlockSettings,
+    McpBlockSettings,
+    McpServer,
+    ScriptBlockSettings,
+} from '../library/block.schema';
+import { SkillSettings } from '../library/skill.schema';
+import { ProjectId } from '../project/project.schema';
+import { WorkerId } from '../worker/worker.schema';
+import { OutputData, RunEvent } from './ticket.schema';
+
+// Test runs: a job that is not part of a ticket, started from the library on a worker the
+// person picks, which must be online. It runs in a new temporary folder or in a throwaway
+// worktree of a project (an agent's on a `landed/test-<id>` branch, deleted afterwards), and
+// never touches a ticket's branch. The web app polls it until it is over.
+//
+//   POST /api/workspaces/:workspaceId/test-runs       CreateTestRunInput → 201 TestRun
+//   GET  /api/workspaces/:workspaceId/test-runs/:id   → 200 TestRun
+//
+// Schemas set no messages: every refusal is identified by its zod issue code, path and params.
+
+export const TestRunId = z.uuid();
+export type TestRunId = z.infer<typeof TestRunId>;
+
+/** How many tasks a skill's pick test tries, at most. */
+export const MAX_SKILL_PICK_TASKS = 5;
+/** The longest task of a test run, in characters. */
+export const MAX_TEST_TASK_LENGTH = 5_000;
+/** What one task of a skill's pick test may spend, in US dollars. */
+export const SKILL_PICK_BUDGET_USD = 0.05;
+/** The most turns one task of a skill's pick test takes. */
+export const SKILL_PICK_MAX_TURNS = 2;
+/** The model a skill's pick test runs on. */
+export const SKILL_PICK_MODEL = 'haiku';
+
+/**
+ * What is tested: a block (HTTP, script or MCP) with inputs, an agent with a task, whether
+ * agents pick a skill for a few tasks, or the tools an MCP server has.
+ */
+export const TestRunKind = z.enum(['block', 'agent', 'skillPick', 'listTools']);
+export type TestRunKind = z.infer<typeof TestRunKind>;
+
+/** Where a test run is: as its job is. */
+export const TestRunState = z.enum([
+    'queued',
+    'running',
+    'finished',
+    'failed',
+    'cancelled',
+    'lost',
+]);
+export type TestRunState = z.infer<typeof TestRunState>;
+
+/** Whether a test run is over. */
+export const isTestRunOver = (state: TestRunState): boolean =>
+    state !== TestRunState.enum.queued && state !== TestRunState.enum.running;
+
+const where = {
+    workerId: WorkerId,
+    /** The project whose folder it runs in (a throwaway worktree); null for a temporary one. */
+    projectId: ProjectId.nullable(),
+};
+
+const TestTask = z.string().trim().min(1).max(MAX_TEST_TASK_LENGTH);
+
+/** The block to test, as the editor holds it: HTTP, script or MCP. */
+export const TestableBlock = z.discriminatedUnion('kind', [
+    HttpBlockSettings,
+    ScriptBlockSettings,
+    McpBlockSettings,
+]);
+export type TestableBlock = z.infer<typeof TestableBlock>;
+
+/** `POST …/test-runs`: what to test, on which worker, where. */
+export const CreateTestRunInput = z.discriminatedUnion('kind', [
+    z.object({
+        kind: z.literal(TestRunKind.enum.block),
+        ...where,
+        block: TestableBlock,
+        inputs: z.record(z.string().max(40), z.string().max(20_000)),
+    }),
+    z.object({
+        kind: z.literal(TestRunKind.enum.agent),
+        ...where,
+        /** The agent as the editor holds it (a draft runs as it is). */
+        agent: AgentSettings,
+        task: TestTask,
+    }),
+    z.object({
+        kind: z.literal(TestRunKind.enum.skillPick),
+        ...where,
+        skill: SkillSettings,
+        tasks: z.array(TestTask).min(1).max(MAX_SKILL_PICK_TASKS),
+    }),
+    z.object({
+        kind: z.literal(TestRunKind.enum.listTools),
+        ...where,
+        server: McpServer,
+    }),
+]);
+export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;
+
+/** One task of a skill's pick test: whether the agent called the Skill tool with the skill. */
+export const SkillPick = z.object({
+    task: z.string(),
+    picked: z.boolean(),
+    costUsd: z.number().min(0).nullable(),
+});
+export type SkillPick = z.infer<typeof SkillPick>;
+
+/** One tool of an MCP server, as it lists it. */
+export const McpToolInfo = z.object({
+    name: z.string(),
+    description: z.string(),
+    inputSchema: z.record(z.string(), z.json()),
+});
+export type McpToolInfo = z.infer<typeof McpToolInfo>;
+
+/** The output a test run's job finishes with. */
+export const TEST_RUN_DONE_OUTPUT = 'done';
+
+/** One test run, as the web app polls it. */
+export const TestRun = z.object({
+    id: TestRunId,
+    kind: TestRunKind,
+    state: TestRunState,
+    workerId: WorkerId,
+    projectId: ProjectId.nullable(),
+    createdAt: z.iso.datetime(),
+    startedAt: z.iso.datetime().nullable(),
+    finishedAt: z.iso.datetime().nullable(),
+    /** From when the worker picked it up to when it was over, in milliseconds. */
+    durationMs: z.number().int().min(0).nullable(),
+    statusLine: z.string().nullable(),
+    /** The last lines of its log. */
+    logTail: z.array(z.string()),
+    /** Blocks and agents: the output it finished with, and its fields. */
+    output: z.string().nullable(),
+    data: OutputData.nullable(),
+    error: z.string().nullable(),
+    /** Agents: what it cost, its turns and what happened inside (milestones, checks). */
+    costUsd: z.number().min(0).nullable(),
+    turns: z.number().int().min(0).nullable(),
+    events: z.array(RunEvent),
+    /** Skill pick tests: each task, picked or not. */
+    picks: z.array(SkillPick).nullable(),
+    /** Tool lists: the server's tools. */
+    tools: z.array(McpToolInfo).nullable(),
+});
+export type TestRun = z.infer<typeof TestRun>;
+
+/**
+ * The codes the test-run endpoints answer with besides the shared ones: `TestRunNotFound`
+ * (404); `WorkerNotFound` (404) for a worker of another workspace; `WorkerOffline` (422) for a
+ * worker that is not online; `ProjectNotFound` (404).
+ */
+export const TestRunErrorCode = z.enum(['TestRunNotFound', 'WorkerOffline']);
+export type TestRunErrorCode = z.infer<typeof TestRunErrorCode>;

@@ -256,6 +256,7 @@ import { SkillsController } from './http/skills.controller';
             provide: CreateBlock,
             inject: [
                 BLOCK_REPOSITORY,
+                AGENT_REPOSITORY,
                 LIBRARY_WORKSPACES,
                 IDS,
                 CLOCK,
@@ -264,23 +265,32 @@ import { SkillsController } from './http/skills.controller';
             ],
             useFactory: (
                 blocks: BlockRepository,
+                agents: AgentRepository,
                 workspaces: Workspaces,
                 ids: IdGenerator,
                 clock: Clock,
                 history: VersionHistory,
                 people: People,
-            ) => new CreateBlock({ blocks, workspaces, ids, clock, history, people }),
+            ) => new CreateBlock({ blocks, agents, workspaces, ids, clock, history, people }),
         },
         {
             provide: UpdateBlock,
-            inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES, CLOCK, VERSION_HISTORY, LIBRARY_PEOPLE],
+            inject: [
+                BLOCK_REPOSITORY,
+                AGENT_REPOSITORY,
+                LIBRARY_WORKSPACES,
+                CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
+            ],
             useFactory: (
                 blocks: BlockRepository,
+                agents: AgentRepository,
                 workspaces: Workspaces,
                 clock: Clock,
                 history: VersionHistory,
                 people: People,
-            ) => new UpdateBlock({ blocks, workspaces, clock, history, people }),
+            ) => new UpdateBlock({ blocks, agents, workspaces, clock, history, people }),
         },
         {
             provide: DeleteBlock,

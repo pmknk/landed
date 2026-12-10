@@ -12,9 +12,9 @@ export interface JobRepository {
 
     /**
      * The worker's oldest queued job, locked for this transaction and skipped by others that
-     * look at once; null when it has none.
+     * look at once; null when it has none. With `ticketId`, only that ticket's (a child run's).
      */
-    nextQueued(workerId: string): Promise<Job | null>;
+    nextQueued(workerId: string, ticketId?: string): Promise<Job | null>;
 
     /** The ticket's jobs, oldest first. */
     listByTicket(ticketId: string): Promise<Job[]>;

@@ -1,5 +1,6 @@
 import { FAILED_OUTPUT_KEY } from '../library/block.schema';
 import {
+    INPUT_OUTPUT_KEY,
     loopEdgeIds,
     nodeOutputs,
     nodeTitle,
@@ -14,6 +15,8 @@ import {
 import {
     PipelineNodeKind,
     type AgentNode,
+    type LibraryBlockNode,
+    type OutputNode,
     type PipelineEdge,
     type PipelineGraph,
     type PipelineNode,
@@ -49,6 +52,46 @@ import {
 // An output with a wire goes on to its target; a wire that goes back counts, and once it was
 // followed more than its max the ticket is stuck. An output without a wire stops the ticket,
 // and Done finishes it.
+//
+// A sub-pipeline on the map runs inline, within the ticket: its blocks join the map as
+// `<sub-pipeline>/<block>` (`runGraphOf`), its run starts, then its Input node hands on the
+// sub-pipeline's inputs and its blocks run as any other, their `@refs` read inside it. Its run
+// finishes with the output of the Output node it reaches, with that output's fields read from
+// its blocks; an output inside it without a wire finishes it with Failed instead.
+
+/** What separates a sub-pipeline block's id from the id of a block of its map. */
+export const SUB_NODE_SEPARATOR = '/';
+
+/** The sub-pipeline block a block of a sub-pipeline belongs to; null for a map's own block. */
+export const parentNodeIdOf = (nodeId: string): string | null => {
+    const at = nodeId.indexOf(SUB_NODE_SEPARATOR);
+    return at === -1 ? null : nodeId.slice(0, at);
+};
+
+/**
+ * The map a ticket runs: the pipeline's blocks and wires, and for each sub-pipeline on it the
+ * blocks and wires of its map, their ids as `<sub-pipeline>/<id>`.
+ */
+export function runGraphOf(graph: PipelineGraph, catalog: PipelineCatalog): PipelineGraph {
+    const nodes: PipelineNode[] = [...graph.nodes];
+    const edges: PipelineEdge[] = [...graph.edges];
+    for (const node of graph.nodes) {
+        if (node.kind !== PipelineNodeKind.enum.block) continue;
+        const sub = catalog.blocks.get(node.blockId)?.graph;
+        if (sub === undefined) continue;
+        const inner = (id: string) => `${node.id}${SUB_NODE_SEPARATOR}${id}`;
+        nodes.push(...sub.nodes.map((child) => ({ ...child, id: inner(child.id) })));
+        edges.push(
+            ...sub.edges.map((edge) => ({
+                ...edge,
+                id: inner(edge.id),
+                source: inner(edge.source),
+                target: inner(edge.target),
+            })),
+        );
+    }
+    return { nodes, edges };
+}
 
 /** What the engine needs besides the map and the state. */
 export interface EngineContext {
@@ -246,11 +289,14 @@ class Engine {
     private readonly loopIds: ReadonlySet<string>;
     private steps = 0;
 
+    private readonly graph: PipelineGraph;
+
     constructor(
-        private readonly graph: PipelineGraph,
+        graph: PipelineGraph,
         state: TicketRunState,
         private readonly context: EngineContext,
     ) {
+        this.graph = runGraphOf(graph, context.catalog);
         this.state = {
             status: state.status,
             waitingOn: state.waitingOn,
@@ -259,8 +305,8 @@ class Engine {
             loops: { ...state.loops },
             runs: state.runs.map((run) => ({ ...run })),
         };
-        this.nodes = new Map(graph.nodes.map((node) => [node.id, node]));
-        this.loopIds = loopEdgeIds(graph);
+        this.nodes = new Map(this.graph.nodes.map((node) => [node.id, node]));
+        this.loopIds = loopEdgeIds(this.graph);
     }
 
     apply(event: EngineEvent): EngineResult {
@@ -398,6 +444,12 @@ class Engine {
                 ) {
                     current.status = NodeRunStatus.enum.stopped;
                     current.finishedAt = this.context.now;
+                }
+                const parentId = parentNodeIdOf(this.state.currentNodeId ?? '');
+                const parent = parentId === null ? undefined : this.lastRunOf(parentId);
+                if (parent !== undefined && isRunActive(parent.status)) {
+                    parent.status = NodeRunStatus.enum.stopped;
+                    parent.finishedAt = this.context.now;
                 }
                 this.stop(reasonOf(TicketReasonCode.enum.stoppedByPerson, { by: event.by }));
                 return true;
@@ -586,6 +638,17 @@ class Engine {
         );
         const target = edge === undefined ? undefined : this.nodes.get(edge.target);
         if (edge === undefined || target === undefined) {
+            const parentId = parentNodeIdOf(node.id);
+            if (parentId !== null) {
+                const error = this.lastRunOf(node.id)?.error;
+                this.failSub(
+                    parentId,
+                    output === FAILED_OUTPUT_KEY && error
+                        ? `${runTitleOf(node)} failed: ${error}`
+                        : `${runTitleOf(node)} finished with "${output}", which goes nowhere in the sub-pipeline.`,
+                );
+                return;
+            }
             this.stop(
                 reasonOf(TicketReasonCode.enum.unwiredOutput, {
                     nodeId: node.id,
@@ -668,9 +731,9 @@ class Engine {
                     nodeId: node.id,
                     attempt: run.attempt,
                     inputs: Object.fromEntries(
-                        node.inputs.map((ref) => [ref, this.valueOfRef(ref) ?? null]),
+                        node.inputs.map((ref) => [ref, this.valueOfRef(ref, node.id) ?? null]),
                     ),
-                    task: this.fill(node.instructions),
+                    task: this.fill(node.instructions, node.id),
                     lastRunNotes: node.lastRunNotes || back ? this.lastNotesOf(node, run) : null,
                     resumeSessionId:
                         back && via.returnMode === 'resume' ? (last?.sessionId ?? null) : null,
@@ -678,6 +741,11 @@ class Engine {
                 return;
             }
             case PipelineNodeKind.enum.block: {
+                const sub = this.context.catalog.blocks.get(node.blockId)?.graph;
+                if (sub !== undefined && parentNodeIdOf(node.id) === null) {
+                    this.enterSub(node, sub);
+                    return;
+                }
                 const run = this.newRun(node, NodeRunStatus.enum.queued);
                 this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
                 this.effects.push({
@@ -686,7 +754,7 @@ class Engine {
                     nodeId: node.id,
                     attempt: run.attempt,
                     inputs: Object.fromEntries(
-                        node.inputs.map(({ name, value }) => [name, this.fill(value)]),
+                        node.inputs.map(({ name, value }) => [name, this.fill(value, node.id)]),
                     ),
                     task: null,
                     lastRunNotes: null,
@@ -705,7 +773,7 @@ class Engine {
                     runId: run.id,
                     nodeId: node.id,
                     source: 'person',
-                    question: this.fill(node.question),
+                    question: this.fill(node.question, node.id),
                     suggestions: [],
                     reason: null,
                 });
@@ -715,8 +783,9 @@ class Engine {
                 const run = this.newRun(node, NodeRunStatus.enum.running);
                 let answer: boolean;
                 try {
+                    const scope = parentNodeIdOf(node.id);
                     answer = evaluateCondition(node.expression, (title, field) =>
-                        this.valueOf(title, field),
+                        this.valueOf(title, field, scope),
                     );
                 } catch (error) {
                     const message =
@@ -739,7 +808,89 @@ class Engine {
                 this.follow(node, output, false);
                 return;
             }
+            case PipelineNodeKind.enum.input: {
+                // Entered by its sub-pipeline only (`enterSub`).
+                return;
+            }
+            case PipelineNodeKind.enum.output:
+                this.leaveSub(node);
+                return;
         }
+    }
+
+    /**
+     * Arrives at a sub-pipeline: its run starts and its Input node hands on its inputs, read
+     * from the blocks before it; then its blocks run, inline.
+     */
+    private enterSub(node: LibraryBlockNode, sub: PipelineGraph): void {
+        const run = this.newRun(node, NodeRunStatus.enum.running);
+        this.setStatus(TicketStatus.enum.running, null);
+        const input = sub.nodes.find(({ kind }) => kind === PipelineNodeKind.enum.input);
+        const inner =
+            input === undefined
+                ? undefined
+                : this.nodes.get(`${node.id}${SUB_NODE_SEPARATOR}${input.id}`);
+        if (inner === undefined) {
+            this.failSub(node.id, 'The sub-pipeline has no Input node.');
+            return;
+        }
+        const inputs = Object.fromEntries(
+            node.inputs.map(({ name, value }) => [name, this.resolve(value, node.id) ?? null]),
+        );
+        const inputRun = this.newRun(inner, NodeRunStatus.enum.running);
+        this.finishRun(inputRun, INPUT_OUTPUT_KEY, inputs);
+        run.data = null;
+        this.follow(inner, INPUT_OUTPUT_KEY, false);
+    }
+
+    /**
+     * Arrives at an Output node: the sub-pipeline's run finishes with that output, its fields
+     * read from the sub-pipeline's blocks, and the ticket goes on from the sub-pipeline.
+     */
+    private leaveSub(node: OutputNode): void {
+        const run = this.newRun(node, NodeRunStatus.enum.passed);
+        run.output = node.output;
+        run.finishedAt = this.context.now;
+        const parentId = parentNodeIdOf(node.id);
+        const parent = parentId === null ? undefined : this.nodes.get(parentId);
+        const parentRun = parentId === null ? undefined : this.lastRunOf(parentId);
+        if (parentId === null || parent === undefined || parentRun === undefined) return;
+        const block =
+            parent.kind === PipelineNodeKind.enum.block
+                ? this.context.catalog.blocks.get(parent.blockId)
+                : undefined;
+        const output = block?.outputs.find(({ key }) => key === node.output);
+        if (output === undefined) {
+            this.failSub(parentId, `The sub-pipeline has no output "${node.output}".`);
+            return;
+        }
+        const data: OutputData = {};
+        for (const field of output.fields) {
+            const value = this.resolve(field.source ?? '', node.id);
+            if (value !== undefined && value !== null && value !== '') data[field.name] = value;
+        }
+        const missing = output.fields.filter(({ name }) => data[name] === undefined);
+        if (missing.length > 0) {
+            this.failSub(
+                parentId,
+                `The sub-pipeline finished with "${output.label}" without ${missing.map(({ name }) => name).join(', ')}.`,
+            );
+            return;
+        }
+        this.state.currentNodeId = parentId;
+        this.finishRun(parentRun, output.key, data);
+        this.follow(parent, output.key, false);
+    }
+
+    /** The sub-pipeline's run finishes with Failed, and the ticket goes on from there. */
+    private failSub(parentId: string, error: string): void {
+        const parent = this.nodes.get(parentId);
+        const parentRun = this.lastRunOf(parentId);
+        if (parent === undefined || parentRun === undefined) return;
+        this.state.currentNodeId = parentId;
+        this.finishRun(parentRun, FAILED_OUTPUT_KEY, { error });
+        parentRun.error = error;
+        this.follow(parent, FAILED_OUTPUT_KEY, false);
     }
 
     /** The block's latest run on the ticket, if any. */
@@ -755,8 +906,15 @@ class Engine {
         return earlier[earlier.length - 1]?.notes ?? null;
     }
 
-    /** The value `@<title>.<field>` names: the field of the block's latest output that has it. */
-    private valueOf(title: string, field: string): ExpressionValue | undefined {
+    /**
+     * The value `@<title>.<field>` names: the field of the block's latest output that has it,
+     * among the blocks of `scope` (a sub-pipeline's id, or null for the map's own blocks).
+     */
+    private valueOf(
+        title: string,
+        field: string,
+        scope: string | null,
+    ): ExpressionValue | undefined {
         const wanted = title.trim().toLowerCase();
         if (wanted === START_REF_TITLE.toLowerCase()) {
             if (field === 'title') return this.context.ticket.title;
@@ -765,6 +923,7 @@ class Engine {
         for (let index = this.state.runs.length - 1; index >= 0; index -= 1) {
             const run = this.state.runs[index];
             if (run === undefined || run.data === null) continue;
+            if (parentNodeIdOf(run.nodeId) !== scope) continue;
             if (run.title.trim().toLowerCase() !== wanted) continue;
             const value = run.data[field];
             if (value !== undefined) return value as ExpressionValue;
@@ -772,17 +931,35 @@ class Engine {
         return undefined;
     }
 
-    private valueOfRef(ref: string): ExpressionValue | undefined {
+    /** The value a reference names, read for the block `nodeId`. */
+    private valueOfRef(ref: string, nodeId: string): ExpressionValue | undefined {
         const [match] = refsIn(ref);
-        return match === undefined ? undefined : this.valueOf(match.title, match.field);
+        return match === undefined
+            ? undefined
+            : this.valueOf(match.title, match.field, parentNodeIdOf(nodeId));
     }
 
-    /** A text with every reference replaced by its value (empty when it has none yet). */
-    private fill(text: string): string {
+    /**
+     * A text with every reference replaced by its value (empty when it has none yet), read for
+     * the block `nodeId`.
+     */
+    private fill(text: string, nodeId: string): string {
+        const scope = parentNodeIdOf(nodeId);
         let filled = text;
         for (const { ref, title, field } of refsIn(text)) {
-            filled = filled.split(ref).join(textOf(this.valueOf(title, field)));
+            filled = filled.split(ref).join(textOf(this.valueOf(title, field, scope)));
         }
         return filled;
+    }
+
+    /**
+     * A value for the block `nodeId`: a text that is one reference keeps the value's type (a
+     * list stays a list); any other text has its references filled in.
+     */
+    private resolve(text: string, nodeId: string): ExpressionValue | undefined {
+        const trimmed = text.trim();
+        const [only] = refsIn(trimmed);
+        if (only !== undefined && only.ref === trimmed) return this.valueOfRef(trimmed, nodeId);
+        return this.fill(text, nodeId);
     }
 }

@@ -8,7 +8,8 @@ import { z } from 'zod';
  * have; `BlockNotFound` (404) like the others; `UnknownBlock` (422) for an agent that lists a
  * block the workspace does not have as a tool; `BlockKindChanged` (422) for a save of a block
  * as the other kind; `InvalidAgentRule` (422) for an agent's rule or check that does not fit its
- * block; `VersionNotFound` (404) for a version an item never had. A Member who asks to change any of them is refused with
+ * block; `VersionNotFound` (404) for a version an item never had; `InvalidSubPipeline` (422),
+ * with `problems`, for a sub-pipeline whose map breaks the rules. A Member who asks to change any of them is refused with
  * `NotAllowedForRole` (403).
  */
 export const LibraryErrorCode = z.enum([
@@ -21,5 +22,6 @@ export const LibraryErrorCode = z.enum([
     'BlockKindChanged',
     'InvalidAgentRule',
     'VersionNotFound',
+    'InvalidSubPipeline',
 ]);
 export type LibraryErrorCode = z.infer<typeof LibraryErrorCode>;

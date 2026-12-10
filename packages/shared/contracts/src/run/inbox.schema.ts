@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { PipelineNodeKind } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
-import { OutputData, TicketId, TicketNodeOutput, TicketReason } from './ticket.schema';
+import {
+    OutputData,
+    TicketId,
+    TicketKind,
+    TicketNodeOutput,
+    TicketReason,
+    TicketSummary,
+} from './ticket.schema';
 
 // Inbox contracts shared by the web app and the API. The Inbox holds what waits on a person in
 // the workspace: a question (from a person block, or an agent that asked) and a stuck ticket.
@@ -60,6 +67,8 @@ export const InboxItem = z.object({
     /** `WEB-12`. */
     ticketKey: z.string(),
     ticketTitle: z.string(),
+    /** A pipeline ticket's item, or a task's. */
+    ticketKind: TicketKind.default('pipeline'),
     nodeId: z.string(),
     nodeTitle: z.string(),
     nodeKind: PipelineNodeKind,
@@ -93,10 +102,12 @@ export type InboxListQuery = z.infer<typeof InboxListQuery>;
 
 /**
  * `GET /api/workspaces/:workspaceId/inbox`: the open items, newest first, and how many of each
- * type are open (whatever `type` asked for).
+ * type are open (whatever `type` asked for); and the workspace's tasks that are not over, or
+ * finished in the last day, newest first.
  */
 export const InboxList = z.object({
     items: z.array(InboxItem),
+    tasks: z.array(TicketSummary).default([]),
     counts: z.object({
         all: z.number().int().min(0),
         question: z.number().int().min(0),

@@ -10,10 +10,10 @@ import {
     useDocumentTitle,
     usePageBreadcrumb,
 } from '@landed/web-shell';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
-import { blockQueries } from '../../../entities/block';
+import { blockQueries, type SubPipelineEditorSlotProps } from '../../../entities/block';
 import { DeleteBlockButton } from '../../../features/delete-block';
 import { BlockEditor } from '../../../features/edit-block';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
@@ -26,6 +26,8 @@ export interface BlockEditorPageProps {
     readonly blockId: string;
     /** The pipelines that use it; the app passes the pipeline package's "Used in". */
     readonly usedInPipelines?: ReactNode;
+    /** A sub-pipeline's editor: its map. The app passes the pipeline package's. */
+    readonly subPipelineEditor?: (props: SubPipelineEditorSlotProps) => ReactNode;
 }
 
 /**
@@ -33,7 +35,12 @@ export interface BlockEditorPageProps {
  * for an Owner or an Admin. While it loads, a skeleton; a block the workspace does not have
  * says so with a way back. Titled "<name> – Blocks – Landed".
  */
-export function BlockEditorPage({ workspaceId, blockId, usedInPipelines }: BlockEditorPageProps) {
+export function BlockEditorPage({
+    workspaceId,
+    blockId,
+    usedInPipelines,
+    subPipelineEditor,
+}: BlockEditorPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -58,7 +65,29 @@ export function BlockEditorPage({ workspaceId, blockId, usedInPipelines }: Block
     );
     const back = () => void navigate({ to: WorkspacePath.Blocks });
 
+    const reload = () => {
+        void block.refetch().then(() => setLoadCount((count) => count + 1));
+    };
     if (block.data && agents.data) {
+        const headerActions = canEdit && (
+            <DeleteBlockButton workspaceId={workspaceId} block={block.data} onDeleted={back} />
+        );
+        if (block.data.kind === 'subpipeline') {
+            return (
+                <Fragment key={`${block.data.id}:${loadCount}`}>
+                    {subPipelineEditor?.({
+                        workspaceId,
+                        block: block.data,
+                        agents: agents.data.agents,
+                        canEdit,
+                        usedInPipelines,
+                        headerActions,
+                        onCancel: back,
+                        onReload: reload,
+                    })}
+                </Fragment>
+            );
+        }
         return (
             <BlockEditor
                 key={`${block.data.id}:${loadCount}`}
@@ -68,18 +97,8 @@ export function BlockEditorPage({ workspaceId, blockId, usedInPipelines }: Block
                 agents={agents.data.agents}
                 canEdit={canEdit}
                 onCancel={back}
-                onReload={() => {
-                    void block.refetch().then(() => setLoadCount((count) => count + 1));
-                }}
-                headerActions={
-                    canEdit && (
-                        <DeleteBlockButton
-                            workspaceId={workspaceId}
-                            block={block.data}
-                            onDeleted={back}
-                        />
-                    )
-                }
+                onReload={reload}
+                headerActions={headerActions}
             />
         );
     }

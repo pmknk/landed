@@ -26,6 +26,40 @@ import { detailOf } from './ticket-view';
 export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): TicketLibrary {
     const agentIds = new Set<string>();
     const blockIds = new Set<string>();
+    const graphs: PipelineGraph[] = [graph];
+    const walked = new Set<string>();
+    const walkSubPipelines = () => {
+        for (const block of library.blocks) {
+            if (block.kind !== 'subpipeline' || !blockIds.has(block.id) || walked.has(block.id)) {
+                continue;
+            }
+            walked.add(block.id);
+            graphs.push(block.graph);
+        }
+    };
+    for (let index = 0; index < graphs.length; index += 1) {
+        const current = graphs[index];
+        if (current !== undefined) collectFrom(current, agentIds, blockIds);
+        for (const agent of library.agents.filter(({ id }) => agentIds.has(id))) {
+            agent.tools.forEach((id) => blockIds.add(id));
+            agent.rules.forEach(({ blockId }) => blockIds.add(blockId));
+            agent.checks.forEach((check) => {
+                if (check.kind === 'script') blockIds.add(check.blockId);
+            });
+        }
+        walkSubPipelines();
+    }
+    const agents = library.agents.filter(({ id }) => agentIds.has(id));
+    const skillIds = new Set(agents.flatMap(({ skillIds }) => skillIds));
+    return {
+        agents,
+        skills: library.skills.filter(({ id }) => skillIds.has(id)),
+        blocks: library.blocks.filter(({ id }) => blockIds.has(id)),
+    };
+}
+
+/** Notes the agents and blocks the blocks of one map use. */
+function collectFrom(graph: PipelineGraph, agentIds: Set<string>, blockIds: Set<string>): void {
     for (const node of graph.nodes) {
         if (node.kind === PipelineNodeKind.enum.agent) {
             if (node.agentId !== null) agentIds.add(node.agentId);
@@ -37,20 +71,6 @@ export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): Tic
         }
         if (node.kind === PipelineNodeKind.enum.block) blockIds.add(node.blockId);
     }
-    const agents = library.agents.filter(({ id }) => agentIds.has(id));
-    const skillIds = new Set(agents.flatMap(({ skillIds }) => skillIds));
-    for (const agent of agents) {
-        agent.tools.forEach((id) => blockIds.add(id));
-        agent.rules.forEach(({ blockId }) => blockIds.add(blockId));
-        agent.checks.forEach((check) => {
-            if (check.kind === 'script') blockIds.add(check.blockId);
-        });
-    }
-    return {
-        agents,
-        skills: library.skills.filter(({ id }) => skillIds.has(id)),
-        blocks: library.blocks.filter(({ id }) => blockIds.has(id)),
-    };
 }
 
 /**
@@ -99,6 +119,8 @@ export class CreateTicket {
 
         return this.deps.transaction.runLocked(`project:${project.id}`, async (scope) => {
             const ticket = Ticket.create({
+                kind: 'pipeline',
+                parent: null,
                 id: this.deps.ids.next(),
                 workspaceId: input.workspaceId,
                 projectId: project.id,

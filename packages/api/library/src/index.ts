@@ -24,6 +24,7 @@ export {
     BlockNotFound,
     ConcurrencyError,
     InvalidAgentRule,
+    InvalidSubPipeline,
     NotAllowedToEditLibrary,
     SkillFolderTaken,
     SkillNotFound,

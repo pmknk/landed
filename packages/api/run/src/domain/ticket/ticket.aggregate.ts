@@ -1,6 +1,7 @@
 import {
     advanceTicket,
     catalogOfLibrary,
+    runGraphOf,
     initialRunState,
     isTicketFinished,
     ticketBranchOf,
@@ -14,8 +15,28 @@ import {
     type TicketRunState,
 } from '@landed/contracts';
 
+/**
+ * What a ticket is: a run through its project's pipeline, an ad-hoc `task` from the Inbox, or
+ * a `child` run of a sub-pipeline an agent called as a tool (never listed).
+ */
+export type TicketKindOf = 'pipeline' | 'task' | 'child';
+
+/** A child run's parent: the agent job that called the sub-pipeline, and its ticket. */
+export interface TicketParent {
+    readonly jobId: string;
+    readonly ticketId: string;
+    /** The parent ticket's key and branch: the child's jobs run in its folder. */
+    readonly key: string;
+    readonly branch: string;
+    /** The sub-pipeline's block id. */
+    readonly blockId: string;
+}
+
 /** Everything a ticket holds, as it is stored. */
 export interface TicketState {
+    readonly kind: TicketKindOf;
+    /** Child runs: the job that called them; null otherwise. */
+    readonly parent: TicketParent | null;
     readonly id: string;
     readonly workspaceId: string;
     readonly projectId: string;
@@ -75,6 +96,12 @@ export class Ticket {
     get id(): string {
         return this.props.id;
     }
+    get kind(): TicketKindOf {
+        return this.props.kind;
+    }
+    get parent(): TicketParent | null {
+        return this.props.parent;
+    }
     get workspaceId(): string {
         return this.props.workspaceId;
     }
@@ -133,14 +160,16 @@ export class Ticket {
         return this.props.finishedAt === null ? null : new Date(this.props.finishedAt.getTime());
     }
 
-    /** `WEB-12`. */
+    /** `WEB-12`; a child run has its parent's. */
     get key(): string {
-        return ticketKeyOf(this.props.projectKey, this.props.number);
+        return this.props.parent?.key ?? ticketKeyOf(this.props.projectKey, this.props.number);
     }
 
-    /** `landed/WEB-12`. */
+    /** `landed/WEB-12`; a child run works on its parent's branch. */
     get branch(): string {
-        return ticketBranchOf(this.props.projectKey, this.props.number);
+        return (
+            this.props.parent?.branch ?? ticketBranchOf(this.props.projectKey, this.props.number)
+        );
     }
 
     get finished(): boolean {
@@ -149,6 +178,11 @@ export class Ticket {
 
     get catalog(): PipelineCatalog {
         return catalogOfLibrary(this.props.library);
+    }
+
+    /** The map it runs: its pipeline, with the maps of the sub-pipelines on it. */
+    get runGraph(): PipelineGraph {
+        return runGraphOf(this.props.graph, this.catalog);
     }
 
     /** The run with this id. */

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BlockName } from './block.schema';
+import { BlockName } from './block-base';
 
 // Agent contracts shared by the web app and the API. An agent is a role a pipeline step runs:
 // its own instructions, model, access and skills. It runs later on a worker with `claude -p`;

@@ -5,6 +5,7 @@ import {
     PipelineNodeKind,
     QuestionSource,
     QuestionSuggestion,
+    TicketKind,
     TicketNodeOutput,
     TicketReason,
 } from '@landed/contracts';
@@ -21,6 +22,7 @@ const StoredContent = z.object({
     ticketNumber: z.number().int(),
     ticketKey: z.string(),
     ticketTitle: z.string(),
+    ticketKind: TicketKind.default('pipeline'),
     nodeId: z.string(),
     nodeTitle: z.string(),
     nodeKind: PipelineNodeKind,

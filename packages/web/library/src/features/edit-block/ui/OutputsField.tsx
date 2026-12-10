@@ -27,6 +27,9 @@ const DOTS = ['bg-ok', 'bg-primary', 'bg-warn', 'bg-muted'] as const;
 export function OutputsField({ kind, outputs, onChange, readOnly, errors }: OutputsFieldProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const http = kind === 'http';
+    const mcp = kind === 'mcp';
+    /** HTTP and MCP blocks read fields by JSONPath; scripts by a key of their JSON. */
+    const jsonPath = http || mcp;
 
     function change(index: number, output: OutputDraft): void {
         onChange(outputs.map((one, at) => (at === index ? output : one)));
@@ -73,25 +76,31 @@ export function OutputsField({ kind, outputs, onChange, readOnly, errors }: Outp
                                     })
                                 }
                             />
-                            <label className="flex items-center gap-2 text-small text-muted-foreground">
-                                {http ? t('block.whenStatus') : t('block.whenExit')}
-                                <Input
-                                    aria-invalid={
-                                        errors[`outputs.${index}.when`] ? true : undefined
-                                    }
-                                    value={output.when}
-                                    readOnly={readOnly}
-                                    autoComplete="off"
-                                    spellCheck={false}
-                                    placeholder={http ? '2xx' : '0'}
-                                    className="w-20 font-mono"
-                                    onChange={(event) =>
-                                        change(index, { ...output, when: event.target.value })
-                                    }
-                                />
-                            </label>
+                            {mcp ? (
+                                <span className="text-small text-muted-foreground">
+                                    {t('mcp.whenOk')}
+                                </span>
+                            ) : (
+                                <label className="flex items-center gap-2 text-small text-muted-foreground">
+                                    {http ? t('block.whenStatus') : t('block.whenExit')}
+                                    <Input
+                                        aria-invalid={
+                                            errors[`outputs.${index}.when`] ? true : undefined
+                                        }
+                                        value={output.when}
+                                        readOnly={readOnly}
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        placeholder={http ? '2xx' : '0'}
+                                        className="w-20 font-mono"
+                                        onChange={(event) =>
+                                            change(index, { ...output, when: event.target.value })
+                                        }
+                                    />
+                                </label>
+                            )}
                             <span className="flex-1" />
-                            {!readOnly && (
+                            {!readOnly && !mcp && (
                                 <RemoveButton
                                     label={t('remove', { name: output.label })}
                                     onClick={() =>
@@ -151,7 +160,7 @@ export function OutputsField({ kind, outputs, onChange, readOnly, errors }: Outp
                                                     </span>
                                                     <Input
                                                         aria-label={t(
-                                                            http
+                                                            jsonPath
                                                                 ? 'block.fieldPathOf'
                                                                 : 'block.fieldKeyOf',
                                                             { name: field.name },
@@ -160,7 +169,7 @@ export function OutputsField({ kind, outputs, onChange, readOnly, errors }: Outp
                                                         readOnly={readOnly}
                                                         autoComplete="off"
                                                         spellCheck={false}
-                                                        placeholder={http ? '$.id' : 'id'}
+                                                        placeholder={jsonPath ? '$.id' : 'id'}
                                                         className="font-mono"
                                                         onChange={(event) =>
                                                             change(index, {
@@ -211,7 +220,7 @@ export function OutputsField({ kind, outputs, onChange, readOnly, errors }: Outp
                                                     ...output.fields,
                                                     {
                                                         name: `field_${output.fields.length + 1}`,
-                                                        source: http ? '$.' : '',
+                                                        source: jsonPath ? '$.' : '',
                                                     },
                                                 ],
                                             })
@@ -232,7 +241,11 @@ export function OutputsField({ kind, outputs, onChange, readOnly, errors }: Outp
                     <span aria-hidden="true" className="size-2 flex-none rounded-full bg-err" />
                     <span className="font-semibold">{t('block.failed')}</span>
                     <span className="text-small text-muted-foreground">
-                        {http ? t('block.failedHttp') : t('block.failedScript')}
+                        {http
+                            ? t('block.failedHttp')
+                            : mcp
+                              ? t('mcp.failed')
+                              : t('block.failedScript')}
                     </span>
                     <span className="flex-1" />
                     <span className="text-small text-muted-foreground">{t('block.builtIn')}</span>
@@ -243,7 +256,9 @@ export function OutputsField({ kind, outputs, onChange, readOnly, errors }: Outp
                               ['status', t('block.failedStatus')],
                               ['error', t('block.failedError')],
                           ]
-                        : [['log', t('block.failedLog')]]
+                        : mcp
+                          ? [['error', t('mcp.failedError')]]
+                          : [['log', t('block.failedLog')]]
                     ).map(([name, source]) => (
                         <div key={name} className="flex items-center gap-2.5">
                             <dt className="w-40 rounded-ctl bg-surface px-3 py-1.5 font-mono text-mono-sm">
@@ -257,7 +272,7 @@ export function OutputsField({ kind, outputs, onChange, readOnly, errors }: Outp
                     ))}
                 </dl>
             </section>
-            {!readOnly && <AddButton label={t('block.addOutput')} onClick={add} />}
+            {!readOnly && !mcp && <AddButton label={t('block.addOutput')} onClick={add} />}
         </div>
     );
 }
