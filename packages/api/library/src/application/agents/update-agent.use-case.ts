@@ -1,18 +1,12 @@
 import type { Clock } from '@landed/kernel';
 import type { Agent as AgentView, UpdateAgentInput } from '@landed/contracts';
-import {
-    AgentNotFound,
-    ConcurrencyError,
-    UnknownBlock,
-    UnknownSkill,
-} from '../../domain/library.errors';
+import { AgentNotFound, ConcurrencyError } from '../../domain/library.errors';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
-import { assertBlocksExist } from '../blocks/block-lookup';
-import { agentOf, assertSkillsExist } from './agent-lookup';
+import { agentOf, assertAgentFits } from './agent-lookup';
 import { viewOf } from './agent-view';
 
 /**
@@ -42,18 +36,7 @@ export class UpdateAgent {
         const agent = await agentOf(this.deps.agents, input);
         const { version, ...settings } = input.agent;
         if (agent.version !== version) throw new ConcurrencyError();
-        await assertSkillsExist(
-            this.deps.skills,
-            input.workspaceId,
-            settings.skillIds,
-            () => new UnknownSkill(),
-        );
-        await assertBlocksExist(
-            this.deps.blocks,
-            input.workspaceId,
-            settings.tools,
-            () => new UnknownBlock(),
-        );
+        await assertAgentFits(this.deps, input.workspaceId, settings);
         agent.update(settings, this.deps.clock);
         await this.deps.agents.save(agent, version);
         return viewOf(agent);

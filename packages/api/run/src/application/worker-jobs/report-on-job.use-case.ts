@@ -61,7 +61,10 @@ export class HeartbeatJob {
     }
 }
 
-/** Log lines and a status line; a job that is over is refused with `JobOver`. */
+/**
+ * Log lines, a status line and what happened inside an agent's run (milestones, checks), which
+ * is kept on the block's run; a job that is over is refused with `JobOver`.
+ */
 export class ReportJobProgress {
     constructor(private readonly deps: Deps) {}
 
@@ -71,9 +74,17 @@ export class ReportJobProgress {
         progress: JobProgressInput;
     }): Promise<void> {
         const progress = JobProgressInput.parse(input.progress);
-        return onJob(this.deps, input.worker, input.jobId, async (scope, job) => {
+        return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
             job.report(progress.lines, progress.statusLine, this.deps.clock.now());
             await scope.jobs.save(job);
+            if (ticket !== null && progress.events.length > 0) {
+                await advance(
+                    scope,
+                    ticket,
+                    { type: 'jobEvents', runId: job.runId, events: progress.events },
+                    this.deps,
+                );
+            }
         });
     }
 }
@@ -193,6 +204,8 @@ export class FailJob {
                         error: failure.error,
                         costUsd: failure.costUsd,
                         turns: failure.turns,
+                        sessionId: failure.sessionId,
+                        invalidOutput: failure.invalidOutput,
                     },
                     this.deps,
                 );

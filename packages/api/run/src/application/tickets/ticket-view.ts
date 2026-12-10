@@ -3,6 +3,7 @@ import {
     nodeOutputs,
     nodeTitle,
     PipelineNodeKind,
+    type PipelineNode,
     type TicketDetail,
     type TicketSummary,
 } from '@landed/contracts';
@@ -45,6 +46,11 @@ export function detailOf(
     const catalog = ticket.catalog;
     const jobsById = new Map(jobs.map((job) => [job.id, job]));
     const blocks = new Map(ticket.library.blocks.map((block) => [block.id, block]));
+    const agents = new Map(ticket.library.agents.map((agent) => [agent.id, agent]));
+    const agentOf = (node: PipelineNode) =>
+        node.kind === PipelineNodeKind.enum.agent && node.agentId !== null
+            ? agents.get(node.agentId)
+            : undefined;
     const titles = new Map(
         ticket.graph.nodes.map((node) => [node.id, nodeTitle(node) ?? 'Done'] as const),
     );
@@ -70,6 +76,8 @@ export function detailOf(
                 fields: [...fields],
                 tone,
             })),
+            agentName: agentOf(node)?.name ?? null,
+            agentVersion: agentOf(node)?.version ?? null,
         })),
         graph: ticket.graph,
         currentNodeId: run.currentNodeId,

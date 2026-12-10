@@ -1,4 +1,5 @@
 import {
+    RunEvent,
     MAX_JOB_LOG_LINE_LENGTH,
     MAX_JOB_LOG_LINES_PER_REPORT,
     MAX_JOB_STATUS_LINE_LENGTH,
@@ -8,6 +9,8 @@ import { WorkerApiError, WorkerApiFailure, type WorkerApiClient } from '../worke
 
 /** How often buffered log lines are sent, in milliseconds. */
 const FLUSH_EVERY_MS = 2_000;
+/** How many run events one report carries. */
+const MAX_EVENTS_PER_REPORT = 100;
 /** The most lines kept while Landed cannot be reached; the oldest go first. */
 const MAX_BUFFERED_LINES = 10_000;
 
@@ -17,6 +20,7 @@ const MAX_BUFFERED_LINES = 10_000;
  */
 export class JobReporter {
     private lines: string[] = [];
+    private events: RunEvent[] = [];
     private statusLine: string | null = null;
     private statusChanged = false;
     private sending: Promise<void> | null = null;
@@ -46,6 +50,12 @@ export class JobReporter {
         }
     }
 
+    /** Adds what happened inside the run (a milestone, a check), masked; sent with the lines. */
+    event(event: RunEvent): void {
+        const masked = RunEvent.safeParse(JSON.parse(this.mask.mask(JSON.stringify(event))));
+        if (masked.success) this.events.push(masked.data);
+    }
+
     /** Sets the status line the ticket page shows. */
     status(text: string): void {
         const line = this.mask.mask(text).replace(/\s+/g, ' ').trim();
@@ -72,18 +82,25 @@ export class JobReporter {
         if (this.timer !== null) clearInterval(this.timer);
         this.timer = null;
         await this.flush();
-        if (this.lines.length > 0 || this.statusChanged) await this.flush();
+        if (this.lines.length > 0 || this.events.length > 0 || this.statusChanged) {
+            await this.flush();
+        }
     }
 
     private async send(): Promise<void> {
-        while (!this.over && (this.lines.length > 0 || this.statusChanged)) {
+        while (
+            !this.over &&
+            (this.lines.length > 0 || this.events.length > 0 || this.statusChanged)
+        ) {
             const batch = this.lines.slice(0, MAX_JOB_LOG_LINES_PER_REPORT);
+            const events = this.events.slice(0, MAX_EVENTS_PER_REPORT);
             const statusChanged = this.statusChanged;
             try {
                 await this.api.jobProgress(
                     this.jobId,
                     {
                         lines: batch,
+                        events,
                         ...(statusChanged ? { statusLine: this.statusLine } : {}),
                     },
                     AbortSignal.timeout(30_000),
@@ -92,10 +109,12 @@ export class JobReporter {
                 if (error instanceof WorkerApiError && error.failure === WorkerApiFailure.JobOver) {
                     this.over = true;
                     this.lines = [];
+                    this.events = [];
                 }
                 return;
             }
             this.lines.splice(0, batch.length);
+            this.events.splice(0, events.length);
             if (statusChanged) this.statusChanged = false;
         }
     }

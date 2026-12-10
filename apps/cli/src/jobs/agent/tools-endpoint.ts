@@ -6,6 +6,7 @@ import {
     MAX_QUESTION_SUGGESTIONS,
     QuestionSuggestion,
     TOOLS_SERVER,
+    type JobMilestone,
     type JobTool,
 } from '@landed/contracts';
 import { z } from 'zod';
@@ -13,7 +14,8 @@ import type { BlockResult } from '../block-result';
 
 // The worker's side of an agent's tools. `landed mcp-tools`, which `claude` starts as its MCP
 // server, is a thin proxy: it lists and calls tools here, on 127.0.0.1 with a key of this job.
-// The worker keeps the token and the secrets; a call runs the block here (or asks a person)
+// The worker keeps the token and the secrets; a call runs the block here (or asks a person,
+// or notes a milestone and runs its rules)
 // and its answer is fetched by long polling, so a wait of hours is fine.
 
 /** What `GET /tools` lists, as MCP tools. */
@@ -65,10 +67,44 @@ export interface ToolHandlers {
     readonly runBlock: (tool: JobTool, args: Record<string, unknown>) => Promise<BlockResult>;
     /** Asks a person and resolves with the answer. */
     readonly askPerson: (input: AskPersonInput) => Promise<string>;
+    /** Notes a milestone the agent reported, runs its rules and answers with their result. */
+    readonly milestone: (
+        milestone: JobMilestone,
+        data: Readonly<Record<string, string>>,
+    ) => Promise<ToolAnswer>;
 }
 
-/** The tools of a job, as MCP lists them: each block tool, then `ask_person`. */
-export function toolDescriptions(tools: readonly JobTool[]): ToolDescription[] {
+/** A milestone's tool, as MCP lists it: its fields are its parameters, all required. */
+function milestoneDescription({ toolName, milestone }: JobMilestone): ToolDescription {
+    return {
+        name: serverToolName(toolName),
+        description: [
+            `Report the milestone "${milestone.label}" when it happens, then go on with your task. It does not finish your work.`,
+            milestone.description,
+        ]
+            .filter(Boolean)
+            .join('\n\n'),
+        inputSchema: {
+            type: 'object',
+            properties: Object.fromEntries(
+                milestone.fields.map((field) => [
+                    field.name,
+                    { type: 'string', description: field.description || field.name },
+                ]),
+            ),
+            required: milestone.fields.map(({ name }) => name),
+            additionalProperties: false,
+        },
+    };
+}
+
+/**
+ * The tools of a job, as MCP lists them: each block tool, each milestone, then `ask_person`.
+ */
+export function toolDescriptions(
+    tools: readonly JobTool[],
+    milestones: readonly JobMilestone[] = [],
+): ToolDescription[] {
     const blocks = tools.map(({ toolName, block }) => ({
         name: serverToolName(toolName),
         description: [
@@ -93,6 +129,7 @@ export function toolDescriptions(tools: readonly JobTool[]): ToolDescription[] {
     }));
     return [
         ...blocks,
+        ...milestones.map(milestoneDescription),
         {
             name: serverToolName(ASK_PERSON_TOOL),
             description:
@@ -141,6 +178,7 @@ export class ToolsEndpoint {
 
     constructor(
         private readonly tools: readonly JobTool[],
+        private readonly milestones: readonly JobMilestone[],
         private readonly handlers: ToolHandlers,
     ) {}
 
@@ -197,7 +235,9 @@ export class ToolsEndpoint {
         if (!this.authorized(request)) return this.send(response, 401, { error: 'Unauthorized' });
         const url = new URL(request.url ?? '/', 'http://127.0.0.1');
         if (request.method === 'GET' && url.pathname === '/tools') {
-            return this.send(response, 200, { tools: toolDescriptions(this.tools) });
+            return this.send(response, 200, {
+                tools: toolDescriptions(this.tools, this.milestones),
+            });
         }
         if (request.method === 'POST' && url.pathname === '/calls') {
             const call = CallRequest.safeParse(await this.body(request).catch(() => null));
@@ -240,6 +280,22 @@ export class ToolsEndpoint {
                     return { text: 'ask_person needs a question.', isError: true };
                 }
                 return { text: await this.handlers.askPerson(input.data), isError: false };
+            }
+            const milestone = this.milestones.find(
+                ({ toolName }) => serverToolName(toolName) === name,
+            );
+            if (milestone !== undefined) {
+                const data: Record<string, string> = {};
+                for (const field of milestone.milestone.fields) {
+                    const value = args[field.name];
+                    data[field.name] =
+                        typeof value === 'string'
+                            ? value
+                            : value == null
+                              ? ''
+                              : JSON.stringify(value);
+                }
+                return await this.handlers.milestone(milestone, data);
             }
             const tool = this.tools.find(({ toolName }) => serverToolName(toolName) === name);
             if (tool === undefined) return { text: `There is no tool ${name}.`, isError: true };

@@ -1,8 +1,17 @@
-import type { AgentTemplate } from '../library/agent.schema';
+import {
+    AgentCheckKind,
+    milestoneRefsIn,
+    ruleIssues,
+    type AgentCheck,
+    type AgentRule,
+    type AgentTemplate,
+    type Milestone,
+} from '../library/agent.schema';
 import { FAILED_OUTPUT_KEY, type BlockKind } from '../library/block.schema';
 import {
     DEFAULT_PIPELINE_LOOPS,
     PipelineNodeKind,
+    type AgentNode,
     type PipelineEdge,
     type PipelineGraph,
     type PipelineNode,
@@ -37,11 +46,45 @@ export interface CatalogBlock {
     }[];
 }
 
-/** What the workspace's library holds, for the rules: its agents' ids and its blocks by id. */
+/** What the rules need to know of an agent: what it brings to every block that runs it. */
+export interface CatalogAgent {
+    readonly tools: readonly string[];
+    readonly milestones: readonly Milestone[];
+    readonly rules: readonly AgentRule[];
+    readonly checks: readonly AgentCheck[];
+}
+
+/**
+ * What the workspace's library holds, for the rules: its agents' ids, what each agent brings
+ * (when known) and its blocks by id.
+ */
 export interface PipelineCatalog {
     readonly agentIds: ReadonlySet<string>;
+    readonly agents?: ReadonlyMap<string, CatalogAgent>;
     readonly blocks: ReadonlyMap<string, CatalogBlock>;
 }
+
+/** What an agent block runs with: its agent's milestones, rules and checks, then its own. */
+export interface AgentNodeRules {
+    readonly milestones: readonly Milestone[];
+    readonly rules: readonly AgentRule[];
+    readonly checks: readonly AgentCheck[];
+    /** How many block tools it may call: its agent's and the block's extra ones, each once. */
+    readonly toolCount: number;
+}
+
+/** An agent block's milestones, rules and checks: its agent's first, then the block's own. */
+export function agentNodeRules(node: AgentNode, agent: CatalogAgent | undefined): AgentNodeRules {
+    return {
+        milestones: [...(agent?.milestones ?? []), ...node.milestones],
+        rules: [...(agent?.rules ?? []), ...node.rules],
+        checks: [...(agent?.checks ?? []), ...node.checks],
+        toolCount: new Set([...(agent?.tools ?? []), ...node.extraTools]).size,
+    };
+}
+
+/** A milestone's tool name for `claude`: `mcp__landed__milestone_<key>`. */
+export const milestoneToolName = (key: string): string => `mcp__landed__milestone_${key}`;
 
 /**
  * How an output is drawn: `output` for an agent's, a person's or a condition's, `passed` for a
@@ -343,6 +386,12 @@ export function pipelineProblems(
         }
     }
 
+    // Agent blocks: milestones, rules and checks that fit the agent, the blocks and the outputs.
+    for (const node of graph.nodes) {
+        if (node.kind !== PipelineNodeKind.enum.agent) continue;
+        problems.push(...agentNodeProblems(node, catalog));
+    }
+
     // A wire that goes back has a "max" of at least 1.
     const loops = loopEdgeIds(graph);
     for (const edge of graph.edges) {
@@ -357,6 +406,84 @@ export function pipelineProblems(
     }
     return problems;
 }
+
+/** What is wrong with an agent block's milestones, rules and checks. */
+function agentNodeProblems(node: AgentNode, catalog: PipelineCatalog): PipelineProblem[] {
+    const problems: PipelineProblem[] = [];
+    const agent = node.agentId === null ? undefined : catalog.agents?.get(node.agentId);
+    const all = agentNodeRules(node, agent);
+    const agentKeys = new Set((agent?.milestones ?? []).map(({ key }) => key));
+    node.milestones
+        .filter(({ key }) => agentKeys.has(key))
+        .forEach(({ key }) =>
+            problems.push({ code: 'duplicateMilestone', nodeId: node.id, ref: key }),
+        );
+    for (const issue of ruleIssues(node, all.milestones)) {
+        const code =
+            issue.reason === 'unknownMilestoneField'
+                ? 'unknownMilestoneField'
+                : issue.reason === 'unknownMilestone'
+                  ? 'unknownMilestone'
+                  : issue.reason === 'duplicateMilestone'
+                    ? 'duplicateMilestone'
+                    : null;
+        if (code !== null) problems.push({ code, nodeId: node.id, ref: issue.ref });
+    }
+    for (const rule of node.rules) {
+        const block = catalog.blocks.get(rule.blockId);
+        if (block === undefined) {
+            problems.push({ code: 'unknownBlock', nodeId: node.id });
+            continue;
+        }
+        rule.inputs
+            .filter(({ name }) => !block.inputs.some((input) => input.name === name))
+            .forEach(({ name }) =>
+                problems.push({ code: 'unknownRuleInput', nodeId: node.id, ref: name }),
+            );
+    }
+    // The block's own checks name its outputs; its agent's apply only to outputs it has.
+    const outputs = new Map(node.outputs.map((output) => [output.key, output]));
+    const checkProblems = (check: AgentCheck, own: boolean) => {
+        if (check.kind === AgentCheckKind.enum.script) {
+            const block = catalog.blocks.get(check.blockId);
+            if (block === undefined) problems.push({ code: 'unknownBlock', nodeId: node.id });
+            else if (block.kind !== 'script') {
+                problems.push({ code: 'checkNotScript', nodeId: node.id, ref: block.name });
+            }
+            return;
+        }
+        const output = outputs.get(check.output);
+        if (output === undefined) {
+            if (own)
+                problems.push({
+                    code: 'unknownCheckOutput',
+                    nodeId: node.id,
+                    output: check.output,
+                });
+            return;
+        }
+        if (check.kind === AgentCheckKind.enum.fields) {
+            check.fields
+                .filter((field) => !output.fields.some(({ name }) => name === field))
+                .forEach((field) =>
+                    problems.push({
+                        code: 'unknownCheckField',
+                        nodeId: node.id,
+                        output: output.key,
+                        ref: field,
+                    }),
+                );
+        }
+    };
+    (agent?.checks ?? []).forEach((check) => checkProblems(check, false));
+    node.checks.forEach((check) => checkProblems(check, true));
+    return problems;
+}
+
+/** The `@milestone.<field>` references of a rule's inputs, for the map's inspector. */
+export const ruleRefs = (rule: AgentRule): string[] => [
+    ...new Set(rule.inputs.flatMap(({ value }) => milestoneRefsIn(value))),
+];
 
 /** What the default pipeline needs of the workspace's agents. */
 export interface DefaultPipelineAgent {
@@ -391,6 +518,9 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 inputs: ['@Ticket.title', '@Ticket.description'],
                 lastRunNotes: false,
                 extraTools: [],
+                milestones: [],
+                rules: [],
+                checks: [],
                 outputs: [
                     {
                         key: 'ready',
@@ -410,6 +540,9 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 inputs: ['@Write spec.spec'],
                 lastRunNotes: true,
                 extraTools: [],
+                milestones: [],
+                rules: [],
+                checks: [],
                 outputs: [
                     {
                         key: 'done',
@@ -432,6 +565,9 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 inputs: ['@Write spec.spec', '@Write code.summary'],
                 lastRunNotes: false,
                 extraTools: [],
+                milestones: [],
+                rules: [],
+                checks: [],
                 outputs: [
                     {
                         key: 'needs_fixes',
@@ -457,5 +593,12 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
 }
 
 function edge(source: string, sourceOutput: string, target: string): PipelineEdge {
-    return { id: `${source}--${sourceOutput}`, source, sourceOutput, target, maxLoops: null };
+    return {
+        id: `${source}--${sourceOutput}`,
+        source,
+        sourceOutput,
+        target,
+        maxLoops: null,
+        returnMode: 'fresh',
+    };
 }

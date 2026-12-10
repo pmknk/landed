@@ -24,6 +24,8 @@ export interface BlockRunContext {
     readonly status: (line: string) => void;
     /** The worker's secrets, by name. */
     readonly secrets: Readonly<Record<string, string>>;
+    /** Scripts: told the exit code once the script exits. */
+    readonly onExitCode?: (code: number) => void;
 }
 
 /** An input's value as text: a string as it is, anything else as JSON. */

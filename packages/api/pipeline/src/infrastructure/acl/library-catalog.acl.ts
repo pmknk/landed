@@ -1,11 +1,12 @@
-import type { CatalogBlock, PipelineCatalog } from '@landed/contracts';
+import type { CatalogAgent, CatalogBlock, PipelineCatalog } from '@landed/contracts';
 import type { ListAgents, ListBlocks } from '@landed/library';
 import type { Library } from '../../domain/ports/library';
 
 /**
  * Pipeline's `Library` port on library's public `ListAgents` and `ListBlocks`: the
- * anti-corruption layer that copies only the agents' ids and what the pipeline rules read of a
- * block (its kind, inputs and outputs), never an agent's instructions or a block's request.
+ * anti-corruption layer that copies only what the pipeline rules read of an agent (its id,
+ * tools, milestones, rules and checks) and of a block (its kind, inputs and outputs), never an
+ * agent's instructions or a block's request.
  */
 export class LibraryCatalogAcl implements Library {
     constructor(
@@ -20,6 +21,17 @@ export class LibraryCatalogAcl implements Library {
         ]);
         return {
             agentIds: new Set(agents.map(({ id }) => id)),
+            agents: new Map(
+                agents.map((agent): [string, CatalogAgent] => [
+                    agent.id,
+                    {
+                        tools: agent.tools,
+                        milestones: agent.milestones,
+                        rules: agent.rules,
+                        checks: agent.checks,
+                    },
+                ]),
+            ),
             blocks: new Map(
                 blocks.map((block): [string, CatalogBlock] => [
                     block.id,

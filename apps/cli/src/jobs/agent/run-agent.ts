@@ -1,11 +1,17 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+    CHECK_ANSWER_INPUT,
     claudeCommandArgs,
+    FAILED_OUTPUT_KEY,
     jobOutputJsonSchema,
     MAX_JOB_NOTES_LENGTH,
+    milestoneRefsIn,
+    MILESTONE_REF_PREFIX,
     type AgentJobSpec,
-    type JobTool,
+    type Block,
+    type JobMilestone,
+    type JobRule,
     type OutputData,
     type WorkerJob,
 } from '@landed/contracts';
@@ -16,13 +22,14 @@ import type { JobContext, JobOutcome } from '../job-context';
 import { runScriptBlock } from '../script-block';
 import { LANDED_FOLDER } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
-import { agentPrompt } from './prompt';
-import { writeRunFolder } from './run-folder';
-import { ToolsEndpoint, type AskPersonInput } from './tools-endpoint';
+import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
+import { agentToolNamesOf, writeRunFolder } from './run-folder';
+import { ToolsEndpoint, type AskPersonInput, type ToolAnswer } from './tools-endpoint';
 
-// Runs an agent job: writes its run folder, serves its tools, runs `claude -p` in the
-// ticket's branch folder with no shell, streams what it does to the job's log, and finishes
-// with the output it picked, or fails with why.
+// Runs an agent job: writes its run folder, serves its tools and milestones, runs `claude -p`
+// in the ticket's branch folder with no shell, streams what it does to the job's log, checks
+// its answer before it hands off (sending a failed check back to the same session with
+// `--resume`, up to its tries), and finishes with the output it picked, or fails with why.
 
 /** A prompt longer than this goes on stdin: one argument may hold at most 128 KiB. */
 const MAX_PROMPT_ARGUMENT_BYTES = 100_000;
@@ -45,11 +52,11 @@ function shownCommand(args: readonly string[], prompt: string): string {
     return `$ claude ${shown.join(' ')}`;
 }
 
+/** The answer the agent gave, read against the block's outputs. */
+type Answer = { output: string; data: OutputData; notes: string | null };
+
 /** The answer checked against the block's outputs: one output, and all its fields. */
-function checkAnswer(
-    spec: AgentJobSpec,
-    answer: unknown,
-): { output: string; data: OutputData; notes: string | null } | { error: string } {
+function checkAnswer(spec: AgentJobSpec, answer: unknown): Answer | { error: string } {
     if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) {
         return { error: 'The agent finished without a structured answer.' };
     }
@@ -102,6 +109,25 @@ function failureOf(spec: AgentJobSpec, result: ClaudeResult): string {
     }
 }
 
+/** A text with every `@milestone.<field>` replaced by the milestone's value. */
+function fillMilestone(text: string, data: Readonly<Record<string, string>>): string {
+    let filled = text;
+    for (const field of milestoneRefsIn(text)) {
+        filled = filled.split(`${MILESTONE_REF_PREFIX}${field}`).join(data[field] ?? '');
+    }
+    return filled;
+}
+
+/** `sha=abc123, file=src/a.ts`, as the log and the timeline show a milestone's fields. */
+const fieldsText = (data: Readonly<Record<string, string>>): string =>
+    Object.entries(data)
+        .map(([name, value]) => `${name}=${value.length > 80 ? `${value.slice(0, 79)}…` : value}`)
+        .join(', ');
+
+/** Whether a run that should have resumed a session could not: no answer, or an early error. */
+const resumeFailed = (result: ClaudeResult | null): boolean =>
+    result === null || (result.isError && (result.turns ?? 0) <= 1);
+
 export async function runAgentJob(
     context: JobContext,
     job: WorkerJob,
@@ -109,24 +135,107 @@ export async function runAgentJob(
 ): Promise<JobOutcome> {
     const { reporter, signal, workspace } = context;
     const runPath = join(workspace.worktree, LANDED_FOLDER, `run-${job.id}`);
-    const stream = new ClaudeStream({
-        log: (line) => reporter.log(line),
-        status: (line) => reporter.status(line),
-    });
+    const now = () => new Date().toISOString();
+    let stream = newStream(context);
+    /** The milestones the agent reported in this job, across its runs. */
+    const reached = new Set<string>();
 
-    const runBlock = (tool: JobTool, args: Record<string, unknown>): Promise<BlockResult> => {
-        const label = tool.block.name;
-        reporter.log(`→ ${label} (block tool)`);
+    const runLibraryBlock = (
+        block: Block,
+        args: Readonly<Record<string, unknown>>,
+        kind: string,
+        onExitCode?: (code: number) => void,
+    ): Promise<BlockResult> => {
+        const label = block.name;
+        reporter.log(`→ ${label} (${kind})`);
         const blockContext = {
             cwd: workspace.cwd,
             signal,
             secrets: context.secrets,
             log: (line: string) => reporter.log(`  [${label}] ${line}`),
             status: (line: string) => reporter.status(`${label} · ${line}`),
+            onExitCode,
         };
-        return tool.block.kind === 'http'
-            ? runHttpBlock(tool.block, args, blockContext)
-            : runScriptBlock(tool.block, args, blockContext);
+        return block.kind === 'http'
+            ? runHttpBlock(block, args, blockContext)
+            : runScriptBlock(block, args, blockContext);
+    };
+
+    /** Runs a rule's block, again on Failed up to its retries; the last result and its runs. */
+    const runRule = async (
+        { rule, block }: JobRule,
+        data: Readonly<Record<string, string>>,
+    ): Promise<{ result: BlockResult; runs: number }> => {
+        const args = Object.fromEntries(
+            rule.inputs.map(({ name, value }) => [name, fillMilestone(value, data)]),
+        );
+        let runs = 0;
+        for (;;) {
+            runs += 1;
+            const result = await runLibraryBlock(block, args, 'rule');
+            if (result.output !== FAILED_OUTPUT_KEY || runs > rule.retries || signal.aborted) {
+                return { result, runs };
+            }
+            reporter.log(`  ${block.name} failed; running it again (${runs} of ${rule.retries})`);
+        }
+    };
+
+    const milestone = async (
+        { milestone: reported }: JobMilestone,
+        data: Readonly<Record<string, string>>,
+    ): Promise<ToolAnswer> => {
+        reached.add(reported.key);
+        const shown = fieldsText(data);
+        const rules = spec.rules.filter(({ rule }) => rule.milestone === reported.key);
+        if (rules.length === 0) {
+            reporter.log(`⚑ Milestone: ${reported.label}${shown ? ` · ${shown}` : ''}`);
+            reporter.event({
+                type: 'milestone',
+                at: now(),
+                key: reported.key,
+                label: reported.label,
+                data: { ...data },
+                rule: null,
+            });
+            return { text: 'Noted.', isError: false };
+        }
+        const results: Record<string, unknown>[] = [];
+        for (const jobRule of rules) {
+            const { result, runs } = await runRule(jobRule, data);
+            const output = jobRule.block.outputs.find(({ key }) => key === result.output);
+            const outputLabel = output?.label ?? 'Failed';
+            reporter.log(
+                `⚑ Milestone: ${reported.label}${shown ? ` · ${shown}` : ''} → ${jobRule.block.name} → ${outputLabel}`,
+            );
+            reporter.event({
+                type: 'milestone',
+                at: now(),
+                key: reported.key,
+                label: reported.label,
+                data: { ...data },
+                rule: {
+                    blockName: jobRule.block.name,
+                    output: result.output,
+                    outputLabel,
+                    runs,
+                },
+            });
+            results.push({
+                block: jobRule.block.name,
+                output: result.output,
+                label: outputLabel,
+                data: result.data,
+                ...(output === undefined
+                    ? {
+                          note: `It failed${runs > 1 ? ` ${runs} times` : ''}; go on without it.`,
+                      }
+                    : {}),
+            });
+        }
+        return {
+            text: JSON.stringify({ milestone: reported.label, noted: true, results }, null, 2),
+            isError: false,
+        };
     };
 
     const askPerson = async (input: AskPersonInput): Promise<string> => {
@@ -162,95 +271,229 @@ export async function runAgentJob(
         throw new Error('The job was stopped before the person answered.');
     };
 
-    const endpoint = new ToolsEndpoint(spec.tools, { runBlock, askPerson });
+    /** What the answer fails of the checks before the hand-off, in plain words. */
+    const failedChecks = async (answer: Answer): Promise<string[]> => {
+        const failures: string[] = [];
+        const labelOf = (key: string) =>
+            spec.outputs.find((output) => output.key === key)?.label ?? key;
+        for (const { check, block } of spec.checks) {
+            if (check.kind === 'fields') {
+                if (check.output !== answer.output) continue;
+                const empty = check.fields.filter((field) => {
+                    const value = answer.data[field];
+                    return value === undefined || value === null || String(value).trim() === '';
+                });
+                if (empty.length > 0) {
+                    failures.push(
+                        `"${labelOf(check.output)}" needs ${empty.map((field) => `\`${field}\``).join(', ')} not empty.`,
+                    );
+                }
+            } else if (check.kind === 'afterMilestone') {
+                if (check.output !== answer.output || reached.has(check.milestone)) continue;
+                const label =
+                    spec.milestones.find(({ milestone: one }) => one.key === check.milestone)
+                        ?.milestone.label ?? check.milestone;
+                failures.push(
+                    `"${labelOf(check.output)}" only after the milestone "${label}", which you have not reported.`,
+                );
+            } else if (block !== null && block.kind === 'script') {
+                const withAnswer = block.inputs.some(({ name }) => name === CHECK_ANSWER_INPUT)
+                    ? block
+                    : {
+                          ...block,
+                          inputs: [
+                              ...block.inputs,
+                              { name: CHECK_ANSWER_INPUT, description: '', required: false },
+                          ],
+                      };
+                let code: number | null = null;
+                const result = await runLibraryBlock(
+                    withAnswer,
+                    { [CHECK_ANSWER_INPUT]: JSON.stringify(answer) },
+                    'check',
+                    (exitCode) => (code = exitCode),
+                );
+                if (code !== 0) {
+                    const why =
+                        typeof result.data['error'] === 'string' && code === null
+                            ? `: ${result.data['error']}`
+                            : code === null
+                              ? '.'
+                              : ` (exit code ${String(code)}).`;
+                    failures.push(`${block.name} did not pass${why}`);
+                }
+            }
+        }
+        return failures;
+    };
+
+    const endpoint = new ToolsEndpoint(spec.tools, spec.milestones, {
+        runBlock: (tool, args) => runLibraryBlock(tool.block, args, 'block tool'),
+        askPerson,
+        milestone,
+    });
     try {
         const tools = await endpoint.start();
         reporter.status('Packing the agent');
         const folder = await writeRunFolder(runPath, job.id, spec, tools);
-        const prompt = agentPrompt(job, spec);
-        const onStdin = Buffer.byteLength(prompt) > MAX_PROMPT_ARGUMENT_BYTES;
-        const args = claudeCommandArgs(
-            spec.agent,
-            onStdin ? null : prompt,
-            spec.tools.map(({ toolName }) => toolName),
-            {
-                pluginDir: folder.pluginDir,
-                mcpConfig: folder.mcpConfig,
-                jsonSchema: JSON.stringify(jobOutputJsonSchema(spec.outputs)),
-            },
-        );
-        reporter.log(shownCommand(args, prompt));
-        reporter.status(`Starting ${spec.agent.name}`);
+        const jsonSchema = JSON.stringify(jobOutputJsonSchema(spec.outputs));
 
-        const stderr: string[] = [];
-        const exit = await runChild('claude', args, {
-            cwd: workspace.cwd,
-            env: childEnv({
-                // An "Ask a person" call waits for as long as the person takes.
-                CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0',
-                CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
-            }),
-            signal,
-            stdin: onStdin ? prompt : '',
-            onStdoutLine: (line) => stream.line(line),
-            onStderrLine: (line) => {
-                stderr.push(line);
-                if (stderr.length > 40) stderr.shift();
-                reporter.log(line);
-            },
-        });
-
-        if (exit.startError !== null) {
-            return {
-                kind: 'fail',
-                failure: {
-                    error:
-                        exit.startError.code === 'ENOENT'
-                            ? 'claude not found on PATH — install Claude Code on this worker.'
-                            : `Could not start claude: ${exit.startError.message}`,
+        /** One `claude` run of the job: a new session, or `resumeSessionId` resumed. */
+        const runClaude = async (prompt: string, resumeSessionId: string | null) => {
+            stream = newStream(context);
+            const onStdin = Buffer.byteLength(prompt) > MAX_PROMPT_ARGUMENT_BYTES;
+            const args = claudeCommandArgs(
+                spec.agent,
+                onStdin ? null : prompt,
+                agentToolNamesOf(spec),
+                {
+                    pluginDir: folder.pluginDir,
+                    mcpConfig: folder.mcpConfig,
+                    jsonSchema,
+                    resumeSessionId,
                 },
-            };
-        }
-        if (exit.stopped) return { kind: 'fail', failure: { error: 'The job was stopped.' } };
-
-        const result = stream.result;
-        if (result === null) {
-            const tail = [...stderr, ...stream.otherLines].slice(-5).join(' · ');
-            return {
-                kind: 'fail',
-                failure: {
-                    error: `claude exited with ${exit.code === null ? `signal ${exit.signal ?? '?'}` : `code ${exit.code}`} before it finished${tail ? `: ${tail}` : '.'}`,
+            );
+            reporter.log(shownCommand(args, prompt));
+            reporter.status(
+                resumeSessionId ? `Resuming ${spec.agent.name}` : `Starting ${spec.agent.name}`,
+            );
+            const stderr: string[] = [];
+            const exit = await runChild('claude', args, {
+                cwd: workspace.cwd,
+                env: childEnv({
+                    // An "Ask a person" call waits for as long as the person takes.
+                    CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0',
+                    CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
+                }),
+                signal,
+                stdin: onStdin ? prompt : '',
+                onStdoutLine: (line) => stream.line(line),
+                onStderrLine: (line) => {
+                    stderr.push(line);
+                    if (stderr.length > 40) stderr.shift();
+                    reporter.log(line);
                 },
-            };
-        }
-        const spent = { costUsd: result.costUsd, turns: result.turns };
-        reporter.log(
-            `Run over: ${result.subtype}, ${result.turns ?? '?'} turns, $${(result.costUsd ?? 0).toFixed(2)}`,
-        );
-        if (result.isError || result.subtype !== 'success') {
-            return { kind: 'fail', failure: { error: failureOf(spec, result), ...spent } };
-        }
-        const answer = checkAnswer(spec, result.structuredOutput);
-        if ('error' in answer) {
-            return {
-                kind: 'fail',
-                failure: { error: `Invalid output: ${answer.error}`, ...spent },
-            };
-        }
-        const label = spec.outputs.find(({ key }) => key === answer.output)?.label ?? answer.output;
-        reporter.log(`Output: ${label}`);
-        return {
-            kind: 'finish',
-            finish: {
-                output: answer.output,
-                data: answer.data,
-                notes: answer.notes,
-                sessionId: result.sessionId,
-                ...spent,
-            },
+            });
+            return { exit, stderr, result: stream.result, otherLines: stream.otherLines };
         };
+
+        let costUsd: number | null = null;
+        let turns: number | null = null;
+        const spent = () => ({ costUsd, turns });
+        let sessionId: string | null = spec.resumeSessionId;
+        let resuming = sessionId !== null;
+        let prompt = resuming ? resumePrompt(job, spec) : agentPrompt(job, spec);
+        let failedTries = 0;
+
+        for (;;) {
+            const run = await runClaude(prompt, sessionId);
+            if (run.exit.startError !== null) {
+                return {
+                    kind: 'fail',
+                    failure: {
+                        error:
+                            run.exit.startError.code === 'ENOENT'
+                                ? 'claude not found on PATH — install Claude Code on this worker.'
+                                : `Could not start claude: ${run.exit.startError.message}`,
+                        ...spent(),
+                    },
+                };
+            }
+            if (run.exit.stopped) {
+                return { kind: 'fail', failure: { error: 'The job was stopped.', ...spent() } };
+            }
+            const result = run.result;
+            if (result !== null) {
+                costUsd = (costUsd ?? 0) + (result.costUsd ?? 0);
+                turns = (turns ?? 0) + (result.turns ?? 0);
+            }
+            if (resuming) {
+                resuming = false;
+                if (resumeFailed(result)) {
+                    // The safeguard: a session that cannot be resumed starts again, with notes.
+                    const why = [...run.stderr, ...(result?.errors ?? [])].slice(-2).join(' · ');
+                    const message = `Could not continue the session of the last run${why ? ` (${why})` : ''}; starting a new run with its notes.`;
+                    reporter.log(`↺ ${message}`);
+                    reporter.event({ type: 'resumeFallback', at: now(), message });
+                    sessionId = null;
+                    prompt = agentPrompt(job, spec);
+                    continue;
+                }
+                reporter.event({ type: 'resumed', at: now() });
+            }
+            if (result === null) {
+                const tail = [...run.stderr, ...run.otherLines].slice(-5).join(' · ');
+                return {
+                    kind: 'fail',
+                    failure: {
+                        error: `claude exited with ${run.exit.code === null ? `signal ${run.exit.signal ?? '?'}` : `code ${run.exit.code}`} before it finished${tail ? `: ${tail}` : '.'}`,
+                        sessionId,
+                        ...spent(),
+                    },
+                };
+            }
+            sessionId = result.sessionId ?? sessionId;
+            reporter.log(
+                `Run over: ${result.subtype}, ${result.turns ?? '?'} turns, $${(result.costUsd ?? 0).toFixed(2)}`,
+            );
+            if (result.isError || result.subtype !== 'success') {
+                return {
+                    kind: 'fail',
+                    failure: { error: failureOf(spec, result), sessionId, ...spent() },
+                };
+            }
+            const answer = checkAnswer(spec, result.structuredOutput);
+            const failures = 'error' in answer ? [answer.error] : await failedChecks(answer);
+            if (failures.length === 0 && !('error' in answer)) {
+                const label =
+                    spec.outputs.find(({ key }) => key === answer.output)?.label ?? answer.output;
+                reporter.log(`Output: ${label}`);
+                return {
+                    kind: 'finish',
+                    finish: {
+                        output: answer.output,
+                        data: answer.data,
+                        notes: answer.notes,
+                        sessionId,
+                        ...spent(),
+                    },
+                };
+            }
+            failedTries += 1;
+            const retry = failedTries <= spec.checkTries && sessionId !== null && !signal.aborted;
+            const message = failures.join(' ');
+            reporter.log(`✗ Check failed (try ${failedTries}): ${message}`);
+            reporter.event({
+                type: 'checkFailed',
+                at: now(),
+                message,
+                tryNumber: failedTries,
+                retried: retry,
+            });
+            if (!retry) {
+                return {
+                    kind: 'fail',
+                    failure: {
+                        error: `Invalid output: ${message}`,
+                        invalidOutput: true,
+                        sessionId,
+                        ...spent(),
+                    },
+                };
+            }
+            reporter.status(`Sending the failed check back to ${spec.agent.name}`);
+            prompt = checkRetryPrompt(failures, spec.checkTries - failedTries);
+        }
     } finally {
         await endpoint.close();
         await rm(runPath, { recursive: true, force: true });
     }
+}
+
+/** A reader of one `claude` run's output, logging to the job. */
+function newStream(context: JobContext): ClaudeStream {
+    return new ClaudeStream({
+        log: (line) => context.reporter.log(line),
+        status: (line) => context.reporter.status(line),
+    });
 }

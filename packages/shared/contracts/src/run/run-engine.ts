@@ -14,6 +14,7 @@ import {
 import {
     PipelineNodeKind,
     type AgentNode,
+    type PipelineEdge,
     type PipelineGraph,
     type PipelineNode,
 } from '../pipeline/pipeline.schema';
@@ -29,7 +30,9 @@ import {
     TicketStatus,
     TicketWaitingOn,
     type NodeRunRecord,
+    MAX_RUN_EVENTS,
     type OutputData,
+    type RunEvent,
     type TicketReason,
     type TicketRunState,
 } from './ticket.schema';
@@ -89,7 +92,13 @@ export type EngineEvent =
           readonly error: string;
           readonly costUsd: number | null;
           readonly turns: number | null;
+          /** Agents: the session so far. */
+          readonly sessionId?: string | null;
+          /** Agents: the answer failed its checks after every try. */
+          readonly invalidOutput?: boolean;
       }
+    /** The worker reported what happened inside the run (milestones, checks). */
+    | { readonly type: 'jobEvents'; readonly runId: string; readonly events: readonly RunEvent[] }
     | { readonly type: 'jobLost'; readonly runId: string }
     /** A person answered a person block's question with one of its outputs. */
     | {
@@ -122,6 +131,8 @@ export interface CreateJobEffect {
     readonly task: string | null;
     /** Agents that read them: the notes of the block's last run on the ticket. */
     readonly lastRunNotes: string | null;
+    /** Agents entered by a wire back that continues the session: the session to resume. */
+    readonly resumeSessionId: string | null;
 }
 
 /** An Inbox item to open. */
@@ -313,12 +324,19 @@ class Engine {
             }
             case 'jobFinished':
                 return this.jobFinished(event);
+            case 'jobEvents': {
+                const run = this.activeRun(event.runId);
+                if (run === null || event.events.length === 0) return false;
+                run.events = [...run.events, ...event.events].slice(-MAX_RUN_EVENTS);
+                return true;
+            }
             case 'jobFailed': {
                 const run = this.activeRun(event.runId);
                 const node = run === null ? undefined : this.nodes.get(run.nodeId);
                 if (run === null || node === undefined) return false;
                 run.costUsd = event.costUsd;
                 run.turns = event.turns;
+                if (event.sessionId) run.sessionId = event.sessionId;
                 if (node.kind === PipelineNodeKind.enum.block) {
                     this.finishRun(run, FAILED_OUTPUT_KEY, { error: event.error });
                     run.error = event.error;
@@ -327,11 +345,12 @@ class Engine {
                 }
                 this.stick(
                     run,
-                    reasonOf(TicketReasonCode.enum.jobFailed, {
-                        nodeId: node.id,
-                        nodeTitle: run.title,
-                        message: event.error,
-                    }),
+                    reasonOf(
+                        event.invalidOutput === true
+                            ? TicketReasonCode.enum.invalidOutput
+                            : TicketReasonCode.enum.jobFailed,
+                        { nodeId: node.id, nodeTitle: run.title, message: event.error },
+                    ),
                     event.error,
                 );
                 return true;
@@ -552,6 +571,7 @@ class Engine {
             jobId: null,
             inboxItemId: null,
             decidedBy: null,
+            events: [],
         };
         this.state.runs.push(run);
         this.state.currentNodeId = node.id;
@@ -596,11 +616,15 @@ class Engine {
                 return;
             }
         }
-        this.enter(target);
+        this.enter(target, edge);
     }
 
-    /** Arrives at a block: runs it here, or hands it to a worker or a person. */
-    private enter(node: PipelineNode): void {
+    /**
+     * Arrives at a block: runs it here, or hands it to a worker or a person. `via` is the wire
+     * it came along, if any: a wire back to an agent block gives it the notes of its last run,
+     * and the session to resume when the wire continues the session.
+     */
+    private enter(node: PipelineNode, via?: PipelineEdge): void {
         this.steps += 1;
         if (this.steps > MAX_STEPS) {
             this.stick(
@@ -634,6 +658,8 @@ class Engine {
                 return;
             }
             case PipelineNodeKind.enum.agent: {
+                const back = via !== undefined && this.loopIds.has(via.id);
+                const last = this.lastRunOf(node.id);
                 const run = this.newRun(node, NodeRunStatus.enum.queued);
                 this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
                 this.effects.push({
@@ -645,7 +671,9 @@ class Engine {
                         node.inputs.map((ref) => [ref, this.valueOfRef(ref) ?? null]),
                     ),
                     task: this.fill(node.instructions),
-                    lastRunNotes: node.lastRunNotes ? this.lastNotesOf(node, run) : null,
+                    lastRunNotes: node.lastRunNotes || back ? this.lastNotesOf(node, run) : null,
+                    resumeSessionId:
+                        back && via.returnMode === 'resume' ? (last?.sessionId ?? null) : null,
                 });
                 return;
             }
@@ -662,6 +690,7 @@ class Engine {
                     ),
                     task: null,
                     lastRunNotes: null,
+                    resumeSessionId: null,
                 });
                 return;
             }
@@ -711,6 +740,11 @@ class Engine {
                 return;
             }
         }
+    }
+
+    /** The block's latest run on the ticket, if any. */
+    private lastRunOf(nodeId: string): NodeRunRecord | undefined {
+        return this.state.runs.filter((run) => run.nodeId === nodeId).at(-1);
     }
 
     /** The notes of the block's last run on the ticket before `current`, if any. */

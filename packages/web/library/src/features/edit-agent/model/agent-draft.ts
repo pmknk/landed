@@ -30,6 +30,10 @@ export function draftOf(agent: Agent): AgentDraft {
         useRepositorySkills: agent.useRepositorySkills,
         maxTurns: String(agent.maxTurns),
         maxSpendUsd: agent.maxSpendUsd.toFixed(2),
+        milestones: agent.milestones,
+        rules: agent.rules,
+        checks: agent.checks,
+        checkTries: agent.checkTries,
     };
 }
 

@@ -1,4 +1,13 @@
-import { AgentModel, AgentTemplate, FilesAccess, InternetAccess } from '@landed/contracts';
+import {
+    AgentCheck,
+    AgentModel,
+    AgentRule,
+    AgentTemplate,
+    FilesAccess,
+    InternetAccess,
+    Milestone,
+} from '@landed/contracts';
+import { z } from 'zod';
 import { and, asc, eq } from 'drizzle-orm';
 import { Agent } from '../../domain/agent/agent.aggregate';
 import { ConcurrencyError } from '../../domain/library.errors';
@@ -27,6 +36,10 @@ function toDomain(row: AgentRow): Agent {
             useRepositorySkills: row.useRepositorySkills,
             maxTurns: row.maxTurns,
             maxSpendUsd: row.maxSpendCents / 100,
+            milestones: z.array(Milestone).parse(row.milestones),
+            rules: z.array(AgentRule).parse(row.rules),
+            checks: z.array(AgentCheck).parse(row.checks),
+            checkTries: row.checkTries,
         },
         template: row.template === null ? null : AgentTemplate.parse(row.template),
         version: row.version,
@@ -53,6 +66,10 @@ function settingsRow(agent: Agent) {
         useRepositorySkills: settings.useRepositorySkills,
         maxTurns: settings.maxTurns,
         maxSpendCents: Math.round(settings.maxSpendUsd * 100),
+        milestones: settings.milestones,
+        rules: settings.rules,
+        checks: settings.checks,
+        checkTries: settings.checkTries,
         version: agent.version,
         updatedAt: agent.updatedAt,
     };

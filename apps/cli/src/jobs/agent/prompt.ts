@@ -1,7 +1,9 @@
 import { ASK_PERSON_TOOL, type AgentJobSpec, type WorkerJob } from '@landed/contracts';
 
 // The prompt of an agent job: the ticket, the task with its inputs, the notes the agent left
-// on its last run, and the outputs to pick one of.
+// on its last run, its milestones, the checks its answer must pass and the outputs to pick one
+// of. A run that resumes a session gets a shorter prompt: why it is back, or which checks its
+// answer failed.
 
 /** An input's value as the prompt shows it: text as it is, anything else as JSON. */
 function valueText(value: unknown): string {
@@ -29,6 +31,26 @@ export function agentPrompt(job: WorkerJob, spec: AgentJobSpec): string {
         parts.push('## Your notes from your last run on this ticket', spec.lastRunNotes.trim());
     }
 
+    if (spec.milestones.length > 0) {
+        parts.push('## Milestones');
+        parts.push(
+            spec.milestones
+                .map(({ toolName, milestone }) => {
+                    const fields = milestone.fields.map(({ name }) => `\`${name}\``).join(', ');
+                    return `- ${milestone.label}: call \`${toolName}\`${fields ? ` with ${fields}` : ''}${milestone.description ? `. ${milestone.description}` : ''}`;
+                })
+                .join('\n'),
+        );
+        parts.push(
+            'Report each milestone as soon as it happens; the tool may answer with the result of a block Landed runs for it. Then go on: a milestone does not finish your work.',
+        );
+    }
+
+    const checks = checkLines(spec);
+    if (checks.length > 0) {
+        parts.push('## Checked before you hand off', checks.join('\n'));
+    }
+
     parts.push('## Outputs');
     const outputs = spec.outputs.map((output) => {
         const fields =
@@ -50,4 +72,39 @@ export function agentPrompt(job: WorkerJob, spec: AgentJobSpec): string {
         `If you cannot go on without a person's decision, call \`${ASK_PERSON_TOOL}\` with your question and wait for the answer.`,
     );
     return `${parts.join('\n\n')}\n`;
+}
+
+/** The checks the answer must pass, one line each, as the agent reads them. */
+function checkLines(spec: AgentJobSpec): string[] {
+    const labelOf = (key: string) =>
+        spec.outputs.find((output) => output.key === key)?.label ?? key;
+    const milestoneOf = (key: string) =>
+        spec.milestones.find(({ milestone }) => milestone.key === key)?.milestone.label ?? key;
+    return spec.checks.map(({ check, block }) => {
+        switch (check.kind) {
+            case 'fields':
+                return `- "${labelOf(check.output)}" has ${check.fields.map((field) => `\`${field}\``).join(', ')} not empty.`;
+            case 'afterMilestone':
+                return `- "${labelOf(check.output)}" only after you reported the milestone "${milestoneOf(check.milestone)}".`;
+            case 'script':
+                return `- ${block?.name ?? 'A script'} checks your answer${block?.description ? `: ${block.description}` : '.'}`;
+        }
+    });
+}
+
+/** The prompt of a run that goes on in the session of the block's last run on the ticket. */
+export function resumePrompt(job: WorkerJob, spec: AgentJobSpec): string {
+    return [
+        `The ticket ${job.ticket.key} came back to you at "${job.node.title}" (run ${job.attempt}). Go on in this session with what you know.`,
+        agentPrompt(job, spec),
+    ].join('\n\n');
+}
+
+/** The prompt that gives an answer that failed its checks back to the agent, to fix. */
+export function checkRetryPrompt(failures: readonly string[], triesLeft: number): string {
+    return [
+        'Your answer did not pass the checks before it hands off:',
+        failures.map((failure) => `- ${failure}`).join('\n'),
+        `Fix what is wrong and answer again in the same format${triesLeft > 0 ? ` (${triesLeft} more ${triesLeft === 1 ? 'try' : 'tries'} after this one)` : ''}.`,
+    ].join('\n\n');
 }

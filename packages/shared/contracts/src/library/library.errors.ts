@@ -7,7 +7,8 @@ import { z } from 'zod';
  * workspace has; `UnknownSkill` (422) for an agent that lists a skill the workspace does not
  * have; `BlockNotFound` (404) like the others; `UnknownBlock` (422) for an agent that lists a
  * block the workspace does not have as a tool; `BlockKindChanged` (422) for a save of a block
- * as the other kind. A Member who asks to change any of them is refused with
+ * as the other kind; `InvalidAgentRule` (422) for an agent's rule or check that does not fit its
+ * block; `VersionNotFound` (404) for a version an item never had. A Member who asks to change any of them is refused with
  * `NotAllowedForRole` (403).
  */
 export const LibraryErrorCode = z.enum([
@@ -18,5 +19,7 @@ export const LibraryErrorCode = z.enum([
     'BlockNotFound',
     'UnknownBlock',
     'BlockKindChanged',
+    'InvalidAgentRule',
+    'VersionNotFound',
 ]);
 export type LibraryErrorCode = z.infer<typeof LibraryErrorCode>;

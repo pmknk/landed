@@ -1,11 +1,17 @@
 import { z } from 'zod';
-import { Agent } from '../library/agent.schema';
+import {
+    Agent,
+    AgentCheck,
+    AgentRule,
+    DEFAULT_CHECK_TRIES,
+    Milestone,
+} from '../library/agent.schema';
 import { Block } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { PipelineNodeId, PipelineOutput } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
-import { OutputData, TicketId } from './ticket.schema';
+import { OutputData, RunEvent, TicketId } from './ticket.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
 // and reports on it. Every route is under `/api/worker-api/jobs` and takes the worker's token
@@ -106,6 +112,22 @@ export const JobTool = z.object({
 });
 export type JobTool = z.infer<typeof JobTool>;
 
+/** A milestone the agent may report, with the name `claude` knows its tool by. */
+export const JobMilestone = z.object({
+    /** `mcp__landed__milestone_<key>`, from `milestoneToolName`. */
+    toolName: z.string(),
+    milestone: Milestone,
+});
+export type JobMilestone = z.infer<typeof JobMilestone>;
+
+/** A rule, with the library block it runs as the ticket started with it. */
+export const JobRule = z.object({ rule: AgentRule, block: Block });
+export type JobRule = z.infer<typeof JobRule>;
+
+/** A check before the hand-off; a custom check carries its script block. */
+export const JobCheck = z.object({ check: AgentCheck, block: Block.nullable() });
+export type JobCheck = z.infer<typeof JobCheck>;
+
 /** The work of an agent block. */
 export const AgentJobSpec = z.object({
     /** The agent as the ticket started with it: model, access, instructions and limits. */
@@ -124,6 +146,19 @@ export const AgentJobSpec = z.object({
         maxTurns: z.number().int().positive(),
         maxSpendUsd: z.number().positive(),
     }),
+    /** Its milestones: the agent's, then the block's own. */
+    milestones: z.array(JobMilestone).default([]),
+    /** What happens when it reports a milestone: the agent's rules, then the block's. */
+    rules: z.array(JobRule).default([]),
+    /** What its answer must pass before the worker finishes the job. */
+    checks: z.array(JobCheck).default([]),
+    /** How many times it may fix an answer that failed a check, in the same session. */
+    checkTries: z.number().int().min(0).default(DEFAULT_CHECK_TRIES),
+    /**
+     * The session of its last run on this ticket, to resume (`claude --resume`) when a wire
+     * that goes back says "Continue the same session"; null for a new run.
+     */
+    resumeSessionId: z.string().max(200).nullable().default(null),
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 
@@ -181,6 +216,8 @@ export type WorkerJobState = z.infer<typeof WorkerJobState>;
 export const JobProgressInput = z.object({
     lines: z.array(z.string()).max(MAX_JOB_LOG_LINES_PER_REPORT).default([]),
     statusLine: z.string().nullable().optional(),
+    /** What happened inside an agent's run (milestones, checks), kept on the block's run. */
+    events: z.array(RunEvent).max(100).default([]),
 });
 export type JobProgressInput = z.input<typeof JobProgressInput>;
 
@@ -231,6 +268,10 @@ export const JobFailInput = z.object({
     error: z.string().min(1).max(MAX_JOB_ERROR_LENGTH),
     costUsd: z.number().min(0).max(100_000).nullable().default(null),
     turns: z.number().int().min(0).max(100_000).nullable().default(null),
+    /** Agents: the session so far, so a later run may resume it. */
+    sessionId: z.string().max(200).nullable().default(null),
+    /** Agents: the answer did not pass its checks after every try; the ticket is stuck. */
+    invalidOutput: z.boolean().default(false),
 });
 export type JobFailInput = z.input<typeof JobFailInput>;
 

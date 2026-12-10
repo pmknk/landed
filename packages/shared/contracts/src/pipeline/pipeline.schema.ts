@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { AgentId } from '../library/agent.schema';
+import {
+    AgentCheck,
+    AgentId,
+    AgentRule,
+    MAX_AGENT_RULE_LIST_LENGTH,
+    Milestone,
+} from '../library/agent.schema';
 import { BlockId, BlockName } from '../library/block.schema';
 import { ProjectId } from '../project/project.schema';
 
@@ -125,6 +131,12 @@ export const AgentNode = z.object({
     /** Library blocks it may call as tools besides its agent's own, by id. */
     extraTools: z.array(BlockId).max(MAX_PIPELINE_LIST_LENGTH),
     outputs,
+    /** Milestones it reports on top of its agent's own. */
+    milestones: z.array(Milestone).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
+    /** Rules on top of its agent's own; they may use the agent's milestones too. */
+    rules: z.array(AgentRule).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
+    /** Checks before it hands off, on top of its agent's own. */
+    checks: z.array(AgentCheck).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
 });
 export type AgentNode = z.infer<typeof AgentNode>;
 
@@ -173,6 +185,14 @@ export const PipelineNode = z.discriminatedUnion('kind', [
 export type PipelineNode = z.infer<typeof PipelineNode>;
 
 /**
+ * How a wire that goes back to an agent block runs it again: a new run with the inputs plus
+ * the notes from its last run (`fresh`), or the same `claude` session resumed (`resume`), which
+ * falls back to a new run with notes when the session cannot be resumed.
+ */
+export const ReturnMode = z.enum(['fresh', 'resume']);
+export type ReturnMode = z.infer<typeof ReturnMode>;
+
+/**
  * A wire: from one output of a block to the block that comes next. A wire that goes back to
  * an upstream block is a loop and needs `maxLoops`, the most times a ticket may follow it.
  */
@@ -183,6 +203,8 @@ export const PipelineEdge = z.object({
     sourceOutput: BlockName,
     target: PipelineNodeId,
     maxLoops: z.number().int().min(0).max(MAX_PIPELINE_LOOPS).nullable(),
+    /** A wire that goes back to an agent block: how it runs the agent again. */
+    returnMode: ReturnMode.default('fresh'),
 });
 export type PipelineEdge = z.infer<typeof PipelineEdge>;
 
@@ -270,6 +292,20 @@ export const PipelineProblemCode = z.enum([
     'unknownNode',
     /** A wire that goes back without a "max" of at least 1. */
     'loopMax',
+    /** Two milestones of an agent block with one key (its agent's included). */
+    'duplicateMilestone',
+    /** A rule or a check that names a milestone the agent block does not have. */
+    'unknownMilestone',
+    /** A rule input's `@milestone.<field>` that its milestone does not have. */
+    'unknownMilestoneField',
+    /** A rule input the rule's block does not have. */
+    'unknownRuleInput',
+    /** A check on an output the agent block does not have. */
+    'unknownCheckOutput',
+    /** A check on a field the output does not have. */
+    'unknownCheckField',
+    /** A custom check whose block is not a script block. */
+    'checkNotScript',
 ]);
 export type PipelineProblemCode = z.infer<typeof PipelineProblemCode>;
 

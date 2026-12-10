@@ -62,6 +62,12 @@ function toolsServerCommand(jobId: string, endpoint: string): { command: string;
     };
 }
 
+/** The agent's tools served by `landed mcp-tools`: its block tools, then its milestones. */
+export const agentToolNamesOf = (spec: AgentJobSpec): string[] => [
+    ...spec.tools.map(({ toolName }) => toolName),
+    ...spec.milestones.map(({ toolName }) => toolName),
+];
+
 /** Writes the run folder of an agent job. */
 export async function writeRunFolder(
     path: string,
@@ -88,7 +94,7 @@ export async function writeRunFolder(
     for (const skill of spec.skills) await writeSkill(skillsDir, skill);
 
     const agent = spec.agent;
-    const toolNames = spec.tools.map(({ toolName }) => toolName);
+    const toolNames = agentToolNamesOf(spec);
     const agentHead = frontmatter({
         name: agentFileName(agent.name),
         description: agent.description || agent.name,

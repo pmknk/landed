@@ -1,5 +1,8 @@
 import type {
+    AgentCheck,
+    AgentRule,
     BlockInput,
+    Milestone,
     BlockScript,
     HttpOutput,
     HttpRequest,
@@ -49,6 +52,10 @@ export const agents = pgTable(
         maxTurns: integer('max_turns').notNull(),
         /** The spend limit in US cents. */
         maxSpendCents: integer('max_spend_cents').notNull(),
+        milestones: jsonb('milestones').$type<Milestone[]>().notNull().default([]),
+        rules: jsonb('rules').$type<AgentRule[]>().notNull().default([]),
+        checks: jsonb('checks').$type<AgentCheck[]>().notNull().default([]),
+        checkTries: integer('check_tries').notNull().default(2),
         /** The Landed agent it was copied from; null for one made from blank. */
         template: text('template'),
         version: integer('version').notNull(),

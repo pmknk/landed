@@ -1,14 +1,13 @@
 import type { Clock, IdGenerator } from '@landed/kernel';
 import type { Agent as AgentView, CreateAgentInput } from '@landed/contracts';
 import { Agent } from '../../domain/agent/agent.aggregate';
-import { AgentNotFound, UnknownBlock, UnknownSkill } from '../../domain/library.errors';
+import { AgentNotFound } from '../../domain/library.errors';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
-import { assertBlocksExist } from '../blocks/block-lookup';
-import { assertSkillsExist } from './agent-lookup';
+import { assertAgentFits } from './agent-lookup';
 import { viewOf } from './agent-view';
 
 /**
@@ -35,18 +34,7 @@ export class CreateAgent {
     }): Promise<AgentView> {
         await assertEditor(this.deps.workspaces, input, () => new AgentNotFound());
         const { template, ...settings } = input.agent;
-        await assertSkillsExist(
-            this.deps.skills,
-            input.workspaceId,
-            settings.skillIds,
-            () => new UnknownSkill(),
-        );
-        await assertBlocksExist(
-            this.deps.blocks,
-            input.workspaceId,
-            settings.tools,
-            () => new UnknownBlock(),
-        );
+        await assertAgentFits(this.deps, input.workspaceId, settings);
         const agent = Agent.create({
             id: this.deps.ids.next(),
             workspaceId: input.workspaceId,

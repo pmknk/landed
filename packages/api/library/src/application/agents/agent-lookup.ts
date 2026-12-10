@@ -1,5 +1,11 @@
-import { AgentId } from '@landed/contracts';
-import { AgentNotFound } from '../../domain/library.errors';
+import { AgentId, type AgentSettings } from '@landed/contracts';
+import {
+    AgentNotFound,
+    InvalidAgentRule,
+    UnknownBlock,
+    UnknownSkill,
+} from '../../domain/library.errors';
+import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { Agent } from '../../domain/agent/agent.aggregate';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
@@ -26,4 +32,37 @@ export async function assertSkillsExist(
     if (skillIds.length === 0) return;
     const known = new Set((await skills.listByWorkspace(workspaceId)).map(({ id }) => id));
     if (skillIds.some((id) => !known.has(id))) throw unknown();
+}
+
+/**
+ * Throws unless the agent's skills and blocks fit the workspace: `UnknownSkill` for a skill it
+ * does not have, `UnknownBlock` for a tool, a rule's block or a check's block it does not have,
+ * and `InvalidAgentRule` for a rule input its block does not have or a custom check whose
+ * block is not a script block. Milestones, rules and checks fit together already: the
+ * contract's schema checked them.
+ */
+export async function assertAgentFits(
+    deps: { skills: SkillRepository; blocks: BlockRepository },
+    workspaceId: string,
+    settings: AgentSettings,
+): Promise<void> {
+    await assertSkillsExist(deps.skills, workspaceId, settings.skillIds, () => new UnknownSkill());
+    const blocks = new Map(
+        (await deps.blocks.listByWorkspace(workspaceId)).map((block) => [block.id, block]),
+    );
+    const blockOf = (id: string) => {
+        const block = blocks.get(id);
+        if (block === undefined) throw new UnknownBlock();
+        return block;
+    };
+    settings.tools.forEach(blockOf);
+    for (const rule of settings.rules) {
+        const inputs = new Set(blockOf(rule.blockId).settings.inputs.map(({ name }) => name));
+        if (rule.inputs.some(({ name }) => !inputs.has(name))) throw new InvalidAgentRule();
+    }
+    for (const check of settings.checks) {
+        if (check.kind !== 'script') continue;
+        const block = blockOf(check.blockId);
+        if (block.kind !== 'script') throw new InvalidAgentRule();
+    }
 }

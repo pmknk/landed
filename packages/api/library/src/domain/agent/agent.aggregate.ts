@@ -20,6 +20,17 @@ function copyOf(settings: AgentSettings): AgentSettings {
         sites: [...settings.sites],
         tools: [...settings.tools],
         skillIds: [...settings.skillIds],
+        milestones: settings.milestones.map((milestone) => ({
+            ...milestone,
+            fields: milestone.fields.map((field) => ({ ...field })),
+        })),
+        rules: settings.rules.map((rule) => ({
+            ...rule,
+            inputs: rule.inputs.map((input) => ({ ...input })),
+        })),
+        checks: settings.checks.map((check) =>
+            check.kind === 'fields' ? { ...check, fields: [...check.fields] } : { ...check },
+        ),
     };
 }
 
@@ -123,16 +134,32 @@ export class Agent {
         );
     }
 
-    /** Whether it may call the block as a tool. */
+    /** Whether it may call the block as a tool, or one of its rules or checks runs it. */
     usesTool(blockId: string): boolean {
-        return this._settings.tools.includes(blockId);
+        return (
+            this._settings.tools.includes(blockId) ||
+            this._settings.rules.some((rule) => rule.blockId === blockId) ||
+            this._settings.checks.some(
+                (check) => check.kind === 'script' && check.blockId === blockId,
+            )
+        );
     }
 
-    /** The block was deleted: the agent stops listing it as a tool, as the next version. */
+    /**
+     * The block was deleted: the agent stops listing it as a tool, and drops the rules and
+     * checks that ran it, as the next version.
+     */
     dropTool(blockId: string, clock: Clock): void {
         if (!this.usesTool(blockId)) return;
         this.update(
-            { ...this._settings, tools: this._settings.tools.filter((id) => id !== blockId) },
+            {
+                ...this._settings,
+                tools: this._settings.tools.filter((id) => id !== blockId),
+                rules: this._settings.rules.filter((rule) => rule.blockId !== blockId),
+                checks: this._settings.checks.filter(
+                    (check) => check.kind !== 'script' || check.blockId !== blockId,
+                ),
+            },
             clock,
         );
     }

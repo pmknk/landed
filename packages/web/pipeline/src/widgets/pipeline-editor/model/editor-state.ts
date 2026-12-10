@@ -161,6 +161,7 @@ export function wireOutput(
                       sourceOutput: output,
                       target,
                       maxLoops: null,
+                      returnMode: 'fresh',
                   },
               ];
     const graph = { ...state.graph, edges: [...others, ...added] };
@@ -280,6 +281,9 @@ export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
         inputs: [],
         lastRunNotes: false,
         extraTools: [],
+        milestones: [],
+        rules: [],
+        checks: [],
         outputs: [{ key: 'done', label: 'Done', fields: [{ name: 'summary', description: '' }] }],
     };
 }

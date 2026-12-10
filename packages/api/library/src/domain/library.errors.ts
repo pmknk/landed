@@ -92,3 +92,24 @@ export class BlockKindChanged extends DomainError {
         super('A block keeps its kind.');
     }
 }
+
+/**
+ * A rule or a check that does not fit its block: a rule input the block does not have, or a
+ * custom check whose block is not a script block.
+ */
+export class InvalidAgentRule extends DomainError {
+    override readonly name = 'InvalidAgentRule';
+
+    constructor() {
+        super('A rule or a check does not fit its block.');
+    }
+}
+
+/** The item has no saved version with this number. */
+export class VersionNotFound extends DomainError {
+    override readonly name = 'VersionNotFound';
+
+    constructor() {
+        super('The version was not found.');
+    }
+}

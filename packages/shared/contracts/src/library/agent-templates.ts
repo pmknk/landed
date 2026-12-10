@@ -1,4 +1,5 @@
 import {
+    DEFAULT_CHECK_TRIES,
     AgentModel,
     AgentTemplate,
     FilesAccess,
@@ -14,7 +15,16 @@ export type AgentTemplateSettings = Omit<AgentSettings, 'skillIds' | 'tools'>;
 
 const COMMON: Pick<
     AgentTemplateSettings,
-    'sites' | 'internet' | 'subAgents' | 'useRepositorySkills' | 'maxTurns' | 'maxSpendUsd'
+    | 'sites'
+    | 'internet'
+    | 'subAgents'
+    | 'useRepositorySkills'
+    | 'maxTurns'
+    | 'maxSpendUsd'
+    | 'milestones'
+    | 'rules'
+    | 'checks'
+    | 'checkTries'
 > = {
     sites: [],
     internet: InternetAccess.enum.off,
@@ -22,6 +32,10 @@ const COMMON: Pick<
     useRepositorySkills: true,
     maxTurns: 40,
     maxSpendUsd: 3,
+    milestones: [],
+    rules: [],
+    checks: [],
+    checkTries: DEFAULT_CHECK_TRIES,
 };
 
 export const AGENT_TEMPLATES: Readonly<Record<AgentTemplate, AgentTemplateSettings>> = {

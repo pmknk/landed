@@ -125,6 +125,13 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: LibraryErrorCode.enum.BlockKindChanged,
     },
+    // An agent's rule or check that does not fit its block.
+    InvalidAgentRule: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.InvalidAgentRule,
+    },
+    // A version an agent, a skill or a block never had.
+    VersionNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.VersionNotFound },
     // A project the workspace does not have, or a caller who is not its member.
     ProjectNotFound: {
         status: HttpStatus.NOT_FOUND,

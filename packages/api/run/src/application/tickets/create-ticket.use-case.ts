@@ -20,7 +20,8 @@ import { detailOf } from './ticket-view';
 
 /**
  * The library items a pipeline uses, copied for a ticket: the agents of its agent blocks and
- * their skills, and the blocks it puts on the map or gives agents as tools.
+ * their skills, and the blocks it puts on the map, gives agents as tools or runs in their rules
+ * and checks.
  */
 export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): TicketLibrary {
     const agentIds = new Set<string>();
@@ -29,12 +30,22 @@ export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): Tic
         if (node.kind === PipelineNodeKind.enum.agent) {
             if (node.agentId !== null) agentIds.add(node.agentId);
             node.extraTools.forEach((id) => blockIds.add(id));
+            node.rules.forEach(({ blockId }) => blockIds.add(blockId));
+            node.checks.forEach((check) => {
+                if (check.kind === 'script') blockIds.add(check.blockId);
+            });
         }
         if (node.kind === PipelineNodeKind.enum.block) blockIds.add(node.blockId);
     }
     const agents = library.agents.filter(({ id }) => agentIds.has(id));
     const skillIds = new Set(agents.flatMap(({ skillIds }) => skillIds));
-    agents.forEach(({ tools }) => tools.forEach((id) => blockIds.add(id)));
+    for (const agent of agents) {
+        agent.tools.forEach((id) => blockIds.add(id));
+        agent.rules.forEach(({ blockId }) => blockIds.add(blockId));
+        agent.checks.forEach((check) => {
+            if (check.kind === 'script') blockIds.add(check.blockId);
+        });
+    }
     return {
         agents,
         skills: library.skills.filter(({ id }) => skillIds.has(id)),

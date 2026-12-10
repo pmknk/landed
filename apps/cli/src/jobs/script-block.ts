@@ -144,6 +144,7 @@ export async function runScriptBlock(
             return failedResult(`Timed out after ${timeout} s.`);
         }
         const code = exit.code ?? 128;
+        context.onExitCode?.(code);
         context.log(`Exit code ${code}${exit.signal ? ` (${exit.signal})` : ''}`);
         const output = outputForExitCode(block.outputs, code);
         if (output === undefined) {

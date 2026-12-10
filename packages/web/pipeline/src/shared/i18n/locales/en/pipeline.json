@@ -37,6 +37,13 @@
         "unknownOutput": "{{node}} has a wire from an output it doesn't have.",
         "unknownNode": "A wire goes to a block that isn't on the map.",
         "loopMax": "{{node}}: {{output}} goes back, so it needs a max of at least 1.",
+        "duplicateMilestone": "{{node}}: the milestone {{ref}} is already its agent's. Give it another name.",
+        "unknownMilestone": "{{node}}: a rule or a check names a milestone it doesn't have.",
+        "unknownMilestoneField": "{{node}}: a rule refers to {{ref}}, which its milestone doesn't have.",
+        "unknownRuleInput": "{{node}}: a rule fills the input {{ref}}, which its block doesn't have.",
+        "unknownCheckOutput": "{{node}}: a check is about {{output}}, which isn't one of its outputs.",
+        "unknownCheckField": "{{node}}: a check needs {{ref}} on {{output}}, which has no such field.",
+        "checkNotScript": "{{node}}: the custom check {{ref}} must be a script block.",
         "invalidSettings": "{{node}} has a setting that isn't valid. Check its title, outputs and fields."
     },
     "map": {

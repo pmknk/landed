@@ -21,11 +21,13 @@ export {
     BlockKindChanged,
     BlockNotFound,
     ConcurrencyError,
+    InvalidAgentRule,
     NotAllowedToEditLibrary,
     SkillFolderTaken,
     SkillNotFound,
     UnknownBlock,
     UnknownSkill,
+    VersionNotFound,
 } from './domain/library.errors';
 export type { AgentRepository } from './domain/ports/agent.repository';
 export type { BlockRepository } from './domain/ports/block.repository';

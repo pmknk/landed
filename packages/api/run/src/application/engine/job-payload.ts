@@ -1,9 +1,12 @@
 import {
+    agentNodeRules,
     blockToolNames,
+    milestoneToolName,
     JobKind,
     PipelineNodeKind,
     type Block,
     type CreateJobEffect,
+    type JobCheck,
     type WorkerJob,
 } from '@landed/contracts';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
@@ -11,7 +14,8 @@ import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 /**
  * What the worker gets for a job the engine asked for: the ticket, the project's folder and
  * branches, the block's resolved inputs and, for an agent, the agent, its skills, its tools,
- * the task, the outputs, its last notes and its limits — all from the copy the ticket started
+ * the task, the outputs, its last notes, its limits, its milestones with their rules and the
+ * checks before it hands off, and the session to resume — all from the copy the ticket started
  * with. Blocks carry the names of the secrets they read, never a value. Null when the block
  * cannot run (its agent or block is missing from the copy).
  */
@@ -44,6 +48,21 @@ export function jobPayloadOf(
             .map((id) => blocksById.get(id))
             .filter((block): block is Block => block !== undefined);
         const toolNames = blockToolNames(tools);
+        const all = agentNodeRules(node, agent);
+        const rules = all.rules.flatMap((rule) => {
+            const block = blocksById.get(rule.blockId);
+            return block === undefined ? [] : [{ rule, block }];
+        });
+        const checks = all.checks.flatMap((check): JobCheck[] => {
+            if (check.kind !== 'script') {
+                // A check on an output the block does not have never applies.
+                return node.outputs.some(({ key }) => key === check.output)
+                    ? [{ check, block: null }]
+                    : [];
+            }
+            const block = blocksById.get(check.blockId);
+            return block === undefined ? [] : [{ check, block }];
+        });
         return {
             ...common,
             kind: JobKind.enum.agent,
@@ -59,6 +78,14 @@ export function jobPayloadOf(
                 outputs: node.outputs,
                 lastRunNotes: effect.lastRunNotes,
                 limits: { maxTurns: agent.maxTurns, maxSpendUsd: agent.maxSpendUsd },
+                milestones: all.milestones.map((milestone) => ({
+                    toolName: milestoneToolName(milestone.key),
+                    milestone,
+                })),
+                rules,
+                checks,
+                checkTries: agent.checkTries,
+                resumeSessionId: effect.resumeSessionId,
             },
             block: null,
         };

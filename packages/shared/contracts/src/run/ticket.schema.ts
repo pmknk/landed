@@ -95,6 +95,50 @@ export type TicketReason = z.infer<typeof TicketReason>;
 export const OutputData = z.record(z.string(), z.json());
 export type OutputData = z.infer<typeof OutputData>;
 
+/** The longest text of a run event, in characters. */
+export const MAX_RUN_EVENT_TEXT_LENGTH = 2000;
+/** How many events one run of a block keeps; the oldest go first. */
+export const MAX_RUN_EVENTS = 200;
+
+const eventText = z.string().max(MAX_RUN_EVENT_TEXT_LENGTH);
+
+/**
+ * Something that happened inside an agent's run, as the worker reports it: a milestone it
+ * reported (with its fields, and the rule's block and the output it gave back, if a rule
+ * ran), a check that failed before the hand-off (and whether it goes back to the agent), or
+ * a run that went on in the same session, or could not and started again with notes.
+ */
+export const RunEvent = z.discriminatedUnion('type', [
+    z.object({
+        type: z.literal('milestone'),
+        at: z.iso.datetime(),
+        key: z.string().max(40),
+        label: eventText,
+        data: z.record(z.string(), eventText),
+        /** The rule that ran: its block, the output it gave back and how many times it ran. */
+        rule: z
+            .object({
+                blockName: eventText,
+                output: z.string().max(40),
+                outputLabel: eventText,
+                runs: z.number().int().min(1),
+            })
+            .nullable(),
+    }),
+    z.object({
+        type: z.literal('checkFailed'),
+        at: z.iso.datetime(),
+        message: eventText,
+        /** 1 for the first answer that failed, then 2… */
+        tryNumber: z.number().int().min(1),
+        /** Whether the failure went back to the agent to fix; false when its tries are used up. */
+        retried: z.boolean(),
+    }),
+    z.object({ type: z.literal('resumed'), at: z.iso.datetime() }),
+    z.object({ type: z.literal('resumeFallback'), at: z.iso.datetime(), message: eventText }),
+]);
+export type RunEvent = z.infer<typeof RunEvent>;
+
 /** One run of one block on a ticket, as the engine keeps it. */
 export const NodeRunRecord = z.object({
     id: z.uuid(),
@@ -125,6 +169,8 @@ export const NodeRunRecord = z.object({
     inboxItemId: z.uuid().nullable(),
     /** Who answered it or picked its output, by name. */
     decidedBy: z.string().nullable(),
+    /** Agents: what happened inside the run (milestones, checks, the session), in order. */
+    events: z.array(RunEvent).default([]),
 });
 export type NodeRunRecord = z.infer<typeof NodeRunRecord>;
 
@@ -216,6 +262,9 @@ export const TicketNode = z.object({
     /** Library blocks: `http` or `script`. */
     blockKind: z.enum(['http', 'script']).nullable(),
     outputs: z.array(TicketNodeOutput),
+    /** Agent blocks: the agent and its version as the ticket started with them. */
+    agentName: z.string().nullable().default(null),
+    agentVersion: z.number().int().positive().nullable().default(null),
 });
 export type TicketNode = z.infer<typeof TicketNode>;
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BlockName } from './block.schema';
 
 // Agent contracts shared by the web app and the API. An agent is a role a pipeline step runs:
 // its own instructions, model, access and skills. It runs later on a worker with `claude -p`;
@@ -61,6 +62,207 @@ export const MAX_AGENT_TURNS = 500;
 /** The highest `maxSpendUsd`. */
 export const MAX_AGENT_SPEND_USD = 1000;
 
+/** How many milestones, rules or checks an agent (or an agent block) may have, each. */
+export const MAX_AGENT_RULE_LIST_LENGTH = 20;
+/** The most times a rule's block runs again after it failed. */
+export const MAX_RULE_RETRIES = 5;
+/** The most times an agent may fix an answer that failed its checks. */
+export const MAX_CHECK_TRIES = 5;
+/** How many times an agent may fix an answer that failed its checks, when it is added. */
+export const DEFAULT_CHECK_TRIES = 2;
+
+/** A rule's or a check's id, made by the web app. */
+export const AgentRuleId = z
+    .string()
+    .min(1)
+    .max(40)
+    .regex(/^[A-Za-z0-9_-]+$/);
+
+/** One field a milestone reports (`sha`), and what it holds. */
+export const MilestoneField = z.object({
+    name: BlockName,
+    description: z.string().trim().max(300),
+});
+export type MilestoneField = z.infer<typeof MilestoneField>;
+
+/**
+ * Something the agent reports while it works, without finishing ("Found suspect commit"), with
+ * its fields. In a run it is the tool `mcp__landed__milestone_<key>`, whose parameters are the
+ * fields; a rule may react to it.
+ */
+export const Milestone = z.object({
+    key: BlockName,
+    label: z.string().trim().min(1).max(60),
+    /** When the agent should report it. */
+    description: z.string().trim().max(300),
+    fields: z.array(MilestoneField).max(20),
+});
+export type Milestone = z.infer<typeof Milestone>;
+
+/** One input of a rule's block: its name and the text passed, which may hold `@milestone.<field>`. */
+export const RuleInput = z.object({
+    name: BlockName,
+    value: z.string().max(2000),
+});
+export type RuleInput = z.infer<typeof RuleInput>;
+
+/**
+ * "When <milestone> → Do <block> → Then give the result to the agent": when the agent reports
+ * the milestone, the worker runs the library block with inputs filled from the milestone's
+ * fields, and the tool call answers with the block's output and data, in the same session. On
+ * Failed it runs the block again up to `retries` times, then gives the failure to the agent.
+ */
+export const AgentRule = z.object({
+    id: AgentRuleId,
+    /** The key of the milestone it reacts to. */
+    milestone: BlockName,
+    blockId: z.uuid(),
+    inputs: z.array(RuleInput).max(30),
+    retries: z.number().int().min(0).max(MAX_RULE_RETRIES),
+});
+export type AgentRule = z.infer<typeof AgentRule>;
+
+/** What a check before the hand-off checks. */
+export const AgentCheckKind = z.enum(['fields', 'afterMilestone', 'script']);
+export type AgentCheckKind = z.infer<typeof AgentCheckKind>;
+
+/**
+ * A check on the agent's final answer, run on the worker before it hands off: an output's
+ * fields are not empty; an output only after a milestone was reported; or a library script
+ * block that reads the answer as JSON in `LANDED_IN_ANSWER` and passes on exit code 0. A check
+ * on an output the block does not have never applies.
+ */
+export const AgentCheck = z.discriminatedUnion('kind', [
+    z.object({
+        id: AgentRuleId,
+        kind: z.literal(AgentCheckKind.enum.fields),
+        output: BlockName,
+        fields: z.array(BlockName).min(1).max(30),
+    }),
+    z.object({
+        id: AgentRuleId,
+        kind: z.literal(AgentCheckKind.enum.afterMilestone),
+        output: BlockName,
+        milestone: BlockName,
+    }),
+    z.object({
+        id: AgentRuleId,
+        kind: z.literal(AgentCheckKind.enum.script),
+        blockId: z.uuid(),
+    }),
+]);
+export type AgentCheck = z.infer<typeof AgentCheck>;
+
+/** The script input a custom check reads the answer from: `LANDED_IN_ANSWER`. */
+export const CHECK_ANSWER_INPUT = 'answer';
+
+/** What a rule's input refers to a milestone field by: `@milestone.<field>`. */
+export const MILESTONE_REF_PREFIX = '@milestone.';
+
+/** The fields `@milestone.<field>` names in a text, each once, in order. */
+export function milestoneRefsIn(text: string): string[] {
+    const names = [...text.matchAll(/@milestone\.([a-z][a-z0-9_]*)/g)].map(
+        (match) => match[1] ?? '',
+    );
+    return [...new Set(names.filter((name) => name !== ''))];
+}
+
+/** Why milestones, rules and checks do not fit together; each with the path it is about. */
+export interface RuleIssue {
+    readonly path: (string | number)[];
+    readonly reason:
+        | 'duplicateMilestone'
+        | 'duplicateField'
+        | 'unknownMilestone'
+        | 'unknownMilestoneField'
+        | 'duplicateInput';
+    readonly ref?: string;
+}
+
+/**
+ * What is wrong with a set of milestones, rules and checks on their own: keys and fields once,
+ * rules and checks naming a milestone of `known` (the milestones they may use, own ones
+ * included), and `@milestone.<field>` references to fields of the rule's milestone.
+ */
+export function ruleIssues(
+    own: {
+        readonly milestones: readonly Milestone[];
+        readonly rules: readonly AgentRule[];
+        readonly checks: readonly AgentCheck[];
+    },
+    known: readonly Milestone[] = own.milestones,
+): RuleIssue[] {
+    const issues: RuleIssue[] = [];
+    const seen = new Set<string>();
+    own.milestones.forEach((milestone, index) => {
+        if (seen.has(milestone.key)) {
+            issues.push({ path: ['milestones', index, 'key'], reason: 'duplicateMilestone' });
+        }
+        seen.add(milestone.key);
+        const fields = new Set<string>();
+        milestone.fields.forEach((field, at) => {
+            if (fields.has(field.name)) {
+                issues.push({
+                    path: ['milestones', index, 'fields', at, 'name'],
+                    reason: 'duplicateField',
+                });
+            }
+            fields.add(field.name);
+        });
+    });
+    const byKey = new Map(known.map((milestone) => [milestone.key, milestone]));
+    own.rules.forEach((rule, index) => {
+        const milestone = byKey.get(rule.milestone);
+        if (milestone === undefined) {
+            issues.push({ path: ['rules', index, 'milestone'], reason: 'unknownMilestone' });
+            return;
+        }
+        const names = new Set<string>();
+        rule.inputs.forEach((input, at) => {
+            if (names.has(input.name)) {
+                issues.push({
+                    path: ['rules', index, 'inputs', at, 'name'],
+                    reason: 'duplicateInput',
+                });
+            }
+            names.add(input.name);
+            for (const field of milestoneRefsIn(input.value)) {
+                if (!milestone.fields.some(({ name }) => name === field)) {
+                    issues.push({
+                        path: ['rules', index, 'inputs', at, 'value'],
+                        reason: 'unknownMilestoneField',
+                        ref: `${MILESTONE_REF_PREFIX}${field}`,
+                    });
+                }
+            }
+        });
+    });
+    own.checks.forEach((check, index) => {
+        if (check.kind === AgentCheckKind.enum.afterMilestone && !byKey.has(check.milestone)) {
+            issues.push({ path: ['checks', index, 'milestone'], reason: 'unknownMilestone' });
+        }
+    });
+    return issues;
+}
+
+/** Adds the issues of `ruleIssues` to a schema's refinement. */
+function refineRules(
+    settings: {
+        readonly milestones: readonly Milestone[];
+        readonly rules: readonly AgentRule[];
+        readonly checks: readonly AgentCheck[];
+    },
+    ctx: z.RefinementCtx,
+): void {
+    for (const issue of ruleIssues(settings)) {
+        ctx.addIssue({
+            code: 'custom',
+            path: issue.path,
+            params: { reason: issue.reason, ...(issue.ref ? { ref: issue.ref } : {}) },
+        });
+    }
+}
+
 /** Everything a person sets on an agent. */
 export const AgentSettings = z.object({
     name: AgentName,
@@ -84,6 +286,14 @@ export const AgentSettings = z.object({
     maxTurns: z.number().int().min(1).max(MAX_AGENT_TURNS),
     /** The most one step run may spend, in US dollars, to the cent. */
     maxSpendUsd: z.number().min(0.01).max(MAX_AGENT_SPEND_USD).multipleOf(0.01),
+    /** What it reports while it works; every pipeline block of it has them. */
+    milestones: z.array(Milestone).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
+    /** What happens when it reports a milestone, in every pipeline. */
+    rules: z.array(AgentRule).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
+    /** What its answer must pass before it hands off. */
+    checks: z.array(AgentCheck).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
+    /** How many times it may fix an answer that failed a check, in the same session. */
+    checkTries: z.number().int().min(1).max(MAX_CHECK_TRIES).default(DEFAULT_CHECK_TRIES),
 });
 export type AgentSettings = z.infer<typeof AgentSettings>;
 
@@ -103,6 +313,10 @@ export function agentDefaults(): Omit<AgentSettings, 'name'> {
         useRepositorySkills: true,
         maxTurns: 40,
         maxSpendUsd: 3,
+        milestones: [],
+        rules: [],
+        checks: [],
+        checkTries: DEFAULT_CHECK_TRIES,
     };
 }
 
@@ -123,12 +337,16 @@ export const AgentList = z.object({ agents: z.array(Agent) });
 export type AgentList = z.infer<typeof AgentList>;
 
 /** `POST /api/workspaces/:workspaceId/agents`: the settings and the template it copies, if any. */
-export const CreateAgentInput = AgentSettings.extend({ template: AgentTemplate.nullable() });
+export const CreateAgentInput = AgentSettings.extend({
+    template: AgentTemplate.nullable(),
+}).superRefine(refineRules);
 export type CreateAgentInput = z.infer<typeof CreateAgentInput>;
 
 /**
  * `PUT /api/workspaces/:workspaceId/agents/:agentId`: every setting, and the version the
  * person edited; a save on any other version is refused with `409`.
  */
-export const UpdateAgentInput = AgentSettings.extend({ version: z.number().int().positive() });
+export const UpdateAgentInput = AgentSettings.extend({
+    version: z.number().int().positive(),
+}).superRefine(refineRules);
 export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
