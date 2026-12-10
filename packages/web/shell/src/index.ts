@@ -24,6 +24,13 @@ export { AppLayout, type AppLayoutProps, type BreadcrumbLevel } from './shared/u
 export { Brand } from './shared/ui/Brand';
 export { WORKSPACE_PAGES, WorkspacePath } from './shared/config/workspace-pages';
 export { navigationCurrent, type NavigationCurrentOptions } from './shared/ui/navigation-current';
+export {
+    NAVIGATION_TILE_CLASS,
+    NavigationTileTone,
+    type NavigationItem,
+    type NavigationSection,
+    type NavigationSubItem,
+} from './shared/ui/navigation-section';
 export { EmptyCard } from './shared/ui/EmptyCard';
 export { EmptyPage, type EmptyPageProps } from './shared/ui/EmptyPage';
 export { LegalLinks, type LegalLinksProps } from './shared/ui/LegalLinks';

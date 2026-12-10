@@ -41,7 +41,8 @@
         "settings": "Settings",
         "menu": "Menu",
         "accountMenu": "Account menu",
-        "search": "Search or jump to…"
+        "search": "Search or jump to…",
+        "pagesOf": "Pages of {{name}}"
     },
     "commandPalette": {
         "title": "Search or jump to",

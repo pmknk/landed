@@ -24,6 +24,8 @@ import { CommandPalette, type CommandTarget } from './CommandPalette';
 import { MainLandmark } from './MainLandmark';
 import { navigationCurrent } from './navigation-current';
 import { NavigationLink, NavigationMark } from './NavigationLink';
+import type { NavigationSection } from './navigation-section';
+import { NavigationSectionList } from './NavigationSectionList';
 import { PageBreadcrumbProvider } from './page-breadcrumb';
 
 /** A level of the breadcrumb after the workspace: its label, linking to `to` unless it is the last. */
@@ -52,6 +54,12 @@ export interface AppLayoutProps {
     readonly breadcrumb?: readonly BreadcrumbLevel[];
     /** Extra controls at the end of the top bar, before the theme switch. */
     readonly topBarActions?: ReactNode;
+    /**
+     * Other domains' sections of the navigation, after the "Workspace" group, e.g. web-projects'
+     * "Your projects" with each project's pages (ADR 0017). Their items are in "Search or jump
+     * to…" too.
+     */
+    readonly navigationSections?: readonly NavigationSection[];
     /** A card at the bottom of the navigation, above the account button. */
     readonly navigationFooter?: ReactNode;
     /** The page, drawn in the panel's `main`. */
@@ -100,7 +108,8 @@ const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleU
  * The workspace frame, on the `surface` ground: the workspace navigation — the workspace's tile
  * and name, "Search or jump to…" (⌘K / Ctrl+K), the "Workspace" group (Home, Projects, Agents,
  * Skills, Blocks, Workers, Settings, the shown one marked `aria-current="page"`, every one but Home also
- * on the pages below them) and the account menu at the bottom —, a 48px top bar with the
+ * on the pages below them), other domains' sections (`navigationSections`) and the account
+ * menu at the bottom —, a 48px top bar with the
  * breadcrumb "<workspace> / <page>" (the `breadcrumb` trail, else the one the shown page sets
  * with `usePageBreadcrumb`, else the page from `WORKSPACE_PAGES` the current path is or is
  * below), every level but the last a link, and the theme switch; and the page in
@@ -118,6 +127,7 @@ export function AppLayout({
     accountActions,
     breadcrumb,
     topBarActions,
+    navigationSections,
     navigationFooter,
     children,
 }: AppLayoutProps) {
@@ -155,14 +165,18 @@ export function AppLayout({
 
     // Everything the navigation links to, for "Search or jump to…".
     const commandTargets = useMemo<CommandTarget[]>(
-        () =>
-            WORKSPACE_PAGES.map(({ path, label }) => ({
+        () => [
+            ...WORKSPACE_PAGES.map(({ path, label }) => ({
                 label: t(label),
                 to: path,
                 icon: PAGE_ICON[path],
                 group: workspaceName,
             })),
-        [t, workspaceName],
+            ...(navigationSections ?? []).flatMap(({ heading, items }) =>
+                items.map(({ label, to }) => ({ label, to, icon: FolderGit2, group: heading })),
+            ),
+        ],
+        [t, workspaceName, navigationSections],
     );
 
     // One grid, in the reading order: "Menu", the navigation, the top bar, the page. Narrow:
@@ -245,6 +259,9 @@ export function AppLayout({
                         })}
                     </ul>
                 </div>
+                {navigationSections?.map((section) => (
+                    <NavigationSectionList key={section.id} section={section} pathname={pathname} />
+                ))}
                 <div className="mt-auto grid gap-2.5">
                     {navigationFooter}
                     <AccountMenu
