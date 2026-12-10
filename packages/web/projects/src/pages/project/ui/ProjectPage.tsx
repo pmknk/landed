@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { primaryRepositoryOf, type Project, type WorkerSummary } from '@landed/contracts';
+import type { Project, WorkerSummary } from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -19,7 +19,6 @@ import {
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
-import { GitBranch } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectTile, projectQueries } from '../../../entities/project';
@@ -153,8 +152,8 @@ export function ProjectPage({
 }
 
 /**
- * The tile, the name and key, and a line with the repositories, the worker and the primary
- * repository's main branch.
+ * The tile, the name and key, and a line with the repositories (each with its main branch)
+ * and the worker.
  */
 function ProjectHeader({
     project,
@@ -192,15 +191,6 @@ function ProjectHeader({
                                 {t('needsWorker')}
                             </Badge>
                         )}
-                        <span className="flex items-center gap-1.5">
-                            <GitBranch
-                                aria-hidden="true"
-                                className="size-3.5 text-muted-foreground"
-                            />
-                            <span className="font-mono text-mono-sm">
-                                {primaryRepositoryOf(project.repositories)?.mainBranch}
-                            </span>
-                        </span>
                     </div>
                     {project.description && (
                         <p className="max-w-[44rem] text-muted-foreground">{project.description}</p>

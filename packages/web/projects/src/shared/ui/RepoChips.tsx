@@ -1,4 +1,5 @@
 import type { ProjectRepository } from '@landed/contracts';
+import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PROJECTS_NAMESPACE } from '../i18n/projects-messages';
 
@@ -10,7 +11,8 @@ export interface RepoChipsProps {
 
 /**
  * A project's repositories as chips, the primary one first and marked: `api · web · infra`.
- * Each chip shows its folder on hover; a screen reader hears the list with the keys.
+ * The header's chips also show each repository's main branch (`api ⎇ main`); a card's compact
+ * chips show only the keys. Each chip shows its folder on hover.
  */
 export function RepoChips({ repositories, compact = false }: RepoChipsProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
@@ -31,6 +33,13 @@ export function RepoChips({ repositories, compact = false }: RepoChipsProps) {
                     }`}
                 >
                     {repository.key}
+                    {!compact && (
+                        <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+                            <GitBranch aria-hidden="true" className="size-3" />
+                            <span className="sr-only">{t('repositories.mainBranch')}: </span>
+                            {repository.mainBranch}
+                        </span>
+                    )}
                     {repository.primary && repositories.length > 1 && (
                         <span className="sr-only"> ({t('repositories.primary')})</span>
                     )}
