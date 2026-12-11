@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import {
     ChatSettings,
+    ChatSuggestionApplied,
     SendChatMessageInput,
     type ChatConversation,
     type ChatConversationList,
@@ -85,7 +86,10 @@ export class ChatController {
         return this.chat.stop({ userId, workspaceId, conversationId });
     }
 
-    /** Marks a suggestion applied, after the person applied it with the editing APIs. */
+    /**
+     * Marks a suggestion applied, after the person applied it with the editing APIs, with what
+     * that made (a new item's id and place, a pipeline change opened in the editor).
+     */
     @Post('conversations/:conversationId/suggestions/:suggestionId/applied')
     @HttpCode(HttpStatus.OK)
     applied(
@@ -93,8 +97,27 @@ export class ChatController {
         @Param('workspaceId') workspaceId: string,
         @Param('conversationId') conversationId: string,
         @Param('suggestionId') suggestionId: string,
+        @Body(new ZodValidationPipe(ChatSuggestionApplied)) body: ChatSuggestionApplied,
     ): Promise<ChatConversation> {
-        return this.chat.markApplied({ userId, workspaceId, conversationId, suggestionId });
+        return this.chat.markApplied({
+            userId,
+            workspaceId,
+            conversationId,
+            suggestionId,
+            result: body.result,
+        });
+    }
+
+    /** Dismisses a suggestion: its card folds away. */
+    @Post('conversations/:conversationId/suggestions/:suggestionId/dismissed')
+    @HttpCode(HttpStatus.OK)
+    dismissed(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('conversationId') conversationId: string,
+        @Param('suggestionId') suggestionId: string,
+    ): Promise<ChatConversation> {
+        return this.chat.dismiss({ userId, workspaceId, conversationId, suggestionId });
     }
 
     /** What one message may take: turns and spend. */

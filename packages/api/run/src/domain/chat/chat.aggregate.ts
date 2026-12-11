@@ -6,6 +6,7 @@ import {
     MAX_CHAT_SUGGESTIONS,
     MAX_CHAT_TITLE_LENGTH,
     MAX_JOB_STATUS_LINE_LENGTH,
+    type ChatAppliedResult,
     type ChatContext,
     type ChatModel,
     type ChatSuggestion,
@@ -329,13 +330,30 @@ export class ChatMessage {
         );
     }
 
-    /** A person applied one of its suggestions; false when it has no such suggestion. */
-    markApplied(suggestionId: string): boolean {
+    /**
+     * A person applied one of its suggestions, with what that made (a new item's id, where it
+     * went); false when it has no such suggestion.
+     */
+    markApplied(suggestionId: string, result: ChatAppliedResult | null = null): boolean {
         if (!this.props.suggestions.some(({ id }) => id === suggestionId)) return false;
         this.props = {
             ...this.props,
             suggestions: this.props.suggestions.map((suggestion) =>
-                suggestion.id === suggestionId ? { ...suggestion, applied: true } : suggestion,
+                suggestion.id === suggestionId
+                    ? { ...suggestion, applied: true, dismissed: false, result }
+                    : suggestion,
+            ),
+        };
+        return true;
+    }
+
+    /** A person dismissed one of its suggestions; false when it has no such suggestion. */
+    dismiss(suggestionId: string): boolean {
+        if (!this.props.suggestions.some(({ id }) => id === suggestionId)) return false;
+        this.props = {
+            ...this.props,
+            suggestions: this.props.suggestions.map((suggestion) =>
+                suggestion.id === suggestionId ? { ...suggestion, dismissed: true } : suggestion,
             ),
         };
         return true;

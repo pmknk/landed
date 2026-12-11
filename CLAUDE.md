@@ -196,14 +196,29 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   the panel polls every 700 ms. Never `bypassPermissions`. The tools come from
   `landed mcp-tools --mode chat` (the per-job local endpoint, so the worker token never
   reaches `claude`): read-only `list_agents`, `get_agent`, `list_skills`, `get_skill`,
-  `list_blocks`, `get_block`, `list_flows`, `get_flow`, `list_projects`, `get_pipeline`,
-  `list_tickets`, `get_ticket` (timeline and log tails), `list_inbox`, which call
+  `list_blocks`, `get_block`, `list_flows`, `get_flow`, `list_projects` (with each project's
+  pipelines), `list_pipelines`, `get_pipeline` (project + optional pipeline id or name),
+  `list_repositories`, `list_workers`, `list_tickets`, `get_ticket` (timeline and log tails),
+  `list_inbox`, which call
   `GET /api/worker-api/jobs/:jobId/chat/<what>` (only while that job is a running chat job, as
   the conversation's person sees the workspace; no secret values or tokens; log tails pass
   `maskCredentials`), and `suggest_change`, which only records a typed suggestion
-  (`agentInstructions`, `skillBody`, `addSkillToAgent`, `ticketDescription`, `pipelineNote`).
+  (`agentInstructions`, `skillBody`, `addSkillToAgent`, `ticketDescription`, `pipelineNote`,
+  `pipelineChange`, `createSkill`, `createAgent`).
   The panel shows each as a card; Apply uses the item's normal editing API on the shown
   version (409: "changed meanwhile, reload") and is offered only to who may edit it.
+  `pipelineChange` is a list of map operations (`contracts/run/pipeline-change.ts`: add/remove
+  block, add/change/remove wire, change block; blocks by id or title, outputs by key or label)
+  applied by the pure `applyPipelineChange` (API check, chat card preview, editor). The worker
+  asks `POST /api/worker-api/jobs/:jobId/chat/suggestions/check` before it records a
+  `pipelineChange`/`createSkill`/`createAgent`: the API applies the ops to the pipeline's saved
+  map (unknown block, agent, output → refused with a message Claude retries on; map problems
+  after it come back as warnings) and checks a skill's or agent's place (Landed, a repository
+  by key, a worker). `createSkill`/`createAgent` go to Landed, a repository (`writeRepo`, PR)
+  or a machine (`writeGlobal`); a `ref` lets a later step of the same answer use the item
+  (`agentRef` in a pipeline change, a skill ref in an agent's skills). Applied suggestions keep
+  what they made (`result`: id, place, path, PR; `POST …/applied` body), dismissed ones
+  `dismissed` (`POST …/dismissed`); both live in the message's `suggestions` JSON.
 - **Usage** (contracts `run/usage.schema.ts`, `packages/api/run/src/{domain,application}/usage`,
   `packages/web/usage`, `/usage` in the web app): what Claude spent on the workers. The worker
   meters every `claude` invocation of a job (`apps/cli/src/jobs/claude-usage.ts`): it sums

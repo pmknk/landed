@@ -1,11 +1,20 @@
 import {
+    applyPipelineChange,
+    catalogOfLibrary,
+    ChatSuggestionCheckInput,
     ChatTicketsQuery,
+    emptyPipelineGraph,
     JobKind,
     maskCredentials,
+    nodeTitle,
+    pipelineProblems,
+    SkillFolderName,
     TicketStatus,
     type Block,
+    type ChatSuggestionCheck,
     type InboxList,
     type TicketDetail,
+    type TicketLibrary,
     type TicketSummary,
 } from '@landed/contracts';
 import { z } from 'zod';
@@ -14,6 +23,8 @@ import type { JobRepository } from '../../domain/ports/job.repository';
 import type { Library } from '../../domain/ports/library';
 import type { Pipelines } from '../../domain/ports/pipelines';
 import type { Projects, RunProject } from '../../domain/ports/projects';
+import type { Repositories } from '../../domain/ports/repositories';
+import type { Workers } from '../../domain/ports/workers';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
 import { JobNotFound, JobOver, TicketNotFound } from '../../domain/run.errors';
 import type { GetInboxItem } from '../inbox/get-inbox-item.query';
@@ -123,6 +134,8 @@ export class ChatReadModel {
             library: Library;
             projects: Projects;
             pipelines: Pipelines;
+            repositories: Repositories;
+            workers: Workers;
             tickets: TicketRepository;
             listTickets: ListTickets;
             getTicket: GetTicket;
@@ -207,24 +220,274 @@ export class ChatReadModel {
     async listProjects(caller: Caller): Promise<ChatToolAnswer> {
         const { userId, workspaceId } = await this.asker(caller);
         const projects = await this.deps.projects.list(userId, workspaceId);
-        return { projects: projects.map(projectSummary) };
+        const withPipelines = [];
+        for (const project of projects) {
+            const list = await this.deps.pipelines.list(userId, workspaceId, project.id);
+            withPipelines.push({
+                ...projectSummary(project),
+                pipelines: list.pipelines.map(({ id, name, isDefault }) => ({
+                    id,
+                    name,
+                    isDefault,
+                })),
+            });
+        }
+        return { projects: withPipelines };
     }
 
-    async getPipeline(caller: Caller, project: string): Promise<ChatToolAnswer> {
+    /** A project's pipelines (the default first) and the rules that pick one for a ticket. */
+    async listPipelines(caller: Caller, project: string): Promise<ChatToolAnswer> {
         const asker = await this.asker(caller);
         const found = await this.projectBy(asker, project);
         if (found === null) return { error: `There is no project ${project}.` };
-        const pipeline = await this.deps.pipelines.get(
+        const list = await this.deps.pipelines.list(asker.userId, asker.workspaceId, found.id);
+        return {
+            project: { id: found.id, key: found.key, name: found.name },
+            pipelines: list.pipelines.map((pipeline) => ({
+                id: pipeline.id,
+                name: pipeline.name,
+                description: pipeline.description,
+                isDefault: pipeline.isDefault,
+                version: pipeline.version,
+                blocks: pipeline.graph?.nodes.length ?? 1,
+            })),
+            pickRules: list.rules,
+        };
+    }
+
+    /** One of a project's pipelines, by id or name; its default one when none is named. */
+    async getPipeline(caller: Caller, project: string, pipeline?: string): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        const found = await this.projectBy(asker, project);
+        if (found === null) return { error: `There is no project ${project}.` };
+        const pipelineId = await this.pipelineIdBy(asker, found.id, pipeline);
+        if (pipelineId === undefined) {
+            return { error: `Project ${found.key} has no pipeline ${pipeline ?? ''}.` };
+        }
+        const saved = await this.deps.pipelines.get(
             asker.userId,
             asker.workspaceId,
             found.id,
-            null,
+            pipelineId,
         );
+        if (saved === null) return { error: `Project ${found.key} has no such pipeline.` };
         return {
             project: projectSummary(found),
-            pipeline: pipeline?.name ?? null,
-            version: pipeline?.version ?? 0,
-            graph: pipeline?.graph ?? null,
+            pipelineId: saved.id,
+            pipeline: saved.name,
+            version: saved.version,
+            graph: saved.graph ?? emptyPipelineGraph(),
+        };
+    }
+
+    /** The workspace's repositories: key, name, main branch, and the workers that have them. */
+    async listRepositories(caller: Caller): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        const [repositories, workers] = await Promise.all([
+            this.deps.repositories.list(asker.workspaceId),
+            this.deps.workers.list(asker.workspaceId),
+        ]);
+        const names = new Map(workers.map((worker) => [worker.id, worker]));
+        return {
+            repositories: repositories.map((repository) => ({
+                id: repository.id,
+                key: repository.key,
+                name: repository.name,
+                mainBranch: repository.mainBranch,
+                workers: repository.locations.map(({ workerId }) => ({
+                    id: workerId,
+                    name: names.get(workerId)?.name ?? null,
+                    online: names.get(workerId)?.online ?? false,
+                })),
+            })),
+        };
+    }
+
+    /** The workspace's workers: whether each is online and lets Landed write in ~/.claude. */
+    async listWorkers(caller: Caller): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        const workers = await this.deps.workers.list(asker.workspaceId);
+        return {
+            workers: workers.map((worker) => ({
+                id: worker.id,
+                name: worker.name,
+                online: worker.online,
+                machineSkills: worker.showGlobalSkills,
+            })),
+        };
+    }
+
+    /**
+     * Checks a suggestion that creates something or changes a pipeline against the workspace as
+     * it is now: a pipeline change is applied to the pipeline's saved map, and an operation that
+     * does not fit refuses it; a skill or an agent needs a place that exists. Other kinds pass.
+     */
+    async checkSuggestion(caller: Caller, body: unknown): Promise<ChatSuggestionCheck> {
+        const asker = await this.asker(caller);
+        const parsed = ChatSuggestionCheckInput.safeParse(body);
+        if (!parsed.success) {
+            return {
+                ok: false,
+                error: `The suggestion does not fit its kind: ${parsed.error.issues
+                    .map((issue) => `${issue.path.join('.') || 'kind'}: ${issue.message}`)
+                    .join('; ')}`,
+            };
+        }
+        const { suggestion, refs } = parsed.data;
+        const library = await this.deps.library.contentsOf(asker.userId, asker.workspaceId);
+        switch (suggestion.kind) {
+            case 'pipelineChange':
+                return this.checkPipelineChange(asker, library, suggestion, refs);
+            case 'createSkill':
+            case 'createAgent': {
+                let repositoryId: string | null = null;
+                if (suggestion.place === 'repository') {
+                    const repositories = await this.deps.repositories.list(asker.workspaceId);
+                    const repository = repositories.find(({ key }) => key === suggestion.repoKey);
+                    if (repository === undefined) {
+                        return {
+                            ok: false,
+                            error:
+                                suggestion.repoKey === null
+                                    ? 'place repository needs repoKey (from list_repositories).'
+                                    : `There is no repository ${suggestion.repoKey}. Repositories: ${repositories.map(({ key }) => key).join(', ') || 'none'}.`,
+                        };
+                    }
+                    repositoryId = repository.id;
+                }
+                if (suggestion.place === 'machine' && suggestion.workerId !== null) {
+                    const workers = await this.deps.workers.list(asker.workspaceId);
+                    if (!workers.some(({ id }) => id === suggestion.workerId)) {
+                        return {
+                            ok: false,
+                            error: `There is no worker ${suggestion.workerId}. Use an id from list_workers, or leave workerId out.`,
+                        };
+                    }
+                }
+                if (suggestion.kind === 'createSkill') {
+                    if (!SkillFolderName.safeParse(suggestion.name).success) {
+                        return {
+                            ok: false,
+                            error: 'A skill name is lower-case letters, digits and hyphens.',
+                        };
+                    }
+                    if (
+                        suggestion.place === 'landed' &&
+                        library.skills.some(({ folderName }) => folderName === suggestion.name)
+                    ) {
+                        return {
+                            ok: false,
+                            error: `Landed already has a skill ${suggestion.name}: suggest skillBody to change it, or pick another name.`,
+                        };
+                    }
+                } else {
+                    const skillRefs = new Set(
+                        refs.filter(({ kind }) => kind === 'skill').map(({ ref }) => ref),
+                    );
+                    const unknown = suggestion.skills.filter(
+                        (skill) =>
+                            !skillRefs.has(skill) &&
+                            !library.skills.some(
+                                ({ id, folderName, name }) =>
+                                    id === skill || folderName === skill || name === skill,
+                            ) &&
+                            suggestion.place === 'landed',
+                    );
+                    if (unknown.length > 0) {
+                        return {
+                            ok: false,
+                            error: `Landed has no skill ${unknown.join(', ')}: use a skill id or folder name from list_skills, or the ref of a createSkill suggestion made before this one.`,
+                        };
+                    }
+                }
+                return {
+                    ok: true,
+                    title: suggestion.name,
+                    pipelineId: null,
+                    pipelineName: null,
+                    baseVersion: null,
+                    repositoryId,
+                    warnings: [],
+                };
+            }
+            default:
+                return {
+                    ok: true,
+                    title: '',
+                    pipelineId: null,
+                    pipelineName: null,
+                    baseVersion: null,
+                    repositoryId: null,
+                    warnings: [],
+                };
+        }
+    }
+
+    private async checkPipelineChange(
+        asker: { userId: string; workspaceId: string },
+        library: TicketLibrary,
+        suggestion: Extract<ChatSuggestionCheckInput['suggestion'], { kind: 'pipelineChange' }>,
+        refs: readonly { ref: string; kind: 'skill' | 'agent'; name: string }[],
+    ): Promise<ChatSuggestionCheck> {
+        const project = await this.projectBy(asker, suggestion.projectId);
+        if (project === null) {
+            return { ok: false, error: `There is no project ${suggestion.projectId}.` };
+        }
+        const pipeline = await this.deps.pipelines.get(
+            asker.userId,
+            asker.workspaceId,
+            project.id,
+            suggestion.pipelineId ?? null,
+        );
+        if (pipeline === null) {
+            return {
+                ok: false,
+                error: `Project ${project.key} has no pipeline ${suggestion.pipelineId ?? ''}; use an id from list_pipelines.`,
+            };
+        }
+        const repositories = await this.deps.repositories.list(asker.workspaceId);
+        const catalog = {
+            ...catalogOfLibrary(library),
+            repositoryKeys: new Set(repositories.map(({ key }) => key)),
+            agentNames: new Map(library.agents.map(({ id, name }) => [id, name])),
+            refs: new Map(
+                refs
+                    .filter(({ kind }) => kind === 'agent')
+                    .map(({ ref, name }) => [ref, { name, id: null }]),
+            ),
+        };
+        const graph = pipeline.graph ?? emptyPipelineGraph();
+        const result = applyPipelineChange(graph, suggestion.ops, catalog);
+        if (result.errors.length > 0) {
+            return {
+                ok: false,
+                error: `The change does not fit ${pipeline.name} (version ${pipeline.version}); read it again with get_pipeline. ${result.errors
+                    .map(({ index, message }) => `Operation ${index + 1}: ${message}`)
+                    .join(' ')}`,
+            };
+        }
+        const waiting = new Set(Object.keys(result.pending));
+        const titleOf = (id: string | undefined) => {
+            const node = result.graph.nodes.find((one) => one.id === id);
+            return node === undefined ? (id ?? '') : (nodeTitle(node) ?? node.kind);
+        };
+        const warnings = pipelineProblems(result.graph, catalog)
+            .filter(
+                (problem) =>
+                    !(problem.code === 'agentMissing' && waiting.has(problem.nodeId ?? '')),
+            )
+            .map(
+                (problem) =>
+                    `${problem.code}${problem.nodeId ? ` at ${titleOf(problem.nodeId)}` : ''}${problem.output ? ` (output ${problem.output})` : ''}${problem.ref ? ` (${problem.ref})` : ''}`,
+            );
+        return {
+            ok: true,
+            title: `${pipeline.name} · ${suggestion.summary}`,
+            pipelineId: pipeline.id,
+            pipelineName: pipeline.name,
+            baseVersion: pipeline.version,
+            repositoryId: null,
+            warnings,
         };
     }
 
@@ -297,6 +560,20 @@ export class ChatReadModel {
         if (!Id.safeParse(itemId).success) return { error: `There is no Inbox item ${itemId}.` };
         const item = await this.deps.getInboxItem.execute({ ...asker, itemId });
         return masked({ item });
+    }
+
+    /** A pipeline of the project by id or name (case aside); null for its default one. */
+    private async pipelineIdBy(
+        asker: { userId: string; workspaceId: string },
+        projectId: string,
+        wanted: string | undefined,
+    ): Promise<string | null | undefined> {
+        if (wanted === undefined || wanted.trim() === '') return null;
+        const list = await this.deps.pipelines.list(asker.userId, asker.workspaceId, projectId);
+        const name = wanted.trim().toLowerCase();
+        return list.pipelines.find(
+            (pipeline) => pipeline.id === wanted.trim() || pipeline.name.toLowerCase() === name,
+        )?.id;
     }
 
     /** The project with this id or key, as the person sees it; null when there is none. */

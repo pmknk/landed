@@ -1,6 +1,20 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import {
+    Body,
+    Controller,
+    Get,
+    HttpCode,
+    HttpStatus,
+    Param,
+    Post,
+    Query,
+    UseGuards,
+} from '@nestjs/common';
 import type { AuthenticatedWorker } from '@landed/worker';
-import { ChatTicketsQuery } from '@landed/contracts';
+import {
+    ChatSuggestionCheckInput,
+    ChatTicketsQuery,
+    type ChatSuggestionCheck,
+} from '@landed/contracts';
 import { ChatReadModel, type ChatToolAnswer } from '@landed/run';
 import { Public } from '../../../common/auth/public.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
@@ -11,7 +25,8 @@ import { WorkerTokenGuard } from '../../worker/http/worker-token.guard';
  * The read-only Landed tools of an "Ask AI" message (contracts `run/chat.schema.ts`), for the
  * worker that runs its `chat` job: `GET` only, with the worker's token, and only while the job
  * runs. They answer what the person who sent the message may read of the job's workspace;
- * nothing here changes anything. Another worker's job, or a job of another kind, is 404
+ * nothing here changes anything (`suggestions/check` only checks a suggestion before the worker
+ * records it). Another worker's job, or a job of another kind, is 404
  * `JobNotFound`; one that is over is 409 `JobOver`.
  */
 @Controller('worker-api/jobs/:jobId/chat')
@@ -81,14 +96,50 @@ export class WorkerChatController {
         return this.read.listProjects({ worker, jobId });
     }
 
-    /** A project's pipeline, by the project's id or key. */
+    /** A project's pipelines, by the project's id or key. */
+    @Get('projects/:project/pipelines')
+    listPipelines(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Param('project') project: string,
+    ): Promise<ChatToolAnswer> {
+        return this.read.listPipelines({ worker, jobId }, project);
+    }
+
+    /** A project's pipeline, by the project's id or key; `?pipeline=` id or name, else its default. */
     @Get('projects/:project/pipeline')
     getPipeline(
         @CurrentWorker() worker: AuthenticatedWorker,
         @Param('jobId') jobId: string,
         @Param('project') project: string,
+        @Query('pipeline') pipeline?: string,
     ): Promise<ChatToolAnswer> {
-        return this.read.getPipeline({ worker, jobId }, project);
+        return this.read.getPipeline(
+            { worker, jobId },
+            project,
+            typeof pipeline === 'string' ? pipeline.slice(0, 100) : undefined,
+        );
+    }
+
+    @Get('repositories')
+    listRepositories(@CurrentWorker() worker: AuthenticatedWorker, @Param('jobId') jobId: string) {
+        return this.read.listRepositories({ worker, jobId });
+    }
+
+    @Get('workers')
+    listWorkers(@CurrentWorker() worker: AuthenticatedWorker, @Param('jobId') jobId: string) {
+        return this.read.listWorkers({ worker, jobId });
+    }
+
+    /** Checks a suggestion against the workspace as it is now, before the worker records it. */
+    @Post('suggestions/check')
+    @HttpCode(HttpStatus.OK)
+    checkSuggestion(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Body(new ZodValidationPipe(ChatSuggestionCheckInput)) body: ChatSuggestionCheckInput,
+    ): Promise<ChatSuggestionCheck> {
+        return this.read.checkSuggestion({ worker, jobId }, body);
     }
 
     /** Tickets, newest first: of one project (`?project=` id or key) and one `?status=`. */

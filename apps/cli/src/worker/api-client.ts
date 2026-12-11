@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+    ChatSuggestionCheck,
     ChildRunStarted,
     ChildRunState,
     JobFinishAnswer,
@@ -7,6 +8,7 @@ import {
     WorkerHelloAnswer,
     WorkerJob,
     WorkerJobState,
+    type ChatSuggestionCheckInput,
     type JobFailInput,
     type JobFinishInput,
     type JobProgressInput,
@@ -132,6 +134,20 @@ export class WorkerApiClient {
      */
     async chatRead(jobId: string, path: string, signal: AbortSignal): Promise<unknown> {
         return this.call('GET', `/worker-api/jobs/${jobId}/chat/${path}`, undefined, signal);
+    }
+
+    /** Asks Landed to check a suggestion of a running `chat` job before it is recorded. */
+    async chatCheck(
+        jobId: string,
+        input: ChatSuggestionCheckInput,
+        signal: AbortSignal,
+    ): Promise<ChatSuggestionCheck> {
+        const body = await this.post(
+            `/worker-api/jobs/${jobId}/chat/suggestions/check`,
+            input,
+            signal,
+        );
+        return this.parse(ChatSuggestionCheck, body, 'the suggestion check');
     }
 
     /** Tells the API the job is still at work; the answer says whether it was stopped. */

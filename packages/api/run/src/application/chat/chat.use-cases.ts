@@ -9,6 +9,7 @@ import {
     JobKind,
     MAX_CHAT_MESSAGES,
     SendChatMessageInput,
+    type ChatAppliedResult,
     type ChatConversation as ChatConversationView,
     type ChatConversationList,
     type ChatConversationSummary,
@@ -279,7 +280,27 @@ export class ChatUseCases {
 
     /** A person applied a suggestion with the normal editing APIs: its card says so. */
     async markApplied(
+        input: Member & {
+            conversationId: string;
+            suggestionId: string;
+            result?: ChatAppliedResult | null;
+        },
+    ): Promise<ChatConversationView> {
+        return this.changeSuggestion(input, (message) =>
+            message.markApplied(input.suggestionId, input.result ?? null),
+        );
+    }
+
+    /** A person dismissed a suggestion: its card folds away. */
+    async dismiss(
         input: Member & { conversationId: string; suggestionId: string },
+    ): Promise<ChatConversationView> {
+        return this.changeSuggestion(input, (message) => message.dismiss(input.suggestionId));
+    }
+
+    private async changeSuggestion(
+        input: Member & { conversationId: string },
+        change: (message: ChatMessage) => boolean,
     ): Promise<ChatConversationView> {
         await memberOf(this.deps.people, input, () => new ChatConversationNotFound());
         this.assertId(input.conversationId);
@@ -287,7 +308,7 @@ export class ChatUseCases {
             const conversation = await this.ownConversation(scope.chats, input);
             const messages = await scope.chats.listMessages(conversation.id);
             for (const message of messages) {
-                if (message.markApplied(input.suggestionId)) {
+                if (change(message)) {
                     await scope.chats.saveMessage(message);
                     break;
                 }

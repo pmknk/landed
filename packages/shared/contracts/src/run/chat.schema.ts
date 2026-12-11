@@ -1,9 +1,17 @@
 import { z } from 'zod';
-import { MAX_AGENT_INSTRUCTIONS_LENGTH } from '../library/agent.schema';
+import {
+    AgentModel,
+    AgentName,
+    MAX_AGENT_DESCRIPTION_LENGTH,
+    MAX_AGENT_INSTRUCTIONS_LENGTH,
+} from '../library/agent.schema';
 import { TOOLS_SERVER } from '../library/claude-command';
-import { MAX_SKILL_TEXT_LENGTH } from '../library/skill.schema';
+import { MAX_SKILL_TEXT_LENGTH, SkillFolderName } from '../library/skill.schema';
+import { PipelineId } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
+import { RepositoryKey } from '../project/repository.schema';
 import { WorkerId } from '../worker/worker.schema';
+import { ChatItemRef, MAX_PIPELINE_CHANGE_OPS, PipelineChangeOp } from './pipeline-change';
 import { MAX_TICKET_DESCRIPTION_LENGTH } from './ticket.schema';
 
 // "Ask AI": a person chats with Claude about their workspace from a panel docked in the
@@ -20,6 +28,8 @@ import { MAX_TICKET_DESCRIPTION_LENGTH } from './ticket.schema';
 //   POST   /api/workspaces/:workspaceId/chat/messages      SendChatMessageInput → 201 ChatConversation
 //   POST   /api/workspaces/:workspaceId/chat/conversations/:id/stop       → ChatConversation
 //   POST   /api/workspaces/:workspaceId/chat/conversations/:id/suggestions/:suggestionId/applied
+//                                          ChatSuggestionApplied           → ChatConversation
+//   POST   /api/workspaces/:workspaceId/chat/conversations/:id/suggestions/:suggestionId/dismissed
 //                                                                         → ChatConversation
 //   GET    /api/workspaces/:workspaceId/chat/settings                     → ChatSettings
 //   PUT    /api/workspaces/:workspaceId/chat/settings  ChatSettings       → ChatSettings (Owner, Admin)
@@ -28,7 +38,9 @@ import { MAX_TICKET_DESCRIPTION_LENGTH } from './ticket.schema';
 // `job.schema.ts`): `GET /api/worker-api/jobs/:jobId/chat/<what>`, only while the job is a
 // running `chat` job, as the person who sent the message sees the workspace. No secret value
 // and no worker token is ever in what they answer; log tails have anything that looks like a
-// credential masked.
+// credential masked. A suggestion that creates something or changes a pipeline is checked by
+// the API before it is recorded: `POST /api/worker-api/jobs/:jobId/chat/suggestions/check`
+// (`ChatSuggestionCheckInput` → `ChatSuggestionCheck`), against the workspace as it is then.
 
 /** How often the panel polls a conversation while its last answer is not over, in ms. */
 export const CHAT_POLL_MS = 700;
@@ -72,7 +84,10 @@ export const ChatReadTool = z.enum([
     'list_flows',
     'get_flow',
     'list_projects',
+    'list_pipelines',
     'get_pipeline',
+    'list_repositories',
+    'list_workers',
     'list_tickets',
     'get_ticket',
     'list_inbox',
@@ -121,10 +136,36 @@ export const ChatSuggestionKind = z.enum([
     'addSkillToAgent',
     'ticketDescription',
     'pipelineNote',
+    'pipelineChange',
+    'createSkill',
+    'createAgent',
 ]);
 export type ChatSuggestionKind = z.infer<typeof ChatSuggestionKind>;
 
 const reason = z.string().trim().max(1_000).default('');
+
+/**
+ * Where a new skill or agent goes: the workspace library (`landed`), a workspace repository
+ * (`repository`: `.claude/skills/<name>/SKILL.md` or `.claude/agents/<name>.md`, through its
+ * Landed branch and a pull request), or a worker's machine (`machine`: `~/.claude/…`).
+ */
+export const ChatItemPlace = z.enum(['landed', 'repository', 'machine']);
+export type ChatItemPlace = z.infer<typeof ChatItemPlace>;
+
+/** The longest "when to use" of a skill Claude suggests. */
+export const MAX_CHAT_SKILL_DESCRIPTION_LENGTH = 1_000;
+/** How many skills a suggested agent may name. */
+export const MAX_CHAT_AGENT_SKILLS = 20;
+
+const placeFields = {
+    place: ChatItemPlace,
+    /** `repository`: the repository's key (from list_repositories). */
+    repoKey: RepositoryKey.nullable().default(null),
+    /** `machine`: the worker (from list_workers); the person may pick another. */
+    workerId: WorkerId.nullable().default(null),
+    /** A name a later suggestion of the same answer uses for it (`new-agent-1`). */
+    ref: ChatItemRef.nullable().default(null),
+};
 
 /** What Claude passes to `suggest_change`: one typed change and why, in a sentence. */
 export const ChatSuggestionInput = z.discriminatedUnion('kind', [
@@ -158,8 +199,72 @@ export const ChatSuggestionInput = z.discriminatedUnion('kind', [
         text: z.string().trim().min(1).max(4_000),
         reason,
     }),
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.pipelineChange),
+        projectId: ProjectId,
+        /** One of the project's pipelines; null for its default one. */
+        pipelineId: PipelineId.nullable().default(null),
+        /** What the change does, in a few words ("add a Reviewer"). */
+        summary: z.string().trim().min(1).max(120),
+        ops: z.array(PipelineChangeOp).min(1).max(MAX_PIPELINE_CHANGE_OPS),
+        reason,
+    }),
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.createSkill),
+        /** Its folder name, which is also its name: `owasp-check`. */
+        name: SkillFolderName,
+        /** When to use it: what agents pick it by. */
+        description: z.string().trim().min(1).max(MAX_CHAT_SKILL_DESCRIPTION_LENGTH),
+        /** SKILL.md's Markdown body, without frontmatter. */
+        body: z.string().max(MAX_SKILL_TEXT_LENGTH),
+        ...placeFields,
+        reason,
+    }),
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.createAgent),
+        name: AgentName,
+        description: z.string().trim().max(MAX_AGENT_DESCRIPTION_LENGTH),
+        model: AgentModel.default('sonnet'),
+        /**
+         * Its skills: a Landed skill's id or folder name, a repository skill's folder name, or
+         * the `ref` of a createSkill suggestion of the same answer.
+         */
+        skills: z.array(z.string().trim().min(1).max(100)).max(MAX_CHAT_AGENT_SKILLS).default([]),
+        instructions: z.string().max(MAX_AGENT_INSTRUCTIONS_LENGTH),
+        ...placeFields,
+        reason,
+    }),
 ]);
 export type ChatSuggestionInput = z.input<typeof ChatSuggestionInput>;
+
+/**
+ * What applying a suggestion made, as the card's done state shows it and later steps of the
+ * same answer use it (a new agent's id in place of its `ref`): where it went, the Landed item's
+ * id, the repository and the path, the pull request, or that a pipeline change was opened in
+ * the editor (not saved yet).
+ */
+export const ChatAppliedResult = z.object({
+    place: ChatItemPlace.nullable().default(null),
+    /** A Landed skill's or agent's id. */
+    itemId: z.uuid().nullable().default(null),
+    /** The item's name as it was made (a skill's folder, an agent's name or file name). */
+    name: z.string().max(200).nullable().default(null),
+    repositoryId: z.uuid().nullable().default(null),
+    workerId: WorkerId.nullable().default(null),
+    /** `.claude/skills/owasp-check/SKILL.md`, `~/.claude/agents/reviewer.md`. */
+    path: z.string().max(500).nullable().default(null),
+    /** The pull request it went into, when one was opened. */
+    prUrl: z.string().max(500).nullable().default(null),
+    /** A pipeline change: opened in the editor, not saved by applying. */
+    openedInEditor: z.boolean().default(false),
+});
+export type ChatAppliedResult = z.infer<typeof ChatAppliedResult>;
+
+/** `POST …/suggestions/:suggestionId/applied`: what applying it made, when it made something. */
+export const ChatSuggestionApplied = z.object({
+    result: ChatAppliedResult.nullable().default(null),
+});
+export type ChatSuggestionApplied = z.infer<typeof ChatSuggestionApplied>;
 
 /**
  * A suggestion as the answer keeps it: what Claude passed, an id, the title of the item it is
@@ -176,7 +281,15 @@ export const ChatSuggestion = z.intersection(
         number: z.number().int().positive().nullable().default(null),
         /** Add a skill: the skill's name. */
         skillName: z.string().max(200).nullable().default(null),
+        /** A pipeline change: the pipeline's name and the version it was checked against. */
+        pipelineName: z.string().max(200).nullable().default(null),
+        baseVersion: z.number().int().min(0).nullable().default(null),
+        /** Create in a repository: the repository `repoKey` names. */
+        repositoryId: z.uuid().nullable().default(null),
         applied: z.boolean().default(false),
+        /** A person dismissed it: its card folds away. */
+        dismissed: z.boolean().default(false),
+        result: ChatAppliedResult.nullable().default(null),
     }),
 );
 export type ChatSuggestion = z.infer<typeof ChatSuggestion>;
@@ -309,6 +422,42 @@ export const ChatFinish = ChatProgress.extend({
     newSession: z.boolean().default(false),
 });
 export type ChatFinish = z.infer<typeof ChatFinish>;
+
+/** A suggestion the worker asks the API to check, with the refs earlier suggestions gave. */
+export const ChatSuggestionCheckInput = z.object({
+    suggestion: ChatSuggestionInput,
+    /** Agents and skills earlier suggestions of the same answer create, by their ref. */
+    refs: z
+        .array(
+            z.object({
+                ref: ChatItemRef,
+                kind: z.enum(['skill', 'agent']),
+                name: z.string().max(200),
+            }),
+        )
+        .max(MAX_CHAT_SUGGESTIONS)
+        .default([]),
+});
+export type ChatSuggestionCheckInput = z.infer<typeof ChatSuggestionCheckInput>;
+
+/**
+ * The API's answer: the suggestion does not fit (`error`, plain words for Claude to fix it), or
+ * it does, with what the card shows (`title`, a pipeline's name and version, a repository's id)
+ * and the problems the map would have after the change (`warnings`, which do not refuse it).
+ */
+export const ChatSuggestionCheck = z.union([
+    z.object({ ok: z.literal(false), error: z.string() }),
+    z.object({
+        ok: z.literal(true),
+        title: z.string(),
+        pipelineId: PipelineId.nullable().default(null),
+        pipelineName: z.string().nullable().default(null),
+        baseVersion: z.number().int().min(0).nullable().default(null),
+        repositoryId: z.uuid().nullable().default(null),
+        warnings: z.array(z.string()).default([]),
+    }),
+]);
+export type ChatSuggestionCheck = z.infer<typeof ChatSuggestionCheck>;
 
 /** `list_tickets`' filter: a project (by id or key) and a status, both optional. */
 export const ChatTicketsQuery = z.object({
