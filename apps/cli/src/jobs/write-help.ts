@@ -45,7 +45,7 @@ const FIELD_ROLES: Readonly<Record<WriteFieldKind, string>> = {
     personQuestion:
         'the question a pipeline asks a person: short and plain, so they can answer it at a glance',
     instructionBody:
-        'a rule file for Claude Code (.claude/rules/*.md, without the front matter): standing instructions every agent in the repository follows, in the imperative, in Markdown',
+        "an instruction (a CLAUDE.md, a .claude/rules/*.md file or a Landed instruction added to an agent's prompt), without the front matter: standing rules and context an AI agent keeps in mind in every run, in the imperative, in Markdown",
 };
 
 /** The quick asks, in words. */
