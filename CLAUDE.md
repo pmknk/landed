@@ -43,21 +43,45 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   into the main branch with `gh` when it is signed in, else GitHub's REST API with the worker
   secret the block names (`GITHUB_TOKEN` by default). The only other job that pushes is
   `exportSkill` (below), and only its own `landed/skill-<folder>` branch.
-- Skills (`packages/api/library`, `/skills`): a skill is a Claude Code skill folder (SKILL.md
-  frontmatter + body, other files), written to runs by `skillFolderFiles` in contracts. A
-  skill is a workspace skill (`source` null) or linked to a repository's folder
-  (`source {kind:'repository', repositoryId, path, commit}`): linked skills are read-only;
-  **Sync now** reads the main branch and saves a new version; **Unlink** sets `source` null.
-  Repository jobs are test runs for an Owner or Admin only (`NotAllowedToUseRepository`, 403):
-  `scanRepo` (`apps/cli/src/jobs/repo-skills.ts`) reads `.claude/skills/*/` and
-  `.claude/agents/*.md` from the main branch only (`git ls-tree` / `git show <main>:<path>`;
-  files over 256 KB, binary files and over 2 MB per skill are skipped and reported);
-  `exportSkill` writes a skill in a throwaway worktree `<landed home>/exports/<id>/` on
-  `landed/skill-<folder>` (fails if that branch diverged from main), `git add` of that folder
-  only, commits "Add/Update skill <name> from Landed", optionally pushes only that branch
-  (never forced) and opens a PR the way Push & PR does, then removes the worktree and keeps
-  the branch. A dry run first reads what the path has on main. Agent files import as copies
-  (`shared/lib/scanned-agent.ts` maps `tools` onto access settings).
+- Skills (`packages/api/library`, `/skills`): a skill LIVES where it is; Landed is one control
+  panel over every place and never copies a repo's skills. Locations (`SkillLocationKind`,
+  `contracts/library/skill-location.schema.ts`): **Landed** (the `skills` table: SKILL.md
+  frontmatter + body, nested files with an `executable` flag, binary files by
+  `blob {sha256,size}` in `skill_blobs` (bytea, per workspace, content-addressed; 5 MB per file,
+  20 MB per skill, uploaded as base64 to `POST …/skills/blobs`, read by workers at
+  `GET /api/worker-api/skill-blobs/:sha256`), written to runs by `writeSkill` in
+  `apps/cli/src/jobs/skill-folders.ts`); **Repo** (`<repo>/.claude/skills/<folder>/`, index
+  row in `repo_skills`, metadata only: name, description, invocation, files' path/size/binary/
+  executable, commit); **Global** (`~/.claude/skills/<folder>/` on a worker, `global_skills`,
+  only for a worker whose `show_global_skills` is on — Workers page, set by an Owner, an Admin
+  or the worker's creator; never used in runs, never assignable). The index is filled by
+  `scanRepo` (main branch only, `git ls-tree`/`git show`) and `scanGlobal` jobs, recorded by
+  `FinishJob` through `SkillIndexSink`; it is refreshed on demand (`POST …/skills/index/refresh`,
+  Refresh on the Skills page and a skill's page), on worker hello and when the opt-in is turned
+  on (`RunModule.onModuleInit` subscribes to `WorkerGreeted` / `WorkerSettingsChanged`).
+  Content of a Repo/Global skill is read live by a `readSkill` test run on a worker that has it
+  (`LiveSkill`, binary files in base64) only when someone opens it; offline → "Worker offline —
+  can't open" with the indexed file list. Scan/read limits: text 1 MB, binary 5 MB, 20 MB per
+  skill; what is left out is reported. Agents reference skills (`agents.skills`, `SkillRef`:
+  `{kind:'landed', skillId}` or `{kind:'repo', repositoryId, folder}`). **How runs pick repo
+  skills** (`run-agent.ts` `addRepoSkills`): Landed skills go into the run plugin; each assigned
+  Repo skill whose repository is among the step's repositories is copied from THE TICKET'S
+  WORKTREE (its branch, not main) into the plugin — unless the agent's `useRepositorySkills`
+  is on, when Claude Code loads every repo skill itself and nothing is copied twice; a folder
+  the branch lacks logs "Skill <folder> not found in <repo> at <branch>" and the run goes on; a
+  repo the step doesn't use is skipped (debug line, `LANDED_DEBUG`). A `skills` run event lists
+  what the run had; the timeline shows "Skills: x (Landed), y (hortus @ landed/THR-12)". Agent
+  test runs follow the same rules. Repo skills are read-only in Landed ("Copy to Landed", one
+  or in bulk, makes a Landed skill; editing a Repo skill through a branch/PR is coming next).
+  Repository jobs (`scanRepo`, `exportSkill`) are test runs; `exportSkill` is for an Owner or
+  Admin only (`NotAllowedToUseRepository`, 403): it writes a skill (bytes and exec bits kept)
+  in a throwaway worktree `<landed home>/exports/<id>/` on `landed/skill-<folder>` (fails if
+  that branch diverged from main), `git add` of that folder only, commits "Add/Update skill
+  <name> from Landed", optionally pushes only that branch (never forced) and opens a PR the way
+  Push & PR does, then removes the worktree and keeps the branch. A dry run first reads what
+  the path has on main. Agent files import as copies (`shared/lib/scanned-agent.ts` maps
+  `tools` onto access settings). Linked skills are gone: migration `library/0006` turned each
+  into its Repo skill's index row and the agents' references, and deleted the synced copy.
 - Markdown: `Markdown` / `MarkdownEditor` in the design system (react-markdown + GFM, raw HTML
   skipped, only http(s)/mailto links, images shown as links, lowlight highlighting loaded
   lazily); `TranslatedMarkdownEditor` / `TranslatedMarkdown` in the shell. Dialogs size to
