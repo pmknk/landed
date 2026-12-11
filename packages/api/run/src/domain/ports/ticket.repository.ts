@@ -42,6 +42,12 @@ export interface TicketRepository {
      */
     listTasks(workspaceId: string, finishedSince: Date, limit: number): Promise<Ticket[]>;
 
+    /**
+     * The workspace's tickets pinned to the worker that are not drafts or child runs, the most
+     * recently changed first, at most `limit`.
+     */
+    listByWorker(workspaceId: string, workerId: string, limit: number): Promise<Ticket[]>;
+
     /** The tickets with these ids, of any workspace. */
     listByIds(ticketIds: readonly string[]): Promise<Ticket[]>;
 

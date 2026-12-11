@@ -25,7 +25,8 @@ function toDomain(row: WorkerRow): Worker {
         abilities: WorkerAbilities.safeParse({
             secretNames: row.secretNames,
             githubCli: row.githubCli,
-        }).data ?? { secretNames: [], githubCli: row.githubCli },
+            terminal: row.allowTerminal,
+        }).data ?? { secretNames: [], githubCli: row.githubCli, terminal: row.allowTerminal },
         createdBy: row.createdBy,
         showGlobalSkills: row.showGlobalSkills,
     });
@@ -45,6 +46,7 @@ function toRow(worker: Worker): WorkerRow {
         version: host?.version ?? null,
         secretNames: worker.abilities.secretNames,
         githubCli: worker.abilities.githubCli,
+        allowTerminal: worker.abilities.terminal,
         createdBy: worker.createdBy,
         showGlobalSkills: worker.showGlobalSkills,
     };
@@ -79,6 +81,7 @@ export class DrizzleWorkerRepository implements WorkerRepository {
                 version: row.version,
                 secretNames: row.secretNames,
                 githubCli: row.githubCli,
+                allowTerminal: row.allowTerminal,
             })
             .where(eq(workers.id, worker.id));
     }

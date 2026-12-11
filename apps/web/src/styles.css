@@ -2,6 +2,8 @@
 @import '../../../packages/web/design-system/src/styles.css';
 /* React Flow's structural styles; the pipeline map draws its own look on top. */
 @import '@xyflow/react/dist/base.css' layer(base);
+/* xterm.js's structural styles, for the worker page's terminal. */
+@import '@xterm/xterm/css/xterm.css' layer(base);
 
 /*
  * Tailwind only finds classes under this app by itself; the web packages use utilities of

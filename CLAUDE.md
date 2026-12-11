@@ -229,6 +229,40 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   no push channel: the page polls with TanStack Query (summary every 30 s and on focus, live
   every 5 s) and keeps the previous data while a new read loads. The charts are hand-written
   SVG (`packages/web/usage/src/shared/lib/curve.ts`), colours in `shared/config/palette.ts`.
+- **Terminal on a worker** (contracts `worker/terminal.schema.ts`, worker context
+  `application/terminals`, `apps/api/src/modules/terminal`, `apps/cli/src/terminal`, web
+  `/workers/$workerId/terminal` and `/terminal/$workerId/$sessionId`): a pty on the worker's
+  machine shown with xterm.js. **Off by default**: only a worker started with `--allow-terminal`
+  (or `LANDED_ALLOW_TERMINAL=1`) serves terminals; it says so in hello/heartbeat
+  (`workers.allow_terminal`, `WorkerSummary.terminal`); otherwise the page says "Terminal is
+  off on this machine…". Only the worker's creator (`workers.created_by`), an Owner or an Admin
+  may open one (`Worker.mayOpenTerminal`, `403` `NotAllowedToUseTerminal`), checked on REST and
+  again on every WebSocket upgrade; a session is only attached to by the person who opened it.
+  Transport: the worker keeps ONE outbound WebSocket (`ws`) to `/api/worker-api/terminal` with
+  its bearer token (works behind NAT), multiplexing all sessions — binary frames are a 36-byte
+  session id + bytes, text frames JSON control (`TerminalToWorker`/`TerminalFromWorker`: open,
+  attach, detach, resize, end / hello, opened, openFailed, exited). The browser opens one socket
+  per session to `/api/workspaces/:ws/workers/:id/terminals/:sessionId/stream` (session cookie
+  read from the upgrade's `Cookie`, Origin must equal `LANDED_PUBLIC_URL`, else 401/403 before
+  the upgrade); binary = keys/output, JSON = `resize` / `status`. `WsTerminalRelay` (in-process,
+  attached to the HTTP server's `upgrade` event; several API instances would need sticky
+  routing) only relays: it never stores, inspects or logs bytes. A new viewer replaces the old
+  one (close 4409, "Show here"); 4404 ended, 4403 refused; other closes reconnect with backoff.
+  REST: `GET|POST …/workers/:id/terminals`, `DELETE …/terminals/:sessionId`; the DB keeps only
+  metadata (`terminal_sessions`: who, worker, start, label, folder, branch, ticket, started/
+  ended; worker migration 0003). The worker spawns with `node-pty` (an argv array, never a shell
+  string; env = the worker's own without `LANDED_TOKEN` etc. via `childEnv`) in a folder it
+  checks on the real path to be inside the home folder, `<landed home>` or a repository folder
+  the API sends for this worker (`TerminalTarget`: `repository` folder, `ticket` → `<landed
+  home>/tickets/<KEY>/<repoKey>` or the ticket folder, `home`). Starts: `claude`, the login shell
+  (`-l`), or `claude --resume <id>` when `~/.claude/projects/*/<id>.jsonl` exists (plain `claude`
+  otherwise; `--resume` alone opens Claude's picker). The worker keeps the last 200 KB of output
+  per session and replays it on attach; a session nobody watches for 30 min is killed, all are
+  killed when the worker stops; output is paused while the socket backs up. The worker page's
+  "Agents on this machine" comes from `GET …/workers/:id/ticket-runs` (run context: tickets
+  pinned to the worker, their primary repo and latest agent `session_id`). npm 11 may ask to
+  approve `node-pty`'s install script (`npm install-scripts approve node-pty`). Dev: the Vite
+  proxy passes WebSockets (`ws: true`) and follows `LANDED_API_PORT`/`LANDED_WEB_PORT`.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
   `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.

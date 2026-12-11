@@ -43,3 +43,48 @@ export class NotAllowedToEditWorker extends DomainError {
         );
     }
 }
+
+/** Only the person who added a worker, an Owner or an Admin may open a terminal on it. */
+export class NotAllowedToUseTerminal extends DomainError {
+    override readonly name = 'NotAllowedToUseTerminal';
+
+    constructor() {
+        super('Only the person who added the worker, an Owner or an Admin may open a terminal.');
+    }
+}
+
+/** The worker was not started with `--allow-terminal`. */
+export class TerminalOff extends DomainError {
+    override readonly name = 'TerminalOff';
+
+    constructor() {
+        super('Terminal is off on this machine. Start the worker with --allow-terminal.');
+    }
+}
+
+/** The worker's terminal channel is not connected to the API (offline, or restarting). */
+export class TerminalUnavailable extends DomainError {
+    override readonly name = 'TerminalUnavailable';
+
+    constructor() {
+        super("The worker's terminal channel is not connected.");
+    }
+}
+
+/** No such terminal session of this person on this worker, or it ended. */
+export class TerminalSessionNotFound extends DomainError {
+    override readonly name = 'TerminalSessionNotFound';
+
+    constructor() {
+        super('The terminal session was not found.');
+    }
+}
+
+/** The worker could not open the terminal; `reason` says why in plain words. */
+export class TerminalOpenFailed extends DomainError {
+    override readonly name = 'TerminalOpenFailed';
+
+    constructor(readonly reason: string) {
+        super(`The terminal could not be opened: ${reason}`);
+    }
+}

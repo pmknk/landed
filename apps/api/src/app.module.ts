@@ -7,6 +7,7 @@ import { LibraryModule } from './modules/library/library.module';
 import { PipelineModule } from './modules/pipeline/pipeline.module';
 import { ProjectModule } from './modules/project/project.module';
 import { RunModule } from './modules/run/run.module';
+import { TerminalModule } from './modules/terminal/terminal.module';
 import { WorkerModule } from './modules/worker/worker.module';
 import { WorkspaceModule } from './modules/workspace/workspace.module';
 
@@ -22,6 +23,7 @@ import { WorkspaceModule } from './modules/workspace/workspace.module';
         ProjectModule,
         PipelineModule,
         RunModule,
+        TerminalModule,
     ],
     controllers: [HealthController],
 })

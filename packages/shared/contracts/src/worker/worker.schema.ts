@@ -70,6 +70,11 @@ export const WorkerSummary = z.object({
     showGlobalSkills: z.boolean().default(false),
     /** Who added the worker; null for one added before this was kept. */
     createdBy: z.uuid().nullable().default(null),
+    /**
+     * Whether the worker was started with `--allow-terminal` (or `LANDED_ALLOW_TERMINAL=1`), as
+     * it last told: only then can its owner, an Owner or an Admin open a terminal on it.
+     */
+    terminal: z.boolean().default(false),
     createdAt: z.iso.datetime(),
 });
 export type WorkerSummary = z.infer<typeof WorkerSummary>;
@@ -123,6 +128,8 @@ const SecretNameList = z
 export const WorkerAbilities = z.object({
     secretNames: SecretNameList,
     githubCli: z.boolean(),
+    /** Whether it was started with `--allow-terminal`: off unless the machine's owner says so. */
+    terminal: z.boolean().default(false),
 });
 export type WorkerAbilities = z.infer<typeof WorkerAbilities>;
 
@@ -130,6 +137,7 @@ export type WorkerAbilities = z.infer<typeof WorkerAbilities>;
 const ToldAbilities = z.object({
     secretNames: SecretNameList.optional(),
     githubCli: z.boolean().optional(),
+    terminal: z.boolean().optional(),
 });
 
 /** `POST /api/worker-api/hello`, sent by the worker with `Authorization: Bearer <token>`. */
@@ -157,5 +165,10 @@ export const WorkerErrorCode = z.enum([
     'WorkerNotFound',
     'InvalidWorkerToken',
     'NotAllowedToEditWorker',
+    'NotAllowedToUseTerminal',
+    'TerminalOff',
+    'TerminalUnavailable',
+    'TerminalSessionNotFound',
+    'TerminalOpenFailed',
 ]);
 export type WorkerErrorCode = z.infer<typeof WorkerErrorCode>;

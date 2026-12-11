@@ -91,6 +91,7 @@ import {
     LibrarySourceAcl,
     ListInbox,
     ListTickets,
+    ListWorkerTicketRuns,
     PeopleDirectoryAcl,
     PipelineSourceAcl,
     ProjectDirectoryAcl,
@@ -127,6 +128,7 @@ import { ChildRunsController } from './http/child-runs.controller';
 import { InboxController } from './http/inbox.controller';
 import { TasksController } from './http/tasks.controller';
 import { UsageController } from './http/usage.controller';
+import { WorkerTicketRunsController } from './http/worker-ticket-runs.controller';
 import { TestRunsController } from './http/test-runs.controller';
 import { WriteHelpController } from './http/write-help.controller';
 import { ChatController } from './http/chat.controller';
@@ -179,6 +181,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         SkillIndexController,
         WorkerSkillBlobsController,
         UsageController,
+        WorkerTicketRunsController,
     ],
     providers: [
         {
@@ -489,6 +492,12 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
             provide: GetChildRun,
             inject: [RUN_TRANSACTION],
             useFactory: (transaction: RunTransaction) => new GetChildRun({ transaction }),
+        },
+        {
+            provide: ListWorkerTicketRuns,
+            inject: [TICKET_REPOSITORY, JOB_REPOSITORY, RUN_PEOPLE],
+            useFactory: (tickets: TicketRepository, jobs: JobRepository, people: People) =>
+                new ListWorkerTicketRuns({ tickets, jobs, people }),
         },
         {
             provide: ListTickets,

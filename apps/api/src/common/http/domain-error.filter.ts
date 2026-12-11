@@ -20,6 +20,7 @@ import { SignInThrottled } from '@landed/identity';
 import { InvalidSubPipeline } from '@landed/library';
 import { InvalidPipeline } from '@landed/pipeline';
 import { RepositoryInUse } from '@landed/project';
+import { TerminalOpenFailed } from '@landed/worker';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
@@ -301,6 +302,24 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.FORBIDDEN,
         code: WorkerErrorCode.enum.NotAllowedToEditWorker,
     },
+    // Terminals on a worker: only its creator, an Owner or an Admin; and only when it is on.
+    NotAllowedToUseTerminal: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkerErrorCode.enum.NotAllowedToUseTerminal,
+    },
+    TerminalOff: { status: HttpStatus.CONFLICT, code: WorkerErrorCode.enum.TerminalOff },
+    TerminalUnavailable: {
+        status: HttpStatus.CONFLICT,
+        code: WorkerErrorCode.enum.TerminalUnavailable,
+    },
+    TerminalSessionNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: WorkerErrorCode.enum.TerminalSessionNotFound,
+    },
+    TerminalOpenFailed: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: WorkerErrorCode.enum.TerminalOpenFailed,
+    },
     // A skill file whose bytes were never uploaded.
     UnknownSkillBlob: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -364,6 +383,10 @@ export class DomainErrorFilter extends BaseExceptionFilter {
         }
         if (error instanceof InvalidPipeline || error instanceof InvalidSubPipeline) {
             res.json({ code: answer.code, problems: error.problems });
+            return;
+        }
+        if (error instanceof TerminalOpenFailed) {
+            res.json({ code: answer.code, reason: error.reason });
             return;
         }
         if (error instanceof RepositoryInUse) {

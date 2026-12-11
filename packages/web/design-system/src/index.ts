@@ -133,3 +133,10 @@ export {
     type MarkdownEditorLabels,
     type MarkdownEditorProps,
 } from './components/MarkdownEditor/MarkdownEditor';
+export {
+    Popover,
+    PopoverAnchor,
+    PopoverClose,
+    PopoverContent,
+    PopoverTrigger,
+} from './components/Popover/Popover';

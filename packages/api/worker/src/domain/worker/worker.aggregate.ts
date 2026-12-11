@@ -40,6 +40,7 @@ function abilitiesOf(abilities: WorkerAbilities): WorkerAbilities {
     return {
         secretNames: [...new Set(abilities.secretNames)].sort(),
         githubCli: abilities.githubCli,
+        terminal: abilities.terminal,
     };
 }
 
@@ -103,7 +104,7 @@ export class Worker {
             createdAt: props.clock.now(),
             lastSeenAt: null,
             host: null,
-            abilities: { secretNames: [], githubCli: false },
+            abilities: { secretNames: [], githubCli: false, terminal: false },
             createdBy: props.createdBy,
             showGlobalSkills: false,
         });
@@ -136,6 +137,14 @@ export class Worker {
     /** The names of its secrets (never a value) and whether `gh` is signed in. */
     get abilities(): WorkerAbilities {
         return abilitiesOf(this._abilities);
+    }
+
+    /**
+     * Whether a person may open terminals on it: the person who added it, or the workspace's
+     * Owner or an Admin (`isOwnerOrAdmin`).
+     */
+    mayOpenTerminal(userId: string, isOwnerOrAdmin: boolean): boolean {
+        return isOwnerOrAdmin || (this.createdBy !== null && this.createdBy === userId);
     }
 
     /** Whether Landed indexes the machine's own Claude Code skills; off until turned on. */
@@ -183,6 +192,7 @@ export class Worker {
         this._abilities = abilitiesOf({
             secretNames: abilities.secretNames ?? this._abilities.secretNames,
             githubCli: abilities.githubCli ?? this._abilities.githubCli,
+            terminal: abilities.terminal ?? this._abilities.terminal,
         });
     }
 }

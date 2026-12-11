@@ -13,6 +13,7 @@ export function summaryOf(worker: Worker, now: Date): WorkerSummary {
         githubCli: worker.abilities.githubCli,
         showGlobalSkills: worker.showGlobalSkills,
         createdBy: worker.createdBy,
+        terminal: worker.abilities.terminal,
         createdAt: worker.createdAt.toISOString(),
     };
 }

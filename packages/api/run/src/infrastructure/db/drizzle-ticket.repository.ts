@@ -150,6 +150,23 @@ export class DrizzleTicketRepository implements TicketRepository {
         return row === undefined ? null : toDomain(row);
     }
 
+    async listByWorker(workspaceId: string, workerId: string, limit: number): Promise<Ticket[]> {
+        const rows = await this.db
+            .select()
+            .from(tickets)
+            .where(
+                and(
+                    eq(tickets.workspaceId, workspaceId),
+                    eq(tickets.workerId, workerId),
+                    ne(tickets.kind, 'child'),
+                    ne(tickets.status, 'draft'),
+                ),
+            )
+            .orderBy(desc(tickets.updatedAt))
+            .limit(limit);
+        return rows.map(toDomain);
+    }
+
     async listByProject(
         workspaceId: string,
         projectId: string,

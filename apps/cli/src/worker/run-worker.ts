@@ -4,6 +4,7 @@ import { ghReady } from '../jobs/github';
 import { runJob } from '../jobs/run-job';
 import { SecretStore } from '../secrets/secret-store';
 import { SecretMask } from '../shared/secret-mask';
+import { TerminalChannel } from '../terminal/terminal-channel';
 import { WorkerApiClient, WorkerApiError, WorkerApiFailure } from './api-client';
 import { parseWorkerArguments, WORKER_USAGE, type WorkerConfig } from './worker-arguments';
 
@@ -14,7 +15,8 @@ import { parseWorkerArguments, WORKER_USAGE, type WorkerConfig } from './worker-
 // hello again once it is back. The token and secret values are never printed. The hello and
 // each heartbeat tell Landed what this worker has: the NAMES of its secrets (read afresh each
 // time, so `landed secret set` and `unset` show up at the next heartbeat) and whether `gh` is
-// signed in; Landed gives it the jobs that need them.
+// signed in; Landed gives it the jobs that need them. With `--allow-terminal` they also say
+// that terminals are on, and a terminal channel (src/terminal) connects after the first hello.
 
 /** The CLI's name and version, as `main.ts` knows them. */
 export interface Tool {
@@ -51,6 +53,9 @@ function sleep(seconds: number): Promise<void> {
 const GH_CHECK_MS = 5 * 60_000;
 let ghChecked: { at: number; ready: boolean } | null = null;
 
+/** Whether this worker was started with `--allow-terminal`; set once by `run`. */
+let terminalAllowed = false;
+
 /** What this worker has for jobs: its secrets' names (never their values) and `gh`. */
 async function abilities(): Promise<WorkerAbilities> {
     const secretNames = await new SecretStore().names().catch(() => []);
@@ -58,7 +63,7 @@ async function abilities(): Promise<WorkerAbilities> {
         const ready = await ghReady(homedir(), stop.signal).catch(() => false);
         ghChecked = { at: Date.now(), ready };
     }
-    return { secretNames, githubCli: ghChecked.ready };
+    return { secretNames, githubCli: ghChecked.ready, terminal: terminalAllowed };
 }
 
 /** Sends a heartbeat every `seconds` until the worker is stopped; throws when one fails. */
@@ -112,8 +117,15 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
         os: `${process.platform} ${process.arch}`,
         version: tool.version,
     };
-    const api = new WorkerApiClient(config.api, config.token, `${tool.name}/${tool.version}`);
+    const userAgent = `${tool.name}/${tool.version}`;
+    const api = new WorkerApiClient(config.api, config.token, userAgent);
     console.log(`Landed worker ${host.version} on ${host.hostname}, connecting to ${config.api}…`);
+    terminalAllowed = config.allowTerminal;
+    /** The terminal channel, started after the first hello when terminals are allowed. */
+    let terminals: TerminalChannel | undefined;
+    if (config.allowTerminal) {
+        console.log('Terminals are on (--allow-terminal): its owner and Admins can open one here.');
+    }
 
     let retrySeconds = FIRST_RETRY_SECONDS;
     /** The job loop, started after the first hello; it runs until the worker stops. */
@@ -124,6 +136,15 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
             const answer = await api.hello({ host, ...(await abilities()) }, stop.signal);
             console.log(`✓ Connected to ${answer.workspaceName} as "${answer.workerName}"`);
             retrySeconds = FIRST_RETRY_SECONDS;
+            if (config.allowTerminal && terminals === undefined) {
+                terminals = new TerminalChannel({
+                    api: config.api,
+                    token: config.token,
+                    userAgent,
+                    stop: stop.signal,
+                });
+                terminals.start();
+            }
             jobs ??= work(api, config.token).catch((error: unknown) => {
                 if (stop.signal.aborted) return;
                 console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);

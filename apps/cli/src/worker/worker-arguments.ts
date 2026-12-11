@@ -4,7 +4,7 @@ import { WorkerToken } from '@landed/contracts';
 /** Where a worker connects when neither --host nor LANDED_HOST says otherwise: a local Landed. */
 export const DEFAULT_HOST = 'http://localhost:4200';
 
-export const WORKER_USAGE = `Usage: landed worker [--token <landed_wk_…>] [--host <url>] [--api <url>]
+export const WORKER_USAGE = `Usage: landed worker [--token <landed_wk_…>] [--host <url>] [--api <url>] [--allow-terminal]
 
 Connects this machine to a Landed workspace as its worker. Landed reaches your code through
 it: the code stays on this machine. It runs the workspace's jobs one at a time, each in a git
@@ -16,6 +16,9 @@ ANTHROPIC_API_KEY); HTTP blocks read their secrets from \`landed secret set\`.
   --host <url>      the Landed app to connect to                       (env LANDED_HOST)
                     default: ${DEFAULT_HOST}
   --api <url>       the API base URL, when it is not <host>/api        (env LANDED_API)
+  --allow-terminal  let the person who added this worker, and the workspace's Owner and
+                    Admins, open terminals on this machine from the web app; off unless
+                    given                                         (env LANDED_ALLOW_TERMINAL=1)
   --help            show this help
 
 Flags win over the environment, so the same command works on a laptop, a server or in CI:
@@ -36,6 +39,8 @@ export interface WorkerConfig {
     readonly token: string;
     /** The API's base URL, with no trailing `/`. */
     readonly api: string;
+    /** Whether terminals may be opened on this machine (`--allow-terminal`); off by default. */
+    readonly allowTerminal: boolean;
 }
 
 export type WorkerCommand =
@@ -53,7 +58,13 @@ const isHttpUrl = (value: string) =>
  * `LANDED_HOST` and `LANDED_API` as fallbacks. Messages are one line and never hold a value.
  */
 export function parseWorkerArguments(argv: readonly string[], env: Env): WorkerCommand {
-    let values: { token?: string; host?: string; api?: string; help?: boolean };
+    let values: {
+        token?: string;
+        host?: string;
+        api?: string;
+        help?: boolean;
+        'allow-terminal'?: boolean;
+    };
     try {
         ({ values } = parseArgs({
             args: [...argv],
@@ -61,6 +72,7 @@ export function parseWorkerArguments(argv: readonly string[], env: Env): WorkerC
                 token: { type: 'string' },
                 host: { type: 'string' },
                 api: { type: 'string' },
+                'allow-terminal': { type: 'boolean' },
                 help: { type: 'boolean', short: 'h' },
             },
             allowPositionals: false,
@@ -97,5 +109,13 @@ export function parseWorkerArguments(argv: readonly string[], env: Env): WorkerC
             message: 'The host and API URL must start with http:// or https://',
         };
     }
-    return { kind: 'worker', config: { token, api: api.replace(/\/+$/, '') } };
+    const allowTerminal =
+        values['allow-terminal'] === true ||
+        ['1', 'true', 'yes', 'on'].includes(
+            (env['LANDED_ALLOW_TERMINAL'] ?? '').trim().toLowerCase(),
+        );
+    return {
+        kind: 'worker',
+        config: { token, api: api.replace(/\/+$/, ''), allowTerminal },
+    };
 }

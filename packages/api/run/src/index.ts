@@ -36,6 +36,7 @@ export {
 } from './application/tickets/draft-tickets.use-cases';
 export { GetTicket } from './application/tickets/get-ticket.query';
 export { ListTickets } from './application/tickets/list-tickets.query';
+export { ListWorkerTicketRuns } from './application/worker-runs/list-worker-ticket-runs.query';
 export { ClaimJob } from './application/worker-jobs/claim-job.use-case';
 export {
     AskQuestion,

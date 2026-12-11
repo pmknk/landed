@@ -1,6 +1,8 @@
 // @landed/web-workers: what the app's routes may import from the workers package — the
 // Workers page, the workspace home's worker blocks (ADR 0017), and the worker entity.
 export { WorkersPage, type WorkersPageProps } from './pages/workers';
+export { WorkerPage, WorkerTab, workerPagePath, type WorkerPageProps } from './pages/worker';
+export { TerminalWindowPage, type TerminalWindowPageProps } from './pages/terminal-window';
 export {
     HomeWorkers,
     NoWorkerConnected,

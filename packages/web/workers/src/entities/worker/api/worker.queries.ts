@@ -1,11 +1,13 @@
 import { queryOptions } from '@tanstack/react-query';
-import { RepositoryList, WorkerList } from '@landed/contracts';
+import { RepositoryList, WorkerList, WorkerTerminals, WorkerTicketRuns } from '@landed/contracts';
 import type { ApiClient } from '@landed/web-shell';
 
 /** The segments of the worker query keys; every one is keyed under `All`. */
 const WorkerQueryKey = {
     All: 'workers',
     List: 'list',
+    Terminals: 'terminals',
+    TicketRuns: 'ticket-runs',
 } as const;
 
 /** The root of every worker query key, to invalidate them all at once. */
@@ -28,6 +30,27 @@ export const workerQueries = {
         queryOptions({
             queryKey: [...WORKER_QUERY_ROOT, WorkerQueryKey.List, workspaceId],
             queryFn: ({ signal }) => api.get(workersPath(workspaceId), WorkerList, { signal }),
+        }),
+    /**
+     * `GET …/workers/:workerId/terminals`: whether its terminal is on, whether the person may
+     * use it, and their open sessions on it.
+     */
+    terminals: (api: ApiClient, workspaceId: string, workerId: string) =>
+        queryOptions({
+            queryKey: [...WORKER_QUERY_ROOT, WorkerQueryKey.Terminals, workspaceId, workerId],
+            queryFn: ({ signal }) =>
+                api.get(`${workerPath(workspaceId, workerId)}/terminals`, WorkerTerminals, {
+                    signal,
+                }),
+        }),
+    /** `GET …/workers/:workerId/ticket-runs`: the tickets on it and their Claude sessions. */
+    ticketRuns: (api: ApiClient, workspaceId: string, workerId: string) =>
+        queryOptions({
+            queryKey: [...WORKER_QUERY_ROOT, WorkerQueryKey.TicketRuns, workspaceId, workerId],
+            queryFn: ({ signal }) =>
+                api.get(`${workerPath(workspaceId, workerId)}/ticket-runs`, WorkerTicketRuns, {
+                    signal,
+                }),
         }),
 };
 

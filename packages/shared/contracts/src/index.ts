@@ -1,6 +1,7 @@
 export * from './identity/identity.schema';
 export * from './workspace/workspace.schema';
 export * from './worker/worker.schema';
+export * from './worker/terminal.schema';
 export * from './library/agent.schema';
 export * from './library/agent-templates';
 export * from './library/block.schema';
@@ -33,3 +34,4 @@ export * from './run/usage.schema';
 export * from './run/credential-mask';
 export * from './run/ad-hoc-graphs';
 export * from './run/json-path';
+export * from './run/worker-runs.schema';

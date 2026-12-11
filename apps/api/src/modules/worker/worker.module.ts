@@ -138,6 +138,9 @@ import { WorkersController } from './http/workers.controller';
         GetWorkerStatus,
         AuthenticateWorker,
         WorkerTokenGuard,
+        // The terminal module's use cases read workers and roles through the same ports.
+        WORKER_REPOSITORY,
+        WORKSPACES,
     ],
 })
 export class WorkerModule implements NestModule {
