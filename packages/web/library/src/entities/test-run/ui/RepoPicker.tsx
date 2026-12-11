@@ -145,3 +145,22 @@ export function useOnlineWorkerFor(
     );
     return worker?.id ?? null;
 }
+
+/**
+ * Picks the online worker a repository job runs on: `preferred` (e.g. the worker that wrote a
+ * change, whose folder has its branch) when it is online with a folder of the repository,
+ * else the first such worker; null when none is online.
+ */
+export function useRepoWorkerPicker(workspaceId: string) {
+    const api = useApiClient();
+    const repositories = useQuery(testRunQueries.repositories(api, workspaceId));
+    const workers = useQuery({ ...workerQueries.list(api, workspaceId), refetchInterval: 10_000 });
+    return (repositoryId: string, preferred?: string | null): string | null => {
+        const repository = repositories.data?.repositories.find(({ id }) => id === repositoryId);
+        const usable = (workers.data?.workers ?? []).filter(
+            (one) =>
+                isOnline(one) && repository?.locations.some(({ workerId }) => workerId === one.id),
+        );
+        return (usable.find(({ id }) => id === preferred) ?? usable[0])?.id ?? null;
+    };
+}

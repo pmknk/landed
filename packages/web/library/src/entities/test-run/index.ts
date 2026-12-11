@@ -20,6 +20,8 @@ export { RepoJobStatus } from './ui/RepoJobStatus';
 export {
     RepoPicker,
     useOnlineWorkerFor,
+    useRepoWorkerPicker,
     useRepositoryName,
     type RepoPickerProps,
 } from './ui/RepoPicker';
+export { ItemJobFailed, runItemJob, writeRepoItem } from './model/item-jobs';

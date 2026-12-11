@@ -32,6 +32,7 @@ export {
     AskQuestion,
     FailJob,
     FinishJob,
+    type IndexFollowUps,
     GetJobState,
     HeartbeatJob,
     ReportJobProgress,

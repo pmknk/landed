@@ -216,3 +216,38 @@ export const libraryVersions = pgTable(
         ),
     ],
 );
+
+/**
+ * The changes Landed made to items in repositories through their branches: one row per item
+ * (`kind`, `name`) of a repository, the last write's branch, what it does, its pull request and
+ * that pull request's state as last read. Only Landed's own `landed/*` branches.
+ */
+export const repoChanges = pgTable(
+    'repo_changes',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        repositoryId: uuid('repository_id').notNull(),
+        /** `skill`, `agent` or `instruction`. */
+        kind: text('kind').notNull(),
+        /** The skill's folder, the agent file's name, or the instruction's (`CLAUDE.md`). */
+        name: text('name').notNull(),
+        branch: text('branch').notNull(),
+        /** `put` (the item is written) or `remove`. */
+        op: text('op').notNull(),
+        /** `pushed`, `open`, `merged` or `closed`. */
+        state: text('state').notNull(),
+        prUrl: text('pr_url'),
+        prNumber: integer('pr_number'),
+        /** The worker that wrote it: its folder of the repository has the branch. */
+        workerId: uuid('worker_id').notNull(),
+        commit: text('commit').notNull(),
+        title: text('title').notNull(),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [
+        primaryKey({
+            columns: [table.workspaceId, table.repositoryId, table.kind, table.name],
+        }),
+    ],
+);

@@ -225,7 +225,16 @@
         "folderTaken": "Another skill already has the folder name {{folder}}. Rename the folder and choose it again.",
         "invalid": "Landed couldn't import this folder: check that its names and SKILL.md fit the skill format.",
         "repositoryNote": "Skills in your repositories' .claude/skills are already on the Skills page with a Repo badge, read live from the repository. Open one and choose Copy to Landed, or select several and copy them at once.",
-        "showRepoSkills": "Show repository skills"
+        "showRepoSkills": "Show repository skills",
+        "saveIn": "Save in",
+        "saveInLanded": "Landed (workspace library)",
+        "saveInRepo": "Repository · {{repository}}",
+        "saveInLandedHint": "Kept in Landed; every run of an agent that lists it gets it.",
+        "saveInRepoHint": "Opens a pull request that adds .claude/skills/<folder>/ to the repository, from a landed/skill-<folder> branch.",
+        "openPr": "Open pull request",
+        "repoCommit": "Add skill {{folder}}",
+        "repoPrBody": "Adds the skill `.claude/skills/{{folder}}/`, made in Landed.",
+        "repoCreated": "The new skill is in PR #{{number}}."
     },
     "file": {
         "instructions": "Instructions",
@@ -1101,8 +1110,6 @@
         "eyebrowGlobal": "Skill · on a worker's machine",
         "reading": "Reading the skill from the worker…",
         "readAgain": "Read again",
-        "editInRepo": "Edit in repository — coming next",
-        "editInRepoSoon": "Editing a Repo skill through a branch and pull request is coming next.",
         "repoText": "Read live from <code>{{place}}</code> on {{branch}} at <code>{{commit}}</code>. Runs read it from the ticket's branch.",
         "globalText": "Read live from <code>{{place}}</code> on {{worker}}. Shown for reference only.",
         "offline": "Worker offline — can't open.",
@@ -1115,7 +1122,8 @@
         "scanned": "Indexed",
         "repoRuns": "Agents that list it get it only when the step works in {{repository}}.",
         "globalTitle": "Not used in runs",
-        "globalNote": "Global skills serve that machine's own Claude Code. Landed never uses them in runs and they can't be assigned to agents, so runs are the same on every worker."
+        "globalNote": "Global skills serve that machine's own Claude Code. Landed never uses them in runs and they can't be assigned to agents, so runs are the same on every worker.",
+        "edit": "Edit"
     },
     "copyToLanded": {
         "one": "Copy to Landed",
@@ -1127,5 +1135,58 @@
         "offline": "A selected skill has no online worker to read it from.",
         "invalid": "A skill could not be copied: check that its SKILL.md and file names fit the skill format.",
         "failed": "Could not copy to Landed. Try again."
+    },
+    "change": {
+        "pending": "Pending in PR #{{number}}",
+        "removalPending": "Removal pending in PR #{{number}}",
+        "pendingBranch": "Pending on {{branch}}",
+        "cardTitle": "Changes in PR #{{number}}",
+        "cardBranch": "Changes on a branch",
+        "prLink": "PR #{{number}}",
+        "openPr": "Pull request",
+        "branch": "Branch",
+        "what": "Change",
+        "updated": "Last written",
+        "state": {
+            "open": "Open",
+            "pushed": "Pushed, no PR",
+            "merged": "Merged",
+            "closed": "Closed"
+        },
+        "note": {
+            "open": "Shown here as the branch has it. Edits go to the same branch and pull request.",
+            "pushed": "The branch is pushed but no pull request was opened (gh is not signed in and there is no token on the worker).",
+            "merged": "Merged: Landed read the main branch again.",
+            "closed": "Closed without merging: the main branch's version is shown."
+        }
+    },
+    "repoEdit": {
+        "eyebrow": "Skill · {{repository}} · editing",
+        "save": "Save as pull request",
+        "saveToPr": "Save to PR #{{number}}",
+        "saving": "Writing the branch on the worker…",
+        "opening": "Opening the editor…",
+        "how": "Saving writes the whole folder on <code>{{branch}}</code> (made from <code>{{main}}</code>, or a new commit on top of the branch), pushes only that branch and opens or updates its pull request into <code>{{main}}</code>. Read from <code>{{from}}</code>.",
+        "noWorker": "No worker with this repository is online, so it can't be saved now.",
+        "skillMd": "SKILL.md",
+        "skillMdText": "The whole file as the repository keeps it, frontmatter included.",
+        "filesText": "Every other file of the folder. Files you delete here are removed on the branch.",
+        "about": "How saving works",
+        "aboutText": "The worker with this repository uses its own git and gh credentials; Landed never sees a token. Only <code>{{branch}}</code> is pushed, never forced.",
+        "invalid": "SKILL.md can't be empty or longer than 1 MB.",
+        "commitTitle": "Update skill {{folder}}",
+        "prBody": "Changes to `{{path}}`, made in Landed.",
+        "saved": "Saved to PR #{{number}}.",
+        "pushed": "Pushed {{branch}}; no pull request was opened.",
+        "nothing": "Nothing to change: the main branch already has these files."
+    },
+    "removeFromRepo": {
+        "open": "Delete…",
+        "title": "Delete {{name}} from the repository?",
+        "text": "This opens a pull request that removes <code>{{path}}</code>. The main branch keeps it until the pull request is merged.",
+        "confirm": "Open pull request",
+        "commitTitle": "Remove {{path}}",
+        "prBody": "Removes `{{path}}`, from Landed.",
+        "done": "Removal is in PR #{{number}}."
     }
 }

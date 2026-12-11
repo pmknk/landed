@@ -8,3 +8,4 @@ export const VERSION_HISTORY = Symbol('library.VersionHistory');
 export const LIBRARY_PEOPLE = Symbol('library.People');
 export const SKILL_BLOB_STORE = Symbol('library.SkillBlobStore');
 export const SKILL_INDEX = Symbol('library.SkillIndexRepository');
+export const REPO_CHANGES = Symbol('library.RepoChangeStore');

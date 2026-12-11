@@ -2,8 +2,12 @@ import {
     ChatFinish,
     GLOBAL_SCAN_DATA,
     GlobalScan,
+    PR_STATUS_DATA,
+    PrStatusResult,
     REPO_SCAN_DATA,
+    REPO_WRITE_DATA,
     RepoScan,
+    RepoWriteResult,
     TestRunKind,
     CI_POLL_OUTPUT,
     JobFailInput,
@@ -30,6 +34,15 @@ import { finishedWith, onTestRunOf } from '../test-runs/test-run-jobs';
 import { jobOfWorker, jobStateOf, type CallingWorker } from './worker-job-access';
 
 type Deps = EngineDeps & { transaction: RunTransaction; jobs: JobRepository };
+
+/**
+ * What Landed does after a library job changed a place: read a repository's main branch again
+ * (a change was merged), or a worker machine's `~/.claude` (it was written).
+ */
+export interface IndexFollowUps {
+    rescanRepository(workspaceId: string, repositoryId: string): Promise<void>;
+    rescanWorker(workspaceId: string, workerId: string): Promise<void>;
+}
 
 /** Runs `work` on the worker's job and its ticket under the ticket's lock. */
 async function onJob<T>(
@@ -156,7 +169,12 @@ export class AskQuestion {
  * agent) or takes the Failed output (a library block).
  */
 export class FinishJob {
-    constructor(private readonly deps: Deps & { skillIndex?: SkillIndexSink }) {}
+    constructor(
+        private readonly deps: Deps & {
+            skillIndex?: SkillIndexSink;
+            followUps?: () => IndexFollowUps;
+        },
+    ) {}
 
     async execute(input: {
         worker: CallingWorker;
@@ -172,7 +190,11 @@ export class FinishJob {
         return answer;
     }
 
-    /** A finished skill scan goes to the skill index; a scan with no usable data changes nothing. */
+    /**
+     * A finished library job goes to the library: a scan to the index, a repository write and
+     * a pull requests' read to the record of changes (a merge reads the main branch again).
+     * A job with no usable data changes nothing.
+     */
     private async recordScan(testRun: TestRun, finish: ReturnType<typeof JobFinishInput.parse>) {
         const sink = this.deps.skillIndex;
         if (sink === undefined) return;
@@ -187,6 +209,33 @@ export class FinishJob {
             const scan = GlobalScan.safeParse(finish.data[GLOBAL_SCAN_DATA]);
             if (scan.success) {
                 await sink.recordGlobalScan(testRun.workspaceId, request.workerId, scan.data);
+            }
+        }
+        if (request.kind === TestRunKind.enum.writeRepo) {
+            const result = RepoWriteResult.safeParse(finish.data[REPO_WRITE_DATA]);
+            if (result.success) {
+                await sink.recordRepoWrite(
+                    testRun.workspaceId,
+                    request.repositoryId,
+                    request.workerId,
+                    result.data,
+                    request.write.title,
+                );
+            }
+        }
+        if (request.kind === TestRunKind.enum.prStatus) {
+            const result = PrStatusResult.safeParse(finish.data[PR_STATUS_DATA]);
+            if (result.success) {
+                const { merged } = await sink.recordPrStatus(
+                    testRun.workspaceId,
+                    request.repositoryId,
+                    result.data.prs,
+                );
+                if (merged) {
+                    await this.deps
+                        .followUps?.()
+                        .rescanRepository(testRun.workspaceId, request.repositoryId);
+                }
             }
         }
     }

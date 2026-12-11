@@ -152,6 +152,16 @@ export const ReadSkillTarget = z.discriminatedUnion('location', [
         location: z.literal(SkillLocationKind.enum.repo),
         repositoryId: RepositoryId,
         folder: SkillDirName,
+        /**
+         * A branch Landed made (`landed/skill-<folder>`) to read instead of the main branch:
+         * the version waiting in a pull request.
+         */
+        branch: z
+            .string()
+            .max(200)
+            .regex(/^landed\/[A-Za-z0-9._/-]+$/)
+            .refine((branch) => !branch.includes('..'))
+            .optional(),
     }),
     z.object({
         location: z.literal(SkillLocationKind.enum.global),

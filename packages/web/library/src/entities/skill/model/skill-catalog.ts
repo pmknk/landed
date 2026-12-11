@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type {
+    ItemChange,
     GlobalSkill,
     RepoSkill,
     Skill,
@@ -11,6 +12,7 @@ import { useApiClient } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
 import { skillIndexQueries } from '../api/skill-index.queries';
 import { skillQueries } from '../api/skill.queries';
+import { libraryIndexQueries, pendingChangeOf } from '../api/library-index.queries';
 
 interface CatalogBase {
     /** Unique in the catalog, stable across reloads. */
@@ -39,6 +41,10 @@ export interface RepoCatalogSkill extends CatalogBase {
     /** The repository's key (`hortus`); its id while the repositories load. */
     readonly repositoryKey: string;
     readonly row: RepoSkill;
+    /** Landed's change of it waiting in a pull request (its branch's version is shown). */
+    readonly change: ItemChange | undefined;
+    /** Only on its branch: a new skill whose pull request is not merged yet. */
+    readonly pendingOnly: boolean;
 }
 
 /** A Global skill: `~/.claude/skills/<folder>/` on a worker that opted in. Never assigned. */
@@ -92,6 +98,8 @@ export function useSkillCatalog(workspaceId: string) {
     const index = useQuery(skillIndexQueries.index(api, workspaceId));
     const repositories = useQuery(skillIndexQueries.repositories(api, workspaceId));
     const workers = useQuery(workerQueries.list(api, workspaceId));
+    const libraryIndex = useQuery(libraryIndexQueries.index(api, workspaceId));
+    const changes = libraryIndex.data?.changes;
     const repoKeys = new Map(
         (repositories.data?.repositories ?? []).map((repository) => [
             repository.id,
@@ -103,7 +111,31 @@ export function useSkillCatalog(workspaceId: string) {
     );
     const byName = (a: CatalogSkill, b: CatalogSkill) => a.name.localeCompare(b.name);
     const landed = (skills.data?.skills ?? []).map(landedCatalogSkill).sort(byName);
-    const repo: RepoCatalogSkill[] = (index.data?.repo ?? [])
+    const indexedRows = index.data?.repo ?? [];
+    // New skills waiting in their pull requests are listed too, from their branches.
+    const pendingRows: RepoSkill[] = (changes ?? []).flatMap((change) =>
+        change.item.kind === 'skill' &&
+        change.op === 'put' &&
+        (change.state === 'open' || change.state === 'pushed') &&
+        !indexedRows.some(
+            (row) => row.repositoryId === change.repositoryId && row.folder === change.item.name,
+        )
+            ? [
+                  {
+                      repositoryId: change.repositoryId,
+                      folder: change.item.name,
+                      name: change.item.name,
+                      description: '',
+                      invocation: 'auto' as const,
+                      files: [],
+                      skipped: [],
+                      commit: change.commit,
+                      scannedAt: change.updatedAt,
+                  },
+              ]
+            : [],
+    );
+    const repo: RepoCatalogSkill[] = [...indexedRows, ...pendingRows]
         .map((row) => {
             const ref: SkillRef = {
                 kind: 'repo',
@@ -122,6 +154,11 @@ export function useSkillCatalog(workspaceId: string) {
                 invocation: row.invocation,
                 folder: row.folder,
                 files: row.files,
+                change: pendingChangeOf(changes, row.repositoryId, {
+                    kind: 'skill',
+                    name: row.folder,
+                }),
+                pendingOnly: pendingRows.includes(row),
             };
         })
         .sort(byName);
@@ -149,6 +186,8 @@ export function useSkillCatalog(workspaceId: string) {
         global,
         skillsQuery: skills,
         indexQuery: index,
+        libraryIndexQuery: libraryIndex,
+        changes: changes ?? [],
         /** A referenced skill; undefined when it is gone (or the index is not read yet). */
         byRef: (ref: SkillRef): LandedCatalogSkill | RepoCatalogSkill | undefined => {
             const key = skillRefKey(ref);

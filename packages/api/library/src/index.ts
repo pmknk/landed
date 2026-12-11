@@ -21,6 +21,7 @@ export {
     RecordRepoScan,
     UploadSkillBlob,
 } from './application/skill-index/skill-index.use-cases';
+export { GetLibraryIndex, RepoChanges } from './application/skill-index/repo-changes.use-cases';
 export { ListVersions } from './application/versions/list-versions.query';
 export { RestoreVersion } from './application/versions/restore-version.use-case';
 export { Agent } from './domain/agent/agent.aggregate';
@@ -46,6 +47,7 @@ export type { BlockRepository } from './domain/ports/block.repository';
 export type { SkillRepository } from './domain/ports/skill.repository';
 export type { SkillBlobStore } from './domain/ports/skill-blob-store';
 export type { SkillIndexRepository } from './domain/ports/skill-index';
+export type { RepoChangeStore } from './domain/ports/repo-change-store';
 export type { People } from './domain/ports/people';
 export type { VersionHistory } from './domain/ports/version-history';
 export type { Workspaces } from './domain/ports/workspaces';
@@ -56,6 +58,7 @@ export { DrizzleBlockRepository } from './infrastructure/db/drizzle-block.reposi
 export { DrizzleSkillRepository } from './infrastructure/db/drizzle-skill.repository';
 export { DrizzleSkillBlobStore } from './infrastructure/db/drizzle-skill-blob-store';
 export { DrizzleSkillIndex } from './infrastructure/db/drizzle-skill-index';
+export { DrizzleRepoChangeStore } from './infrastructure/db/drizzle-repo-change-store';
 export { DrizzleVersionHistory } from './infrastructure/db/drizzle-version-history';
 export {
     AGENT_REPOSITORY,
@@ -63,6 +66,7 @@ export {
     LIBRARY_PEOPLE,
     LIBRARY_WORKSPACES,
     SKILL_BLOB_STORE,
+    REPO_CHANGES,
     SKILL_INDEX,
     SKILL_REPOSITORY,
     VERSION_HISTORY,

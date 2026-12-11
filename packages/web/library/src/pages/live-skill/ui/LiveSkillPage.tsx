@@ -1,6 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { SKILL_FILE_NAME, type LiveSkill, type ReadSkillTarget } from '@landed/contracts';
+import {
+    SKILL_FILE_NAME,
+    type LiveSkill,
+    type ReadSkillTarget,
+    type RepoWriteResult,
+    type SkillFile,
+} from '@landed/contracts';
 import { Alert, AlertDescription, Button } from '@landed/design-system';
 import {
     COMMON_NAMESPACE,
@@ -11,11 +17,15 @@ import {
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { isOnline, workerQueries } from '@landed/web-workers';
-import { Bot, Copy, GitPullRequest, RefreshCw, WifiOff } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Bot, Copy, Pencil, RefreshCw, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import {
+    changeOf,
+    LIBRARY_INDEX_ROOT,
+    pendingChangeOf,
+    skillIndexQueries,
     SkillIcon,
     SkillLocationBadge,
     useRefreshSkillIndex,
@@ -23,11 +33,16 @@ import {
     type GlobalCatalogSkill,
     type RepoCatalogSkill,
 } from '../../../entities/skill';
-import { RepoJobStatus, useLiveSkill, useOnlineWorkerFor } from '../../../entities/test-run';
+import { RepoJobStatus, useLiveSkill, useRepoWorkerPicker } from '../../../entities/test-run';
 import { CopyFailed, useCopyToLanded } from '../../../features/copy-to-landed';
+import { RepoSkillEditor } from '../../../features/edit-skill';
+import { RemoveFromRepoButton } from '../../../features/remove-from-repo';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
+import { rawFolderOfLive } from '../../../shared/lib/item-files';
 import { bytesOf } from '../../../shared/lib/skill-files';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
+import { ChangeBadge } from '../../../shared/ui/ChangeBadge';
+import { ChangeCard } from '../../../shared/ui/ChangeCard';
 import { Code } from '../../../shared/ui/Code';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { BinaryFileView, TextFileView } from '../../../shared/ui/SkillFilePreview';
@@ -46,7 +61,11 @@ export interface LiveSkillPageProps {
  * with no such worker online it says "Worker offline — can't open" and lists the files Landed
  * indexed. A file tree beside the selected file: Markdown rendered, code highlighted, binary
  * files downloadable and images previewed. "Copy to Landed" (Owner or Admin) makes a Landed
- * skill of it; a Repo skill shows "Edit in repository" as coming next.
+ * skill of it. An Owner or an Admin edits a Repo skill in the file tree editor and saves it as
+ * a pull request from `landed/skill-<folder>`, or deletes it through one; while that pull
+ * request is open the page shows the branch's version, "Pending in PR #N", and further edits
+ * go to the same branch. Opening a skill with a waiting change reads its pull request's state
+ * again; a merge reads the main branch again.
  */
 export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -55,14 +74,33 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
     const announce = useAnnounce();
     const navigate = useNavigate();
     const canEdit = useCanEditLibrary();
-    const editSoonId = useId();
+    const queryClient = useQueryClient();
     const catalog = useSkillCatalog(workspaceId);
+    const repositories = useQuery(skillIndexQueries.repositories(api, workspaceId));
+    const pickWorker = useRepoWorkerPicker(workspaceId);
+    const item = { kind: 'skill' as const, name: target.folder };
+    const change =
+        target.location === 'repo'
+            ? changeOf(catalog.changes, target.repositoryId, item)
+            : undefined;
+    const pending =
+        target.location === 'repo'
+            ? pendingChangeOf(catalog.changes, target.repositoryId, item)
+            : undefined;
+    // While a change waits in its pull request, its branch's version is the one shown.
+    const readTarget: ReadSkillTarget =
+        target.location === 'repo' && pending !== undefined && pending.op === 'put'
+            ? { ...target, branch: pending.branch }
+            : target;
+    const [editing, setEditing] = useState<{
+        skillMd: string;
+        files: SkillFile[];
+    } | null>(null);
+    const [opening, setOpening] = useState(false);
     const agents = useQuery(agentQueries.list(api, workspaceId));
     const workers = useQuery({ ...workerQueries.list(api, workspaceId), refetchInterval: 10_000 });
-    const repoWorker = useOnlineWorkerFor(
-        workspaceId,
-        target.location === 'repo' ? target.repositoryId : null,
-    );
+    const repoWorker =
+        target.location === 'repo' ? pickWorker(target.repositoryId, pending?.workerId) : null;
     const globalWorker =
         target.location === 'global'
             ? ((workers.data?.workers ?? []).find(
@@ -70,8 +108,24 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
               )?.id ?? null)
             : null;
     const workerId = target.location === 'repo' ? repoWorker : globalWorker;
-    const live = useLiveSkill(workspaceId, target, workerId);
+    const live = useLiveSkill(workspaceId, readTarget, workerId);
     const refresh = useRefreshSkillIndex(workspaceId);
+    // A waiting change's pull request is read again once, when the page opens.
+    const statusRead = useRef(false);
+    useEffect(() => {
+        if (statusRead.current || pending === undefined || target.location !== 'repo') return;
+        statusRead.current = true;
+        refresh.mutate(
+            { repositoryId: target.repositoryId },
+            {
+                onSuccess: () =>
+                    setTimeout(
+                        () => void queryClient.invalidateQueries({ queryKey: LIBRARY_INDEX_ROOT }),
+                        4_000,
+                    ),
+            },
+        );
+    }, [pending, target, refresh, queryClient]);
     const copy = useCopyToLanded(workspaceId);
     const [selected, setSelected] = useState<TreeSelection | null>({
         kind: 'file',
@@ -129,6 +183,55 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
             ? skill?.files.find((one) => one.path === selected.path)
             : undefined;
 
+    async function startEditing(): Promise<void> {
+        if (skill === null || opening) return;
+        setOpening(true);
+        try {
+            setEditing(await rawFolderOfLive(api, workspaceId, skill));
+        } catch {
+            announce(t('failed'), { snackbar: 'err' });
+        } finally {
+            setOpening(false);
+        }
+    }
+
+    function afterWrite(result: RepoWriteResult): void {
+        void queryClient.invalidateQueries({ queryKey: LIBRARY_INDEX_ROOT });
+        const number = result.pr?.number;
+        announce(
+            !result.pushed
+                ? t('repoEdit.nothing')
+                : number != null
+                  ? t(result.removed ? 'removeFromRepo.done' : 'repoEdit.saved', { number })
+                  : t('repoEdit.pushed', { branch: result.branch }),
+            { snackbar: result.pushed ? 'ok' : 'err' },
+        );
+    }
+
+    if (editing !== null && target.location === 'repo') {
+        const repository = repositories.data?.repositories.find(
+            ({ id }) => id === target.repositoryId,
+        );
+        return (
+            <RepoSkillEditor
+                workspaceId={workspaceId}
+                repositoryId={target.repositoryId}
+                repositoryKey={repositoryKey}
+                mainBranch={repository?.mainBranch ?? 'main'}
+                folder={target.folder}
+                initial={editing}
+                readFrom={skill?.branch ?? repository?.mainBranch ?? 'main'}
+                change={pending}
+                workerId={repoWorker}
+                onCancel={() => setEditing(null)}
+                onSaved={(result) => {
+                    afterWrite(result);
+                    setEditing(null);
+                }}
+            />
+        );
+    }
+
     async function copyToLanded(): Promise<void> {
         if (skill === null) return;
         try {
@@ -164,6 +267,7 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
                             {name}
                         </h1>
                         {entry && <SkillLocationBadge skill={entry} />}
+                        {pending && <ChangeBadge change={pending} />}
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -179,26 +283,43 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
                                 target.location === 'repo'
                                     ? { repositoryId: target.repositoryId }
                                     : { workerId: target.workerId },
+                                {
+                                    onSuccess: () =>
+                                        setTimeout(
+                                            () =>
+                                                void queryClient.invalidateQueries({
+                                                    queryKey: LIBRARY_INDEX_ROOT,
+                                                }),
+                                            4_000,
+                                        ),
+                                },
                             );
                         }}
                     >
                         <RefreshCw aria-hidden="true" className="size-3.5!" />
                         {t('live.readAgain')}
                     </Button>
-                    {target.location === 'repo' && (
+                    {target.location === 'repo' && canEdit && pending?.op !== 'remove' && (
                         <>
+                            <RemoveFromRepoButton
+                                workspaceId={workspaceId}
+                                repositoryId={target.repositoryId}
+                                repositoryKey={repositoryKey}
+                                item={item}
+                                workerId={repoWorker}
+                                onRemoved={afterWrite}
+                            />
                             <Button
                                 type="button"
                                 variant="secondary"
-                                disabled
-                                aria-describedby={editSoonId}
+                                disabled={skill === null}
+                                loading={opening}
+                                loadingLabel={t('repoEdit.opening')}
+                                onClick={() => void startEditing()}
                             >
-                                <GitPullRequest aria-hidden="true" className="size-3.5!" />
-                                {t('live.editInRepo')}
+                                <Pencil aria-hidden="true" className="size-3.5!" />
+                                {t('live.edit')}
                             </Button>
-                            <span id={editSoonId} className="sr-only">
-                                {t('live.editInRepoSoon')}
-                            </span>
                         </>
                     )}
                     {canEdit && (
@@ -344,6 +465,7 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
             </div>
 
             <aside aria-label={t('live.about')} className="flex min-w-0 flex-col gap-4">
+                {change && <ChangeCard change={change} />}
                 <RailCard title={t('live.about')}>
                     <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-small">
                         <dt className="text-muted-foreground">{t('skill.whenToUse')}</dt>

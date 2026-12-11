@@ -44,6 +44,8 @@ function repositoryIdOf(request: CreateTestRunInput): string | null {
     switch (request.kind) {
         case TestRunKind.enum.scanRepo:
         case TestRunKind.enum.exportSkill:
+        case TestRunKind.enum.writeRepo:
+        case TestRunKind.enum.prStatus:
             return request.repositoryId;
         case TestRunKind.enum.readSkill:
             return request.target.location === 'repo' ? request.target.repositoryId : null;
@@ -75,8 +77,8 @@ export function testRepoKeysOf(request: CreateTestRunInput, project: RunProject)
  * project's primary one, read only for a help), and never on a ticket's branch. A worker that
  * is not online is refused with `WorkerOffline`; one without a folder of a repository the test
  * needs with `RepositoryNotOnWorker`. Reading skills (`scanRepo`, `scanGlobal`, `readSkill`)
- * is for any member; saving one to a repository (`exportSkill`) only for an Owner or an Admin
- * (`NotAllowedToUseRepository`). A machine's own skills are read only on a worker that opted
+ * is for any member; saving one to a repository (`exportSkill`) or changing an item there
+ * through its branch (`writeRepo`) only for an Owner or an Admin (`NotAllowedToUseRepository`). A machine's own skills are read only on a worker that opted
  * in (`GlobalSkillsNotShown`).
  */
 export class CreateTestRun {
@@ -101,7 +103,8 @@ export class CreateTestRun {
         const member = await memberOf(this.deps.people, input, () => new TestRunNotFound());
         const request = input.request;
         if (
-            request.kind === TestRunKind.enum.exportSkill &&
+            (request.kind === TestRunKind.enum.exportSkill ||
+                request.kind === TestRunKind.enum.writeRepo) &&
             !(await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId))
         ) {
             throw new NotAllowedToUseRepository();
@@ -284,7 +287,9 @@ export class CreateTestRun {
                 request.kind === TestRunKind.enum.scanRepo ||
                 request.kind === TestRunKind.enum.exportSkill ||
                 request.kind === TestRunKind.enum.scanGlobal ||
-                request.kind === TestRunKind.enum.readSkill
+                request.kind === TestRunKind.enum.readSkill ||
+                request.kind === TestRunKind.enum.writeRepo ||
+                request.kind === TestRunKind.enum.prStatus
                     ? ('none' as const)
                     : at.project === null
                       ? ('temp' as const)
@@ -297,6 +302,8 @@ export class CreateTestRun {
             write: null,
             exportSkill: null,
             readSkill: null,
+            writeRepo: null,
+            prStatus: null,
         };
         switch (request.kind) {
             case TestRunKind.enum.block: {
@@ -427,6 +434,23 @@ export class CreateTestRun {
                     node: { id: 'test', title: `Read the skill ${request.target.folder}` },
                     inputs: {},
                     testRun: { ...testRun, readSkill: request.target },
+                };
+            case TestRunKind.enum.writeRepo:
+                return {
+                    ...common,
+                    kind: JobKind.enum.writeRepo,
+                    node: { id: 'test', title: request.write.title },
+                    inputs: {},
+                    // Its branch is the item's `landed/<kind>-<name>`, not a test branch.
+                    testRun: { ...testRun, writeRepo: request.write },
+                };
+            case TestRunKind.enum.prStatus:
+                return {
+                    ...common,
+                    kind: JobKind.enum.prStatus,
+                    node: { id: 'test', title: 'Read pull requests' },
+                    inputs: {},
+                    testRun: { ...testRun, prStatus: request.prStatus },
                 };
             case TestRunKind.enum.pickFolder:
                 return {

@@ -15,6 +15,11 @@ import {
     DrizzleSkillIndex,
     DrizzleSkillRepository,
     ForgetGlobalSkills,
+    DrizzleRepoChangeStore,
+    GetLibraryIndex,
+    REPO_CHANGES,
+    RepoChanges,
+    type RepoChangeStore,
     GetSkillBlob,
     GetSkillIndex,
     RecordGlobalScan,
@@ -59,6 +64,7 @@ import { WorkspaceModule } from '../workspace/workspace.module';
 import { AgentsController } from './http/agents.controller';
 import { BlocksController } from './http/blocks.controller';
 import { SkillsController } from './http/skills.controller';
+import { LibraryIndexController } from './http/library-index.controller';
 
 /**
  * Wires the library context: a workspace's agents, skills and blocks over HTTP (JSON bodies
@@ -68,7 +74,7 @@ import { SkillsController } from './http/skills.controller';
  */
 @Module({
     imports: [WorkspaceModule, IdentityModule],
-    controllers: [AgentsController, SkillsController, BlocksController],
+    controllers: [AgentsController, SkillsController, BlocksController, LibraryIndexController],
     providers: [
         {
             provide: AGENT_REPOSITORY,
@@ -112,6 +118,23 @@ import { SkillsController } from './http/skills.controller';
             inject: [SKILL_INDEX, CLOCK],
             useFactory: (index: SkillIndexRepository, clock: Clock) =>
                 new RecordGlobalScan({ index, clock }),
+        },
+        {
+            provide: REPO_CHANGES,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleRepoChangeStore(db),
+        },
+        {
+            provide: RepoChanges,
+            inject: [REPO_CHANGES, CLOCK],
+            useFactory: (changes: RepoChangeStore, clock: Clock) =>
+                new RepoChanges({ changes, clock }),
+        },
+        {
+            provide: GetLibraryIndex,
+            inject: [REPO_CHANGES, LIBRARY_WORKSPACES],
+            useFactory: (changes: RepoChangeStore, workspaces: Workspaces) =>
+                new GetLibraryIndex({ changes, workspaces }),
         },
         {
             provide: ForgetGlobalSkills,
@@ -376,6 +399,7 @@ import { SkillsController } from './http/skills.controller';
         ListBlocks,
         RecordRepoScan,
         RecordGlobalScan,
+        RepoChanges,
         ForgetGlobalSkills,
         GetSkillBlob,
     ],
@@ -384,6 +408,11 @@ export class LibraryModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {
         consumer
             .apply(JsonBodyOnlyMiddleware)
-            .forRoutes(AgentsController, SkillsController, BlocksController);
+            .forRoutes(
+                AgentsController,
+                SkillsController,
+                BlocksController,
+                LibraryIndexController,
+            );
     }
 }

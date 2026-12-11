@@ -15,6 +15,7 @@ import {
     ListSkills,
     RecordGlobalScan,
     RecordRepoScan,
+    RepoChanges,
 } from '@landed/library';
 import { GetPipeline, GetWaitHookSecret } from '@landed/pipeline';
 import {
@@ -160,19 +161,27 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
     providers: [
         {
             provide: RUN_SKILL_INDEX,
-            inject: [RecordRepoScan, RecordGlobalScan],
-            useFactory: (repo: RecordRepoScan, global: RecordGlobalScan) =>
-                new SkillIndexSinkAcl(repo, global),
+            inject: [RecordRepoScan, RecordGlobalScan, RepoChanges],
+            useFactory: (repo: RecordRepoScan, global: RecordGlobalScan, changes: RepoChanges) =>
+                new SkillIndexSinkAcl(repo, global, changes),
         },
         {
             provide: RefreshSkillIndex,
-            inject: [RUN_PEOPLE, RUN_WORKERS, RUN_REPOSITORIES, CreateTestRun],
+            inject: [RUN_PEOPLE, RUN_WORKERS, RUN_REPOSITORIES, CreateTestRun, RUN_SKILL_INDEX],
             useFactory: (
                 people: People,
                 workers: Workers,
                 repositories: Repositories,
                 createTestRun: CreateTestRun,
-            ) => new RefreshSkillIndex({ people, workers, repositories, createTestRun }),
+                skillIndex: SkillIndexSink,
+            ) =>
+                new RefreshSkillIndex({
+                    people,
+                    workers,
+                    repositories,
+                    createTestRun,
+                    skillIndex,
+                }),
         },
         {
             provide: RUN_TRANSACTION,
@@ -601,14 +610,29 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: FinishJob,
-            inject: [...ENGINE, JOB_REPOSITORY, RUN_SKILL_INDEX],
+            inject: [...ENGINE, JOB_REPOSITORY, RUN_SKILL_INDEX, RefreshSkillIndex],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
                 ids: IdGenerator,
                 jobs: JobRepository,
                 skillIndex: SkillIndexSink,
-            ) => new FinishJob({ ...engineOf(transaction, clock, ids), jobs, skillIndex }),
+                refresh: RefreshSkillIndex,
+            ) =>
+                new FinishJob({
+                    ...engineOf(transaction, clock, ids),
+                    jobs,
+                    skillIndex,
+                    // A merged change, or a machine written to: its place is read again.
+                    followUps: () => ({
+                        rescanRepository: async (workspaceId, repositoryId) => {
+                            await refresh.execute({ userId: null, workspaceId, repositoryId });
+                        },
+                        rescanWorker: async (workspaceId, workerId) => {
+                            await refresh.execute({ userId: null, workspaceId, workerId });
+                        },
+                    }),
+                }),
         },
         ...[HeartbeatJob, ReportJobProgress, AskQuestion, FailJob, SweepLostJobs].map(
             (UseCase) => ({

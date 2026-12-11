@@ -82,7 +82,7 @@ import {
 const exec = promisify(execFile);
 
 /** A file's bytes on a commit (`git show <ref>:<path>`), never trimmed or decoded. */
-async function gitBytes(cwd: string, spec: string): Promise<Buffer> {
+export async function gitBytes(cwd: string, spec: string): Promise<Buffer> {
     try {
         const { stdout } = await exec('git', ['show', spec], {
             cwd,
@@ -109,7 +109,11 @@ interface TreeEntry {
     readonly path: string;
 }
 
-async function listTree(top: string, ref: string, paths: readonly string[]): Promise<TreeEntry[]> {
+export async function listTree(
+    top: string,
+    ref: string,
+    paths: readonly string[],
+): Promise<TreeEntry[]> {
     const out = await exec(
         'git',
         ['ls-tree', '-r', '-z', '--long', '--full-tree', ref, '--', ...paths],
@@ -130,7 +134,7 @@ async function listTree(top: string, ref: string, paths: readonly string[]): Pro
 }
 
 /** The repository's top, the folder's place in it (`''` or `sub/dir/`), and its main commit. */
-async function repoPlace(repository: JobRepository) {
+export async function repoPlace(repository: JobRepository) {
     const { folder, mainBranch, key } = repository;
     const named = `The repository "${key}"`;
     if (!isAbsolute(folder)) {
@@ -384,7 +388,15 @@ export async function runReadSkill(context: JobContext, job: WorkerJob): Promise
     }
     const repository = job.project?.repositories[0];
     if (repository === undefined) throw new Error('The job has no repository to read.');
-    const { top, prefix, head, mainBranch } = await repoPlace(repository);
+    const place = await repoPlace(repository);
+    const { top, prefix } = place;
+    // The main branch, or a branch Landed made (a change waiting in its pull request).
+    const at =
+        target.branch === undefined
+            ? { head: place.head, branch: place.mainBranch }
+            : { head: await branchHead(top, target.branch, repository.key), branch: target.branch };
+    const { head } = at;
+    const mainBranch = at.branch;
     const base = `${prefix}${REPO_SKILLS_DIR}/${folder}`;
     reporter.status(`Reading ${repository.key}/${REPO_SKILLS_DIR}/${folder} on ${mainBranch}`);
     const entries = await listTree(top, head, [base]);
@@ -399,6 +411,22 @@ export async function runReadSkill(context: JobContext, job: WorkerJob): Promise
         `Read ${collected.files.length} files of ${repository.key}/${REPO_SKILLS_DIR}/${folder} at ${mainBranch} (${commit.slice(0, 7)})`,
     );
     return finish(liveSkillOf(folder, collected, { commit, branch: mainBranch }));
+}
+
+/**
+ * A branch's head in the repository: the local branch, else the remote-tracking one of
+ * `origin` (nothing is fetched for a read).
+ */
+export async function branchHead(top: string, branch: string, key: string): Promise<string> {
+    for (const ref of [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`]) {
+        const sha = await git(top, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).catch(
+            () => '',
+        );
+        if (sha !== '') return sha;
+    }
+    throw new WorkspaceError(
+        `The branch ${branch} is not in ${key}'s folder on this worker. Open the change from the worker that wrote it.`,
+    );
 }
 
 /** `exportSkill`: the skill's folder committed on `landed/skill-<folder>`, maybe pushed. */

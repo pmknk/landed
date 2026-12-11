@@ -29,6 +29,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import {
     isScript,
+    LIBRARY_INDEX_ROOT,
     skillIndexQueries,
     SkillIcon,
     SkillLocationBadge,
@@ -41,6 +42,7 @@ import { CopyFailed, useCopyToLanded, type CopySource } from '../../../features/
 import { NewSkillDialog, SkillStart } from '../../../features/create-skill';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
+import { ChangeBadge } from '../../../shared/ui/ChangeBadge';
 import { Code } from '../../../shared/ui/Code';
 import { NATIVE_CHOICE } from '../../../shared/ui/text-styles';
 
@@ -122,6 +124,7 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
         void queryClient.invalidateQueries({
             queryKey: skillIndexQueries.index(api, workspaceId).queryKey,
         });
+        void queryClient.invalidateQueries({ queryKey: LIBRARY_INDEX_ROOT });
     }, [scansOver, queryClient, api, workspaceId]);
 
     const all = catalog.all;
@@ -417,6 +420,13 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                     onCreated={(skill) =>
                         void navigate({ to: '/skills/$skillId', params: { skillId: skill.id } })
                     }
+                    onCreatedInRepo={({ repositoryId, folder }) => {
+                        void queryClient.invalidateQueries({ queryKey: LIBRARY_INDEX_ROOT });
+                        void navigate({
+                            to: '/skills/repo/$repositoryId/$folder',
+                            params: { repositoryId, folder },
+                        });
+                    }}
                 />
             )}
         </div>
@@ -489,7 +499,12 @@ function SkillRow({ skill, agents, selectable, picked, onPick }: SkillRowProps) 
                 </span>
             </TableCell>
             <TableCell label={t('skills.location')}>
-                <SkillLocationBadge skill={skill} />
+                <span className="flex flex-wrap items-center gap-1.5">
+                    <SkillLocationBadge skill={skill} />
+                    {skill.location === 'repo' && skill.change && (
+                        <ChangeBadge change={skill.change} />
+                    )}
+                </span>
             </TableCell>
             <TableCell label={t('skills.files')}>
                 {scripts > 0

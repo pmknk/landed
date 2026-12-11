@@ -8,6 +8,7 @@ import {
 } from '../library/agent.schema';
 import { Block, McpServer } from '../library/block.schema';
 import { ReadSkillTarget, SkillDirName } from '../library/skill-location.schema';
+import { PrStatusSpec, WriteRepoSpec } from '../library/item-location.schema';
 import { Skill, SkillSettings } from '../library/skill.schema';
 import { PipelineOutput, PushRepositories, RunNodeId } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
@@ -105,6 +106,8 @@ export const JobKind = z.enum([
     'chat',
     'scanGlobal',
     'readSkill',
+    'writeRepo',
+    'prStatus',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -327,6 +330,10 @@ export const JobTestRun = z.object({
     exportSkill: ExportSkillSpec.nullable().default(null),
     /** `readSkill`: the skill folder to read (a Repo skill's repository is the job's). */
     readSkill: ReadSkillTarget.nullable().default(null),
+    /** `writeRepo`: the item to write (or remove) on its branch, and its pull request. */
+    writeRepo: WriteRepoSpec.nullable().default(null),
+    /** `prStatus`: the branches whose pull requests are read. */
+    prStatus: PrStatusSpec.nullable().default(null),
 });
 export type JobTestRun = z.infer<typeof JobTestRun>;
 

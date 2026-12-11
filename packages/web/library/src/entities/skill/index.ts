@@ -13,3 +13,10 @@ export { isScript, SkillFileKind, skillFileKind } from './model/skill-file-kind'
 export { SkillFileIcon } from './ui/SkillFileIcon';
 export { SkillIcon, type SkillIconProps } from './ui/SkillIcon';
 export { SkillLocationBadge, type SkillLocationBadgeProps } from './ui/SkillLocationBadge';
+export {
+    changeOf,
+    LIBRARY_INDEX_ROOT,
+    libraryIndexQueries,
+    pendingChangeOf,
+    useLibraryIndex,
+} from './api/library-index.queries';

@@ -11,12 +11,21 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Spinner,
 } from '@landed/design-system';
+import { useQuery } from '@tanstack/react-query';
 import { ApiError, useAnnounce, useApiClient } from '@landed/web-shell';
 import { Check, CircleAlert, File, FolderOpen, Sparkles, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { SkillFileIcon, skillFileKind } from '../../../entities/skill';
+import { SkillFileIcon, skillFileKind, skillIndexQueries } from '../../../entities/skill';
+import { useRepoWorkerPicker, writeRepoItem } from '../../../entities/test-run';
+import { itemFilesOfSkill } from '../../../shared/lib/item-files';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { freeName } from '../../../shared/lib/slug';
 import {
@@ -54,7 +63,15 @@ export interface NewSkillDialogProps {
     readonly onShowRepoSkills: () => void;
     /** Once the skill exists, e.g. to open its editor. */
     readonly onCreated: (skill: Skill) => void;
+    /**
+     * Once a new skill's pull request is open in a repository (saved there instead of in
+     * Landed), e.g. to open it.
+     */
+    readonly onCreatedInRepo?: (place: { repositoryId: string; folder: string }) => void;
 }
+
+/** "Save in": Landed, or a repository by id (through a pull request). */
+const LANDED_PLACE = 'landed';
 
 /**
  * "New skill": "Import a folder" (a folder with SKILL.md, read in the browser: its files, the
@@ -82,6 +99,7 @@ function NewSkillForm({
     takenFolders,
     onShowRepoSkills,
     onCreated,
+    onCreatedInRepo,
     close,
 }: Omit<NewSkillDialogProps, 'open' | 'onOpenChange'> & { readonly close: () => void }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -94,6 +112,15 @@ function NewSkillForm({
     const [folder, setFolder] = useState<SkillFolder | null>(null);
     const [reading, setReading] = useState(false);
     const [failure, setFailure] = useState<Failure | null>(null);
+    const [place, setPlace] = useState<string>(LANDED_PLACE);
+    const [repoError, setRepoError] = useState<string | null>(null);
+    const [status, setStatus] = useState<string | null>(null);
+    const placeId = useId();
+    const hintId = useId();
+    const repositories = useQuery(skillIndexQueries.repositories(api, workspaceId));
+    const pickWorker = useRepoWorkerPicker(workspaceId);
+    const inRepo = place !== LANDED_PLACE;
+    const repoWorker = inRepo ? pickWorker(place) : null;
 
     const imported = folder ? skillFromFolder(folder, takenFolders) : undefined;
     const ready =
@@ -136,6 +163,42 @@ function NewSkillForm({
         }
         if (!CreateSkillInput.safeParse(input).success) {
             setFailure('invalid');
+            return;
+        }
+        if (inRepo) {
+            if (repoWorker === null) return;
+            setSending(true);
+            setRepoError(null);
+            try {
+                const result = await writeRepoItem(
+                    api,
+                    workspaceId,
+                    { repositoryId: place, workerId: repoWorker },
+                    {
+                        item: { kind: 'skill', name: input.folderName },
+                        files: itemFilesOfSkill(input),
+                        title: t('newSkill.repoCommit', { folder: input.folderName }),
+                        body: t('newSkill.repoPrBody', { folder: input.folderName }),
+                        openPr: true,
+                        draft: false,
+                        remote: 'origin',
+                        tokenSecret: 'GITHUB_TOKEN',
+                    },
+                    setStatus,
+                );
+                announce(
+                    result.pr?.number != null
+                        ? t('newSkill.repoCreated', { number: result.pr.number })
+                        : t('repoEdit.pushed', { branch: result.branch }),
+                    { snackbar: 'ok' },
+                );
+                close();
+                onCreatedInRepo?.({ repositoryId: place, folder: input.folderName });
+            } catch (error) {
+                setRepoError(error instanceof Error ? error.message : t('failed'));
+            } finally {
+                setSending(false);
+            }
             return;
         }
         try {
@@ -225,6 +288,57 @@ function NewSkillForm({
                         <AlertDescription>{t('newSkill.repositoryNote')}</AlertDescription>
                     </Alert>
                 )}
+                {(start === SkillStart.Blank || start === SkillStart.Import) && (
+                    <div className="flex flex-col gap-1.5">
+                        <span id={placeId} className="text-label">
+                            {t('newSkill.saveIn')}
+                        </span>
+                        <Select value={place} onValueChange={setPlace}>
+                            <SelectTrigger aria-labelledby={placeId} aria-describedby={hintId}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={LANDED_PLACE}>
+                                    {t('newSkill.saveInLanded')}
+                                </SelectItem>
+                                {(repositories.data?.repositories ?? []).map((repository) => (
+                                    <SelectItem key={repository.id} value={repository.id}>
+                                        {t('newSkill.saveInRepo', {
+                                            repository: repository.name || repository.key,
+                                        })}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <p
+                            id={hintId}
+                            className={
+                                inRepo && repoWorker === null
+                                    ? 'text-small text-err-text'
+                                    : 'text-small text-muted-foreground'
+                            }
+                        >
+                            {!inRepo
+                                ? t('newSkill.saveInLandedHint')
+                                : repoWorker === null
+                                  ? t('repoEdit.noWorker')
+                                  : t('newSkill.saveInRepoHint')}
+                        </p>
+                    </div>
+                )}
+                {sending && inRepo && (
+                    <p role="status" className="flex items-center gap-2 text-text-2">
+                        <Spinner className="size-4 text-info-text" />
+                        <span>{status ?? t('repoEdit.saving')}</span>
+                    </p>
+                )}
+                {repoError && (
+                    <Alert variant="err" role="alert">
+                        <AlertDescription className="[overflow-wrap:anywhere]">
+                            {repoError}
+                        </AlertDescription>
+                    </Alert>
+                )}
                 {failure && (
                     <Alert variant="err">
                         <AlertDescription>
@@ -245,15 +359,17 @@ function NewSkillForm({
                 </Button>
                 <Button
                     type="submit"
-                    disabled={!ready}
+                    disabled={!ready || (inRepo && repoWorker === null)}
                     loading={create.isPending || sending}
                     loadingLabel=""
                 >
-                    {start === SkillStart.Import
-                        ? t('newSkill.importAndEdit')
-                        : start === SkillStart.Repository
-                          ? t('newSkill.showRepoSkills')
-                          : t('newSkill.createBlank')}
+                    {inRepo && start !== SkillStart.Repository
+                        ? t('newSkill.openPr')
+                        : start === SkillStart.Import
+                          ? t('newSkill.importAndEdit')
+                          : start === SkillStart.Repository
+                            ? t('newSkill.showRepoSkills')
+                            : t('newSkill.createBlank')}
                 </Button>
             </DialogFooter>
         </form>
