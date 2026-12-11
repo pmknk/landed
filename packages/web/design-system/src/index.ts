@@ -115,6 +115,7 @@ export {
     type SegmentedControlOption,
     type SegmentedControlProps,
 } from './components/SegmentedControl/SegmentedControl';
+export { ResizeHandle, type ResizeHandleProps } from './components/ResizeHandle/ResizeHandle';
 export { Switch, type SwitchProps } from './components/Switch/Switch';
 export { Skeleton, type SkeletonProps } from './components/Skeleton/Skeleton';
 export {
