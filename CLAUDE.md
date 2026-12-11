@@ -124,6 +124,13 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   lazily); `TranslatedMarkdownEditor` / `TranslatedMarkdown` in the shell. Dialogs size to
   their content (max 85dvh): header and footer stay, one `DialogBody` scrolls; nothing inside
   a dialog sets its own max-height.
+- Page height: the window scrolls for long pages; a page that should fill the window (the
+  pipeline and flow maps) spreads the shell's `FILLS_FRAME` on its filling element, and from
+  `lg` the frame is the window's height, `main` scrolls inside itself only if needed, and each
+  element between the page root and it is a `lg:flex-1 lg:min-h-0` flex column. Inner
+  scrollers are `relative`, so `sr-only` (absolute) text inside them cannot stretch the page.
+  Resizable panels use the design system's `ResizeHandle` (Ask AI's panel, the map's settings
+  panel, whose width is kept in `localStorage` `landed.pipeline.sidePanelWidth`).
 - The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
   `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
   sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer

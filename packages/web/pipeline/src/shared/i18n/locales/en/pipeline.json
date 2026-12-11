@@ -232,6 +232,7 @@
             "wait": "Wait"
         },
         "close": "Close the block's settings",
+        "resize": "Resize the settings panel",
         "title": "Title",
         "agent": "Agent",
         "agentOption": "{{name}} · {{model}}",

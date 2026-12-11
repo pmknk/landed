@@ -137,6 +137,18 @@ const PAGE_LINK = [
 const CRUMB_LINK =
     'inline-flex min-h-6 min-w-0 items-center text-muted-foreground no-underline transition-colors hover:text-foreground';
 
+/**
+ * A page with a `FILLS_FRAME` element, on wide windows: the frame is exactly `--frame-h` high
+ * (its page row may shrink below its content), `main` a flex column that scrolls inside itself
+ * when the page cannot fit, and the page's wrapper takes all of `main`'s height.
+ */
+const FILLED_FRAME =
+    'lg:has-[main_[data-fills-frame]]:h-(--frame-h) lg:has-[main_[data-fills-frame]]:grid-rows-[auto_minmax(0,1fr)]';
+const FILLED_MAIN =
+    'lg:has-[[data-fills-frame]]:flex lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-col lg:has-[[data-fills-frame]]:overflow-y-auto';
+const FILLED_PAGE =
+    'lg:has-[[data-fills-frame]]:flex lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-1 lg:has-[[data-fills-frame]]:flex-col';
+
 /** The first letter of the workspace's name, for its tile. */
 const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleUpperCase();
 
@@ -149,7 +161,8 @@ const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleU
  * breadcrumb "<workspace> / <page>" (the `breadcrumb` trail, else the one the shown page sets
  * with `usePageBreadcrumb`, else the page from `WORKSPACE_PAGES` the current path is or is
  * below), every level but the last a link, and the theme switch; and the page in
- * a bordered panel holding the page's only `main`, entering anew on each path. Below 820 CSS px
+ * a bordered panel holding the page's only `main`, entering anew on each path; a page with a
+ * `FILLS_FRAME` element fills the window's height on wide windows instead of scrolling it. Below 820 CSS px
  * the navigation is hidden behind "Menu", at the start of the top bar, and, opened, sits
  * between the bar and the page. Presentational: the route passes what it shows and fills
  * `accountActions` (ADR 0017). Its route sets `staticData.ownLandmarks`, so the root layout's
@@ -235,7 +248,9 @@ export function AppLayout({
             style={dockStyle}
             className="pe-(--dock-right) pb-(--dock-bottom) [--frame-h:calc(100dvh-var(--dock-bottom))]"
         >
-            <div className="grid min-h-(--frame-h) grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[15.5rem_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0">
+            <div
+                className={`grid min-h-(--frame-h) grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[15.5rem_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0 ${FILLED_FRAME}`}
+            >
                 <div className="col-start-1 row-start-1 flex min-h-12 items-center pe-2 min-[51.25rem]:hidden">
                     <Button
                         variant="ghost"
@@ -392,9 +407,11 @@ export function AppLayout({
                         <TopBarThemeSwitch />
                     </div>
                 </div>
-                <MainLandmark className="col-span-2 row-start-3 min-w-0 rounded-[0.875rem] border border-line bg-background p-4 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-2 min-[51.25rem]:row-start-2 min-[51.25rem]:mb-2 min-[51.25rem]:me-2 min-[51.25rem]:px-8 min-[51.25rem]:pt-7 min-[51.25rem]:pb-10">
+                <MainLandmark
+                    className={`col-span-2 row-start-3 min-w-0 rounded-[0.875rem] border border-line bg-background p-4 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-2 min-[51.25rem]:row-start-2 min-[51.25rem]:mb-2 min-[51.25rem]:me-2 min-[51.25rem]:px-8 min-[51.25rem]:pt-7 min-[51.25rem]:pb-10 ${FILLED_MAIN}`}
+                >
                     {/* Keyed by the path, so each page arrives with its entrance (motion.css). */}
-                    <div key={pathname} className="m-page">
+                    <div key={pathname} className={`m-page ${FILLED_PAGE}`}>
                         <PageBreadcrumbProvider onChange={setPageTrail}>
                             {children}
                         </PageBreadcrumbProvider>

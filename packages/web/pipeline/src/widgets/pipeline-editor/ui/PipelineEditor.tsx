@@ -50,6 +50,7 @@ import { repositoryQueries } from '@landed/web-projects';
 import {
     ApiError,
     COMMON_NAMESPACE,
+    FILLS_FRAME,
     LoadFailed,
     useAnnounce,
     useApiClient,
@@ -97,12 +98,14 @@ import {
 } from '../model/editor-state';
 import { MapContext, mapFlowsOf, type MapContextValue } from '../model/map-context';
 import { useNodeLabel } from '../model/useNodeLabel';
+import { sidePanelMax, useElementWidth, useSidePanelWidth } from '../model/side-panel-width';
 import { AddToolbar, type AddChoice } from './AddToolbar';
 import { BlockPicker } from './BlockPicker';
 import { Inspector, type WriteHelpPlace } from './Inspector';
 import type { MapRepository } from './RepositoryFields';
 import { type MapWire } from './MapEdge';
 import { MapCanvas } from './MapCanvas';
+import { SidePanel } from './SidePanel';
 import { openWidthOf } from './MapNode';
 import { shiftsFor, type OpenBlock, type Shift } from './open-shifts';
 import type { WaitHookPlace } from './WaitSettings';
@@ -405,6 +408,17 @@ export function MapEditor({
     const announce = useAnnounce();
     const flow = useReactFlow<MapFlowNode, MapWire>();
     const bannerRef = useRef<HTMLDivElement>(null);
+    // The settings panel beside the map: as wide as the person made it, leaving the map room.
+    const rowRef = useRef<HTMLDivElement>(null);
+    const rowWidth = useElementWidth(rowRef);
+    const panelWidth = useSidePanelWidth();
+    const panelMax = sidePanelMax(rowWidth, panelWidth.width);
+    const sidePanel = {
+        width: Math.min(panelWidth.width, panelMax),
+        max: panelMax,
+        onResize: panelWidth.change,
+        onReset: panelWidth.reset,
+    };
     const [state, setState] = useState<EditorState>(() => ({
         ...initialEditor(loaded),
         dirty: startDirty,
@@ -748,7 +762,11 @@ export function MapEditor({
     };
 
     return (
-        <section aria-labelledby={labelledBy} className="flex flex-col gap-4">
+        <section
+            aria-labelledby={labelledBy}
+            {...FILLS_FRAME}
+            className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+        >
             {header({ dirty, version, onSave })}
             {failure === SaveFailure.Conflict && (
                 <Alert variant="warn" ref={bannerRef} tabIndex={-1}>
@@ -804,7 +822,7 @@ export function MapEditor({
             <TooltipProvider>
                 <div
                     style={WIRE_VARIABLES}
-                    className="overflow-hidden rounded-[14px] border border-line bg-background"
+                    className="relative overflow-hidden rounded-[14px] border border-line bg-background lg:flex lg:min-h-96 lg:flex-1 lg:flex-col"
                 >
                     {!readOnly && (
                         <AddToolbar
@@ -813,8 +831,8 @@ export function MapEditor({
                             end={toolbarEnd?.({ dirty })}
                         />
                     )}
-                    <div className="flex flex-col lg:h-[max(44rem,calc(100dvh-19rem))] lg:flex-row">
-                        <div className="relative h-[32rem] min-w-0 flex-1 lg:h-auto">
+                    <div ref={rowRef} className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
+                        <div className="@container relative h-[32rem] min-w-0 flex-none lg:h-auto lg:flex-1">
                             <MapContext.Provider value={mapContext}>
                                 <MapCanvas
                                     nodes={nodes}
@@ -854,71 +872,79 @@ export function MapEditor({
                             </MapContext.Provider>
                         </div>
                         {selected && (
-                            <Inspector
-                                key={selected.id}
-                                node={selected}
-                                graph={graph}
-                                agents={agents}
-                                blocks={blocks}
-                                repositories={repositories}
-                                writeHelp={writeHelp}
-                                waitHooks={waitHooks}
-                                outputs={outputsOf(selected)}
-                                outputsOf={outputsOf}
-                                loops={loops}
-                                readOnly={readOnly}
-                                subOutputs={subOutputs}
-                                onChange={(update) =>
-                                    change((current) => updateNode(current, selected.id, update))
-                                }
-                                onOutputs={(outputs, renamed) =>
-                                    change((current) =>
-                                        setOutputs(current, selected.id, outputs, renamed),
-                                    )
-                                }
-                                onWire={(output, target) =>
-                                    change((current) =>
-                                        wireOutput(current, selected.id, output, target),
-                                    )
-                                }
-                                onLoopMax={(edgeId, maxLoops) =>
-                                    change((current) => setLoopMax(current, edgeId, maxLoops))
-                                }
-                                onReturnMode={(edgeId, returnMode) =>
-                                    change((current) => setReturnMode(current, edgeId, returnMode))
-                                }
-                                flows={blocks.filter(
-                                    (block) =>
-                                        block.kind === 'subpipeline' &&
-                                        block.id !== subPipeline?.flowId,
-                                )}
-                                onPickFlow={(picked) =>
-                                    change((current) => pickFlow(current, selected.id, picked))
-                                }
-                                onBranches={(branches, renamed) =>
-                                    change((current) =>
-                                        setBranches(current, selected.id, branches, renamed),
-                                    )
-                                }
-                                onWait={(update, renamed) =>
-                                    change((current) =>
-                                        setWait(current, selected.id, update, renamed),
-                                    )
-                                }
-                                onRemove={() => {
-                                    announce(t('removed', { name: labelOf(selected) }));
-                                    change((current) => removeNode(current, selected.id));
-                                }}
-                                onClose={() => change((current) => selectNode(current, null))}
-                            />
+                            <SidePanel {...sidePanel}>
+                                <Inspector
+                                    key={selected.id}
+                                    node={selected}
+                                    graph={graph}
+                                    agents={agents}
+                                    blocks={blocks}
+                                    repositories={repositories}
+                                    writeHelp={writeHelp}
+                                    waitHooks={waitHooks}
+                                    outputs={outputsOf(selected)}
+                                    outputsOf={outputsOf}
+                                    loops={loops}
+                                    readOnly={readOnly}
+                                    subOutputs={subOutputs}
+                                    onChange={(update) =>
+                                        change((current) =>
+                                            updateNode(current, selected.id, update),
+                                        )
+                                    }
+                                    onOutputs={(outputs, renamed) =>
+                                        change((current) =>
+                                            setOutputs(current, selected.id, outputs, renamed),
+                                        )
+                                    }
+                                    onWire={(output, target) =>
+                                        change((current) =>
+                                            wireOutput(current, selected.id, output, target),
+                                        )
+                                    }
+                                    onLoopMax={(edgeId, maxLoops) =>
+                                        change((current) => setLoopMax(current, edgeId, maxLoops))
+                                    }
+                                    onReturnMode={(edgeId, returnMode) =>
+                                        change((current) =>
+                                            setReturnMode(current, edgeId, returnMode),
+                                        )
+                                    }
+                                    flows={blocks.filter(
+                                        (block) =>
+                                            block.kind === 'subpipeline' &&
+                                            block.id !== subPipeline?.flowId,
+                                    )}
+                                    onPickFlow={(picked) =>
+                                        change((current) => pickFlow(current, selected.id, picked))
+                                    }
+                                    onBranches={(branches, renamed) =>
+                                        change((current) =>
+                                            setBranches(current, selected.id, branches, renamed),
+                                        )
+                                    }
+                                    onWait={(update, renamed) =>
+                                        change((current) =>
+                                            setWait(current, selected.id, update, renamed),
+                                        )
+                                    }
+                                    onRemove={() => {
+                                        announce(t('removed', { name: labelOf(selected) }));
+                                        change((current) => removeNode(current, selected.id));
+                                    }}
+                                    onClose={() => change((current) => selectNode(current, null))}
+                                />
+                            </SidePanel>
                         )}
                         {!selected && subPipeline && (
-                            <aside
-                                aria-label={t('sub.settings')}
-                                className="flex w-full flex-col gap-5 overflow-y-auto border-t border-line p-4 text-[0.8125rem] lg:w-[23rem] lg:flex-none lg:border-t-0 lg:border-l"
-                            >
-                                {subPipeline.rail}
-                            </aside>
+                            <SidePanel {...sidePanel}>
+                                <aside
+                                    aria-label={t('sub.settings')}
+                                    className="relative flex min-h-0 flex-col gap-5 overflow-y-auto lg:flex-1 border-t border-line p-4 text-[0.8125rem] lg:border-t-0 lg:border-l"
+                                >
+                                    {subPipeline.rail}
+                                </aside>
+                            </SidePanel>
                         )}
                     </div>
                 </div>

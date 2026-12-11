@@ -34,6 +34,7 @@ export {
     type PageBadge,
 } from './shared/ui/AppLayout';
 export { Brand } from './shared/ui/Brand';
+export { FILLS_FRAME } from './shared/ui/fills-frame';
 export { WORKSPACE_PAGES, WorkspacePath } from './shared/config/workspace-pages';
 export { navigationCurrent, type NavigationCurrentOptions } from './shared/ui/navigation-current';
 export {

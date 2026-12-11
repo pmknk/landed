@@ -129,7 +129,7 @@ export function Inspector(props: InspectorProps) {
     return (
         <aside
             aria-labelledby={headingId}
-            className="flex w-full flex-col gap-4 overflow-y-auto border-t border-line p-4 text-[0.8125rem] lg:w-[18.5rem] lg:flex-none lg:border-t-0 lg:border-l"
+            className="relative flex min-h-0 flex-col gap-4 overflow-y-auto lg:flex-1 border-t border-line p-4 text-[0.8125rem] lg:border-t-0 lg:border-l"
         >
             <div className="flex items-center gap-2.5">
                 <span

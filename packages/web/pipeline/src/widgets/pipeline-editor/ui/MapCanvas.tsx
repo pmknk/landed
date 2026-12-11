@@ -97,7 +97,8 @@ export function MapCanvas({
             <Panel position="bottom-left" className="!m-3">
                 <ZoomControls />
             </Panel>
-            <Panel position="bottom-right" className="!m-3">
+            {/* On a narrow map (a wide settings panel beside it) the legend gives way to the zoom. */}
+            <Panel position="bottom-right" className="!m-3 hidden @[32rem]:block">
                 <Legend />
             </Panel>
         </ReactFlow>
