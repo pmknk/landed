@@ -5,6 +5,7 @@ import { Label } from '../Label/Label';
 
 /** The props Field sets on its control. */
 interface FieldControlProps {
+    fieldAction?: ReactNode;
     id?: string;
     'aria-describedby'?: string;
     'aria-invalid'?: boolean | 'true' | 'false';
@@ -24,6 +25,9 @@ export interface FieldProps extends Omit<ComponentProps<'div'>, 'children'> {
     readonly id?: string;
     /** E.g. a "Forgot password?" link, on the label's row and outside the `<label>`. */
     readonly labelAction?: ReactNode;
+    // A control that sets `placesFieldAction` (a Markdown field, whose tab row comes between
+    // the label and the text) gets `labelAction` as its `fieldAction` instead, so the action
+    // stays by the text.
     /**
      * Hides the label row visually but keeps it as the control's name, for a control whose
      * meaning the surrounding group already shows (e.g. numbered rows under one legend).
@@ -58,6 +62,10 @@ export function Field({
     const controlId = id ?? children.props.id ?? generatedId;
     const descriptionId = description ? `${controlId}-description` : undefined;
     const errorId = error ? `${controlId}-error` : undefined;
+    const actionInControl =
+        labelAction !== undefined &&
+        typeof children.type !== 'string' &&
+        (children.type as { placesFieldAction?: boolean }).placesFieldAction === true;
     const describedBy =
         [children.props['aria-describedby'], descriptionId, errorId].filter(Boolean).join(' ') ||
         undefined;
@@ -79,13 +87,14 @@ export function Field({
                 >
                     {label}
                 </Label>
-                {labelAction}
+                {!actionInControl && labelAction}
             </div>
             {cloneElement(children, {
                 id: controlId,
                 'aria-describedby': describedBy,
                 ...(error ? { 'aria-invalid': true } : {}),
                 ...(required ? { required: true } : {}),
+                ...(actionInControl ? { fieldAction: labelAction } : {}),
             })}
             {description && (
                 <p id={descriptionId} className="text-small text-muted-foreground">

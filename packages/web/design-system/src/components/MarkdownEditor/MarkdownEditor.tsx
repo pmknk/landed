@@ -1,4 +1,11 @@
-import { useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import {
+    useId,
+    useRef,
+    useState,
+    type ComponentProps,
+    type KeyboardEvent,
+    type ReactNode,
+} from 'react';
 import { cn } from '../../lib/cn';
 import { Markdown } from '../Markdown/Markdown';
 
@@ -61,6 +68,11 @@ function storeMode(kind: string, mode: MarkdownMode): void {
 
 export interface MarkdownEditorProps
     extends Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'children'> {
+    /**
+     * An action for the field, such as "Help me write", at the end of the tab row so it sits
+     * right above the text. A `Field` puts its `labelAction` here.
+     */
+    readonly fieldAction?: ReactNode;
     readonly value: string;
     readonly onValueChange: (value: string) => void;
     /** The kind of field (`skill-body`, `agent-instructions`): its mode is remembered per kind. */
@@ -92,6 +104,7 @@ export function MarkdownEditor({
     className,
     textareaClassName,
     rows = 10,
+    fieldAction,
     ...textareaProps
 }: MarkdownEditorProps) {
     const labels = { ...DEFAULT_LABELS, ...labelsProp };
@@ -139,35 +152,38 @@ export function MarkdownEditor({
             data-slot="markdown-editor"
             className={cn('@container flex min-w-0 flex-col gap-2', className)}
         >
-            <div
-                role="tablist"
-                aria-label={labels.modes}
-                className="inline-flex self-start rounded-ctl border border-line bg-surface p-0.5"
-            >
-                {MODES.map((one, index) => (
-                    <button
-                        key={one}
-                        ref={(element) => {
-                            tabs.current[index] = element;
-                        }}
-                        id={tabId(one)}
-                        type="button"
-                        role="tab"
-                        aria-selected={mode === one}
-                        aria-controls={panelId}
-                        tabIndex={mode === one ? 0 : -1}
-                        onClick={() => choose(one)}
-                        onKeyDown={onKeyDown}
-                        className={cn(
-                            'rounded-[5px] px-2.5 py-0.5 text-small font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground',
-                            'focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent',
-                            mode === one &&
-                                'bg-background text-foreground shadow-[0_0_0_1px_var(--line)]',
-                        )}
-                    >
-                        {labels[one]}
-                    </button>
-                ))}
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
+                <div
+                    role="tablist"
+                    aria-label={labels.modes}
+                    className="inline-flex self-start rounded-ctl border border-line bg-surface p-0.5"
+                >
+                    {MODES.map((one, index) => (
+                        <button
+                            key={one}
+                            ref={(element) => {
+                                tabs.current[index] = element;
+                            }}
+                            id={tabId(one)}
+                            type="button"
+                            role="tab"
+                            aria-selected={mode === one}
+                            aria-controls={panelId}
+                            tabIndex={mode === one ? 0 : -1}
+                            onClick={() => choose(one)}
+                            onKeyDown={onKeyDown}
+                            className={cn(
+                                'rounded-[5px] px-2.5 py-0.5 text-small font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground',
+                                'focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent',
+                                mode === one &&
+                                    'bg-background text-foreground shadow-[0_0_0_1px_var(--line)]',
+                            )}
+                        >
+                            {labels[one]}
+                        </button>
+                    ))}
+                </div>
+                {fieldAction}
             </div>
             <div
                 id={panelId}
@@ -209,3 +225,6 @@ export function MarkdownEditor({
         </div>
     );
 }
+
+/** Tells `Field` to put its `labelAction` in the tab row, next to the text, not by the label. */
+MarkdownEditor.placesFieldAction = true;

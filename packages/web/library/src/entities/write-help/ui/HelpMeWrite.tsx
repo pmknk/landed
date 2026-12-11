@@ -92,7 +92,7 @@ export function HelpMeWrite(props: HelpMeWriteProps) {
             type="button"
             aria-disabled={unavailable || undefined}
             aria-describedby={unavailable ? hintId : undefined}
-            className={`relative inline-flex h-4 items-center gap-1 rounded-[5px] px-1 leading-4 after:absolute after:-inset-1 after:content-[""] text-small font-medium focus-visible:shadow-focus focus-visible:outline-none ${
+            className={`relative inline-flex h-4 items-center gap-1 rounded-[5px] px-1 leading-4 whitespace-nowrap after:absolute after:-inset-1 after:content-[""] text-small font-medium focus-visible:shadow-focus focus-visible:outline-none ${
                 unavailable
                     ? 'cursor-not-allowed text-muted-foreground opacity-70'
                     : 'text-info-text hover:bg-info-bg'

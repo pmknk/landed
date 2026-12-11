@@ -30,6 +30,8 @@ export function TranslatedMarkdownEditor({ fieldLabel, ...props }: TranslatedMar
     );
 }
 
+TranslatedMarkdownEditor.placesFieldAction = true;
+
 /** Rendered Markdown, its frontmatter table named in the reader's language. */
 export function TranslatedMarkdown(props: Omit<MarkdownProps, 'frontmatterLabel'>) {
     const { t } = useTranslation(COMMON_NAMESPACE);

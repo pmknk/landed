@@ -320,25 +320,25 @@ export function AgentEditor({
                 </EditorSection>
 
                 <EditorSection title={t('agent.instructions')} text={t('agent.instructionsText')}>
-                    <div className="-mb-2 flex justify-end">
-                        <HelpMeWrite
-                            workspaceId={workspaceId}
-                            field="agentInstructions"
-                            fieldLabel={t('agent.instructions')}
-                            disabled={readOnly}
-                            getValue={() => draft.instructions}
-                            getContext={() => [
-                                { label: 'Agent name', value: draft.name },
-                                { label: 'Agent description', value: draft.description },
-                                { label: 'Model', value: draft.model },
-                            ]}
-                            onApply={(text) => change('instructions', text)}
-                        />
-                    </div>
                     <Field
                         label={t('agent.instructions')}
                         labelHidden
                         error={errors['instructions']}
+                        labelAction={
+                            <HelpMeWrite
+                                workspaceId={workspaceId}
+                                field="agentInstructions"
+                                fieldLabel={t('agent.instructions')}
+                                disabled={readOnly}
+                                getValue={() => draft.instructions}
+                                getContext={() => [
+                                    { label: 'Agent name', value: draft.name },
+                                    { label: 'Agent description', value: draft.description },
+                                    { label: 'Model', value: draft.model },
+                                ]}
+                                onApply={(text) => change('instructions', text)}
+                            />
+                        }
                     >
                         <TranslatedMarkdownEditor
                             kind="agent-instructions"

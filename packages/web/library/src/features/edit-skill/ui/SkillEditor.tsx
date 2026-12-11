@@ -323,21 +323,25 @@ export function SkillEditor({
                 </EditorSection>
 
                 <EditorSection title={t('skill.instructions')} text={t('skill.instructionsText')}>
-                    <div className="-mb-2 flex justify-end">
-                        <HelpMeWrite
-                            workspaceId={workspaceId}
-                            field="skillBody"
-                            fieldLabel={t('skill.instructions')}
-                            disabled={readOnly}
-                            getValue={() => draft.body}
-                            getContext={() => [
-                                { label: 'Skill name', value: draft.name },
-                                { label: 'When to use it', value: draft.description },
-                            ]}
-                            onApply={(text) => change('body', text)}
-                        />
-                    </div>
-                    <Field label={t('skill.instructions')} labelHidden error={errors['body']}>
+                    <Field
+                        label={t('skill.instructions')}
+                        labelHidden
+                        error={errors['body']}
+                        labelAction={
+                            <HelpMeWrite
+                                workspaceId={workspaceId}
+                                field="skillBody"
+                                fieldLabel={t('skill.instructions')}
+                                disabled={readOnly}
+                                getValue={() => draft.body}
+                                getContext={() => [
+                                    { label: 'Skill name', value: draft.name },
+                                    { label: 'When to use it', value: draft.description },
+                                ]}
+                                onApply={(text) => change('body', text)}
+                            />
+                        }
+                    >
                         <TranslatedMarkdownEditor
                             kind={readOnly ? 'skill-body-read' : 'skill-body'}
                             defaultMode={readOnly ? 'preview' : 'write'}
