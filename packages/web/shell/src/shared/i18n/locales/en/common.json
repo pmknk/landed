@@ -55,7 +55,8 @@
         "menu": "Menu",
         "accountMenu": "Account menu",
         "search": "Search or jump to…",
-        "pagesOf": "Pages of {{name}}"
+        "pagesOf": "Pages of {{name}}",
+        "resize": "Resize the navigation"
     },
     "commandPalette": {
         "title": "Search or jump to",

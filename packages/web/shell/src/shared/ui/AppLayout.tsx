@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { Button, Theme, ThemePreference, useTheme } from '@landed/design-system';
+import { Button, ResizeHandle, Theme, ThemePreference, useTheme } from '@landed/design-system';
 import {
     BookOpen,
     Bot,
@@ -31,6 +31,7 @@ import { navigationCurrent } from './navigation-current';
 import { NavigationLink, NavigationMark } from './NavigationLink';
 import type { NavigationSection } from './navigation-section';
 import { NavigationSectionList } from './NavigationSectionList';
+import { NAVIGATION_WIDTH, useNavigationWidth } from './navigation-width';
 import { PageBreadcrumbProvider } from './page-breadcrumb';
 
 /** A level of the breadcrumb after the workspace: its label, linking to `to` unless it is the last. */
@@ -186,6 +187,7 @@ export function AppLayout({
     const navigationId = useId();
     const [open, setOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
+    const navigationWidth = useNavigationWidth();
     const [pageTrail, setPageTrail] = useState<readonly BreadcrumbLevel[] | undefined>();
     // The path of the page on screen: the deepest rendered match's, not `location`, which moves
     // as soon as a navigation starts, while the previous page is still rendered. Keying the
@@ -242,6 +244,7 @@ export function AppLayout({
     const dockStyle = {
         '--dock-right': `${dock?.side === 'right' ? dock.size : 0}px`,
         '--dock-bottom': `${dock?.side === 'bottom' ? dock.size : 0}px`,
+        '--nav-w': `${navigationWidth.width}px`,
     } as CSSProperties;
     return (
         <div
@@ -249,7 +252,7 @@ export function AppLayout({
             className="pe-(--dock-right) pb-(--dock-bottom) [--frame-h:calc(100dvh-var(--dock-bottom))]"
         >
             <div
-                className={`grid min-h-(--frame-h) grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[15.5rem_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0 ${FILLED_FRAME}`}
+                className={`grid min-h-(--frame-h) grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[var(--nav-w)_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0 ${FILLED_FRAME}`}
             >
                 <div className="col-start-1 row-start-1 flex min-h-12 items-center pe-2 min-[51.25rem]:hidden">
                     <Button
@@ -262,6 +265,20 @@ export function AppLayout({
                         <Menu aria-hidden="true" />
                         {t('workspaceNav.menu')}
                     </Button>
+                </div>
+                {/* The navigation's resizable edge, over its end, outside its scroll. */}
+                <div className="pointer-events-none sticky top-0 col-start-1 row-span-2 row-start-1 hidden h-(--frame-h) min-[51.25rem]:block">
+                    <ResizeHandle
+                        edge="end"
+                        value={navigationWidth.width}
+                        min={NAVIGATION_WIDTH.min}
+                        max={NAVIGATION_WIDTH.max}
+                        step={NAVIGATION_WIDTH.step}
+                        onChange={navigationWidth.change}
+                        onReset={navigationWidth.reset}
+                        label={t('workspaceNav.resize')}
+                        className="pointer-events-auto"
+                    />
                 </div>
                 <nav
                     id={navigationId}

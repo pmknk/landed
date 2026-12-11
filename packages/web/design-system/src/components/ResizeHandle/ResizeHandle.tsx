@@ -4,9 +4,10 @@ import { cn } from '../../lib/cn';
 export interface ResizeHandleProps {
     /**
      * The panel's edge the handle sits on: its start (left) edge for a panel at the right, its
-     * top edge for a panel at the bottom. Dragging away from the panel makes it bigger.
+     * top edge for a panel at the bottom, its end (right) edge for a panel at the left, such as
+     * the navigation. Dragging away from the panel makes it bigger.
      */
-    readonly edge: 'start' | 'top';
+    readonly edge: 'start' | 'end' | 'top';
     /** The panel's size in CSS px. */
     readonly value: number;
     readonly min: number;
@@ -44,10 +45,12 @@ export function ResizeHandle({
     className,
 }: ResizeHandleProps) {
     const drag = useRef<{ start: number; value: number } | null>(null);
-    const vertical = edge === 'start';
-    // In a right-to-left page the start edge is on the right: dragging right makes it bigger.
+    const vertical = edge !== 'top';
+    // The pointer moving towards smaller coordinates makes a start or top edge's panel bigger
+    // and an end edge's panel smaller; a right-to-left page swaps start and end.
     const towardsPanel = (target: Element) =>
-        vertical && getComputedStyle(target).direction === 'rtl' ? -1 : 1;
+        (vertical && getComputedStyle(target).direction === 'rtl' ? -1 : 1) *
+        (edge === 'end' ? -1 : 1);
 
     const position = (event: PointerEvent<HTMLDivElement>) =>
         vertical ? event.clientX : event.clientY;
@@ -70,7 +73,7 @@ export function ResizeHandle({
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        const rtl = towardsPanel(event.currentTarget) === -1;
+        const rtl = vertical && towardsPanel(event.currentTarget) === -1;
         const grow = vertical ? (rtl ? 'ArrowRight' : 'ArrowLeft') : 'ArrowUp';
         const shrink = vertical ? (rtl ? 'ArrowLeft' : 'ArrowRight') : 'ArrowDown';
         const next =
@@ -109,9 +112,11 @@ export function ResizeHandle({
             onDoubleClick={onReset}
             className={cn(
                 'group absolute z-10 touch-none outline-none select-none',
-                vertical
+                edge === 'start'
                     ? 'inset-y-0 start-0 w-2 -translate-x-1 cursor-col-resize rtl:translate-x-1'
-                    : 'inset-x-0 top-0 h-2 -translate-y-1 cursor-row-resize',
+                    : edge === 'end'
+                      ? 'inset-y-0 end-0 w-2 translate-x-1 cursor-col-resize rtl:-translate-x-1'
+                      : 'inset-x-0 top-0 h-2 -translate-y-1 cursor-row-resize',
                 className,
             )}
         >
