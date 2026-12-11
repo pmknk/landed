@@ -165,6 +165,31 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   (`agentInstructions`, `skillBody`, `addSkillToAgent`, `ticketDescription`, `pipelineNote`).
   The panel shows each as a card; Apply uses the item's normal editing API on the shown
   version (409: "changed meanwhile, reload") and is offered only to who may edit it.
+- **Usage** (contracts `run/usage.schema.ts`, `packages/api/run/src/{domain,application}/usage`,
+  `packages/web/usage`, `/usage` in the web app): what Claude spent on the workers. The worker
+  meters every `claude` invocation of a job (`apps/cli/src/jobs/claude-usage.ts`): it sums
+  each assistant message's `usage` (once per message id) and counts turns while the run goes,
+  sends that as `usage` in job progress (`jobs.live_usage`, batched every 2 s; no cost yet),
+  and on finish/fail reports the result's `modelUsage` (per model: the four token counts and
+  `costUsd`) and `total_cost_usd`. Cost is only what Claude Code reports: no price table, no
+  estimate; until a run ends its cost is unknown ("—"). `FinishJob` / `FailJob` write one
+  `usage_records` row per Claude job (`agent`, `chat`, `write`, `skillPick`; unique `job_id`):
+  workspace, project, ticket (a child run counts for its parent), step and agent name, kind
+  (`ticketRun`, `testRun`, `askAi`, `helpWrite`, `other`), worker, person (ticket creator, test
+  run creator or the conversation's person), main model, input/output/cache write/cache read
+  tokens, per-model `models`, cost, turns, started/finished. Migration `run/0009` backfilled
+  older jobs that had a cost (ticket runs, test runs, Ask AI messages) with null tokens; null
+  means unknown, never zero, and the page says "Tokens are recorded from <date>". Endpoints
+  (any member of the workspace; others 404 `WorkspaceNotFound`): `GET
+/api/workspaces/:id/usage?range=today|7d|30d|90d&projectId&workerId&personId&tz` (totals vs
+  the previous equal period, series split by model/kind/project in fixed colour slots,
+  token mix, weekday × hour heatmap, by project, by agent, Ask AI by person, top tickets,
+  filter choices; days and hours in `tz`), `GET …/usage/live` (spend per minute over the last
+  hour and the Claude jobs running now with live tokens), `GET …/usage/export.csv` (one row per
+  record). Ask AI shows only counts, tokens and cost per person, never titles or text. There is
+  no push channel: the page polls with TanStack Query (summary every 30 s and on focus, live
+  every 5 s) and keeps the previous data while a new read loads. The charts are hand-written
+  SVG (`packages/web/usage/src/shared/lib/curve.ts`), colours in `shared/config/palette.ts`.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
   `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.
