@@ -70,7 +70,7 @@ function FilterSelect({
     const { t } = useTranslation(USAGE_NAMESPACE);
     return (
         <Select value={value ?? ALL} onValueChange={(next) => onChange(next === ALL ? null : next)}>
-            <SelectTrigger inputSize="sm" className="w-auto min-w-[10.5rem] gap-3">
+            <SelectTrigger className="w-auto min-w-[10.5rem] gap-3 sm:text-small">
                 <span className="flex min-w-0 items-baseline gap-2">
                     <span className="text-muted-foreground">{label}</span>
                     <span className="min-w-0 truncate font-medium">
