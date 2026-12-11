@@ -44,6 +44,7 @@
         "unknownCheckField": "{{node}}: a check needs {{ref}} on {{output}}, which has no such field.",
         "checkNotScript": "{{node}}: the custom check {{ref}} must be a script block.",
         "invalidSettings": "{{node}} has a setting that isn't valid. Check its title, outputs and fields.",
+        "invalidSetting": "{{node}}: {{field}} isn't valid ({{reason}}).",
         "notAllowedHere": "{{node}} cannot be on this map.",
         "nestedSubPipeline": "{{node}} is a flow inside a flow that can't hold one.",
         "noInput": "The map has no Input block.",

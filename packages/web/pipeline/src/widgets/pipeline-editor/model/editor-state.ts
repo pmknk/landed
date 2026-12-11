@@ -144,7 +144,37 @@ export function removeNode(state: EditorState, id: string): EditorState {
 }
 
 /** A wire's id: one per output, since an output goes to one block. */
-export const edgeIdOf = (source: string, output: string): string => `${source}--${output}`;
+export function edgeIdOf(source: string, output: string): string {
+    const id = `${source}--${output}`;
+    if (id.length <= MAX_EDGE_ID_LENGTH) return id;
+    // Too long for an id (a long output name): keep the start readable, end with a hash of it all.
+    const hash = hashOf(id);
+    return `${id.slice(0, MAX_EDGE_ID_LENGTH - hash.length - 1)}-${hash}`;
+}
+
+/** The state with every wire's id short enough to save (an older editor made longer ones). */
+export function withEdgeIds(state: EditorState): EditorState {
+    if (state.graph.edges.every(({ id }) => id.length <= MAX_EDGE_ID_LENGTH)) return state;
+    const edges = state.graph.edges.map((edge) =>
+        edge.id.length <= MAX_EDGE_ID_LENGTH
+            ? edge
+            : { ...edge, id: edgeIdOf(edge.source, edge.sourceOutput) },
+    );
+    return { ...state, graph: { ...state.graph, edges } };
+}
+
+/** The longest id a wire may have (`PipelineEdgeId`). */
+const MAX_EDGE_ID_LENGTH = 40;
+
+/** A short, stable hash of `text` (FNV-1a, base 36). */
+function hashOf(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let at = 0; at < text.length; at += 1) {
+        hash ^= text.charCodeAt(at);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(36);
+}
 
 /**
  * Sends a block's output to `target`, or nowhere (the ticket stops there) for null. A wire

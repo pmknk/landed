@@ -98,6 +98,7 @@ import {
     wireOutput,
     type EditorState,
     type MapFlowNode,
+    withEdgeIds,
 } from '../model/editor-state';
 import { MapContext, mapFlowsOf, type MapContextValue } from '../model/map-context';
 import { useNodeLabel } from '../model/useNodeLabel';
@@ -232,7 +233,13 @@ export function PipelineEditor({ workspaceId, projectId, pipelineId }: PipelineE
 /** A problem shown in the banner and on the map; `invalidSettings` is the schema's. */
 type EditorProblem =
     | PipelineProblem
-    | { readonly code: 'invalidSettings'; readonly nodeId?: string };
+    | {
+          readonly code: 'invalidSettings';
+          readonly nodeId?: string;
+          /** Which setting, as a readable path ("outputs › 2 › label"), and the schema's reason. */
+          readonly field?: string;
+          readonly reason?: string;
+      };
 
 const SaveFailure = { None: 'none', Conflict: 'conflict', Failed: 'failed' } as const;
 type SaveFailure = (typeof SaveFailure)[keyof typeof SaveFailure];
@@ -463,7 +470,7 @@ export function MapEditor({
     const dirty = state.dirty || (subPipeline?.settingsDirty ?? false);
 
     const change = useCallback((update: (current: EditorState) => EditorState) => {
-        setState(update);
+        setState((current) => withEdgeIds(update(current)));
         setServerProblems(null);
     }, []);
 
@@ -537,6 +544,13 @@ export function MapEditor({
                           problem.output)
                         : (outputLabels?.get(problem.output) ?? problem.output)
                     : undefined;
+            if (problem.code === 'invalidSettings' && problem.field !== undefined) {
+                return t('problems.invalidSetting', {
+                    node: labelOf(node),
+                    field: problem.field,
+                    reason: problem.reason ?? '',
+                });
+            }
             return t(`problems.${problem.code}`, {
                 node: labelOf(node),
                 ref: 'ref' in problem ? problem.ref : undefined,
@@ -1016,19 +1030,38 @@ export function MapEditor({
     );
 }
 
-/** The map's settings the schema refuses, by block (or for the whole map). */
+/**
+ * The map's settings the schema refuses, by block (or for the whole map): a wire's problem is
+ * its source block's, so that block is outlined; each says which setting and why.
+ */
 function schemaProblems(graph: PipelineGraph): EditorProblem[] {
     const parsed = PipelineGraph.safeParse(graph);
     if (parsed.success) return [];
     const seen = new Set<string>();
     return parsed.error.issues.flatMap((issue): EditorProblem[] => {
-        const [list, index] = issue.path;
+        const [list, index, ...rest] = issue.path;
         const nodeId =
-            list === 'nodes' && typeof index === 'number' ? graph.nodes[index]?.id : undefined;
-        const key = nodeId ?? '';
+            typeof index !== 'number'
+                ? undefined
+                : list === 'nodes'
+                  ? graph.nodes[index]?.id
+                  : list === 'edges'
+                    ? graph.edges[index]?.source
+                    : undefined;
+        const field = [...(list === 'edges' ? ['wire'] : []), ...rest]
+            .map((part) => (typeof part === 'number' ? String(part + 1) : String(part)))
+            .join(' › ');
+        const key = `${nodeId ?? ''}|${field}`;
         if (seen.has(key)) return [];
         seen.add(key);
-        return [{ code: 'invalidSettings', nodeId }];
+        return [
+            {
+                code: 'invalidSettings',
+                nodeId,
+                ...(field ? { field } : {}),
+                reason: issue.message,
+            },
+        ];
     });
 }
 
