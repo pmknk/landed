@@ -84,13 +84,13 @@ export function SegmentedControl({
             </legend>
             <div
                 ref={bar}
-                className="relative flex flex-wrap gap-1 rounded-[9px] border border-line bg-muted-bg p-[3px]"
+                className="relative flex flex-wrap gap-1 rounded-ctl border border-line bg-muted-bg p-[3px]"
             >
                 {thumb && (
                     <span
                         aria-hidden="true"
                         data-slot="segmented-thumb"
-                        className="absolute top-0 left-0 rounded-md bg-raised shadow-[0_0_0_1px_var(--line-2),var(--thumb-shadow)] transition-[transform,width,height] duration-300 ease-[var(--spring)] forced-colors:hidden"
+                        className="absolute top-0 left-0 rounded-[5px] bg-raised shadow-[0_0_0_1px_var(--line-2),var(--thumb-shadow)] transition-[transform,width,height] duration-300 ease-[var(--spring)] forced-colors:hidden"
                         style={thumb}
                     />
                 )}
@@ -98,7 +98,7 @@ export function SegmentedControl({
                     <label
                         key={option.value}
                         className={cn(
-                            'relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-3 text-small font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground',
+                            'relative inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-[5px] border border-transparent px-2.5 text-small font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground',
                             'has-checked:text-foreground',
                             !thumb && 'has-checked:border-line has-checked:bg-raised',
                             'has-focus-visible:shadow-focus has-focus-visible:outline-2 has-focus-visible:outline-transparent',
