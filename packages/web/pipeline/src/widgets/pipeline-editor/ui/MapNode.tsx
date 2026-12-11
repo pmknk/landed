@@ -17,9 +17,9 @@ import {
     SelectValue,
 } from '@landed/design-system';
 import { subPipelineBlockCount } from '@landed/web-library';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { BookOpen, CircleAlert, Maximize2 } from 'lucide-react';
-import { memo, useId, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useId, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
@@ -94,8 +94,15 @@ const SIDE_HANDLE = '!size-1.5 !min-h-0 !min-w-0 !border-0 !bg-transparent';
 export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlowNode>) {
     const map = useMap();
     const node = map.graph.nodes.find((one) => one.id === id);
+    const outputs = node === undefined ? [] : map.outputsOf(node);
+    // A port's handle id is its output's key. When a key changes (an output is renamed) the card
+    // keeps its size, so React Flow would keep the old handles and drop the wire: measure again.
+    const updateNodeInternals = useUpdateNodeInternals();
+    const portKeys = outputs.map(({ key }) => key).join('\n');
+    useEffect(() => {
+        updateNodeInternals(id);
+    }, [id, portKeys, updateNodeInternals]);
     if (node === undefined) return null;
-    const outputs = map.outputsOf(node);
     const wired = new Set(
         map.graph.edges.filter((edge) => edge.source === id).map((edge) => edge.sourceOutput),
     );
