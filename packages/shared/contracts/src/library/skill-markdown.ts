@@ -5,8 +5,16 @@ import { SKILL_FILE_NAME, type SkillSettings } from './skill.schema';
 // body. The worker writes it so for a run's plugin and for "Save to repository"; the web app
 // shows the same text in the editor's preview.
 
-/** A YAML scalar: JSON's double-quoted strings are valid YAML. */
-const yaml = (value: string): string => JSON.stringify(value);
+/** Text YAML reads as the same string without quotes: words, spaces and plain punctuation. */
+const PLAIN = /^[A-Za-z][\w .,()/'-]*$/;
+/** Plain words YAML would read as something other than a string. */
+const KEYWORD = /^(true|false|yes|no|on|off|null)$/i;
+
+/** A YAML scalar: plain when that reads the same, else JSON's double quotes (valid YAML). */
+const yaml = (value: string): string =>
+    PLAIN.test(value) && !value.endsWith(' ') && !KEYWORD.test(value)
+        ? value
+        : JSON.stringify(value);
 
 /** A YAML frontmatter block of flat fields. */
 export function frontmatterOf(fields: Readonly<Record<string, string | boolean>>): string {

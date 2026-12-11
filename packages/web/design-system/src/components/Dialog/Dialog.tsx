@@ -81,7 +81,9 @@ export function DialogBody({ className, ...props }: ComponentProps<'div'>) {
         <div
             data-slot="dialog-body"
             className={cn(
-                'min-h-0 shrink overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] [scrollbar-width:thin]',
+                // `relative`: absolutely placed descendants (sr-only labels) are clipped here, so they never
+                // make the dialog itself taller than its content and scroll it a second time.
+                'relative min-h-0 shrink overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] [scrollbar-width:thin]',
                 className,
             )}
             {...props}

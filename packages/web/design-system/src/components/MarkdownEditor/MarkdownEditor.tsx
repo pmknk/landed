@@ -1,15 +1,8 @@
-import {
-    useId,
-    useRef,
-    useState,
-    useSyncExternalStore,
-    type ComponentProps,
-    type KeyboardEvent,
-} from 'react';
+import { useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { cn } from '../../lib/cn';
 import { Markdown } from '../Markdown/Markdown';
 
-// A Markdown text field with Write, Preview and Split (side by side on wide screens, one above
+// A Markdown text field with Write, Preview and Split (side by side when the field is wide, one above
 // the other on narrow ones). The three are tabs (the WAI-ARIA tabs pattern: arrow keys, Home
 // and End move and choose; Tab goes on to the panel). The mode last chosen is remembered per
 // kind of field in localStorage.
@@ -66,13 +59,6 @@ function storeMode(kind: string, mode: MarkdownMode): void {
     }
 }
 
-const subscribeWide = (onChange: () => void) => {
-    const query = window.matchMedia('(min-width: 64rem)');
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
-};
-const wideNow = () => window.matchMedia('(min-width: 64rem)').matches;
-
 export interface MarkdownEditorProps
     extends Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'children'> {
     readonly value: string;
@@ -110,7 +96,6 @@ export function MarkdownEditor({
 }: MarkdownEditorProps) {
     const labels = { ...DEFAULT_LABELS, ...labelsProp };
     const [mode, setModeState] = useState<MarkdownMode>(() => storedMode(kind) ?? defaultMode);
-    const wide = useSyncExternalStore(subscribeWide, wideNow, () => true);
     const tabs = useRef<(HTMLButtonElement | null)[]>([]);
     const baseId = useId();
     const tabId = (one: MarkdownMode) => `${baseId}-tab-${one}`;
@@ -150,7 +135,10 @@ export function MarkdownEditor({
     const split = mode === MarkdownMode.Split;
 
     return (
-        <div data-slot="markdown-editor" className={cn('flex min-w-0 flex-col gap-2', className)}>
+        <div
+            data-slot="markdown-editor"
+            className={cn('@container flex min-w-0 flex-col gap-2', className)}
+        >
             <div
                 role="tablist"
                 aria-label={labels.modes}
@@ -186,7 +174,7 @@ export function MarkdownEditor({
                 role="tabpanel"
                 aria-labelledby={tabId(mode)}
                 tabIndex={mode === MarkdownMode.Preview ? 0 : undefined}
-                className={cn('grid min-w-0 gap-3', split && wide && 'grid-cols-2')}
+                className={cn('grid min-w-0 gap-3', split && '@min-[46rem]:grid-cols-2')}
             >
                 <textarea
                     rows={rows}
@@ -203,7 +191,7 @@ export function MarkdownEditor({
                             'min-w-0 overflow-auto rounded-ctl border border-line bg-background px-4 py-3',
                             split && 'max-h-[40rem]',
                         )}
-                        style={split && wide ? undefined : { minHeight: `${rows * 1.25}rem` }}
+                        style={{ minHeight: `${rows * 1.25}rem` }}
                     >
                         {(previewValue ?? value).trim() === '' ? (
                             <p className="text-muted-foreground">{labels.empty}</p>

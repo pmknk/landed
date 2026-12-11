@@ -65,7 +65,7 @@
     }
 
     /* Task lists: the checkbox sits where the bullet was. */
-    .md-prose :where(ul.contains-task-list) {
+    .md-prose ul.contains-task-list {
         list-style: none;
         padding-inline-start: 0.25rem;
     }
@@ -141,6 +141,9 @@
         padding: 0.375rem 0.625rem;
         text-align: start;
         vertical-align: top;
+        /* Words stay whole in a cell: a narrow table scrolls sideways instead. */
+        overflow-wrap: break-word;
+        min-width: 6rem;
     }
 
     .md-table thead th {

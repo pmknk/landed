@@ -196,7 +196,7 @@ export function SkillEditor({
                 <SkillIcon size="lg" />
                 <div className="flex min-w-0 flex-1 flex-col">
                     <span className="text-caption font-semibold tracking-[0.06em] text-warn-text uppercase">
-                        {t('skill.eyebrow')}
+                        {source === null ? t('skill.eyebrow') : t('skill.eyebrowLinked')}
                     </span>
                     <div className="flex flex-wrap items-baseline gap-2">
                         <h1
@@ -403,7 +403,8 @@ export function SkillEditor({
                     </div>
                     <Field label={t('skill.instructions')} labelHidden error={errors['body']}>
                         <TranslatedMarkdownEditor
-                            kind="skill-body"
+                            kind={readOnly ? 'skill-body-read' : 'skill-body'}
+                            defaultMode={readOnly ? 'preview' : 'write'}
                             fieldLabel={t('skill.instructions')}
                             rows={16}
                             frontmatter

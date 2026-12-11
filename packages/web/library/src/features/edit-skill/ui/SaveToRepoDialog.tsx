@@ -175,9 +175,10 @@ function SaveSteps({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, real.result]);
 
-    const busy = step === 'checking' || step === 'saving';
     const state = step === 'checking' ? dry.state : step === 'saving' ? real.state : null;
     const jobFailed = state !== null && (state.kind === 'failed' || state.kind === 'startFailed');
+    // A job that failed leaves the form as it was, to change and save again.
+    const busy = (step === 'checking' || step === 'saving') && !jobFailed;
 
     return (
         <>

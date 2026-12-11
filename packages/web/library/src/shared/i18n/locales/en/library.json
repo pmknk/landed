@@ -222,6 +222,7 @@
     "skill": {
         "title": "{{name}} – Skills – Landed",
         "eyebrow": "Skill · workspace",
+        "eyebrowLinked": "Skill · from a repository",
         "version": "v{{version}}",
         "cancel": "Cancel",
         "save": "Save skill",
@@ -995,7 +996,7 @@
         "checking": "Checking the folder on the main branch…",
         "saving": "Saving…",
         "exists": "<code>{{path}}</code> already has files on the main branch. Saving replaces them on the branch:",
-        "existingSkipped": "Not shown (too large or not text): {{files}}.",
+        "existingSkipped": "Also removed (too large or not text, so not shown): {{files}}.",
         "replace": "Replace",
         "saved": "Skill saved to the repository",
         "done": "Saved to {{repository}}.",
