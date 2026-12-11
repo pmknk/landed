@@ -1,5 +1,4 @@
 import { type RepoChange, type TicketDetail } from '@landed/contracts';
-import { CopyButton } from '@landed/design-system';
 import { ExternalLink } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,9 +7,9 @@ import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 /**
  * "Repositories" beside the ticket: each repository it works in (the primary first) with
  * the ticket's branch in it, what that branch changed against the main branch ("4 files, +120
- * −8, 2 commits", or "No changes") as the worker last reported it, and the worktree's path on
- * the worker with a copy button, and its pull request once a Push & PR block opened one (or
- * where it pushed the branch). A repository no job has worked in yet says so.
+ * −8, 2 commits", or "No changes") as the worker last reported it, and its pull request once
+ * a Push & PR block opened one (or where it pushed the branch). The worktrees' paths are in
+ * "Where the work lives". A repository no job has worked in yet says so.
  */
 export function TicketRepositories({ ticket }: { readonly ticket: TicketDetail }) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
@@ -91,22 +90,6 @@ export function TicketRepositories({ ticket }: { readonly ticket: TicketDetail }
                                         })}
                                     </span>
                                 </span>
-                            )}
-                            {change && (
-                                <div className="flex min-w-0 items-start gap-1">
-                                    <code className="min-w-0 flex-1 pt-1 font-mono text-mono-sm text-muted-foreground [overflow-wrap:anywhere]">
-                                        {change.path}
-                                    </code>
-                                    <CopyButton
-                                        text={change.path}
-                                        label={t('repositories.copy')}
-                                        copiedLabel={t('repositories.copied')}
-                                        failedLabel={t('repositories.copyFailed')}
-                                        aria-label={t('repositories.copyPath', {
-                                            key: repository.key,
-                                        })}
-                                    />
-                                </div>
                             )}
                         </li>
                     );

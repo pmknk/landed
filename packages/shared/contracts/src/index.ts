@@ -24,6 +24,7 @@ export * from './run/condition-expression';
 export * from './run/run-engine';
 export * from './run/ticket-library';
 export * from './run/test-run.schema';
+export * from './run/ticket-worktree.schema';
 export * from './run/write-spec.schema';
 export * from './run/repo-skills.schema';
 export * from './run/write-help.schema';

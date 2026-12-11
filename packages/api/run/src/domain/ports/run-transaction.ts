@@ -3,6 +3,7 @@ import type { InboxRepository } from './inbox.repository';
 import type { JobRepository } from './job.repository';
 import type { TestRunRepository } from './test-run.repository';
 import type { TicketRepository } from './ticket.repository';
+import type { TicketWorktreeRepository } from './ticket-worktree.repository';
 import type { UsageRepository } from './usage.repository';
 
 /** The stores one run of work reads and writes through. */
@@ -13,6 +14,7 @@ export interface RunScope {
     readonly testRuns: TestRunRepository;
     readonly chats: ChatRepository;
     readonly usage: UsageRepository;
+    readonly worktrees: TicketWorktreeRepository;
 }
 
 /**

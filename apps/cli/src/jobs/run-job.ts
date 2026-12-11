@@ -1,5 +1,6 @@
 import { runPrStatus, runWriteRepo } from './repo-write';
 import { runWriteGlobal } from './global-write';
+import { runOpenFolder, runRemoveWorktree } from './ticket-folder';
 import { homedir } from 'node:os';
 import {
     isJobOver,
@@ -158,6 +159,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
             job.kind === 'chat'
                 ? noWorkspace()
                 : await prepareWorkspace(job, (line) => reporter.log(line));
+        if (workspace.report) reporter.workspace(workspace.report);
         if (reportsChanges) before = await repoStates(workspace);
         const context: JobContext = {
             api,
@@ -275,6 +277,8 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'prStatus') return runPrStatus(context, job);
     if (job.kind === 'writeGlobal') return runWriteGlobal(context, job);
     if (job.kind === 'readItem') return runReadItem(context, job);
+    if (job.kind === 'removeWorktree') return runRemoveWorktree(context, job);
+    if (job.kind === 'openFolder') return runOpenFolder(context, job);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {

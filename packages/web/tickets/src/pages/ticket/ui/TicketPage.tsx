@@ -33,6 +33,8 @@ import {
     StartTicketButton,
 } from '../../../features/start-ticket';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
+import { TicketWorktreeCard } from '../../../widgets/ticket-worktree';
+import { TicketMoreActions } from './TicketMoreActions';
 import { TicketRepositories } from './TicketRepositories';
 import { WorkerWaitNotice } from './WorkerWaitNotice';
 import { projectTicketsPath } from '../../../shared/config/ticket-paths';
@@ -232,6 +234,7 @@ function TicketView({
                     ) : (
                         <TicketActions workspaceId={workspaceId} ticket={ticket} />
                     )}
+                    {!draft && <TicketMoreActions workspaceId={workspaceId} ticket={ticket} />}
                 </div>
             </header>
             {draft && project && (
@@ -290,6 +293,7 @@ function TicketView({
                 </section>
                 <aside className="flex flex-col gap-4" aria-label={t('ticket.about')}>
                     <Details workspaceId={workspaceId} ticket={ticket} />
+                    <TicketWorktreeCard workspaceId={workspaceId} ticket={ticket} />
                     <TicketRepositories ticket={ticket} />
                     {ticket.description !== '' && (
                         <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">

@@ -33,6 +33,7 @@ import { ChatJobSpec, ChatProgress } from './chat.schema';
 import { ExportSkillSpec } from './repo-skills.schema';
 import { JobWrite } from './write-spec.schema';
 import { ClaudeUsage, JobLiveUsage } from './usage.schema';
+import { OpenFolderSpec, TicketWorkspaceReport } from './ticket-worktree.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
 // and reports on it. Every route is under `/api/worker-api/jobs` and takes the worker's token
@@ -94,8 +95,10 @@ export const MAX_JOB_ERROR_LENGTH = 20_000;
  * (`push`) or one look at the CI runs a Wait block waits on (`ciPoll`); for test runs also a
  * skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`), the worker's
  * folder dialog (`pickFolder`), "Help me write" on a text field (`write`), reading a
- * repository's skills and agents (`scanRepo`) or saving a skill to it (`exportSkill`); and one
- * message of an "Ask AI" conversation (`chat`, chat.schema.ts).
+ * repository's skills and agents (`scanRepo`) or saving a skill to it (`exportSkill`), removing
+ * a ticket's folder and worktrees (`removeWorktree`) or opening a folder in an app on the
+ * worker's machine (`openFolder`); and one message of an "Ask AI" conversation (`chat`,
+ * chat.schema.ts).
  */
 export const JobKind = z.enum([
     'agent',
@@ -117,6 +120,8 @@ export const JobKind = z.enum([
     'prStatus',
     'writeGlobal',
     'readItem',
+    'removeWorktree',
+    'openFolder',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -361,6 +366,13 @@ export const JobTestRun = z.object({
     writeGlobal: WriteItemSpec.nullable().default(null),
     /** `readItem`: the agent or instruction file to read (a Repo item's repository is the job's). */
     readItem: ReadItemTarget.nullable().default(null),
+    /**
+     * `openFolder`: the app and the path, with the folders the path must be inside (the
+     * worker's registered repository folders; `<landed home>` is always allowed).
+     */
+    openFolder: OpenFolderSpec.extend({ allowedRoots: z.array(z.string()).default([]) })
+        .nullable()
+        .default(null),
 });
 export type JobTestRun = z.infer<typeof JobTestRun>;
 
@@ -476,6 +488,8 @@ export const JobProgressInput = z.object({
     chat: ChatProgress.optional(),
     /** Jobs that run `claude`: the tokens, turns and model so far (replaces the last). */
     usage: JobLiveUsage.optional(),
+    /** A ticket's job: its ticket folder and the worktrees it used, once they are ready. */
+    workspace: TicketWorkspaceReport.optional(),
 });
 export type JobProgressInput = z.input<typeof JobProgressInput>;
 

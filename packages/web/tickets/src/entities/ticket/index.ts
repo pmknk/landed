@@ -5,6 +5,7 @@ export {
     ticketQueries,
     ticketsPath,
 } from './api/ticket.queries';
+export { ticketWorktreePath, ticketWorktreeQueries } from './api/worktree.queries';
 export { reasonText } from './model/reason-text';
 export { TicketStatusBadge, type TicketStatusBadgeProps } from './ui/TicketStatusBadge';
 export { TicketTags, type TicketTagsProps } from './ui/TicketTags';

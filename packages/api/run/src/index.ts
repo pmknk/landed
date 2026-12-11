@@ -14,6 +14,12 @@ export { CancelTestRun } from './application/test-runs/cancel-test-run.use-case'
 export { CreateTestRun } from './application/test-runs/create-test-run.use-case';
 export { RefreshSkillIndex } from './application/test-runs/refresh-skill-index.use-case';
 export { GetTestRun } from './application/test-runs/get-test-run.query';
+export {
+    CleanUpTicketWorktrees,
+    GetTicketWorktree,
+    OpenTicketFolder,
+    RemoveTicketWorktree,
+} from './application/ticket-worktrees/ticket-worktree.use-cases';
 export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-help.use-cases';
 export { ChatUseCases } from './application/chat/chat.use-cases';
 export { ChatReadModel, type ChatToolAnswer } from './application/chat/chat-read-model';
@@ -73,6 +79,8 @@ export {
     UnknownTicketType,
     TicketNotFound,
     TicketNotStuck,
+    NoTicketWorktree,
+    TicketBusy,
     TestRunNotFound,
     UsageNotFound,
     UnknownTaskAgent,

@@ -1,6 +1,7 @@
 import {
     RunEvent,
     type JobLiveUsage,
+    type TicketWorkspaceReport,
     MAX_JOB_LOG_LINE_LENGTH,
     MAX_JOB_LOG_LINES_PER_REPORT,
     MAX_JOB_STATUS_LINE_LENGTH,
@@ -26,6 +27,7 @@ export class JobReporter {
     private statusChanged = false;
     private liveUsage: JobLiveUsage | null = null;
     private usageChanged = false;
+    private workspaceReport: TicketWorkspaceReport | null = null;
     private sending: Promise<void> | null = null;
     private timer: NodeJS.Timeout | null = null;
     private over = false;
@@ -86,6 +88,11 @@ export class JobReporter {
         this.usageChanged = true;
     }
 
+    /** Tells Landed where the ticket's folder and worktrees are, with the next report. */
+    workspace(report: TicketWorkspaceReport): void {
+        this.workspaceReport = report;
+    }
+
     /** Sends what is buffered; one send at a time. */
     flush(): Promise<void> {
         if (this.sending !== null) return this.sending;
@@ -110,7 +117,8 @@ export class JobReporter {
             this.lines.length > 0 ||
             this.events.length > 0 ||
             this.statusChanged ||
-            this.usageChanged
+            this.usageChanged ||
+            this.workspaceReport !== null
         );
     }
 
@@ -121,6 +129,8 @@ export class JobReporter {
             const statusChanged = this.statusChanged;
             const usage = this.usageChanged ? this.liveUsage : null;
             this.usageChanged = false;
+            const workspace = this.workspaceReport;
+            this.workspaceReport = null;
             try {
                 await this.api.jobProgress(
                     this.jobId,
@@ -129,6 +139,7 @@ export class JobReporter {
                         events,
                         ...(statusChanged ? { statusLine: this.statusLine } : {}),
                         ...(usage !== null ? { usage } : {}),
+                        ...(workspace !== null ? { workspace } : {}),
                     },
                     AbortSignal.timeout(30_000),
                 );
@@ -137,8 +148,11 @@ export class JobReporter {
                     this.over = true;
                     this.lines = [];
                     this.events = [];
-                } else if (usage !== null && !this.usageChanged) {
-                    this.usageChanged = true;
+                } else {
+                    if (usage !== null && !this.usageChanged) this.usageChanged = true;
+                    if (workspace !== null && this.workspaceReport === null) {
+                        this.workspaceReport = workspace;
+                    }
                 }
                 return;
             }

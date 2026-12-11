@@ -11,6 +11,7 @@ import {
     RepositoryErrorCode,
     TestRunErrorCode,
     TicketErrorCode,
+    TicketWorktreeErrorCode,
     WaitHookErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
@@ -45,6 +46,7 @@ interface DomainErrorAnswer {
         | RepositoryErrorCode
         | PipelineErrorCode
         | TicketErrorCode
+        | TicketWorktreeErrorCode
         | InboxErrorCode
         | JobErrorCode
         | TestRunErrorCode
@@ -236,6 +238,13 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.FORBIDDEN,
         code: TestRunErrorCode.enum.NotAllowedToUseRepository,
     },
+    // A ticket whose folder Landed does not know, or that was removed.
+    NoTicketWorktree: {
+        status: HttpStatus.NOT_FOUND,
+        code: TicketWorktreeErrorCode.enum.NoTicketWorktree,
+    },
+    // A ticket folder removed while the ticket runs or has a job that is not over.
+    TicketBusy: { status: HttpStatus.CONFLICT, code: TicketWorktreeErrorCode.enum.TicketBusy },
     // A retry of a ticket that is not stuck.
     TicketNotStuck: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketNotStuck },
     // An action on a ticket that is done or stopped.

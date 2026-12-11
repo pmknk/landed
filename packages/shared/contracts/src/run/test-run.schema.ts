@@ -10,7 +10,7 @@ import { SkillSettings } from '../library/skill.schema';
 import { AgentRepositories } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
-import { OutputData, RunEvent } from './ticket.schema';
+import { OutputData, RunEvent, TicketId } from './ticket.schema';
 import { ExportSkillSpec } from './repo-skills.schema';
 import { WriteSpec } from './write-spec.schema';
 import { RepositoryId } from '../project/repository.schema';
@@ -21,6 +21,7 @@ import {
     WriteItemSpec,
     WriteRepoSpec,
 } from '../library/item-location.schema';
+import { OpenFolderSpec } from './ticket-worktree.schema';
 
 // Test runs: a job that is not part of a ticket, started from the library on a worker the
 // person picks, which must be online. It runs in a new temporary folder or in a throwaway
@@ -74,6 +75,8 @@ export const TestRunKind = z.enum([
     'prStatus',
     'writeGlobal',
     'readItem',
+    'removeWorktree',
+    'openFolder',
 ]);
 export type TestRunKind = z.infer<typeof TestRunKind>;
 
@@ -218,6 +221,30 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         workerId: WorkerId,
         projectId: z.null().default(null),
         target: ReadItemTarget,
+    }),
+    z.object({
+        /**
+         * Removes a ticket's folder and its worktrees on the worker that holds it; the branch
+         * stays. Queued only through the ticket's worktree endpoint or by Landed's clean-up,
+         * never through `POST …/test-runs`.
+         */
+        kind: z.literal(TestRunKind.enum.removeWorktree),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+        ticketId: TicketId,
+        /** The ticket's branch, `landed/WEB-12`: the worker finds its folder from it. */
+        branch: z.string().min(1).max(300),
+    }),
+    z.object({
+        /**
+         * Opens a folder on the worker's machine in an app (VS Code, Cursor, a terminal, the
+         * file manager). The worker opens only a path inside its `<landed home>` or one of its
+         * repository folders.
+         */
+        kind: z.literal(TestRunKind.enum.openFolder),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+        open: OpenFolderSpec,
     }),
 ]);
 export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;

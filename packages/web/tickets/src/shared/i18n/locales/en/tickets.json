@@ -112,7 +112,8 @@
         "stopBody": "The worker stops what it is doing for this ticket and the ticket stays stopped. Its branch stays as it is.",
         "stopDone": "{{key}} is stopped.",
         "retryDone": "{{key}} runs its block again.",
-        "failed": "That did not work. The ticket may have moved on; try again."
+        "failed": "That did not work. The ticket may have moved on; try again.",
+        "more": "More actions"
     },
     "ticket": {
         "titleFallback": "Ticket",
@@ -406,7 +407,6 @@
         "copy": "Copy",
         "copied": "Copied",
         "copyFailed": "Couldn't copy",
-        "copyPath": "Copy the worktree path of {{key}}",
         "pullRequest": "Pull request",
         "pullRequestNumbered": "Pull request #{{number}}",
         "opensInNewTab": "(opens in a new tab)",
@@ -423,5 +423,46 @@
         "removed": "a removed worker",
         "openRepositories": "Open Repositories",
         "openWorkers": "Open Workers"
+    },
+    "worktree": {
+        "heading": "Where the work lives",
+        "notYet": "The ticket's folder appears here once its first job starts on a worker.",
+        "unknownWorker": "A removed worker",
+        "workerOffline": "Worker offline — showing the folder as it last reported it.",
+        "folder": "Ticket folder",
+        "branch": "Branch",
+        "copyFolder": "Copy the ticket folder's path",
+        "copyRepo": "Copy the worktree path of {{key}}",
+        "removing": "Removing the folder on the worker…",
+        "removed": "The folder was removed {{when}}. The branch {{branch}} is kept; Start again makes the folder again from it.",
+        "open": {
+            "button": "Open on the machine",
+            "menu": "Open on {{worker}}",
+            "opening": "Opening",
+            "itemIn": "{{app}}: {{folder}}",
+            "apps": {
+                "vscode": "VS Code",
+                "cursor": "Cursor",
+                "terminal": "Terminal"
+            },
+            "finder": "Finder",
+            "explorer": "File Explorer",
+            "fileManager": "File manager",
+            "done": "Opened on {{worker}}.",
+            "failed": "Couldn't open the folder. Try again.",
+            "offline": "The worker is offline."
+        },
+        "remove": {
+            "action": "Remove worktree",
+            "title": "Remove the folder of {{key}}?",
+            "body": "This removes the ticket's folder and its git worktrees on {{worker}}:",
+            "branchKept": "Uncommitted changes in it are lost. The branch {{branch}} is kept, on the machine and on the remote; Start again makes the folder again from it.",
+            "confirm": "Remove worktree",
+            "removing": "Removing",
+            "done": "The folder of {{key}} is removed. Its branch is kept.",
+            "failed": "Couldn't remove the folder. Try again.",
+            "busy": "The ticket is running; remove its folder once it is not.",
+            "offline": "The worker is offline; remove the folder once it is back."
+        }
     }
 }

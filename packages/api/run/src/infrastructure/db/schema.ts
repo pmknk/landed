@@ -307,3 +307,33 @@ export const usageRecords = pgTable(
         index('usage_records_ticket_index').on(table.ticketId),
     ],
 );
+
+/**
+ * Where a ticket's work lives on its worker, as the worker last reported it in a job's
+ * progress: the ticket folder, the worker's home folder and each repository's worktree
+ * (`[{ key, path, branch }]`). `removed_at` is set once a `removeWorktree` job removed the folder
+ * (a later report clears it); `removal_test_run_id` / `removal_requested_at` are the last
+ * removal asked for, by a person or by Landed's clean-up of finished tickets.
+ */
+export const ticketWorktrees = pgTable(
+    'ticket_worktrees',
+    {
+        ticketId: uuid('ticket_id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        workerId: uuid('worker_id').notNull(),
+        ticketDir: text('ticket_dir').notNull(),
+        home: text('home').notNull(),
+        repos: jsonb('repos')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        reportedAt: instant('reported_at').notNull(),
+        removedAt: instant('removed_at'),
+        removalTestRunId: uuid('removal_test_run_id'),
+        removalRequestedAt: instant('removal_requested_at'),
+    },
+    (table) => [
+        index('ticket_worktrees_present_index')
+            .on(table.workspaceId)
+            .where(sql`${table.removedAt} is null`),
+    ],
+);

@@ -103,6 +103,8 @@ export class CreateTestRun {
     }): Promise<TestRunView> {
         const member = await memberOf(this.deps.people, input, () => new TestRunNotFound());
         const request = input.request;
+        // A ticket's folder is removed through its ticket (or by Landed), never directly.
+        if (request.kind === TestRunKind.enum.removeWorktree) throw new TestRunNotFound();
         if (
             (request.kind === TestRunKind.enum.exportSkill ||
                 request.kind === TestRunKind.enum.writeRepo ||
@@ -236,6 +238,16 @@ export class CreateTestRun {
         };
     }
 
+    /** The worker's repository folders: where an `openFolder` job may open a folder. */
+    private async foldersOn(workspaceId: string, workerId: string): Promise<string[]> {
+        const all = await this.deps.repositories.list(workspaceId);
+        return all.flatMap((repository) =>
+            repository.locations
+                .filter((location) => location.workerId === workerId)
+                .map(({ folder }) => folder),
+        );
+    }
+
     /** The repositories by key with their folders on the worker, the first one primary. */
     private async reposOn(
         workspaceId: string,
@@ -300,7 +312,9 @@ export class CreateTestRun {
                 request.kind === TestRunKind.enum.writeRepo ||
                 request.kind === TestRunKind.enum.prStatus ||
                 request.kind === TestRunKind.enum.writeGlobal ||
-                request.kind === TestRunKind.enum.readItem
+                request.kind === TestRunKind.enum.readItem ||
+                request.kind === TestRunKind.enum.removeWorktree ||
+                request.kind === TestRunKind.enum.openFolder
                     ? ('none' as const)
                     : at.project === null
                       ? ('temp' as const)
@@ -317,6 +331,7 @@ export class CreateTestRun {
             prStatus: null,
             writeGlobal: null,
             readItem: null,
+            openFolder: null,
         };
         switch (request.kind) {
             case TestRunKind.enum.block: {
@@ -481,6 +496,30 @@ export class CreateTestRun {
                     node: { id: 'test', title: `Write ~/.claude: ${request.write.item.name}` },
                     inputs: {},
                     testRun: { ...testRun, writeGlobal: request.write },
+                };
+            case TestRunKind.enum.removeWorktree:
+                return {
+                    ...common,
+                    kind: JobKind.enum.removeWorktree,
+                    // The worker finds the ticket's folder from its branch.
+                    branch: request.branch,
+                    node: { id: 'test', title: `Remove the folder of ${request.branch}` },
+                    inputs: {},
+                    testRun,
+                };
+            case TestRunKind.enum.openFolder:
+                return {
+                    ...common,
+                    kind: JobKind.enum.openFolder,
+                    node: { id: 'test', title: `Open ${request.open.path}` },
+                    inputs: {},
+                    testRun: {
+                        ...testRun,
+                        openFolder: {
+                            ...request.open,
+                            allowedRoots: await this.foldersOn(input.workspaceId, request.workerId),
+                        },
+                    },
                 };
             case TestRunKind.enum.pickFolder:
                 return {

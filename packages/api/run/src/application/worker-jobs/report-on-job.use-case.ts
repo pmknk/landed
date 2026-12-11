@@ -28,6 +28,7 @@ import type { SkillIndexSink } from '../../domain/ports/skill-index-sink';
 import type { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { JobOver } from '../../domain/run.errors';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
+import { reportedWorktree } from '../../domain/ticket-worktree/ticket-worktree';
 import { onChatOf } from '../chat/chat-jobs';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { finishedWith, onTestRunOf } from '../test-runs/test-run-jobs';
@@ -58,6 +59,17 @@ async function onJob<T>(
         const ticket = await scope.tickets.get(job.workspaceId, job.ticketId);
         return work(scope, job, ticket);
     });
+}
+
+/** The ticket a child run (or a child of one) was started from; the ticket itself otherwise. */
+async function topTicketOf(scope: RunScope, ticket: Ticket): Promise<Ticket> {
+    let current = ticket;
+    for (let depth = 0; depth < 10 && current.parent !== null; depth += 1) {
+        const parent = await scope.tickets.get(current.workspaceId, current.parent.ticketId);
+        if (parent === null) break;
+        current = parent;
+    }
+    return current;
 }
 
 /** `GET /worker-api/jobs/:jobId`: where the worker's job is, and the answer it waits for. */
@@ -104,6 +116,23 @@ export class ReportJobProgress {
             job.report(progress.lines, progress.statusLine, this.deps.clock.now());
             job.reportUsage(progress.usage);
             await scope.jobs.save(job);
+            if (ticket !== null && progress.workspace !== undefined && job.workerId !== null) {
+                // A child run works in its parent's folder: the record is the top ticket's.
+                const owner = await topTicketOf(scope, ticket);
+                const previous = await scope.worktrees.get(owner.id);
+                await scope.worktrees.save(
+                    reportedWorktree(
+                        previous,
+                        {
+                            ticketId: owner.id,
+                            workspaceId: owner.workspaceId,
+                            workerId: job.workerId,
+                            now: this.deps.clock.now(),
+                        },
+                        progress.workspace,
+                    ),
+                );
+            }
             await onTestRunOf(scope, job, (testRun) => testRun.addEvents(progress.events));
             await onChatOf(scope, job, (message) =>
                 message.stream(progress.chat, progress.statusLine),
@@ -245,6 +274,17 @@ export class FinishJob {
         }
     }
 
+    /** A finished `removeWorktree` job: the ticket's folder is gone. */
+    private async noteRemoval(scope: RunScope, job: Job, now: Date): Promise<void> {
+        const testRunId = job.payload.testRun?.id;
+        if (job.payload.kind !== 'removeWorktree' || testRunId === undefined) return;
+        const testRun = await scope.testRuns.get(testRunId);
+        if (testRun?.request.kind !== TestRunKind.enum.removeWorktree) return;
+        const record = await scope.worktrees.get(testRun.request.ticketId);
+        if (record === null || record.removedAt !== null) return;
+        await scope.worktrees.save({ ...record, removedAt: now });
+    }
+
     private finishInScope(
         input: { worker: CallingWorker; jobId: string },
         finish: ReturnType<typeof JobFinishInput.parse>,
@@ -267,7 +307,10 @@ export class FinishJob {
                 );
                 onTestRun(testRun);
             });
-            if (tested) return { accepted: true, unknownOutput: false, missingFields: [] };
+            if (tested) {
+                await this.noteRemoval(scope, job, now);
+                return { accepted: true, unknownOutput: false, missingFields: [] };
+            }
             const answered = ChatFinish.safeParse(finish.data);
             const chatted = await onChatOf(scope, job, (message, conversation) => {
                 message.finish(

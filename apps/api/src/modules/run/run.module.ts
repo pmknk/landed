@@ -34,6 +34,10 @@ import {
 import {
     ActOnInboxItem,
     ActOnTicket,
+    CleanUpTicketWorktrees,
+    GetTicketWorktree,
+    OpenTicketFolder,
+    RemoveTicketWorktree,
     DrizzleUsageRepository,
     USAGE_READS,
     UsageQueries,
@@ -134,6 +138,16 @@ import { SkillIndexController } from './http/skill-index.controller';
 import { WorkerSkillBlobsController } from './http/worker-skill-blobs.controller';
 import { WaitScheduler } from './wait-scheduler';
 import { LostJobSweeper } from './lost-job-sweeper';
+import { TicketWorktreeController } from './http/ticket-worktree.controller';
+import { WorktreeCleanUp } from './worktree-clean-up';
+import { DEFAULT_KEEP_TICKET_DAYS } from '@landed/contracts';
+
+/** `LANDED_KEEP_TICKET_DAYS`: days a finished ticket's folder is kept (0: never removed). */
+function keepTicketDays(): number {
+    const raw = process.env['LANDED_KEEP_TICKET_DAYS']?.trim() ?? '';
+    const days = raw === '' ? DEFAULT_KEEP_TICKET_DAYS : Number(raw);
+    return Number.isFinite(days) && days >= 0 ? days : DEFAULT_KEEP_TICKET_DAYS;
+}
 
 /** The engine's own dependencies, which every use case that moves a ticket takes. */
 const ENGINE = [RUN_TRANSACTION, CLOCK, IDS] as const;
@@ -152,6 +166,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
     imports: [IdentityModule, WorkerModule, LibraryModule, ProjectModule, PipelineModule],
     controllers: [
         TicketsController,
+        TicketWorktreeController,
         WaitHooksController,
         TasksController,
         InboxController,
@@ -710,8 +725,58 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 hooks: WaitHooks,
             ) => new ReceiveWaitHook({ ...engineOf(transaction, clock, ids), tickets, hooks }),
         },
+        ...[GetTicketWorktree, RemoveTicketWorktree, OpenTicketFolder].map((UseCase) => ({
+            provide: UseCase,
+            inject: [
+                RUN_TRANSACTION,
+                TICKET_REPOSITORY,
+                RUN_PROJECTS,
+                RUN_PEOPLE,
+                RUN_WORKERS,
+                CreateTestRun,
+                CLOCK,
+            ],
+            useFactory: (
+                transaction: RunTransaction,
+                tickets: TicketRepository,
+                projects: Projects,
+                people: People,
+                workers: Workers,
+                createTestRun: CreateTestRun,
+                clock: Clock,
+            ) =>
+                new UseCase({
+                    transaction,
+                    tickets,
+                    projects,
+                    people,
+                    workers,
+                    createTestRun,
+                    clock,
+                }),
+        })),
+        {
+            provide: CleanUpTicketWorktrees,
+            inject: [RUN_TRANSACTION, TICKET_REPOSITORY, RUN_WORKERS, CreateTestRun, CLOCK],
+            useFactory: (
+                transaction: RunTransaction,
+                tickets: TicketRepository,
+                workers: Workers,
+                createTestRun: CreateTestRun,
+                clock: Clock,
+            ) =>
+                new CleanUpTicketWorktrees({
+                    transaction,
+                    tickets,
+                    workers,
+                    createTestRun,
+                    clock,
+                    keepDays: keepTicketDays(),
+                }),
+        },
         LostJobSweeper,
         WaitScheduler,
+        WorktreeCleanUp,
     ],
 })
 export class RunModule implements NestModule, OnModuleInit {
@@ -764,6 +829,7 @@ export class RunModule implements NestModule, OnModuleInit {
             .apply(JsonBodyOnlyMiddleware)
             .forRoutes(
                 TicketsController,
+                TicketWorktreeController,
                 TasksController,
                 InboxController,
                 TestRunsController,

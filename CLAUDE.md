@@ -12,8 +12,9 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   heartbeats (each with the names of its secrets, never their values, and whether `gh` is
   signed in) and runs its jobs one at a time (`src/jobs`: a ticket folder
   `<landed home>/tickets/<KEY>-<n>/`, made by the first job; a git worktree of a repository in
-  `<repoKey>/` on branch `landed/<KEY>-<n>` is made only when a job first needs that
-  repository; a job with no repository runs in `_work/`; test runs in `tickets/test-<id>/`,
+  `<repoKey>/` on branch `landed/<KEY>-<n>` (from the freshly fetched remote main) is made only
+  when a job first needs that repository, and removed by Landed after the ticket finished (see
+  Ticket folders); a job with no repository runs in `_work/`; test runs in `tickets/test-<id>/`,
   removed after; `<landed home>` is `~/.landed` or `LANDED_HOME`; agents with `claude -p`,
   HTTP and script blocks; "Choose folder" opens this machine's folder dialog: osascript,
   zenity/kdialog or PowerShell, and reads the folder's `origin`; "Help me write" (`write`
@@ -36,6 +37,37 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   repository; until then such a job goes first to the oldest suitable online worker that also
   has all of the ticket's repositories. A pinned ticket's job whose repository has no folder on
   its worker fails with a message that names both.
+- Ticket folders (`apps/cli/src/jobs/workspace.ts`, `ticket-folder.ts`, contracts
+  `run/ticket-worktree.schema.ts`): a NEW ticket branch starts from a fresh main — the worker
+  runs `git fetch --quiet --no-tags <remote> <main>` in the repository folder (30 s timeout;
+  the remote whose URL is the repository's remote URL, else `origin`), which only moves the
+  remote-tracking ref (no pull, no checkout in the person's folder), and makes the branch
+  `--no-track` from `<remote>/<main>`; without a remote or when the fetch fails, from the local
+  main, and the log says which ("made landed/WEB-12 from origin/main (fetched)"). Existing
+  ticket branches are never rebased; changes are counted from the newer merge base of the local
+  and remote main. Every ticket job reports its folder in its progress (`workspace`: ticket
+  folder, the worker's home, each worktree's key/path/branch); `ReportJobProgress` keeps it in
+  `ticket_worktrees` (migration `run/0010`, one row per top ticket — a child run's report goes
+  to its parent), so the ticket page's "Where the work lives" card shows the worker, the folder
+  (`~/…`, copy button) and each worktree even while the worker is offline. "Open on the
+  machine" (`POST …/tickets/:number/worktree/open`, any member) queues an `openFolder` test run:
+  the worker opens the path only if it is inside `<landed home>` or one of its registered
+  repository folders (`allowedRoots`), with `spawn` and an argument array (macOS `open -a`,
+  Linux `code`/`cursor`/`x-terminal-emulator`…/`xdg-open`, Windows `Code.exe`/`wt.exe`/
+  `explorer.exe`), and fails with "… is not installed on this machine" when the app is missing;
+  `LANDED_OPEN_DRY_RUN=1` on the worker only logs the command. The kind is generic (`app` +
+  `path`, also accepted by `POST …/test-runs`) so other pages can reuse it. "Remove worktree"
+  (ticket header's "More actions", `POST …/worktree/remove`, refused with `TicketBusy` while the
+  ticket runs/waits or has a job that is not over) queues a `removeWorktree` test run on the
+  worker that holds the folder: the worker derives the folder from the ticket's branch (never a
+  path from Landed), checks it is inside `<landed home>/tickets`, runs `git worktree remove
+  --force` + `git worktree prune` for each worktree and removes the folder; the branch stays
+  (local and remote) and "Start again" checks it out again. `FinishJob` then sets
+  `ticket_worktrees.removed_at`. Clean-up: the API's `WorktreeCleanUp` (hourly, first a minute
+  after start) asks the online worker of each folder whose ticket is done or stopped and
+  finished more than `LANDED_KEEP_TICKET_DAYS` days ago (API env, default 7, 0 = never) for a
+  `removeWorktree` job (created by the worker's creator; asked again at most once a day). The
+  worker runs one job at a time, so no job runs in a folder while it is removed.
 - Pushing is never implicit. Only the built-in **Push & PR** block (`push` jobs,
   `apps/cli/src/jobs/push.ts`) pushes: it commits what is uncommitted as `<KEY>-<n>: <title>`,
   runs `git push <remote> landed/<KEY>-<n>:landed/<KEY>-<n>` (never forced, never another

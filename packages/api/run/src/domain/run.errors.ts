@@ -269,3 +269,21 @@ export class UsageNotFound extends DomainError {
         super('There is no such workspace.');
     }
 }
+
+/** A ticket whose folder no job reported, or whose folder was removed. */
+export class NoTicketWorktree extends DomainError {
+    override readonly name = 'NoTicketWorktree';
+
+    constructor() {
+        super('Landed knows no folder of this ticket on a worker.');
+    }
+}
+
+/** The ticket runs, or has a job that is not over: its folder stays. */
+export class TicketBusy extends DomainError {
+    override readonly name = 'TicketBusy';
+
+    constructor() {
+        super('The ticket is running; its folder can be removed once it is not.');
+    }
+}

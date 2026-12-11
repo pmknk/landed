@@ -6,6 +6,7 @@ import { DrizzleInboxRepository } from './drizzle-inbox.repository';
 import { DrizzleJobRepository } from './drizzle-job.repository';
 import { DrizzleTestRunRepository } from './drizzle-test-run.repository';
 import { DrizzleTicketRepository } from './drizzle-ticket.repository';
+import { DrizzleTicketWorktreeRepository } from './drizzle-ticket-worktree.repository';
 import { DrizzleUsageRepository } from './drizzle-usage.repository';
 
 /**
@@ -27,6 +28,7 @@ export class DrizzleRunTransaction implements RunTransaction {
                 testRuns: new DrizzleTestRunRepository(tx),
                 chats: new DrizzleChatRepository(tx),
                 usage: new DrizzleUsageRepository(tx),
+                worktrees: new DrizzleTicketWorktreeRepository(tx),
             });
         });
     }
