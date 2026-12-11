@@ -30,6 +30,7 @@
                 "./packages/web/design-system/src/theme/theme-script.ts"
             ],
             "@landed/web-shell": ["./packages/web/shell/src/index.ts"],
+            "@landed/web-assistant": ["./packages/web/assistant/src/index.ts"],
             "@landed/web-auth": ["./packages/web/auth/src/index.ts"],
             "@landed/web-onboarding": ["./packages/web/onboarding/src/index.ts"],
             "@landed/web-pipeline": ["./packages/web/pipeline/src/index.ts"],

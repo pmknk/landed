@@ -8,6 +8,7 @@ import {
     WorkspacePath,
     useApiClient,
     useDocumentTitle,
+    useProvidePageContext,
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { useState, type ReactNode } from 'react';
@@ -50,6 +51,10 @@ export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPag
     const blocks = useQuery(blockQueries.list(api, workspaceId));
     const name = agent.data?.name;
     useDocumentTitle(name ? t('agent.title', { name }) : t('agents.title'));
+    // What "Ask AI" attaches to a message asked from this page.
+    useProvidePageContext(
+        agent.data ? { kind: 'agent', id: agent.data.id, title: agent.data.name } : null,
+    );
     usePageBreadcrumb(
         name
             ? [

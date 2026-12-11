@@ -8,6 +8,7 @@ import {
     WorkspacePath,
     useApiClient,
     useDocumentTitle,
+    useProvidePageContext,
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -54,6 +55,10 @@ export function FlowEditorPage({
     const agents = useQuery(agentQueries.list(api, workspaceId));
     const name = block.data?.name;
     useDocumentTitle(name ? t('flow.title', { name }) : t('flows.title'));
+    // What "Ask AI" attaches to a message asked from this page.
+    useProvidePageContext(
+        block.data ? { kind: 'flow', id: block.data.id, title: block.data.name } : null,
+    );
     usePageBreadcrumb(
         name
             ? [

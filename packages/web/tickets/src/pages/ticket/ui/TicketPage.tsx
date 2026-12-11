@@ -18,6 +18,7 @@ import {
     useApiClient,
     useDocumentTitle,
     usePageBreadcrumb,
+    useProvidePageContext,
     WorkspacePath,
 } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
@@ -73,6 +74,16 @@ export function TicketPage({ workspaceId, projectId, ticketNumber, renderMap }: 
     const project = useQuery(projectQueries.detail(api, workspaceId, projectId));
     const key = ticket.data?.key;
     useDocumentTitle(key ? `${key} ${ticket.data?.title ?? ''}` : t('ticket.titleFallback'));
+    // What "Ask AI" attaches to a message asked from this page.
+    useProvidePageContext(
+        ticket.data
+            ? {
+                  kind: 'ticket',
+                  id: ticket.data.id,
+                  title: `${ticket.data.key} ${ticket.data.title}`,
+              }
+            : null,
+    );
     usePageBreadcrumb(
         project.data && key
             ? [

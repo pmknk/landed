@@ -53,6 +53,7 @@ import {
     LoadFailed,
     useAnnounce,
     useApiClient,
+    useProvidePageContext,
 } from '@landed/web-shell';
 import { NodeChangeset, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import {
@@ -145,6 +146,10 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
     const blocks = useQuery(blockQueries.list(api, workspaceId));
     const project = useQuery(pipelineQueries.project(api, workspaceId, projectId));
     const repositories = useQuery(repositoryQueries.list(api, workspaceId));
+    // What "Ask AI" attaches to a message asked from this page.
+    useProvidePageContext(
+        project.data ? { kind: 'pipeline', id: projectId, title: project.data.name } : null,
+    );
 
     if (pipeline.data && agents.data && blocks.data && project.data && repositories.data) {
         const all = repositories.data.repositories;

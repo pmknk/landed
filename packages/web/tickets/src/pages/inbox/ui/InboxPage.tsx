@@ -10,6 +10,7 @@ import {
     useApiClient,
     useDocumentTitle,
     usePageBreadcrumb,
+    useProvidePageContext,
     WorkspacePath,
 } from '@landed/web-shell';
 import { Bot, CircleAlert, Inbox, MessageSquare, Plus, RotateCcw, UserRound } from 'lucide-react';
@@ -283,6 +284,12 @@ function ItemDetail({
     const now = useNow();
     const detail = useQuery({ ...inboxQueries.detail(api, workspaceId, itemId), enabled: !listed });
     const item = listed ?? detail.data;
+    // What "Ask AI" attaches to a message asked about the selected item.
+    useProvidePageContext(
+        item
+            ? { kind: 'inboxItem', id: item.id, title: `${item.ticketKey} ${item.ticketTitle}` }
+            : null,
+    );
     if (!item) {
         return detail.isError ? <LoadFailed onRetry={() => void detail.refetch()} /> : null;
     }

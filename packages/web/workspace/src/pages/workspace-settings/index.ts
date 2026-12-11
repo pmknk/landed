@@ -1,1 +1,1 @@
-export { WorkspaceSettingsPage } from './ui/WorkspaceSettingsPage';
+export { WorkspaceSettingsPage, type WorkspaceSettingsPageProps } from './ui/WorkspaceSettingsPage';

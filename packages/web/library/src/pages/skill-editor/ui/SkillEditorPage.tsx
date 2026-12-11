@@ -8,6 +8,7 @@ import {
     WorkspacePath,
     useApiClient,
     useDocumentTitle,
+    useProvidePageContext,
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { useState } from 'react';
@@ -46,6 +47,10 @@ export function SkillEditorPage({ workspaceId, skillId }: SkillEditorPageProps) 
     const agents = useQuery(agentQueries.list(api, workspaceId));
     const name = skill.data?.name;
     useDocumentTitle(name ? t('skill.title', { name }) : t('skills.title'));
+    // What "Ask AI" attaches to a message asked from this page.
+    useProvidePageContext(
+        skill.data ? { kind: 'skill', id: skill.data.id, title: skill.data.name } : null,
+    );
     usePageBreadcrumb(
         name
             ? [

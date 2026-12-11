@@ -1,0 +1,160 @@
+import { isChatMessageOver, type ChatMessage, type Role } from '@landed/contracts';
+import { Spinner } from '@landed/design-system';
+import { TranslatedMarkdown } from '@landed/web-shell';
+import { AtSign, RotateCcw, Sparkles } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatCost } from '../../../entities/chat';
+import { SuggestionCard } from '../../../features/apply-suggestion';
+import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
+
+export interface ChatMessagesProps {
+    readonly workspaceId: string;
+    readonly conversationId: string;
+    readonly messages: readonly ChatMessage[];
+    readonly role: Role | undefined;
+}
+
+/** How close to the end of the list counts as "reading the latest", in CSS px. */
+const NEAR_END = 80;
+
+/**
+ * The conversation: the person's messages and Claude's answers, the answer being written
+ * growing as it streams. It is a log: a screen reader reads each answer once it is complete
+ * (busy while it streams). It keeps to the latest message while the person reads there.
+ */
+export function ChatMessages({ workspaceId, conversationId, messages, role }: ChatMessagesProps) {
+    const { t } = useTranslation(ASSISTANT_NAMESPACE);
+    const list = useRef<HTMLDivElement>(null);
+    const atEnd = useRef(true);
+    const last = messages.at(-1);
+    const running = last !== undefined && !isChatMessageOver(last.state);
+
+    useEffect(() => {
+        const element = list.current;
+        if (element !== null && atEnd.current) element.scrollTop = element.scrollHeight;
+    }, [messages]);
+
+    return (
+        <div
+            ref={list}
+            role="log"
+            aria-label={t('panel.messages')}
+            aria-busy={running}
+            onScroll={(event) => {
+                const element = event.currentTarget;
+                atEnd.current =
+                    element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_END;
+            }}
+            className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
+        >
+            {messages.map((message) =>
+                message.role === 'user' ? (
+                    <PersonMessage key={message.id} message={message} />
+                ) : (
+                    <AnswerMessage
+                        key={message.id}
+                        workspaceId={workspaceId}
+                        conversationId={conversationId}
+                        message={message}
+                        role={role}
+                    />
+                ),
+            )}
+        </div>
+    );
+}
+
+function PersonMessage({ message }: { readonly message: ChatMessage }) {
+    const { t } = useTranslation(ASSISTANT_NAMESPACE);
+    return (
+        <div className="ms-8 grid justify-items-end gap-1">
+            <h3 className="sr-only">{t('message.you')}</h3>
+            <p className="max-w-full rounded-ctl bg-active-bg px-3 py-2 text-body whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {message.text}
+            </p>
+            {message.context !== null && (
+                <p className="inline-flex max-w-full items-center gap-1 text-[0.75rem] text-muted-foreground">
+                    <AtSign aria-hidden="true" className="size-3 shrink-0" />
+                    <span className="truncate">
+                        {t('context.chip', {
+                            kind: t(`context.kind.${message.context.kind}`),
+                            title: message.context.title,
+                        })}
+                    </span>
+                </p>
+            )}
+        </div>
+    );
+}
+
+function AnswerMessage({
+    workspaceId,
+    conversationId,
+    message,
+    role,
+}: {
+    readonly workspaceId: string;
+    readonly conversationId: string;
+    readonly message: ChatMessage;
+    readonly role: Role | undefined;
+}) {
+    const { t } = useTranslation(ASSISTANT_NAMESPACE);
+    const over = isChatMessageOver(message.state);
+    return (
+        <div className="grid min-w-0 gap-2">
+            <h3 className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-muted-foreground">
+                <Sparkles aria-hidden="true" className="size-3.5 text-accent" />
+                {t('message.claude')}
+            </h3>
+            {message.newSession && (
+                <p className="inline-flex items-center gap-1.5 text-[0.75rem] text-warn-text">
+                    <RotateCcw aria-hidden="true" className="size-3" />
+                    {t('message.newSession')}
+                </p>
+            )}
+            {message.text !== '' && (
+                <TranslatedMarkdown compact className="min-w-0 text-body">
+                    {message.text}
+                </TranslatedMarkdown>
+            )}
+            {!over && (
+                <p className="flex items-center gap-2 text-small text-muted-foreground">
+                    <Spinner className="size-3.5" />
+                    {message.state === 'queued'
+                        ? t('message.queued')
+                        : (message.statusLine ?? t('message.thinking'))}
+                </p>
+            )}
+            {message.state === 'failed' && (
+                <p className="rounded-sm bg-err-bg px-2 py-1 text-small text-err-text">
+                    {message.error ?? t('message.failed')}
+                </p>
+            )}
+            {message.state === 'stopped' && (
+                <p className="text-small text-muted-foreground italic">{t('message.stopped')}</p>
+            )}
+            {message.suggestions.length > 0 && (
+                <div className="grid gap-2">
+                    {message.suggestions.map((suggestion) => (
+                        <SuggestionCard
+                            key={suggestion.id}
+                            workspaceId={workspaceId}
+                            conversationId={conversationId}
+                            suggestion={suggestion}
+                            role={role}
+                        />
+                    ))}
+                </div>
+            )}
+            {over && message.costUsd !== null && (
+                <p className="text-[0.6875rem] text-faint">
+                    {t('message.cost', {
+                        cost: formatCost(message.costUsd),
+                        count: message.turns ?? 0,
+                    })}
+                </p>
+            )}
+        </div>
+    );
+}

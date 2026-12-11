@@ -2,6 +2,7 @@ import { useCurrentSession } from '@landed/web-auth';
 import { useShownWorkspace } from '@landed/web-onboarding';
 import {
     AppLayout,
+    type AppLayoutDock,
     type AppLayoutProps,
     type BreadcrumbLevel,
     type NavigationSection,
@@ -19,6 +20,8 @@ export interface WorkspaceFrameProps {
     readonly navigationSections?: readonly NavigationSection[];
     /** Other domains' counts after workspace pages' names, e.g. the Inbox's open items. */
     readonly pageBadges?: AppLayoutProps['pageBadges'];
+    /** Another domain's docked panel, e.g. web-assistant's "Ask AI" (ADR 0017). */
+    readonly dock?: AppLayoutDock;
     /** The page, drawn in the frame's `main`. */
     readonly children: ReactNode;
 }
@@ -34,6 +37,7 @@ export function WorkspaceFrame({
     breadcrumb,
     navigationSections,
     pageBadges,
+    dock,
     children,
 }: WorkspaceFrameProps) {
     const { t } = useTranslation(WORKSPACE_NAMESPACE);
@@ -50,6 +54,7 @@ export function WorkspaceFrame({
             breadcrumb={breadcrumb}
             navigationSections={navigationSections}
             pageBadges={pageBadges}
+            dock={dock}
         >
             {children}
         </AppLayout>

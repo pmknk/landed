@@ -1,0 +1,130 @@
+{
+    "button": {
+        "label": "Ask AI"
+    },
+    "panel": {
+        "title": "Ask AI",
+        "historyTitle": "Your conversations",
+        "new": "New conversation",
+        "history": "Conversation history",
+        "dockBottom": "Dock at the bottom",
+        "dockRight": "Dock at the right",
+        "close": "Close Ask AI",
+        "resize": "Resize the Ask AI panel",
+        "messages": "Conversation",
+        "composer": "Message Claude",
+        "input": "Your message",
+        "inputHint": "Enter sends, Shift+Enter starts a new line.",
+        "placeholder": "Ask about this page, your agents, skills, flows or tickets…",
+        "emptyTitle": "Ask Claude about your workspace",
+        "emptyHint": "Claude reads your agents, skills, blocks, flows, projects and tickets. It changes nothing; it may suggest changes you can apply.",
+        "worker": "Worker",
+        "pickWorker": "Pick a worker",
+        "noWorkerOnline": "No worker is online. Start one with landed start to ask Claude.",
+        "model": "Model",
+        "readCode": "Let Claude look at the code",
+        "readCodeNeedsProject": "Open a project's pipeline or a ticket to let Claude read its code.",
+        "send": "Send",
+        "sending": "Sending…",
+        "stop": "Stop",
+        "stopping": "Stopping…",
+        "cost": "This conversation: {{cost}}"
+    },
+    "model": {
+        "sonnet": "Sonnet",
+        "opus": "Opus"
+    },
+    "context": {
+        "chip": "Context: {{kind}} · {{title}}",
+        "remove": "Remove the context {{title}}",
+        "kind": {
+            "agent": "Agent",
+            "skill": "Skill",
+            "block": "Block",
+            "flow": "Flow",
+            "pipeline": "Pipeline",
+            "ticket": "Ticket",
+            "inboxItem": "Inbox item"
+        }
+    },
+    "message": {
+        "you": "You",
+        "claude": "Claude",
+        "queued": "Waiting for the worker…",
+        "thinking": "Thinking…",
+        "failed": "Claude could not answer.",
+        "stopped": "Stopped.",
+        "newSession": "The earlier session could not be resumed; Claude started a new one with a summary of this conversation.",
+        "cost_one": "{{cost}} · {{count}} turn",
+        "cost_other": "{{cost}} · {{count}} turns"
+    },
+    "send": {
+        "WorkerOffline": "That worker is offline. Pick another one or start it again.",
+        "ChatBusy": "Claude is still answering the last message.",
+        "ChatNeedsProject": "To let Claude look at the code, open a project's pipeline or a ticket.",
+        "RepositoryNotOnWorker": "The project's repositories are not cloned on that worker.",
+        "ChatTooLong": "This conversation is full. Start a new conversation.",
+        "failed": "The message was not sent. Try again."
+    },
+    "history": {
+        "title": "Your conversations",
+        "loading": "Loading your conversations…",
+        "notLoaded": "Your conversations could not be loaded.",
+        "empty": "No conversations yet.",
+        "delete": "Delete the conversation {{title}}",
+        "deleted": "Conversation deleted",
+        "notDeleted": "The conversation was not deleted."
+    },
+    "suggestion": {
+        "kind": {
+            "agentInstructions": "Agent instructions",
+            "skillBody": "Skill",
+            "addSkillToAgent": "Add a skill to an agent",
+            "ticketDescription": "Ticket description",
+            "pipelineNote": "Project note"
+        },
+        "addSkillDetail": "Add the skill {{skill}} to {{agent}}.",
+        "applied": "Suggestion applied",
+        "appliedVersion": "Suggestion applied: version {{version}} saved",
+        "appliedBadge": "Applied",
+        "loading": "Loading the item…",
+        "missing": "The item no longer exists or you cannot see it.",
+        "failure": {
+            "conflict": "It changed meanwhile. Reload to see it as it is now.",
+            "notDraft": "The ticket is no longer a draft, so its description cannot change.",
+            "failed": "The suggestion was not applied. Try again."
+        },
+        "readOnly": {
+            "libraryRole": "Only an Owner or an Admin can change the library.",
+            "projectRole": "Only an Owner or an Admin can change a project.",
+            "linkedSkill": "This skill comes from a repository; change it there.",
+            "notDraft": "Only a draft ticket's description can change.",
+            "tooLong": "The note would make the project's description too long."
+        },
+        "unchanged": "Already as suggested.",
+        "reload": "Reload",
+        "apply": "Apply",
+        "diff": "Changes",
+        "folded_one": "{{count}} unchanged line",
+        "folded_other": "{{count}} unchanged lines",
+        "added": "Added: ",
+        "removed": "Removed: "
+    },
+    "settings": {
+        "title": "Ask AI",
+        "description": "What one message to Claude may take on a worker.",
+        "loading": "Loading…",
+        "notLoaded": "The limits could not be loaded.",
+        "maxTurns": "Turns per message",
+        "maxTurnsHint": "From 1 to {{max}}.",
+        "maxBudget": "Budget per message (USD)",
+        "maxBudgetHint": "From 0.01 to {{max}}.",
+        "invalid": "Enter turns from 1 and a budget from 0.01, within the limits shown.",
+        "readOnly": "Only an Owner or an Admin can change these limits.",
+        "notAllowed": "Only an Owner or an Admin can change these limits.",
+        "notSaved": "The limits were not saved. Try again.",
+        "saved": "Saved",
+        "saving": "Saving…",
+        "save": "Save changes"
+    }
+}

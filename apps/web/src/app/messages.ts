@@ -1,4 +1,5 @@
 // Every namespace the app speaks: each web package bundles its own messages (ADR 0007).
+import { assistantMessages } from '@landed/web-assistant';
 import { authMessages } from '@landed/web-auth';
 import { libraryMessages } from '@landed/web-library';
 import { onboardingMessages } from '@landed/web-onboarding';
@@ -19,4 +20,5 @@ export const APP_MESSAGES: readonly MessageBundle[] = [
     projectsMessages,
     pipelineMessages,
     ticketsMessages,
+    assistantMessages,
 ];

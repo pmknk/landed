@@ -18,7 +18,7 @@ import {
     Workflow,
     type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WORKSPACE_PAGES, WorkspacePath } from '../config/workspace-pages';
 import { COMMON_NAMESPACE } from '../i18n/common-messages';
@@ -35,6 +35,18 @@ import { PageBreadcrumbProvider } from './page-breadcrumb';
 export interface BreadcrumbLevel {
     readonly label: string;
     readonly to: string;
+}
+
+/**
+ * A panel docked at the right or the bottom of the frame by another domain (ADR 0017), e.g.
+ * web-assistant's "Ask AI". The node draws itself (fixed to its side); the frame keeps `size`
+ * CSS px free on that side so the page is never under it. A size of 0 docks nothing (a
+ * floating button only).
+ */
+export interface AppLayoutDock {
+    readonly node: ReactNode;
+    readonly side: 'right' | 'bottom';
+    readonly size: number;
 }
 
 /** A count after a workspace page's name, e.g. the Inbox's open items. */
@@ -77,6 +89,8 @@ export interface AppLayoutProps {
      * Inbox's open items; a count of 0 is not shown.
      */
     readonly pageBadges?: Partial<Record<WorkspacePath, PageBadge>>;
+    /** Another domain's docked panel, outside the page's `main`. */
+    readonly dock?: AppLayoutDock;
     /** The page, drawn in the panel's `main`. */
     readonly children: ReactNode;
 }
@@ -148,6 +162,7 @@ export function AppLayout({
     navigationSections,
     navigationFooter,
     pageBadges,
+    dock,
     children,
 }: AppLayoutProps) {
     const { t } = useTranslation(COMMON_NAMESPACE);
@@ -201,164 +216,187 @@ export function AppLayout({
     // One grid, in the reading order: "Menu", the navigation, the top bar, the page. Narrow:
     // "Menu" and the top bar share the first row, the navigation and the page follow. Wide:
     // the navigation fills the first column, the top bar and the page the second.
+    const dockStyle = {
+        '--dock-right': `${dock?.side === 'right' ? dock.size : 0}px`,
+        '--dock-bottom': `${dock?.side === 'bottom' ? dock.size : 0}px`,
+    } as CSSProperties;
     return (
-        <div className="grid min-h-dvh grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[15.5rem_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0">
-            <div className="col-start-1 row-start-1 flex min-h-12 items-center pe-2 min-[51.25rem]:hidden">
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-expanded={open}
-                    aria-controls={navigationId}
-                    onClick={() => setOpen((wasOpen) => !wasOpen)}
+        <div
+            style={dockStyle}
+            className="pe-(--dock-right) pb-(--dock-bottom) [--frame-h:calc(100dvh-var(--dock-bottom))]"
+        >
+            <div className="grid min-h-(--frame-h) grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[15.5rem_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0">
+                <div className="col-start-1 row-start-1 flex min-h-12 items-center pe-2 min-[51.25rem]:hidden">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-expanded={open}
+                        aria-controls={navigationId}
+                        onClick={() => setOpen((wasOpen) => !wasOpen)}
+                    >
+                        <Menu aria-hidden="true" />
+                        {t('workspaceNav.menu')}
+                    </Button>
+                </div>
+                <nav
+                    id={navigationId}
+                    aria-label={t('workspaceNav.label')}
+                    className={`${open ? 'flex' : 'hidden'} col-span-2 row-start-2 min-w-0 flex-col gap-[1.125rem] pb-2 min-[51.25rem]:sticky min-[51.25rem]:top-0 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-1 min-[51.25rem]:row-span-2 min-[51.25rem]:row-start-1 min-[51.25rem]:flex min-[51.25rem]:h-(--frame-h) min-[51.25rem]:overflow-x-hidden min-[51.25rem]:overflow-y-auto min-[51.25rem]:pt-2.5 min-[51.25rem]:pe-2.5 min-[51.25rem]:pb-3 min-[51.25rem]:ps-3.5`}
                 >
-                    <Menu aria-hidden="true" />
-                    {t('workspaceNav.menu')}
-                </Button>
-            </div>
-            <nav
-                id={navigationId}
-                aria-label={t('workspaceNav.label')}
-                className={`${open ? 'flex' : 'hidden'} col-span-2 row-start-2 min-w-0 flex-col gap-[1.125rem] pb-2 min-[51.25rem]:sticky min-[51.25rem]:top-0 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-1 min-[51.25rem]:row-span-2 min-[51.25rem]:row-start-1 min-[51.25rem]:flex min-[51.25rem]:h-dvh min-[51.25rem]:overflow-x-hidden min-[51.25rem]:overflow-y-auto min-[51.25rem]:pt-2.5 min-[51.25rem]:pe-2.5 min-[51.25rem]:pb-3 min-[51.25rem]:ps-3.5`}
-            >
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-                    <div className="flex min-h-9 min-w-0 items-center gap-[0.5625rem] px-2">
-                        <span
-                            aria-hidden="true"
-                            className="inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-mono-sm leading-none font-bold text-primary-foreground"
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+                        <div className="flex min-h-9 min-w-0 items-center gap-[0.5625rem] px-2">
+                            <span
+                                aria-hidden="true"
+                                className="inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-mono-sm leading-none font-bold text-primary-foreground"
+                            >
+                                {initialOf(workspaceName)}
+                            </span>
+                            <span
+                                className="min-w-0 flex-1 truncate text-body font-semibold"
+                                title={workspaceName}
+                            >
+                                {workspaceName}
+                            </span>
+                            <ChevronsUpDown
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            aria-keyshortcuts="Meta+K Control+K"
+                            onClick={() => setSearchOpen(true)}
+                            className="flex h-[1.875rem] min-w-0 items-center gap-2 rounded-ctl border border-line bg-background px-2 text-start text-small text-muted-foreground transition-[border-color,color,box-shadow] duration-200 hover:border-line-3 hover:text-text-2 focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
                         >
-                            {initialOf(workspaceName)}
-                        </span>
-                        <span
-                            className="min-w-0 flex-1 truncate text-body font-semibold"
-                            title={workspaceName}
-                        >
-                            {workspaceName}
-                        </span>
-                        <ChevronsUpDown
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0 text-muted-foreground"
+                            <Search aria-hidden="true" className="size-3.5 shrink-0" />
+                            <span className="min-w-0 flex-1 truncate">
+                                {t('workspaceNav.search')}
+                            </span>
+                            <kbd
+                                aria-hidden="true"
+                                className="shrink-0 rounded-[4px] border border-line-2 px-[0.3125rem] font-mono text-[0.625rem] leading-4 text-muted-foreground"
+                            >
+                                ⌘K
+                            </kbd>
+                        </button>
+                    </div>
+                    <div>
+                        <h2 className="sr-only">{t('workspaceNav.label')}</h2>
+                        <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                            {WORKSPACE_PAGES.map(({ path, label }) => {
+                                const Icon = PAGE_ICON[path];
+                                const badge = pageBadges?.[path];
+                                const exact = EXACT_PAGES.includes(path);
+                                const mark = navigationCurrent(pathname, path, { exact })
+                                    ? navigationCurrent(pathname, path, { exact: true })
+                                        ? NavigationMark.Page
+                                        : NavigationMark.Within
+                                    : undefined;
+                                return (
+                                    <li key={path}>
+                                        <NavigationLink to={path} mark={mark} className={PAGE_LINK}>
+                                            <Icon aria-hidden="true" />
+                                            <span className="min-w-0 flex-1 truncate">
+                                                {t(label)}
+                                            </span>
+                                            {badge !== undefined && badge.count > 0 && (
+                                                <>
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="inline-flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] leading-none font-semibold text-primary-foreground tabular-nums forced-colors:border forced-colors:border-[CanvasText]"
+                                                    >
+                                                        {badge.count}
+                                                    </span>
+                                                    <span className="sr-only">, {badge.label}</span>
+                                                </>
+                                            )}
+                                        </NavigationLink>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                    {navigationSections?.map((section) => (
+                        <NavigationSectionList
+                            key={section.id}
+                            section={section}
+                            pathname={pathname}
+                        />
+                    ))}
+                    <div className="mt-auto grid gap-2.5">
+                        {navigationFooter}
+                        <AccountMenu
+                            userName={userName}
+                            userEmail={userEmail}
+                            roleLabel={roleLabel}
+                            accountActions={accountActions}
                         />
                     </div>
-                    <button
-                        type="button"
-                        aria-haspopup="dialog"
-                        aria-keyshortcuts="Meta+K Control+K"
-                        onClick={() => setSearchOpen(true)}
-                        className="flex h-[1.875rem] min-w-0 items-center gap-2 rounded-ctl border border-line bg-background px-2 text-start text-small text-muted-foreground transition-[border-color,color,box-shadow] duration-200 hover:border-line-3 hover:text-text-2 focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
-                    >
-                        <Search aria-hidden="true" className="size-3.5 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">{t('workspaceNav.search')}</span>
-                        <kbd
-                            aria-hidden="true"
-                            className="shrink-0 rounded-[4px] border border-line-2 px-[0.3125rem] font-mono text-[0.625rem] leading-4 text-muted-foreground"
-                        >
-                            ⌘K
-                        </kbd>
-                    </button>
-                </div>
-                <div>
-                    <h2 className="sr-only">{t('workspaceNav.label')}</h2>
-                    <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-                        {WORKSPACE_PAGES.map(({ path, label }) => {
-                            const Icon = PAGE_ICON[path];
-                            const badge = pageBadges?.[path];
-                            const exact = EXACT_PAGES.includes(path);
-                            const mark = navigationCurrent(pathname, path, { exact })
-                                ? navigationCurrent(pathname, path, { exact: true })
-                                    ? NavigationMark.Page
-                                    : NavigationMark.Within
-                                : undefined;
-                            return (
-                                <li key={path}>
-                                    <NavigationLink to={path} mark={mark} className={PAGE_LINK}>
-                                        <Icon aria-hidden="true" />
-                                        <span className="min-w-0 flex-1 truncate">{t(label)}</span>
-                                        {badge !== undefined && badge.count > 0 && (
-                                            <>
-                                                <span
-                                                    aria-hidden="true"
-                                                    className="inline-flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] leading-none font-semibold text-primary-foreground tabular-nums forced-colors:border forced-colors:border-[CanvasText]"
-                                                >
-                                                    {badge.count}
-                                                </span>
-                                                <span className="sr-only">, {badge.label}</span>
-                                            </>
-                                        )}
-                                    </NavigationLink>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </div>
-                {navigationSections?.map((section) => (
-                    <NavigationSectionList key={section.id} section={section} pathname={pathname} />
-                ))}
-                <div className="mt-auto grid gap-2.5">
-                    {navigationFooter}
-                    <AccountMenu
-                        userName={userName}
-                        userEmail={userEmail}
-                        roleLabel={roleLabel}
-                        accountActions={accountActions}
-                    />
-                </div>
-            </nav>
-            <div className="col-start-2 row-start-1 flex min-h-12 min-w-0 items-center gap-3 py-2 min-[51.25rem]:ps-2 min-[51.25rem]:pe-4">
-                <nav aria-label={t('breadcrumb')} className="min-w-0 flex-1">
-                    <ol className="flex flex-wrap items-center gap-x-2 text-body">
-                        <li className="min-w-0 [overflow-wrap:anywhere]">
-                            {trail.length > 0 && shownPath !== WorkspacePath.Home ? (
-                                <Link
-                                    to={WorkspacePath.Home}
-                                    activeOptions={{ exact: true }}
-                                    className={CRUMB_LINK}
-                                >
-                                    {workspaceName}
-                                </Link>
-                            ) : (
-                                <span className="font-medium text-foreground">{workspaceName}</span>
-                            )}
-                        </li>
-                        {trail.map(({ label, to }, index) => (
-                            <li key={to} className="flex min-w-0 gap-x-2 [overflow-wrap:anywhere]">
-                                <span aria-hidden="true" className="text-faint">
-                                    /
-                                </span>
-                                {index < trail.length - 1 ? (
+                </nav>
+                <div className="col-start-2 row-start-1 flex min-h-12 min-w-0 items-center gap-3 py-2 min-[51.25rem]:ps-2 min-[51.25rem]:pe-4">
+                    <nav aria-label={t('breadcrumb')} className="min-w-0 flex-1">
+                        <ol className="flex flex-wrap items-center gap-x-2 text-body">
+                            <li className="min-w-0 [overflow-wrap:anywhere]">
+                                {trail.length > 0 && shownPath !== WorkspacePath.Home ? (
                                     <Link
-                                        to={to}
+                                        to={WorkspacePath.Home}
                                         activeOptions={{ exact: true }}
                                         className={CRUMB_LINK}
                                     >
-                                        {label}
+                                        {workspaceName}
                                     </Link>
                                 ) : (
-                                    <span aria-current="page" className="min-w-0 font-medium">
-                                        {label}
+                                    <span className="font-medium text-foreground">
+                                        {workspaceName}
                                     </span>
                                 )}
                             </li>
-                        ))}
-                    </ol>
-                </nav>
-                <div className="flex shrink-0 items-center gap-1.5">
-                    {topBarActions}
-                    <TopBarThemeSwitch />
+                            {trail.map(({ label, to }, index) => (
+                                <li
+                                    key={to}
+                                    className="flex min-w-0 gap-x-2 [overflow-wrap:anywhere]"
+                                >
+                                    <span aria-hidden="true" className="text-faint">
+                                        /
+                                    </span>
+                                    {index < trail.length - 1 ? (
+                                        <Link
+                                            to={to}
+                                            activeOptions={{ exact: true }}
+                                            className={CRUMB_LINK}
+                                        >
+                                            {label}
+                                        </Link>
+                                    ) : (
+                                        <span aria-current="page" className="min-w-0 font-medium">
+                                            {label}
+                                        </span>
+                                    )}
+                                </li>
+                            ))}
+                        </ol>
+                    </nav>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                        {topBarActions}
+                        <TopBarThemeSwitch />
+                    </div>
                 </div>
+                <MainLandmark className="col-span-2 row-start-3 min-w-0 rounded-[0.875rem] border border-line bg-background p-4 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-2 min-[51.25rem]:row-start-2 min-[51.25rem]:mb-2 min-[51.25rem]:me-2 min-[51.25rem]:px-8 min-[51.25rem]:pt-7 min-[51.25rem]:pb-10">
+                    {/* Keyed by the path, so each page arrives with its entrance (motion.css). */}
+                    <div key={pathname} className="m-page">
+                        <PageBreadcrumbProvider onChange={setPageTrail}>
+                            {children}
+                        </PageBreadcrumbProvider>
+                    </div>
+                </MainLandmark>
+                <CommandPalette
+                    open={searchOpen}
+                    onOpenChange={setSearchOpen}
+                    targets={commandTargets}
+                />
             </div>
-            <MainLandmark className="col-span-2 row-start-3 min-w-0 rounded-[0.875rem] border border-line bg-background p-4 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-2 min-[51.25rem]:row-start-2 min-[51.25rem]:mb-2 min-[51.25rem]:me-2 min-[51.25rem]:px-8 min-[51.25rem]:pt-7 min-[51.25rem]:pb-10">
-                {/* Keyed by the path, so each page arrives with its entrance (motion.css). */}
-                <div key={pathname} className="m-page">
-                    <PageBreadcrumbProvider onChange={setPageTrail}>
-                        {children}
-                    </PageBreadcrumbProvider>
-                </div>
-            </MainLandmark>
-            <CommandPalette
-                open={searchOpen}
-                onOpenChange={setSearchOpen}
-                targets={commandTargets}
-            />
+            {dock?.node}
         </div>
     );
 }

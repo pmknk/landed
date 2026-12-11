@@ -7,6 +7,12 @@ export { useArrivalAnnouncement } from './shared/lib/a11y/useArrivalAnnouncement
 export { useDocumentTitle } from './shared/lib/a11y/useDocumentTitle';
 export { useFocusAfterRender } from './shared/lib/a11y/useFocusAfterRender';
 export {
+    PageContextProvider,
+    usePageContext,
+    useProvidePageContext,
+    type PageContextValue,
+} from './shared/lib/page-context/page-context';
+export {
     ApiError,
     ApiErrorKind,
     HttpMethod,
@@ -22,6 +28,7 @@ export { createQueryClient } from './shared/api/query-client';
 export { useApiClient, type RouterContext } from './shared/api/router-context';
 export {
     AppLayout,
+    type AppLayoutDock,
     type AppLayoutProps,
     type BreadcrumbLevel,
     type PageBadge,

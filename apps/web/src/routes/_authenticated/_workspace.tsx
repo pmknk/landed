@@ -1,7 +1,9 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
+import { useAskAiDock } from '@landed/web-assistant';
 import { sessionQueries, SignOutButton, SignOutButtonVariant } from '@landed/web-auth';
 import { OnboardingPath, shownWorkspace } from '@landed/web-onboarding';
 import { useProjectNavigation } from '@landed/web-projects';
+import { PageContextProvider } from '@landed/web-shell';
 import { useInboxBadge } from '@landed/web-tickets';
 import { WorkspaceFrame } from '@landed/web-workspace';
 
@@ -11,7 +13,9 @@ import { WorkspaceFrame } from '@landed/web-workspace';
  * once. Sign out belongs to web-auth and reaches the frame's account menu through its account
  * slot, as a menu item, web-projects' "Your projects" reaches its navigation as a section, and
  * web-tickets' count of open Inbox items its Inbox link as a badge (ADR 0017). The shown workspace goes
- * into the route context, so every page of the frame reads it from there.
+ * into the route context, so every page of the frame reads it from there. web-assistant's "Ask AI"
+ * docks in the frame, and reads the shown page's context, which domain pages register with the
+ * shell's page context.
  */
 export const Route = createFileRoute('/_authenticated/_workspace')({
     // The frame draws the workspace navigation outside its own <main>.
@@ -30,13 +34,17 @@ function WorkspaceLayout() {
     const { workspace } = Route.useRouteContext();
     const projects = useProjectNavigation(workspace.workspace.id);
     const inbox = useInboxBadge(workspace.workspace.id);
+    const askAi = useAskAiDock(workspace.workspace.id, workspace.role);
     return (
-        <WorkspaceFrame
-            accountActions={<SignOutButton variant={SignOutButtonVariant.MenuItem} />}
-            navigationSections={projects ? [projects] : undefined}
-            pageBadges={inbox ? { '/inbox': inbox } : undefined}
-        >
-            <Outlet />
-        </WorkspaceFrame>
+        <PageContextProvider>
+            <WorkspaceFrame
+                accountActions={<SignOutButton variant={SignOutButtonVariant.MenuItem} />}
+                navigationSections={projects ? [projects] : undefined}
+                pageBadges={inbox ? { '/inbox': inbox } : undefined}
+                dock={askAi}
+            >
+                <Outlet />
+            </WorkspaceFrame>
+        </PageContextProvider>
     );
 }

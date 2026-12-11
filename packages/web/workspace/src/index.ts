@@ -2,5 +2,5 @@
 // workspace frame and the workspace's own pages: its home and its settings.
 export { WorkspaceFrame, type WorkspaceFrameProps } from './widgets/workspace-frame';
 export { WorkspaceHomePage, type WorkspaceHomePageProps } from './pages/workspace-home';
-export { WorkspaceSettingsPage } from './pages/workspace-settings';
+export { WorkspaceSettingsPage, type WorkspaceSettingsPageProps } from './pages/workspace-settings';
 export { WORKSPACE_NAMESPACE, workspaceMessages } from './shared/i18n/workspace-messages';
