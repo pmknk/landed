@@ -88,7 +88,13 @@
         "reposHint": "The repositories this ticket works in; the first is primary. It starts with the project's.",
         "neutralLabel": "Description",
         "neutralHint": "The agents read this. Say what is needed and how to tell it is done.",
-        "neutralPlaceholder": "Check the new onboarding emails in all supported languages."
+        "neutralPlaceholder": "Check the new onboarding emails in all supported languages.",
+        "startLegend": "Starts",
+        "startAuto": "Automatically",
+        "startManual": "Manually",
+        "startAutoHint": "It runs on the project’s pipeline as soon as it is created.",
+        "startManualHint": "It is saved as a draft and nothing runs. Start it from the ticket when it is ready.",
+        "createManual": "Create, start later"
     },
     "errors": {
         "title": {

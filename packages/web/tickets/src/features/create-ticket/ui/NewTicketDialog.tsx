@@ -27,6 +27,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    SegmentedControl,
 } from '@landed/design-system';
 import { HelpMeWrite } from '@landed/web-library';
 import { pipelineQueries } from '@landed/web-pipeline';
@@ -71,7 +72,7 @@ export interface NewTicketDialogProps {
 /**
  * "New ticket": its title, type and labels, the repositories it works in (the project's by
  * default) and what should change (a neutral "Description" when it has none), then the blocks
- * of the pipeline it will pass. "Create and start" starts it at once; "Save as draft" keeps it
+ * of the pipeline it will pass. "Starts: Automatically" creates and starts it at once; "Manually" keeps it
  * until someone starts it. A pipeline that is not saved or has problems is said in words with
  * a way to fix it. With `draft`, it is "Edit draft".
  */
@@ -135,6 +136,7 @@ function TicketForm({
     const labelsId = useId();
     const labelsHintId = useId();
     const cannotRunId = useId();
+    const startHintId = useId();
     const create = useCreateTicket(workspaceId, project.id);
     const edit = useEditDraft(workspaceId, project.id, draft?.number ?? 0);
     const pipeline = useQuery(pipelineQueries.detail(api, workspaceId, project.id));
@@ -152,7 +154,7 @@ function TicketForm({
     const withCode = draft ? keys.length > 0 : project.repositoryIds.length > 0;
     const preferredWorkerId = chosen[0]?.locations[0]?.workerId ?? null;
     const [refusal, setRefusal] = useState<Refusal | null>(null);
-    const [starting, setStarting] = useState(true);
+    const [startMode, setStartMode] = useState<StartMode>(() => storedStartMode(project.id));
     const form = useForm<TicketFormValues, unknown, CreateTicketInput>({
         resolver: zodResolver(CreateTicketInput),
         defaultValues: {
@@ -177,7 +179,6 @@ function TicketForm({
         form.handleSubmit(async (values) => {
             if (pending) return;
             setRefusal(null);
-            setStarting(start);
             try {
                 if (draft) {
                     await edit.mutateAsync({
@@ -252,15 +253,19 @@ function TicketForm({
             ? null
             : 'noBlocks';
 
+    // A ticket that cannot run yet can only be created to start later.
+    const mode: StartMode = cannotRun !== null ? 'manual' : startMode;
+    const chooseMode = (next: string) => {
+        if (next !== 'auto' && next !== 'manual') return;
+        setStartMode(next);
+        storeStartMode(project.id, next);
+    };
+
     return (
         <form
             noValidate
             onSubmit={(event) => {
-                if (draft === undefined && cannotRun !== null) {
-                    event.preventDefault();
-                    return;
-                }
-                void save(draft === undefined)(event);
+                void save(draft === undefined && mode === 'auto')(event);
             }}
         >
             <DialogBody className={BODY}>
@@ -451,6 +456,31 @@ function TicketForm({
                         </ol>
                     </div>
                 )}
+                {draft === undefined && (
+                    <div className="flex flex-col gap-1.5">
+                        <SegmentedControl
+                            legend={t('newTicket.startLegend')}
+                            options={[
+                                {
+                                    value: 'auto',
+                                    label: t('newTicket.startAuto'),
+                                    disabled: cannotRun !== null,
+                                },
+                                { value: 'manual', label: t('newTicket.startManual') },
+                            ]}
+                            value={mode}
+                            onValueChange={chooseMode}
+                            aria-describedby={startHintId}
+                        />
+                        <p id={startHintId} className="text-small text-muted-foreground">
+                            {t(
+                                mode === 'auto'
+                                    ? 'newTicket.startAutoHint'
+                                    : 'newTicket.startManualHint',
+                            )}
+                        </p>
+                    </div>
+                )}
                 {cannotRun !== null && (
                     <p
                         id={cannotRunId}
@@ -472,28 +502,14 @@ function TicketForm({
                         {t('newTicket.save')}
                     </Button>
                 ) : (
-                    <>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            loading={create.isPending && !starting}
-                            loadingLabel=""
-                            onClick={(event) => void save(false)(event)}
-                        >
-                            <FileText aria-hidden="true" />
-                            {t('newTicket.saveDraft')}
-                        </Button>
-                        <Button
-                            type="submit"
-                            loading={create.isPending && starting}
-                            loadingLabel=""
-                            disabled={cannotRun !== null}
-                            aria-describedby={cannotRun !== null ? cannotRunId : undefined}
-                        >
+                    <Button type="submit" loading={create.isPending} loadingLabel="">
+                        {mode === 'auto' ? (
                             <Play aria-hidden="true" />
-                            {t('newTicket.create')}
-                        </Button>
-                    </>
+                        ) : (
+                            <FileText aria-hidden="true" />
+                        )}
+                        {t(mode === 'auto' ? 'newTicket.create' : 'newTicket.createManual')}
+                    </Button>
                 )}
             </DialogFooter>
         </form>
@@ -510,4 +526,28 @@ function keysOf(ids: readonly string[], repositories: readonly Repository[]): st
 /** Whether two lists of keys are the same, in the same order. */
 function sameKeys(a: readonly string[], b: readonly string[]): boolean {
     return a.length === b.length && a.every((key, index) => key === b[index]);
+}
+
+/** Whether a new ticket starts on the pipeline when it is created, or waits as a draft. */
+type StartMode = 'auto' | 'manual';
+
+const START_MODE_KEY = 'landed.ticket-start.';
+
+/** The choice last made in this project on this browser; `auto` at first. */
+function storedStartMode(projectId: string): StartMode {
+    try {
+        return window.localStorage.getItem(START_MODE_KEY + projectId) === 'manual'
+            ? 'manual'
+            : 'auto';
+    } catch {
+        return 'auto';
+    }
+}
+
+function storeStartMode(projectId: string, mode: StartMode): void {
+    try {
+        window.localStorage.setItem(START_MODE_KEY + projectId, mode);
+    } catch {
+        // Storage may be unavailable (private mode); the choice then lasts for this dialog only.
+    }
 }
