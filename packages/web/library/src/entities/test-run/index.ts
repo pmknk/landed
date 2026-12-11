@@ -4,3 +4,11 @@ export { BlockTestPanel, type BlockTestPanelProps } from './ui/BlockTestPanel';
 export { ListToolsButton, type ListToolsButtonProps } from './ui/ListToolsButton';
 export { SkillPickPanel, type SkillPickPanelProps } from './ui/SkillPickPanel';
 export { TestRunOutcome, type TestRunOutcomeProps } from './ui/TestRunOutcome';
+export { useRepoScan, useSkillExport, type RepoJobState, type RepoPlace } from './model/useRepoJob';
+export { RepoJobStatus } from './ui/RepoJobStatus';
+export {
+    RepoPicker,
+    useOnlineWorkerFor,
+    useRepositoryName,
+    type RepoPickerProps,
+} from './ui/RepoPicker';

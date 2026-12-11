@@ -1,5 +1,6 @@
 /** A workspace repository, as the run context reads it. */
 export interface RunRepository {
+    readonly id: string;
     readonly key: string;
     readonly name: string;
     readonly mainBranch: string;

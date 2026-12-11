@@ -1,4 +1,10 @@
-import { CreateSkillInput, LibraryErrorCode, SkillInvocation, type Skill } from '@landed/contracts';
+import {
+    CreateSkillInput,
+    LibraryErrorCode,
+    SkillInvocation,
+    type Skill,
+    type SkillSource,
+} from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -28,6 +34,9 @@ import {
 import { ChoiceCard } from '../../../shared/ui/ChoiceCard';
 import { Code } from '../../../shared/ui/Code';
 import { useCreateSkill } from '../api/create-skill.mutation';
+import { useRepoScan, type RepoPlace } from '../../../entities/test-run';
+import { createInputOfScannedSkill } from '../../../shared/lib/scanned-skill';
+import { ImportMode, RepoSkillImport, type ImportPicks } from './RepoSkillImport';
 import { scriptsOf, skillFileOf, skillFromFolder, type SkillFolder } from '../model/skill-folder';
 
 /** Where a new skill starts from; only a folder and blank are there yet. */
@@ -49,15 +58,18 @@ export interface NewSkillDialogProps {
     readonly initialStart?: SkillStart;
     /** The workspace's folder names, so a new skill gets one of its own. */
     readonly takenFolders: ReadonlySet<string>;
+    /** Where the workspace's linked skills are read from, to say a found skill is linked. */
+    readonly linkedSources?: readonly SkillSource[];
     /** Once the skill exists, e.g. to open its editor. */
     readonly onCreated: (skill: Skill) => void;
 }
 
 /**
  * "New skill": "Import a folder" (a folder with SKILL.md, read in the browser: its files, the
- * name and "when to use it" from SKILL.md, and a warning when it has a script) or "Start
- * blank"; "Draft from your docs" and "From a repository" are shown as coming soon. The skill is
- * saved at once and handed on, to open its editor.
+ * name and "when to use it" from SKILL.md, and a warning when it has a script), "From a
+ * repository" (skills found on a workspace repository's main branch by a worker, each copied
+ * or linked) or "Start blank"; "Draft from your docs" is shown as coming soon. One skill is
+ * handed on once saved, to open its editor.
  */
 export function NewSkillDialog({ open, onOpenChange, ...props }: NewSkillDialogProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -70,12 +82,13 @@ export function NewSkillDialog({ open, onOpenChange, ...props }: NewSkillDialogP
     );
 }
 
-type Failure = 'failed' | 'folderTaken' | 'invalid';
+type Failure = 'failed' | 'folderTaken' | 'invalid' | 'partly';
 
 function NewSkillForm({
     workspaceId,
     initialStart = SkillStart.Import,
     takenFolders,
+    linkedSources = [],
     onCreated,
     close,
 }: Omit<NewSkillDialogProps, 'open' | 'onOpenChange'> & { readonly close: () => void }) {
@@ -88,12 +101,62 @@ function NewSkillForm({
     const [reading, setReading] = useState(false);
     const [failure, setFailure] = useState<Failure | null>(null);
 
+    const [place, setPlace] = useState<RepoPlace>({ repositoryId: null, workerId: null });
+    const repoScan = useRepoScan(workspaceId);
+    const [picks, setPicks] = useState<ImportPicks>({});
+    const [importing, setImporting] = useState(false);
+    const scan = repoScan.scan;
+    const picked = (scan?.skills ?? []).filter((skill) => picks[skill.path]?.selected === true);
+    const linkedPaths = new Set(
+        linkedSources
+            .filter(({ repositoryId }) => repositoryId === place.repositoryId)
+            .map(({ path }) => path),
+    );
+
     const imported = folder ? skillFromFolder(folder, takenFolders) : undefined;
-    const ready = start === SkillStart.Blank || (start === SkillStart.Import && !!imported);
+    const ready =
+        start === SkillStart.Blank ||
+        (start === SkillStart.Import && !!imported) ||
+        (start === SkillStart.Repository && picked.length > 0);
+
+    /** Saves every skill picked from the repository, one by one, each as a copy or linked. */
+    async function importFromRepository(): Promise<void> {
+        const repositoryId = place.repositoryId;
+        if (repositoryId === null || importing) return;
+        setImporting(true);
+        const taken = new Set(takenFolders);
+        const made: Skill[] = [];
+        try {
+            for (const skill of picked) {
+                const mode = picks[skill.path]?.mode ?? ImportMode.Copy;
+                const input = createInputOfScannedSkill(
+                    skill,
+                    taken,
+                    mode === ImportMode.Linked ? { repositoryId } : null,
+                );
+                if (input === undefined || !CreateSkillInput.safeParse(input).success) {
+                    setFailure('invalid');
+                    return;
+                }
+                const saved = await create.mutateAsync(input);
+                taken.add(saved.folderName);
+                made.push(saved);
+            }
+            announce(t('repoImport.imported', { count: made.length }), { snackbar: 'ok' });
+            close();
+            const only = made.length === 1 ? made[0] : undefined;
+            if (only !== undefined) onCreated(only);
+        } catch {
+            setFailure(made.length > 0 ? 'partly' : 'failed');
+        } finally {
+            setImporting(false);
+        }
+    }
 
     async function submit(): Promise<void> {
         if (create.isPending || !ready) return;
         setFailure(null);
+        if (start === SkillStart.Repository) return importFromRepository();
         const input: CreateSkillInput =
             start === SkillStart.Import && imported
                 ? imported
@@ -104,6 +167,7 @@ function NewSkillForm({
                       invocation: SkillInvocation.enum.auto,
                       body: `# ${t('newSkill.blankName')}\n\n`,
                       files: [],
+                      source: null,
                   };
         if (!CreateSkillInput.safeParse(input).success) {
             setFailure('invalid');
@@ -165,9 +229,9 @@ function NewSkillForm({
                             checked={start === SkillStart.Repository}
                             onChoose={() => setStart(SkillStart.Repository)}
                             icon={FolderOpen}
+                            tone="bg-info-bg text-info-text"
                             title={t('newSkill.repository')}
                             text={t('newSkill.repositoryText')}
-                            soonLabel={t('soon')}
                         />
                         <ChoiceCard
                             name={startName}
@@ -191,6 +255,31 @@ function NewSkillForm({
                         }}
                     />
                 )}
+                {start === SkillStart.Repository && (
+                    <RepoSkillImport
+                        workspaceId={workspaceId}
+                        place={place}
+                        onPlace={(next) => {
+                            setPlace(next);
+                            setPicks({});
+                        }}
+                        scan={scan}
+                        state={repoScan.state}
+                        onScan={() => {
+                            if (place.repositoryId !== null && place.workerId !== null) {
+                                setPicks({});
+                                repoScan.start({
+                                    repositoryId: place.repositoryId,
+                                    workerId: place.workerId,
+                                });
+                            }
+                        }}
+                        picks={picks}
+                        onPicks={setPicks}
+                        takenFolders={takenFolders}
+                        linkedPaths={linkedPaths}
+                    />
+                )}
                 {failure && (
                     <Alert variant="err">
                         <AlertDescription>
@@ -198,7 +287,9 @@ function NewSkillForm({
                                 ? t('newSkill.folderTaken', { folder: imported?.folderName ?? '' })
                                 : failure === 'invalid'
                                   ? t('newSkill.invalid')
-                                  : t('failed')}
+                                  : failure === 'partly'
+                                    ? t('repoImport.partly')
+                                    : t('failed')}
                         </AlertDescription>
                     </Alert>
                 )}
@@ -207,10 +298,17 @@ function NewSkillForm({
                 <Button type="button" variant="secondary" onClick={close}>
                     {t('cancel')}
                 </Button>
-                <Button type="submit" disabled={!ready} loading={create.isPending} loadingLabel="">
+                <Button
+                    type="submit"
+                    disabled={!ready}
+                    loading={create.isPending || importing}
+                    loadingLabel=""
+                >
                     {start === SkillStart.Import
                         ? t('newSkill.importAndEdit')
-                        : t('newSkill.createBlank')}
+                        : start === SkillStart.Repository
+                          ? t('repoImport.import', { count: picked.length })
+                          : t('newSkill.createBlank')}
                 </Button>
             </DialogFooter>
         </form>

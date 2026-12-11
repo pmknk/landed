@@ -11,7 +11,9 @@ import { AgentRepositories } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 import { OutputData, RunEvent } from './ticket.schema';
+import { ExportSkillSpec } from './repo-skills.schema';
 import { WriteSpec } from './write-spec.schema';
+import { RepositoryId } from '../project/repository.schema';
 
 // Test runs: a job that is not part of a ticket, started from the library on a worker the
 // person picks, which must be online. It runs in a new temporary folder or in a throwaway
@@ -57,6 +59,8 @@ export const TestRunKind = z.enum([
     'listTools',
     'pickFolder',
     'write',
+    'scanRepo',
+    'exportSkill',
 ]);
 export type TestRunKind = z.infer<typeof TestRunKind>;
 
@@ -129,6 +133,20 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         kind: z.literal(TestRunKind.enum.write),
         ...where,
         write: WriteSpec,
+    }),
+    z.object({
+        kind: z.literal(TestRunKind.enum.scanRepo),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+        /** The workspace repository to read; the worker must have a folder of it. */
+        repositoryId: RepositoryId,
+    }),
+    z.object({
+        kind: z.literal(TestRunKind.enum.exportSkill),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+        repositoryId: RepositoryId,
+        export: ExportSkillSpec,
     }),
 ]);
 export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;
@@ -232,5 +250,7 @@ export const TestRunErrorCode = z.enum([
     'WorkerOffline',
     /** A repository the test needs has no folder on the worker picked (422). */
     'RepositoryNotOnWorker',
+    /** Reading or saving skills in a repository is for an Owner or an Admin (403). */
+    'NotAllowedToUseRepository',
 ]);
 export type TestRunErrorCode = z.infer<typeof TestRunErrorCode>;

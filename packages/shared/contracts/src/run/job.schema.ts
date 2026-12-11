@@ -21,6 +21,7 @@ import {
     TicketId,
     WaitTarget,
 } from './ticket.schema';
+import { ExportSkillSpec } from './repo-skills.schema';
 import { JobWrite } from './write-spec.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
@@ -80,7 +81,8 @@ export const MAX_JOB_ERROR_LENGTH = 20_000;
  * What a job runs: an agent with `claude -p`, an HTTP, script or MCP block, a Push & PR block
  * (`push`) or one look at the CI runs a Wait block waits on (`ciPoll`); for test runs also a
  * skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`), the worker's
- * folder dialog (`pickFolder`) or "Help me write" on a text field (`write`).
+ * folder dialog (`pickFolder`), "Help me write" on a text field (`write`), reading a
+ * repository's skills and agents (`scanRepo`) or saving a skill to it (`exportSkill`).
  */
 export const JobKind = z.enum([
     'agent',
@@ -93,6 +95,8 @@ export const JobKind = z.enum([
     'write',
     'push',
     'ciPoll',
+    'scanRepo',
+    'exportSkill',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -293,6 +297,8 @@ export const JobTestRun = z.object({
     server: McpServer.nullable(),
     /** `write`: what Claude is asked to write. */
     write: JobWrite.nullable().default(null),
+    /** `exportSkill`: the skill, where it goes and what happens after the commit. */
+    exportSkill: ExportSkillSpec.nullable().default(null),
 });
 export type JobTestRun = z.infer<typeof JobTestRun>;
 

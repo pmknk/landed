@@ -47,5 +47,6 @@ export function skillFromFolder(
         files: folder.files
             .filter(({ path }) => path !== SKILL_FILE_NAME)
             .map(({ path, content }) => ({ path, content })),
+        source: null,
     };
 }

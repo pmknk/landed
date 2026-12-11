@@ -36,6 +36,15 @@ export class RepositoryNotOnWorker extends DomainError {
     }
 }
 
+/** A Member asked to read or save skills in a repository: only an Owner or an Admin may. */
+export class NotAllowedToUseRepository extends DomainError {
+    override readonly name = 'NotAllowedToUseRepository';
+
+    constructor() {
+        super('Only an Owner or an Admin may read or save skills in a repository.');
+    }
+}
+
 /** Retry asked of a ticket that is not stuck. */
 export class TicketNotStuck extends DomainError {
     override readonly name = 'TicketNotStuck';

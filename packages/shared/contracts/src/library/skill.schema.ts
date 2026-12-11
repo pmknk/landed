@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RepositoryId } from '../project/repository.schema';
 
 // Skill contracts shared by the web app and the API. A skill is know-how an agent can pick up
 // when a task needs it, kept in Claude Code's format: a folder with SKILL.md and extra files.
@@ -74,8 +75,39 @@ export const SkillSettings = z.object({
 });
 export type SkillSettings = z.infer<typeof SkillSettings>;
 
+/** A Git commit's full or abbreviated id. */
+export const CommitSha = z.string().regex(/^[0-9a-f]{7,64}$/);
+
+/**
+ * A path inside a repository's folder, e.g. `.claude/skills/review`: relative, `/`-separated,
+ * no `.` or `..` segment, no leading or trailing `/`.
+ */
+export const RepositoryPath = z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .regex(/^(?!\/)(?!.*\/\/)(?!.*\/$)[A-Za-z0-9._ /-]+$/)
+    .refine((path) => path.split('/').every((part) => part !== '.' && part !== '..'))
+    .refine((path) => path.split('/')[0] !== '.git');
+
+/**
+ * Where a linked skill's source of truth is: a folder of a workspace repository (`path`, from
+ * the repository's folder) at the commit last read from its main branch. A linked skill is
+ * read-only in Landed; "Sync now" reads it again, "Unlink" makes it an ordinary copy.
+ */
+export const SkillSource = z.object({
+    kind: z.literal('repository'),
+    repositoryId: RepositoryId,
+    path: RepositoryPath,
+    commit: CommitSha,
+});
+export type SkillSource = z.infer<typeof SkillSource>;
+
 /** One skill of a workspace. */
 export const Skill = SkillSettings.extend({
+    /** Null for a workspace skill; set for one linked to a repository. */
+    source: SkillSource.nullable().default(null),
     id: SkillId,
     /** Starts at 1 and goes up by one on every save. */
     version: z.number().int().positive(),
@@ -88,13 +120,22 @@ export type Skill = z.infer<typeof Skill>;
 export const SkillList = z.object({ skills: z.array(Skill) });
 export type SkillList = z.infer<typeof SkillList>;
 
-/** `POST /api/workspaces/:workspaceId/skills`. */
-export const CreateSkillInput = SkillSettings;
+/** `POST /api/workspaces/:workspaceId/skills`; `source` links it to a repository. */
+export const CreateSkillInput = SkillSettings.extend({
+    source: SkillSource.nullable().default(null),
+});
 export type CreateSkillInput = z.infer<typeof CreateSkillInput>;
 
 /**
  * `PUT /api/workspaces/:workspaceId/skills/:skillId`: every setting, and the version the person
  * edited; a save on any other version is refused with `409`.
  */
-export const UpdateSkillInput = SkillSettings.extend({ version: z.number().int().positive() });
+export const UpdateSkillInput = SkillSettings.extend({
+    version: z.number().int().positive(),
+    /**
+     * Left out: the skill stays linked (or not) as it is. Null unlinks it; a source links it,
+     * e.g. after "Sync now" (the new commit) or "Save to repository".
+     */
+    source: SkillSource.nullable().optional(),
+});
 export type UpdateSkillInput = z.infer<typeof UpdateSkillInput>;

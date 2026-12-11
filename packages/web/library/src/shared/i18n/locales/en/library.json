@@ -167,7 +167,19 @@
         "empty": {
             "heading": "No skills yet",
             "text": "Write one, or import a folder with SKILL.md, the same format as Claude Code."
-        }
+        },
+        "sourceRepositories": "From repositories",
+        "noneHere": "No skills from here yet.",
+        "unknownRepository": "A repository",
+        "checkChanges": "Check for changes",
+        "checking": "Reading the repositories…",
+        "checkFailed": "Could not check the repositories. Try again.",
+        "changedCount_one": "{{count}} skill changed in its repository.",
+        "changedCount_other": "{{count}} skills changed in their repositories.",
+        "noChanges": "Linked skills match their repositories' main branch.",
+        "unread": "Could not read: {{repositories}} (no worker with a folder of it is online).",
+        "changedInRepo": "Changed in repo",
+        "goneFromRepo": "Gone from repo"
     },
     "newSkill": {
         "title": "New skill",
@@ -755,7 +767,8 @@
             "outputs": "Outputs",
             "request": "Request",
             "script": "Script",
-            "usableAsTool": "Agents may call it"
+            "usableAsTool": "Agents may call it",
+            "source": "Repository link"
         }
     },
     "mcp": {
@@ -879,5 +892,139 @@
             "offline": "That worker is offline now. Pick another one.",
             "failed": "Couldn't ask the worker. Try again."
         }
+    },
+    "opensInNewTab": "(opens in a new tab)",
+    "repoImport": {
+        "noRepositories": "This workspace has no repository yet. Add one under Projects.",
+        "repository": "Repository",
+        "pickRepository": "Choose a repository",
+        "worker": "Worker",
+        "pickWorker": "Choose a worker",
+        "noFolder": "No worker has a folder of this repository.",
+        "noWorkerOnline": "No worker with a folder of this repository is online.",
+        "scanning": "Reading the repository…",
+        "scan": "Find skills",
+        "scanAgain": "Read again",
+        "mainOnly": "Reads the main branch only, not changes in the worker's folder.",
+        "noSkills": "No skills in <code>.claude/skills</code> on {{branch}}.",
+        "found_one": "{{count}} skill on {{branch}} @ {{commit}}",
+        "found_other": "{{count}} skills on {{branch}} @ {{commit}}",
+        "alreadyLinked": "Already linked",
+        "alreadyInLanded": "Folder name in use",
+        "files_one": "{{count}} file · last changed in {{commit}}",
+        "files_other": "{{count}} files · last changed in {{commit}}",
+        "noSkillMd": "This folder has no readable SKILL.md.",
+        "skipped": "Left out: {{files}}.",
+        "skip": {
+            "tooLarge": "over 256 KB",
+            "binary": "not text",
+            "tooLong": "too long for a skill",
+            "totalCap": "the skill is over 2 MB",
+            "tooMany": "too many files",
+            "badPath": "path not allowed",
+            "notAFile": "not a file"
+        },
+        "mode": "How to bring in {{name}}",
+        "modes": {
+            "copy": "Copy",
+            "copyText": "Yours to change; the repository is not followed.",
+            "linked": "Linked",
+            "linkedText": "Read-only; Sync brings in changes from the main branch."
+        },
+        "imported_one": "Skill imported",
+        "imported_other": "{{count}} skills imported",
+        "partly": "Some skills were imported, then one failed. Check the list before trying again.",
+        "import_one": "Import skill",
+        "import_other": "Import {{count}} skills",
+        "failed": "Could not read the repository.",
+        "start": {
+            "offline": "The worker is offline.",
+            "notOnWorker": "The worker has no folder of this repository.",
+            "failed": "Could not start. Only Owners and Admins can use repositories here."
+        }
+    },
+    "repoLink": {
+        "from": "From <code>{{place}}</code> @ <code>{{commit}}</code>",
+        "readOnly": "Linked to a repository, so it is read-only here. Sync reads the main branch; Unlink to change it in Landed.",
+        "sync": "Sync now",
+        "unlink": "Unlink",
+        "unlinking": "Unlinking…",
+        "unlinked": "Skill unlinked. You can change it now."
+    },
+    "repoSync": {
+        "title": "Sync from the repository",
+        "description": "Reads {{place}} on the main branch.",
+        "gone": "{{path}} is not on {{branch}} (yet). Nothing to sync.",
+        "upToDate": "Up to date with {{commit}}.",
+        "changes": "Changes from {{from}} to {{to}}, saved as a new version:",
+        "skillMdSame": "No change.",
+        "otherFiles": "Other files",
+        "filesSame": "No change.",
+        "file": {
+            "added": "Added",
+            "changed": "Changed",
+            "removed": "Removed"
+        },
+        "skipped": "Left out (too large or not text): {{files}}.",
+        "apply": "Apply as new version",
+        "applying": "Applying…",
+        "synced": "Skill synced",
+        "failed": "Could not save the synced skill. Reload and try again."
+    },
+    "repoExport": {
+        "open": "Save to repository",
+        "title": "Save to repository",
+        "description": "Writes {{name}} as a Claude Code skill folder on its own branch.",
+        "unsaved": "You have changes that are not saved. The last saved version is written.",
+        "path": "Folder in the repository",
+        "pathHint": "Replaced as a whole on the branch.",
+        "badPath": "Use a relative folder path, like .claude/skills/review.",
+        "after": "Then",
+        "afters": {
+            "commit": "Commit on a branch",
+            "commitText": "Commits on <code>{{branch}}</code> in the worker's folder; nothing is pushed.",
+            "push": "Push the branch",
+            "pushText": "Pushes only <code>{{branch}}</code>; never force-pushed.",
+            "pr": "Push and open a pull request",
+            "prText": "Pushes <code>{{branch}}</code> and opens a pull request into the main branch."
+        },
+        "draft": "Open it as a draft",
+        "link": "Link after saving",
+        "linkText": "The skill becomes read-only here and follows the folder on the main branch.",
+        "save": "Save to repository",
+        "checking": "Checking the folder on the main branch…",
+        "saving": "Saving…",
+        "exists": "<code>{{path}}</code> already has files on the main branch. Saving replaces them on the branch:",
+        "existingSkipped": "Not shown (too large or not text): {{files}}.",
+        "replace": "Replace",
+        "saved": "Skill saved to the repository",
+        "done": "Saved to {{repository}}.",
+        "nothingToCommit": "The branch already has these files; nothing new to commit.",
+        "branch": "Branch",
+        "pushedTo": "pushed to {{remote}}",
+        "commit": "Commit",
+        "pr": "Pull request",
+        "prNumber": "#{{number}}",
+        "linking": "Linking the skill…",
+        "linkedNote": "Linked. Sync reads the main branch, so it shows these files once the branch is merged.",
+        "linkFailed": "Saved, but the skill could not be linked."
+    },
+    "agentImport": {
+        "scan": "Find agents",
+        "none": "No agent files in <code>.claude/agents</code> on {{branch}}.",
+        "found_one": "{{count}} agent on {{branch}} @ {{commit}}",
+        "found_other": "{{count}} agents on {{branch}} @ {{commit}}",
+        "commands_one": "{{count}} command",
+        "commands_other": "{{count}} commands",
+        "internet": "internet",
+        "subAgents": "helper agents",
+        "noTools": "Lists no tools: Claude Code gives it every tool. It is imported with read-only access; set it after.",
+        "unknownTools": "No Landed setting for: {{tools}}. Add them as tools or commands after importing.",
+        "copied": "Copied; later changes in the repo are not synced.",
+        "import_one": "Import agent",
+        "import_other": "Import {{count}} agents",
+        "imported_one": "Agent imported",
+        "imported_other": "{{count}} agents imported",
+        "partly": "Some agents were imported, then one failed. Check the list before trying again."
     }
 }

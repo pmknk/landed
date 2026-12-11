@@ -339,7 +339,7 @@ async function repoWorktree(
 }
 
 /** The worktree that has `branch` checked out, if any. */
-async function worktreeOfBranch(folder: string, branch: string): Promise<string | null> {
+export async function worktreeOfBranch(folder: string, branch: string): Promise<string | null> {
     const listed = await git(folder, ['worktree', 'list', '--porcelain']);
     let path: string | null = null;
     for (const line of listed.split('\n')) {

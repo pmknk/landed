@@ -23,6 +23,7 @@ function toDomain(row: SkillRow): Skill {
             body: row.body,
             files: row.files,
         },
+        source: row.source ?? null,
         version: row.version,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
@@ -39,6 +40,7 @@ function settingsRow(skill: Skill) {
         invocation: settings.invocation,
         body: settings.body,
         files: settings.files,
+        source: skill.source,
         version: skill.version,
         updatedAt: skill.updatedAt,
     };

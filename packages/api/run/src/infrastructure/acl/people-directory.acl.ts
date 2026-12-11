@@ -14,4 +14,12 @@ export class PeopleDirectoryAcl implements People {
         if (!member) return null;
         return session.user.name.trim() || session.user.email;
     }
+
+    async isOwnerOrAdmin(userId: string, workspaceId: string): Promise<boolean> {
+        const session = await this.getCurrentSession.execute({ userId });
+        const membership = session.memberships.find(
+            ({ workspace }) => workspace.id === workspaceId,
+        );
+        return membership?.role === 'Owner' || membership?.role === 'Admin';
+    }
 }

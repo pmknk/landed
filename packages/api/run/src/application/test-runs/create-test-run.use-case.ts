@@ -20,7 +20,12 @@ import type { Projects, RunProject } from '../../domain/ports/projects';
 import type { Repositories } from '../../domain/ports/repositories';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import type { Workers } from '../../domain/ports/workers';
-import { RepositoryNotOnWorker, TestRunNotFound, WorkerOffline } from '../../domain/run.errors';
+import {
+    NotAllowedToUseRepository,
+    RepositoryNotOnWorker,
+    TestRunNotFound,
+    WorkerOffline,
+} from '../../domain/run.errors';
 import { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { memberOf } from '../access/run-access';
 import { testRunViewOf } from './test-run-view';
@@ -76,6 +81,12 @@ export class CreateTestRun {
     }): Promise<TestRunView> {
         const member = await memberOf(this.deps.people, input, () => new TestRunNotFound());
         const request = input.request;
+        const repoJob =
+            request.kind === TestRunKind.enum.scanRepo ||
+            request.kind === TestRunKind.enum.exportSkill;
+        if (repoJob && !(await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId))) {
+            throw new NotAllowedToUseRepository();
+        }
         const online = await this.deps.workers.isOnline(
             input.userId,
             input.workspaceId,
@@ -97,14 +108,19 @@ export class CreateTestRun {
                       request.workerId,
                       testRepoKeysOf(request, project),
                   );
+        const repoOfJob = repoJob
+            ? await this.repoById(input.workspaceId, request.workerId, request.repositoryId)
+            : null;
         const payload = await this.payloadOf(input, request, {
             testRunId,
             jobId,
             now,
             project:
-                project === null || repositories.length === 0
-                    ? null
-                    : { id: project.id, repositories },
+                repoOfJob !== null
+                    ? { id: null, repositories: [repoOfJob] }
+                    : project === null || repositories.length === 0
+                      ? null
+                      : { id: project.id, repositories },
         });
         const testRun = TestRun.queue({
             id: testRunId,
@@ -131,6 +147,26 @@ export class CreateTestRun {
             await scope.jobs.add(job);
         });
         return testRunViewOf(testRun, job);
+    }
+
+    /** One repository by id with its folder on the worker, for a scan or an export. */
+    private async repoById(
+        workspaceId: string,
+        workerId: string,
+        repositoryId: string,
+    ): Promise<JobRepository> {
+        const all = await this.deps.repositories.list(workspaceId);
+        const repository = all.find((one) => one.id === repositoryId);
+        const folder = repository?.locations.find((one) => one.workerId === workerId)?.folder;
+        if (repository === undefined || folder === undefined) throw new RepositoryNotOnWorker();
+        return {
+            key: repository.key,
+            name: repository.name,
+            folder,
+            mainBranch: repository.mainBranch,
+            primary: true,
+            remoteUrl: repository.remoteUrl,
+        };
     }
 
     /** The repositories by key with their folders on the worker, the first one primary. */
@@ -188,7 +224,9 @@ export class CreateTestRun {
         const testRun = {
             id: at.testRunId,
             folder:
-                request.kind === TestRunKind.enum.pickFolder
+                request.kind === TestRunKind.enum.pickFolder ||
+                request.kind === TestRunKind.enum.scanRepo ||
+                request.kind === TestRunKind.enum.exportSkill
                     ? ('none' as const)
                     : at.project === null
                       ? ('temp' as const)
@@ -199,6 +237,7 @@ export class CreateTestRun {
             tasks: [],
             server: null,
             write: null,
+            exportSkill: null,
         };
         switch (request.kind) {
             case TestRunKind.enum.block: {
@@ -300,6 +339,23 @@ export class CreateTestRun {
                         ...testRun,
                         write: { ...request.write, model: writeModelOf(request.write.field) },
                     },
+                };
+            case TestRunKind.enum.scanRepo:
+                return {
+                    ...common,
+                    kind: JobKind.enum.scanRepo,
+                    node: { id: 'test', title: 'Read skills from the repository' },
+                    inputs: {},
+                    testRun,
+                };
+            case TestRunKind.enum.exportSkill:
+                return {
+                    ...common,
+                    kind: JobKind.enum.exportSkill,
+                    node: { id: 'test', title: 'Save a skill to the repository' },
+                    inputs: {},
+                    // The export's folder and branch: `landed/skill-<folder>`, not a test branch.
+                    testRun: { ...testRun, exportSkill: request.export },
                 };
             case TestRunKind.enum.pickFolder:
                 return {

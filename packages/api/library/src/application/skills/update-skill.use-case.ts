@@ -33,9 +33,9 @@ export class UpdateSkill {
     }): Promise<SkillView> {
         await assertEditor(this.deps.workspaces, input, () => new SkillNotFound());
         const skill = await skillOf(this.deps.skills, input);
-        const { version, ...settings } = input.skill;
+        const { version, source, ...settings } = input.skill;
         if (skill.version !== version) throw new ConcurrencyError();
-        skill.update(settings, this.deps.clock);
+        skill.update(settings, this.deps.clock, source);
         await this.deps.skills.save(skill, version);
         const view = viewOf(skill);
         await recordVersion(this.deps, 'skill', input, view);

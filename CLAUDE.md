@@ -41,7 +41,28 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   runs `git push <remote> landed/<KEY>-<n>:landed/<KEY>-<n>` (never forced, never another
   branch, no tags; a remote branch that diverged fails) and opens or updates the pull request
   into the main branch with `gh` when it is signed in, else GitHub's REST API with the worker
-  secret the block names (`GITHUB_TOKEN` by default). No other job pushes.
+  secret the block names (`GITHUB_TOKEN` by default). The only other job that pushes is
+  `exportSkill` (below), and only its own `landed/skill-<folder>` branch.
+- Skills (`packages/api/library`, `/skills`): a skill is a Claude Code skill folder (SKILL.md
+  frontmatter + body, other files), written to runs by `skillFolderFiles` in contracts. A
+  skill is a workspace skill (`source` null) or linked to a repository's folder
+  (`source {kind:'repository', repositoryId, path, commit}`): linked skills are read-only;
+  **Sync now** reads the main branch and saves a new version; **Unlink** sets `source` null.
+  Repository jobs are test runs for an Owner or Admin only (`NotAllowedToUseRepository`, 403):
+  `scanRepo` (`apps/cli/src/jobs/repo-skills.ts`) reads `.claude/skills/*/` and
+  `.claude/agents/*.md` from the main branch only (`git ls-tree` / `git show <main>:<path>`;
+  files over 256 KB, binary files and over 2 MB per skill are skipped and reported);
+  `exportSkill` writes a skill in a throwaway worktree `<landed home>/exports/<id>/` on
+  `landed/skill-<folder>` (fails if that branch diverged from main), `git add` of that folder
+  only, commits "Add/Update skill <name> from Landed", optionally pushes only that branch
+  (never forced) and opens a PR the way Push & PR does, then removes the worktree and keeps
+  the branch. A dry run first reads what the path has on main. Agent files import as copies
+  (`shared/lib/scanned-agent.ts` maps `tools` onto access settings).
+- Markdown: `Markdown` / `MarkdownEditor` in the design system (react-markdown + GFM, raw HTML
+  skipped, only http(s)/mailto links, images shown as links, lowlight highlighting loaded
+  lazily); `TranslatedMarkdownEditor` / `TranslatedMarkdown` in the shell. Dialogs size to
+  their content (max 85dvh): header and footer stay, one `DialogBody` scrolls; nothing inside
+  a dialog sets its own max-height.
 - The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
   `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
   sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer

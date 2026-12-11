@@ -5,6 +5,7 @@ import type { Skill } from '../../domain/skill/skill.aggregate';
 export function viewOf(skill: Skill): SkillView {
     return {
         ...skill.settings,
+        source: skill.source,
         id: skill.id,
         version: skill.version,
         createdAt: skill.createdAt.toISOString(),

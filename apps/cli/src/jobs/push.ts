@@ -27,7 +27,7 @@ import { git, succeeds, type RepoWorktree } from './workspace';
 // signed in, else GitHub's REST API with the block's token secret.
 
 /** A failure of one repository, reported on the Failed output with its key. */
-class PushFailure extends Error {
+export class PushFailure extends Error {
     override readonly name = 'PushFailure';
 
     constructor(
@@ -39,7 +39,7 @@ class PushFailure extends Error {
 }
 
 /** How the pull requests are made: `gh`, the REST API, or not at all. */
-type PrWay =
+export type PrWay =
     | { readonly kind: 'gh' }
     | { readonly kind: 'api'; readonly api: GitHubApi }
     | { readonly kind: 'none' };
@@ -99,7 +99,7 @@ async function commitChanges(context: JobContext, repo: RepoWorktree, message: s
  * Pushes the ticket's branch to the remote. A remote branch with commits the worktree does not
  * have fails, as never forced: someone pushed there, and their work would be lost.
  */
-async function pushBranch(
+export async function pushBranch(
     context: JobContext,
     repo: RepoWorktree,
     remote: string,
@@ -155,7 +155,7 @@ function numberOfUrl(url: string): number | null {
 }
 
 /** Opens the branch's pull request, or updates its title and body, with `gh`. */
-async function prWithGh(
+export async function prWithGh(
     context: JobContext,
     repo: RepoWorktree,
     github: GitHubRepo | null,
@@ -208,7 +208,7 @@ async function prWithGh(
 }
 
 /** Opens the branch's pull request, or updates it, with GitHub's REST API. */
-async function prWithApi(
+export async function prWithApi(
     context: JobContext,
     repo: RepoWorktree,
     github: GitHubRepo | null,
@@ -246,7 +246,7 @@ async function prWithApi(
 }
 
 /** How pull requests are made on this worker; a `PushFailure` when there is no way. */
-async function prWayOf(context: JobContext, spec: PushJobSpec, cwd: string): Promise<PrWay> {
+export async function prWayOf(context: JobContext, spec: PushJobSpec, cwd: string): Promise<PrWay> {
     if (!spec.openPr) return { kind: 'none' };
     if (await ghReady(cwd, context.signal)) {
         context.reporter.log('Using gh, which is signed in to GitHub');

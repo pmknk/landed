@@ -7,6 +7,7 @@ import type {
     McpOutput,
     ScriptOutput,
     SkillFile,
+    SkillSource,
 } from '@landed/contracts';
 import {
     boolean,
@@ -78,6 +79,8 @@ export const skills = pgTable(
         /** SKILL.md's body, without its frontmatter. */
         body: text('body').notNull(),
         files: jsonb('files').$type<SkillFile[]>().notNull(),
+        /** The repository folder a linked skill is read from; null for a workspace skill. */
+        source: jsonb('source').$type<SkillSource>(),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),

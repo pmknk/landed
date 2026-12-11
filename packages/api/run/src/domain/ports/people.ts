@@ -5,4 +5,6 @@ export interface People {
      * of the workspace; null when they are not.
      */
     memberName(userId: string, workspaceId: string): Promise<string | null>;
+    /** Whether the user is the workspace's Owner or an Admin. */
+    isOwnerOrAdmin(userId: string, workspaceId: string): Promise<boolean>;
 }

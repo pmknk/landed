@@ -10,7 +10,7 @@ import {
 } from '@landed/contracts';
 import { Alert, AlertDescription, Badge, Button, Field, Input } from '@landed/design-system';
 import { ApiError, TranslatedMarkdownEditor, useAnnounce } from '@landed/web-shell';
-import { Bot } from 'lucide-react';
+import { Bot, GitBranch, RefreshCw, Unlink, Upload } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { SkillIcon } from '../../../entities/skill';
@@ -25,6 +25,9 @@ import { SkillPickPanel } from '../../../entities/test-run';
 import { useUpdateSkill } from '../api/update-skill.mutation';
 import { SkillFilesField } from './SkillFilesField';
 import { HelpMeWrite } from '../../../entities/write-help';
+import { useRepositoryName } from '../../../entities/test-run';
+import { SaveToRepoDialog } from './SaveToRepoDialog';
+import { SyncSkillDialog } from './SyncSkillDialog';
 
 const FORBIDDEN = 403;
 const CONFLICT = 409;
@@ -97,7 +100,13 @@ export function SkillEditor({
     const titleId = useId();
     const invocationId = useId();
     const explicitHintId = useId();
-    const readOnly = !canEdit;
+    const source = saved.source;
+    // A linked skill follows its repository's folder: it changes only through "Sync now".
+    const readOnly = !canEdit || source !== null;
+    const repository = useRepositoryName(workspaceId, source?.repositoryId ?? null);
+    const [syncing, setSyncing] = useState(false);
+    const [exporting, setExporting] = useState(false);
+    const [unlinkFailed, setUnlinkFailed] = useState(false);
     const usedBy = agents.filter((agent) => agent.skillIds.includes(skill.id));
 
     function change<K extends keyof SkillSettings>(key: K, value: SkillSettings[K]): void {
@@ -108,6 +117,31 @@ export function SkillEditor({
     function fail(reason: Failure): void {
         setFailure(reason);
         requestAnimationFrame(() => failureRef.current?.focus());
+    }
+
+    /** The skill as saved elsewhere (a sync, a link): the editor starts again from it. */
+    function took(next: Skill): void {
+        setSaved(next);
+        setDraft(draftOf(next));
+        setErrors({});
+        setFailure(null);
+    }
+
+    async function unlink(): Promise<void> {
+        if (update.isPending) return;
+        setUnlinkFailed(false);
+        try {
+            took(
+                await update.mutateAsync({
+                    ...draftOf(saved),
+                    version: saved.version,
+                    source: null,
+                }),
+            );
+            announce(t('repoLink.unlinked'), { snackbar: 'ok' });
+        } catch {
+            setUnlinkFailed(true);
+        }
     }
 
     async function save(): Promise<void> {
@@ -179,7 +213,7 @@ export function SkillEditor({
                     <Button type="button" variant="secondary" onClick={onCancel}>
                         {t('skill.cancel')}
                     </Button>
-                    {canEdit && (
+                    {canEdit && source === null && (
                         <Button
                             type="submit"
                             loading={update.isPending}
@@ -192,7 +226,50 @@ export function SkillEditor({
             </header>
 
             <div className="flex min-w-0 flex-col">
-                {readOnly && (
+                {source !== null && (
+                    <div className="mb-4 flex flex-col gap-3 rounded-panel border border-line bg-muted-bg px-4 py-3">
+                        <p className="flex flex-wrap items-center gap-2 text-text">
+                            <GitBranch aria-hidden="true" className="size-4 text-muted" />
+                            <span className="[overflow-wrap:anywhere]">
+                                <Trans
+                                    t={t}
+                                    i18nKey="repoLink.from"
+                                    values={{
+                                        place: `${repository ?? t('skills.unknownRepository')}/${source.path}`,
+                                        commit: source.commit.slice(0, 7),
+                                    }}
+                                    components={{ code: <Code /> }}
+                                />
+                            </span>
+                        </p>
+                        <p className="text-small text-muted-foreground">{t('repoLink.readOnly')}</p>
+                        {canEdit && (
+                            <div className="flex flex-wrap gap-2">
+                                <Button type="button" size="sm" onClick={() => setSyncing(true)}>
+                                    <RefreshCw aria-hidden="true" className="size-3.5!" />
+                                    {t('repoLink.sync')}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    loading={update.isPending}
+                                    loadingLabel={t('repoLink.unlinking')}
+                                    onClick={() => void unlink()}
+                                >
+                                    <Unlink aria-hidden="true" className="size-3.5!" />
+                                    {t('repoLink.unlink')}
+                                </Button>
+                            </div>
+                        )}
+                        {unlinkFailed && (
+                            <Alert variant="err" role="alert">
+                                <AlertDescription>{t('failed')}</AlertDescription>
+                            </Alert>
+                        )}
+                    </div>
+                )}
+                {!canEdit && (
                     <Alert className="mb-4">
                         <AlertDescription>{t('readOnly')}</AlertDescription>
                     </Alert>
@@ -380,7 +457,7 @@ export function SkillEditor({
                     itemId={saved.id}
                     current={saved}
                     schema={Skill}
-                    canRestore={canEdit}
+                    canRestore={canEdit && source === null}
                     dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(saved))}
                     onRestored={(next) => {
                         setSaved(next);
@@ -395,8 +472,40 @@ export function SkillEditor({
                             components={{ code: <Code /> }}
                         />
                     </p>
+                    {canEdit && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="self-start"
+                            onClick={() => setExporting(true)}
+                        >
+                            <Upload aria-hidden="true" className="size-3.5!" />
+                            {t('repoExport.open')}
+                        </Button>
+                    )}
                 </RailCard>
             </aside>
+            {canEdit && source !== null && (
+                <SyncSkillDialog
+                    workspaceId={workspaceId}
+                    skill={saved}
+                    source={source}
+                    open={syncing}
+                    onOpenChange={setSyncing}
+                    onSynced={took}
+                />
+            )}
+            {canEdit && (
+                <SaveToRepoDialog
+                    workspaceId={workspaceId}
+                    skill={saved}
+                    dirty={JSON.stringify(draft) !== JSON.stringify(draftOf(saved))}
+                    open={exporting}
+                    onOpenChange={setExporting}
+                    onLinked={took}
+                />
+            )}
         </form>
     );
 }

@@ -49,6 +49,7 @@ export {
     JobNotFound,
     JobOver,
     PipelineNotReady,
+    NotAllowedToUseRepository,
     RepositoryNotOnWorker,
     UnknownTicketRepository,
     TicketFinished,

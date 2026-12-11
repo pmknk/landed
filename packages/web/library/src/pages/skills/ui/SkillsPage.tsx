@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { Agent, Skill } from '@landed/contracts';
 import {
+    Badge,
     Button,
     SegmentedControl,
     Table,
@@ -15,18 +16,20 @@ import {
 } from '@landed/design-system';
 import { useShownWorkspace } from '@landed/web-onboarding';
 import { COMMON_NAMESPACE, LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
-import { Info, Plus, Upload } from 'lucide-react';
+import { GitBranch, Info, Plus, RefreshCw, Upload } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import { isScript, SkillIcon, skillQueries } from '../../../entities/skill';
+import { useRepositoryName } from '../../../entities/test-run';
+import { useCheckForChanges, type RepoChange } from '../../../features/check-skill-changes';
 import { NewSkillDialog, SkillStart } from '../../../features/create-skill';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { Code } from '../../../shared/ui/Code';
 
-/** Where the listed skills come from; only the workspace's own exist yet. */
-const Source = { All: 'all', Workspace: 'workspace' } as const;
+/** Where the listed skills come from: written in Landed, or linked to a repository's folder. */
+const Source = { All: 'all', Workspace: 'workspace', Repository: 'repository' } as const;
 type Source = (typeof Source)[keyof typeof Source];
 
 export interface SkillsPageProps {
@@ -53,11 +56,25 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
     const [creating, setCreating] = useState<SkillStart | null>(null);
     const skills = useQuery(skillQueries.list(api, workspaceId));
     const agents = useQuery(agentQueries.list(api, workspaceId));
-    const list = skills.data?.skills;
-    const takenFolders = new Set((list ?? []).map(({ folderName }) => folderName));
+    const all = skills.data?.skills;
+    const linked = (all ?? []).filter((skill) => skill.source !== null);
+    const list = all?.filter((skill) =>
+        source === Source.All ? true : (skill.source !== null) === (source === Source.Repository),
+    );
+    const takenFolders = new Set((all ?? []).map(({ folderName }) => folderName));
+    const changes = useCheckForChanges(workspaceId);
+    const changedCount = Object.values(changes.result?.bySkill ?? {}).filter(
+        (change) => change === 'changed',
+    ).length;
 
     let content;
-    if (list && list.length === 0) {
+    if (list && list.length === 0 && all && all.length > 0) {
+        content = (
+            <p className="rounded-panel border border-dashed border-line-3 px-6 py-10 text-center text-muted-foreground">
+                {t('skills.noneHere')}
+            </p>
+        );
+    } else if (list && list.length === 0) {
         content = (
             <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-3 px-6 py-14 text-center">
                 <SkillIcon size="lg" />
@@ -81,7 +98,13 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                 </TableHeader>
                 <TableBody>
                     {list.map((skill) => (
-                        <SkillRow key={skill.id} skill={skill} agents={agents.data?.agents ?? []} />
+                        <SkillRow
+                            key={skill.id}
+                            workspaceId={workspaceId}
+                            skill={skill}
+                            agents={agents.data?.agents ?? []}
+                            change={changes.result?.bySkill[skill.id] ?? null}
+                        />
                     ))}
                 </TableBody>
             </Table>
@@ -98,7 +121,7 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
         );
     }
 
-    const count = list?.length;
+    const count = all?.length;
 
     return (
         <div className="flex flex-col gap-6">
@@ -134,19 +157,62 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                     </Button>
                 </div>
             </div>
-            <SegmentedControl
-                legend={t('skills.source')}
-                legendHidden
-                className="self-start"
-                value={source}
-                onValueChange={(value) =>
-                    setSource(value === Source.Workspace ? Source.Workspace : Source.All)
-                }
-                options={[
-                    { value: Source.All, label: t('skills.sourceAll'), count },
-                    { value: Source.Workspace, label: t('skills.sourceWorkspace'), count },
-                ]}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <SegmentedControl
+                    legend={t('skills.source')}
+                    legendHidden
+                    value={source}
+                    onValueChange={(value) =>
+                        setSource(
+                            value === Source.Workspace || value === Source.Repository
+                                ? value
+                                : Source.All,
+                        )
+                    }
+                    options={[
+                        { value: Source.All, label: t('skills.sourceAll'), count },
+                        {
+                            value: Source.Workspace,
+                            label: t('skills.sourceWorkspace'),
+                            count: count === undefined ? undefined : count - linked.length,
+                        },
+                        {
+                            value: Source.Repository,
+                            label: t('skills.sourceRepositories'),
+                            count: all === undefined ? undefined : linked.length,
+                        },
+                    ]}
+                />
+                {linked.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-3">
+                        <p role="status" className="text-small text-muted-foreground">
+                            {changes.check.isPending
+                                ? t('skills.checking')
+                                : changes.check.isError
+                                  ? t('skills.checkFailed')
+                                  : changes.result === null
+                                    ? null
+                                    : changedCount > 0
+                                      ? t('skills.changedCount', { count: changedCount })
+                                      : t('skills.noChanges')}
+                            {changes.result !== null &&
+                                !changes.check.isPending &&
+                                changes.result.unread.length > 0 &&
+                                ` ${t('skills.unread', { repositories: changes.result.unread.join(', ') })}`}
+                        </p>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={changes.check.isPending}
+                            onClick={() => changes.check.mutate(linked)}
+                        >
+                            <RefreshCw aria-hidden="true" className="size-3.5!" />
+                            {t('skills.checkChanges')}
+                        </Button>
+                    </div>
+                )}
+            </div>
             {content}
             <p className="flex gap-2 text-small text-muted-foreground">
                 <Info aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
@@ -163,6 +229,7 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                     }}
                     initialStart={creating ?? SkillStart.Import}
                     takenFolders={takenFolders}
+                    linkedSources={linked.flatMap(({ source: from }) => (from ? [from] : []))}
                     onCreated={(skill) =>
                         void navigate({ to: '/skills/$skillId', params: { skillId: skill.id } })
                     }
@@ -172,9 +239,18 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
     );
 }
 
+interface SkillRowProps {
+    readonly workspaceId: string;
+    readonly skill: Skill;
+    readonly agents: readonly Agent[];
+    /** What the last "Check for changes" said of a linked skill. */
+    readonly change: RepoChange | null;
+}
+
 /** One skill: its book, its name (the row's link) and "when to use it", source, files, agents. */
-function SkillRow({ skill, agents }: { readonly skill: Skill; readonly agents: readonly Agent[] }) {
+function SkillRow({ workspaceId, skill, agents, change }: SkillRowProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
+    const repository = useRepositoryName(workspaceId, skill.source?.repositoryId ?? null);
     const files = skill.files.length + 1;
     const scripts = skill.files.filter(({ path }) => isScript(path)).length;
     const usedBy = agents.filter((agent) => agent.skillIds.includes(skill.id));
@@ -197,7 +273,24 @@ function SkillRow({ skill, agents }: { readonly skill: Skill; readonly agents: r
                     </span>
                 </span>
             </TableCell>
-            <TableCell label={t('skills.source')}>{t('skills.sourceWorkspace')}</TableCell>
+            <TableCell label={t('skills.source')}>
+                {skill.source === null ? (
+                    t('skills.sourceWorkspace')
+                ) : (
+                    <span className="flex flex-wrap items-center gap-1.5">
+                        <GitBranch aria-hidden="true" className="size-3.5 flex-none text-muted" />
+                        <span className="break-all">
+                            {repository ?? t('skills.unknownRepository')}
+                        </span>
+                        {change === 'changed' && (
+                            <Badge variant="warn">{t('skills.changedInRepo')}</Badge>
+                        )}
+                        {change === 'missing' && (
+                            <Badge variant="err">{t('skills.goneFromRepo')}</Badge>
+                        )}
+                    </span>
+                )}
+            </TableCell>
             <TableCell label={t('skills.files')}>
                 {scripts > 0
                     ? t('skills.filesWithScripts', { count: scripts, files })

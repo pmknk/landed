@@ -11,6 +11,7 @@ export class RepositoryDirectoryAcl implements Repositories {
     async list(workspaceId: string): Promise<readonly RunRepository[]> {
         const repositories = await this.listRepositories.execute({ workspaceId });
         return repositories.map((repository) => ({
+            id: repository.id,
             key: repository.key,
             name: repository.name,
             mainBranch: repository.mainBranch,

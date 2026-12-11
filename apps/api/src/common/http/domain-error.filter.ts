@@ -209,6 +209,11 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: TestRunErrorCode.enum.RepositoryNotOnWorker,
     },
+    // A Member asked to read or save skills in a repository.
+    NotAllowedToUseRepository: {
+        status: HttpStatus.FORBIDDEN,
+        code: TestRunErrorCode.enum.NotAllowedToUseRepository,
+    },
     // A retry of a ticket that is not stuck.
     TicketNotStuck: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketNotStuck },
     // An action on a ticket that is done or stopped.
