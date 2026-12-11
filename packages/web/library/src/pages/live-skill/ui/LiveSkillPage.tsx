@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import {
     SKILL_FILE_NAME,
     type LiveSkill,
@@ -17,7 +17,7 @@ import {
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { isOnline, workerQueries } from '@landed/web-workers';
-import { Bot, Copy, Pencil, RefreshCw, WifiOff } from 'lucide-react';
+import { Bot, Pencil, RefreshCw, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
@@ -34,9 +34,9 @@ import {
     type RepoCatalogSkill,
 } from '../../../entities/skill';
 import { RepoJobStatus, useLiveSkill, useRepoWorkerPicker } from '../../../entities/test-run';
-import { CopyFailed, useCopyToLanded } from '../../../features/copy-to-landed';
 import { RepoSkillEditor } from '../../../features/edit-skill';
 import { RemoveFromRepoButton } from '../../../features/remove-from-repo';
+import { TransferButtons } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { rawFolderOfLive } from '../../../shared/lib/item-files';
 import { bytesOf } from '../../../shared/lib/skill-files';
@@ -60,8 +60,8 @@ export interface LiveSkillPageProps {
  * from its repository's main branch, a Global skill from its machine — with a loading state;
  * with no such worker online it says "Worker offline — can't open" and lists the files Landed
  * indexed. A file tree beside the selected file: Markdown rendered, code highlighted, binary
- * files downloadable and images previewed. "Copy to Landed" (Owner or Admin) makes a Landed
- * skill of it. An Owner or an Admin edits a Repo skill in the file tree editor and saves it as
+ * files downloadable and images previewed. "Copy to…" and "Move to…" (Owner or Admin) put the
+ * whole folder in Landed, another repository or a machine's `~/.claude`. An Owner or an Admin edits a Repo skill in the file tree editor and saves it as
  * a pull request from `landed/skill-<folder>`, or deletes it through one; while that pull
  * request is open the page shows the branch's version, "Pending in PR #N", and further edits
  * go to the same branch. Opening a skill with a waiting change reads its pull request's state
@@ -72,7 +72,6 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
     const announce = useAnnounce();
-    const navigate = useNavigate();
     const canEdit = useCanEditLibrary();
     const queryClient = useQueryClient();
     const catalog = useSkillCatalog(workspaceId);
@@ -126,7 +125,6 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
             },
         );
     }, [pending, target, refresh, queryClient]);
-    const copy = useCopyToLanded(workspaceId);
     const [selected, setSelected] = useState<TreeSelection | null>({
         kind: 'file',
         path: SKILL_FILE_NAME,
@@ -232,26 +230,6 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
         );
     }
 
-    async function copyToLanded(): Promise<void> {
-        if (skill === null) return;
-        try {
-            const [made] = await copy.mutateAsync({
-                sources: [{ live: skill }],
-                takenFolders: new Set(catalog.landed.map(({ folder }) => folder)),
-            });
-            if (made === undefined) return;
-            announce(t('copyToLanded.copied', { count: 1 }), { snackbar: 'ok' });
-            void navigate({ to: '/skills/$skillId', params: { skillId: made.id } });
-        } catch (error) {
-            announce(
-                error instanceof CopyFailed && error.reason === 'invalid'
-                    ? t('copyToLanded.invalid')
-                    : t('copyToLanded.failed'),
-                { snackbar: 'err' },
-            );
-        }
-    }
-
     return (
         <div className="grid gap-x-8 gap-y-6 min-[75rem]:grid-cols-[minmax(0,1fr)_19rem]">
             <header className="flex flex-wrap items-center gap-4 border-b border-line pb-5 min-[75rem]:col-span-2">
@@ -323,16 +301,11 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
                         </>
                     )}
                     {canEdit && (
-                        <Button
-                            type="button"
-                            disabled={skill === null}
-                            loading={copy.isPending}
-                            loadingLabel={t('copyToLanded.copying', { done: 0, count: 1 })}
-                            onClick={() => void copyToLanded()}
-                        >
-                            <Copy aria-hidden="true" className="size-3.5!" />
-                            {t('copyToLanded.one')}
-                        </Button>
+                        <TransferButtons
+                            workspaceId={workspaceId}
+                            skill={entry}
+                            canMove={pending?.op !== 'remove'}
+                        />
                     )}
                 </div>
             </header>

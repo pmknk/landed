@@ -15,7 +15,7 @@ import { ExportSkillSpec } from './repo-skills.schema';
 import { WriteSpec } from './write-spec.schema';
 import { RepositoryId } from '../project/repository.schema';
 import { ReadSkillTarget } from '../library/skill-location.schema';
-import { PrStatusSpec, WriteRepoSpec } from '../library/item-location.schema';
+import { PrStatusSpec, WriteItemSpec, WriteRepoSpec } from '../library/item-location.schema';
 
 // Test runs: a job that is not part of a ticket, started from the library on a worker the
 // person picks, which must be online. It runs in a new temporary folder or in a throwaway
@@ -67,6 +67,7 @@ export const TestRunKind = z.enum([
     'readSkill',
     'writeRepo',
     'prStatus',
+    'writeGlobal',
 ]);
 export type TestRunKind = z.infer<typeof TestRunKind>;
 
@@ -189,6 +190,18 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         projectId: z.null().default(null),
         repositoryId: RepositoryId,
         prStatus: PrStatusSpec,
+    }),
+    z.object({
+        /**
+         * Writes (or removes) a skill, an agent or `CLAUDE.md` in `~/.claude` on the worker's
+         * own machine, atomically (a temporary folder, then a rename). For an Owner or an
+         * Admin, on a worker that shows its machine's items; the web app asks the person to
+         * confirm the worker and the path first.
+         */
+        kind: z.literal(TestRunKind.enum.writeGlobal),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+        write: WriteItemSpec,
     }),
 ]);
 export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;

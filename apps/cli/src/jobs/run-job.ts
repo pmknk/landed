@@ -1,4 +1,5 @@
 import { runPrStatus, runWriteRepo } from './repo-write';
+import { runWriteGlobal } from './global-write';
 import { homedir } from 'node:os';
 import {
     isJobOver,
@@ -258,6 +259,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'exportSkill') return runExportSkill(context, job);
     if (job.kind === 'writeRepo') return runWriteRepo(context, job);
     if (job.kind === 'prStatus') return runPrStatus(context, job);
+    if (job.kind === 'writeGlobal') return runWriteGlobal(context, job);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {

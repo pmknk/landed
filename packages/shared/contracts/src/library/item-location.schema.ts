@@ -283,7 +283,17 @@ export type ItemChange = z.infer<typeof ItemChange>;
 export const isPendingChange = (change: Pick<ItemChange, 'state'>): boolean =>
     change.state === 'open' || change.state === 'pushed';
 
+/** What a `writeGlobal` did on the worker's machine. */
+export const GlobalWriteResult = z.object({
+    item: ItemKey,
+    /** Where, as a person reads it: `~/.claude/skills/review`. */
+    path: z.string(),
+    removed: z.boolean(),
+});
+export type GlobalWriteResult = z.infer<typeof GlobalWriteResult>;
+
 /** The data keys the item jobs finish with. */
+export const GLOBAL_WRITE_DATA = 'globalWrite';
 export const REPO_WRITE_DATA = 'repoWrite';
 export const PR_STATUS_DATA = 'prStatus';
 

@@ -8,6 +8,7 @@ export { BlocksPage, type BlocksPageProps } from './pages/blocks';
 export { FlowEditorPage, type FlowEditorPageProps } from './pages/flow-editor';
 export { FlowsPage, type FlowProject, type FlowsPageProps } from './pages/flows';
 export { LiveSkillPage, type LiveSkillPageProps } from './pages/live-skill';
+export { MergeSkillsPage, type MergeSkillsPageProps } from './pages/merge-skills';
 export { SkillEditorPage, type SkillEditorPageProps } from './pages/skill-editor';
 export { SkillsPage, type SkillsPageProps } from './pages/skills';
 export {

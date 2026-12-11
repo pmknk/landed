@@ -223,6 +223,9 @@ export class FinishJob {
                 );
             }
         }
+        if (request.kind === TestRunKind.enum.writeGlobal) {
+            await this.deps.followUps?.().rescanWorker(testRun.workspaceId, request.workerId);
+        }
         if (request.kind === TestRunKind.enum.prStatus) {
             const result = PrStatusResult.safeParse(finish.data[PR_STATUS_DATA]);
             if (result.success) {

@@ -1,6 +1,8 @@
 export { SKILL_QUERY_ROOT, skillPath, skillQueries, skillsPath } from './api/skill.queries';
 export { skillIndexQueries, useRefreshSkillIndex } from './api/skill-index.queries';
 export {
+    duplicateGroups,
+    duplicateKey,
     landedCatalogSkill,
     skillRefKey,
     useSkillCatalog,

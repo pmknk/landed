@@ -58,6 +58,21 @@ export interface GlobalCatalogSkill extends CatalogBase {
 
 export type CatalogSkill = LandedCatalogSkill | RepoCatalogSkill | GlobalCatalogSkill;
 
+/** What makes skills duplicates: the same folder name (any case) in two or more places. */
+export const duplicateKey = ({ folder }: { readonly folder: string }): string =>
+    folder.toLowerCase();
+
+/** The skills whose folder name is also used somewhere else, by `duplicateKey`. */
+export function duplicateGroups(all: readonly CatalogSkill[]): Map<string, CatalogSkill[]> {
+    const groups = new Map<string, CatalogSkill[]>();
+    for (const skill of all) {
+        const key = duplicateKey(skill);
+        groups.set(key, [...(groups.get(key) ?? []), skill]);
+    }
+    for (const [key, group] of groups) if (group.length < 2) groups.delete(key);
+    return groups;
+}
+
 /** A reference as one string, to compare and key by. */
 export const skillRefKey = (ref: SkillRef): string =>
     ref.kind === 'landed' ? `landed:${ref.skillId}` : `repo:${ref.repositoryId}:${ref.folder}`;

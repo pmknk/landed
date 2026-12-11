@@ -14,9 +14,10 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
-import { skillQueries } from '../../../entities/skill';
+import { landedCatalogSkill, skillQueries } from '../../../entities/skill';
 import { DeleteSkillButton } from '../../../features/delete-skill';
 import { SkillEditor } from '../../../features/edit-skill';
+import { TransferButtons } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 
@@ -28,8 +29,8 @@ export interface SkillEditorPageProps {
 }
 
 /**
- * `/skills/$skillId`: the skill's editor, under the breadcrumb "Skills / <name>", with Delete
- * for an Owner or an Admin. While it loads, a skeleton; a skill the workspace does not have
+ * `/skills/$skillId`: the skill's editor, under the breadcrumb "Skills / <name>", with Delete,
+ * "Copy to…" and "Move to…" for an Owner or an Admin. While it loads, a skeleton; a skill the workspace does not have
  * says so with a way back. Titled "<name> – Skills – Landed".
  */
 export function SkillEditorPage({ workspaceId, skillId }: SkillEditorPageProps) {
@@ -75,11 +76,17 @@ export function SkillEditorPage({ workspaceId, skillId }: SkillEditorPageProps) 
                 }}
                 headerActions={
                     canEdit && (
-                        <DeleteSkillButton
-                            workspaceId={workspaceId}
-                            skill={skill.data}
-                            onDeleted={back}
-                        />
+                        <>
+                            <DeleteSkillButton
+                                workspaceId={workspaceId}
+                                skill={skill.data}
+                                onDeleted={back}
+                            />
+                            <TransferButtons
+                                workspaceId={workspaceId}
+                                skill={landedCatalogSkill(skill.data)}
+                            />
+                        </>
                     )
                 }
             />

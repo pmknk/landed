@@ -1,10 +1,13 @@
 import {
+    GLOBAL_WRITE_DATA,
+    GlobalWriteResult,
     isTestRunOver,
     REPO_WRITE_DATA,
     RepoWriteResult,
     TestRun,
     TestRunState,
     type CreateTestRunInput,
+    type WriteItemSpec,
     type WriteRepoSpec,
 } from '@landed/contracts';
 import type { ApiClient } from '@landed/web-shell';
@@ -78,6 +81,27 @@ export function writeRepoItem(
         },
         REPO_WRITE_DATA,
         RepoWriteResult,
+        { onStatus },
+    );
+}
+
+/**
+ * Writes (or removes, with `files: null`) an item in `~/.claude` on a worker's own machine,
+ * atomically (`writeGlobal`). Only after the person confirmed the worker and the path.
+ */
+export function writeGlobalItem(
+    api: ApiClient,
+    workspaceId: string,
+    workerId: string,
+    write: WriteItemSpec,
+    onStatus?: (line: string) => void,
+): Promise<GlobalWriteResult> {
+    return runItemJob(
+        api,
+        workspaceId,
+        { kind: 'writeGlobal', workerId, projectId: null, write },
+        GLOBAL_WRITE_DATA,
+        GlobalWriteResult,
         { onStatus },
     );
 }

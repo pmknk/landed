@@ -2,6 +2,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { isTestRunOver, type Agent, type SkillIndexRefresh } from '@landed/contracts';
 import {
+    Badge,
     Button,
     Input,
     SegmentedControl,
@@ -23,11 +24,13 @@ import {
     useDocumentTitle,
 } from '@landed/web-shell';
 import { isOnline, workerQueries } from '@landed/web-workers';
-import { Copy, Info, Plus, RefreshCw, Search, Upload } from 'lucide-react';
+import { Copy, Files, Info, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import {
+    duplicateGroups,
+    duplicateKey,
     isScript,
     LIBRARY_INDEX_ROOT,
     skillIndexQueries,
@@ -47,7 +50,13 @@ import { Code } from '../../../shared/ui/Code';
 import { NATIVE_CHOICE } from '../../../shared/ui/text-styles';
 
 /** Which skills the list shows, by where they live. */
-const Filter = { All: 'all', Landed: 'landed', Repo: 'repo', Global: 'global' } as const;
+const Filter = {
+    All: 'all',
+    Landed: 'landed',
+    Repo: 'repo',
+    Global: 'global',
+    Duplicates: 'duplicates',
+} as const;
 type Filter = (typeof Filter)[keyof typeof Filter];
 
 const isFilter = (value: string): value is Filter =>
@@ -80,7 +89,8 @@ function usersOf(skill: CatalogSkill, agents: readonly Agent[]): Agent[] {
  * a search; then one table of every skill — Landed skills, each repository's
  * `.claude/skills/<folder>` (Repo) and opted-in machines' `~/.claude/skills/<folder>` (Global)
  * — with its location, files and the agents that use it. Repo and Global skills open
- * read-only; an Owner or an Admin can select some and copy them to Landed. Titled
+ * read-only; an Owner or an Admin can select some and copy them to Landed. A folder name used
+ * in two or more places shows "Duplicates" (and a filter) with "Merge…". Titled
  * "Skills – Landed".
  */
 export function SkillsPage({ workspaceId }: SkillsPageProps) {
@@ -128,15 +138,25 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
     }, [scansOver, queryClient, api, workspaceId]);
 
     const all = catalog.all;
+    const duplicates = duplicateGroups(all ?? []);
+    const isDuplicate = (skill: CatalogSkill) => duplicates.has(duplicateKey(skill));
     const needle = query.trim().toLowerCase();
-    const list = all?.filter(
-        (skill) =>
-            (filter === Filter.All || skill.location === filter) &&
-            (needle === '' ||
-                `${skill.name} ${skill.description} ${skill.folder}`
-                    .toLowerCase()
-                    .includes(needle)),
-    );
+    const list = all
+        ?.filter(
+            (skill) =>
+                (filter === Filter.All ||
+                    (filter === Filter.Duplicates
+                        ? isDuplicate(skill)
+                        : skill.location === filter)) &&
+                (needle === '' ||
+                    `${skill.name} ${skill.description} ${skill.folder}`
+                        .toLowerCase()
+                        .includes(needle)),
+        )
+        // The Duplicates filter lists each folder name's copies together.
+        .sort((a, b) =>
+            filter === Filter.Duplicates ? duplicateKey(a).localeCompare(duplicateKey(b)) : 0,
+        );
     const takenFolders = new Set(catalog.landed.map(({ folder }) => folder));
     const copyable = (all ?? []).filter(
         (skill) => skill.location !== 'landed' && picked.has(skill.key),
@@ -260,6 +280,8 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                             key={skill.key}
                             skill={skill}
                             agents={agents.data?.agents ?? []}
+                            duplicates={duplicates.get(duplicateKey(skill))?.length ?? 0}
+                            canMerge={canEdit}
                             selectable={canEdit}
                             picked={picked.has(skill.key)}
                             onPick={(on) =>
@@ -360,6 +382,14 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                             label: t('skills.filterGlobal'),
                             count: count('global'),
                         },
+                        {
+                            value: Filter.Duplicates,
+                            label: t('skills.filterDuplicates'),
+                            count:
+                                all === undefined
+                                    ? undefined
+                                    : all.filter((skill) => isDuplicate(skill)).length,
+                        },
                     ]}
                 />
                 <div className="relative min-w-56 flex-1 sm:max-w-72">
@@ -436,6 +466,10 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
 interface SkillRowProps {
     readonly skill: CatalogSkill;
     readonly agents: readonly Agent[];
+    /** How many skills share its folder name, itself included; 0 when none does. */
+    readonly duplicates: number;
+    /** Whether "Merge…" is offered for duplicates (an Owner or an Admin). */
+    readonly canMerge: boolean;
     /** A Repo or Global skill can be picked to copy to Landed. */
     readonly selectable: boolean;
     readonly picked: boolean;
@@ -443,7 +477,15 @@ interface SkillRowProps {
 }
 
 /** One skill: its book, its name (the row's link) and "when to use it", location, files, agents. */
-function SkillRow({ skill, agents, selectable, picked, onPick }: SkillRowProps) {
+function SkillRow({
+    skill,
+    agents,
+    duplicates,
+    canMerge,
+    selectable,
+    picked,
+    onPick,
+}: SkillRowProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const files = skill.files.length;
     const scripts = skill.files.filter(
@@ -503,6 +545,21 @@ function SkillRow({ skill, agents, selectable, picked, onPick }: SkillRowProps) 
                     <SkillLocationBadge skill={skill} />
                     {skill.location === 'repo' && skill.change && (
                         <ChangeBadge change={skill.change} />
+                    )}
+                    {duplicates > 0 && (
+                        <Badge icon={<Files />}>
+                            {t('skills.duplicates', { count: duplicates })}
+                        </Badge>
+                    )}
+                    {duplicates > 0 && canMerge && (
+                        <Link
+                            to="/skills/merge/$folder"
+                            params={{ folder: duplicateKey(skill) }}
+                            className="relative z-10 text-small text-link underline underline-offset-3"
+                            aria-label={t('skills.mergeLabel', { folder: skill.folder })}
+                        >
+                            {t('skills.merge')}
+                        </Link>
                     )}
                 </span>
             </TableCell>

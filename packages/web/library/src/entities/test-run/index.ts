@@ -24,4 +24,4 @@ export {
     useRepositoryName,
     type RepoPickerProps,
 } from './ui/RepoPicker';
-export { ItemJobFailed, runItemJob, writeRepoItem } from './model/item-jobs';
+export { ItemJobFailed, runItemJob, writeGlobalItem, writeRepoItem } from './model/item-jobs';

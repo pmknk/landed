@@ -104,7 +104,8 @@ export class CreateTestRun {
         const request = input.request;
         if (
             (request.kind === TestRunKind.enum.exportSkill ||
-                request.kind === TestRunKind.enum.writeRepo) &&
+                request.kind === TestRunKind.enum.writeRepo ||
+                request.kind === TestRunKind.enum.writeGlobal) &&
             !(await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId))
         ) {
             throw new NotAllowedToUseRepository();
@@ -130,6 +131,7 @@ export class CreateTestRun {
         const request = input.request;
         if (
             request.kind === TestRunKind.enum.scanGlobal ||
+            request.kind === TestRunKind.enum.writeGlobal ||
             (request.kind === TestRunKind.enum.readSkill && request.target.location === 'global')
         ) {
             const worker = (await this.deps.workers.list(input.workspaceId)).find(
@@ -289,7 +291,8 @@ export class CreateTestRun {
                 request.kind === TestRunKind.enum.scanGlobal ||
                 request.kind === TestRunKind.enum.readSkill ||
                 request.kind === TestRunKind.enum.writeRepo ||
-                request.kind === TestRunKind.enum.prStatus
+                request.kind === TestRunKind.enum.prStatus ||
+                request.kind === TestRunKind.enum.writeGlobal
                     ? ('none' as const)
                     : at.project === null
                       ? ('temp' as const)
@@ -304,6 +307,7 @@ export class CreateTestRun {
             readSkill: null,
             writeRepo: null,
             prStatus: null,
+            writeGlobal: null,
         };
         switch (request.kind) {
             case TestRunKind.enum.block: {
@@ -451,6 +455,14 @@ export class CreateTestRun {
                     node: { id: 'test', title: 'Read pull requests' },
                     inputs: {},
                     testRun: { ...testRun, prStatus: request.prStatus },
+                };
+            case TestRunKind.enum.writeGlobal:
+                return {
+                    ...common,
+                    kind: JobKind.enum.writeGlobal,
+                    node: { id: 'test', title: `Write ~/.claude: ${request.write.item.name}` },
+                    inputs: {},
+                    testRun: { ...testRun, writeGlobal: request.write },
                 };
             case TestRunKind.enum.pickFolder:
                 return {
