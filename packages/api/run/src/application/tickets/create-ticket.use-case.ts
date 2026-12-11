@@ -27,7 +27,7 @@ import { detailOf } from './ticket-view';
 
 /**
  * The library items a pipeline uses, copied for a ticket: the agents of its agent blocks and
- * their skills, and the blocks it puts on the map, gives agents as tools or runs in their rules
+ * their skills and instructions, and the blocks it puts on the map, gives agents as tools or runs in their rules
  * and checks.
  */
 export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): TicketLibrary {
@@ -62,9 +62,15 @@ export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): Tic
             skills.flatMap((ref) => (ref.kind === 'landed' ? [ref.skillId] : [])),
         ),
     );
+    const instructionIds = new Set(
+        agents.flatMap(({ instructionRefs }) =>
+            instructionRefs.flatMap((ref) => (ref.kind === 'landed' ? [ref.instructionId] : [])),
+        ),
+    );
     return {
         agents,
         skills: library.skills.filter(({ id }) => skillIds.has(id)),
+        instructions: library.instructions.filter(({ id }) => instructionIds.has(id)),
         blocks: library.blocks.filter(({ id }) => blockIds.has(id)),
         repoKeys: { ...library.repoKeys },
     };

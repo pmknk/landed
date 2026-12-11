@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-/** What a saved version is of: an agent, a skill or a block. */
-export const LibraryItemKind = z.enum(['agent', 'skill', 'block']);
+/** What a saved version is of: an agent, a skill, a block or an instruction. */
+export const LibraryItemKind = z.enum(['agent', 'skill', 'block', 'instruction']);
 export type LibraryItemKind = z.infer<typeof LibraryItemKind>;
 
 /**

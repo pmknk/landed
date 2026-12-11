@@ -9,6 +9,7 @@ import {
     milestoneRefsIn,
     MILESTONE_REF_PREFIX,
     REPO_SKILLS_DIR,
+    repoPathOf,
     SKILL_FILE_NAME,
     type AgentJobSpec,
     type Block,
@@ -123,6 +124,61 @@ async function addRepoSkills(
             repositorySkills,
         });
     }
+}
+
+/**
+ * Logs which instructions the run has: each Landed instruction (written into the agent file
+ * with its instructions), and each Repo instruction checked in the ticket's worktree of its
+ * repository. Claude Code loads a repository's `CLAUDE.md` and `.claude/rules/` itself — the
+ * working folder's, and each `--add-dir`'s with CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD —
+ * so none is added twice. A Repo instruction whose repository the step does not work in is
+ * left out (a debug line); one the branch does not have is logged as not found.
+ */
+async function logInstructions(
+    context: JobContext,
+    spec: AgentJobSpec,
+    repos: readonly RepoWorktree[],
+): Promise<void> {
+    const { reporter } = context;
+    const shown: {
+        name: string;
+        repositoryKey: string | null;
+        branch: string | null;
+        missing: boolean;
+    }[] = spec.instructions.map(({ name }) => ({
+        name,
+        repositoryKey: null,
+        branch: null,
+        missing: false,
+    }));
+    for (const { repositoryKey, name } of spec.repoInstructions) {
+        const repo = repos.find((one) => one.repository.key === repositoryKey);
+        if (repo === undefined) {
+            reporter.debug(
+                `Instruction ${name} of ${repositoryKey} left out: the step does not use ${repositoryKey}`,
+            );
+            continue;
+        }
+        const path = repoPathOf({ kind: 'instruction', name });
+        const missing = !(await isFile(join(repo.cwd, path)));
+        if (missing)
+            reporter.log(`Instruction ${path} not found in ${repositoryKey} at ${repo.branch}`);
+        shown.push({ name, repositoryKey, branch: repo.branch, missing });
+    }
+    if (shown.length === 0) return;
+    const text = shown
+        .map(({ name, repositoryKey, branch, missing }) =>
+            repositoryKey === null
+                ? `${name} (Landed)`
+                : `${name} (${repositoryKey} @ ${branch ?? ''})${missing ? ' — not found' : ''}`,
+        )
+        .join(', ');
+    reporter.log(`Instructions: ${text}`);
+    reporter.event({
+        type: 'instructions',
+        at: new Date().toISOString(),
+        instructions: shown.slice(0, 100),
+    });
 }
 
 /** Whether a path is a regular file (following a link). */
@@ -523,6 +579,7 @@ export async function runAgentJob(
             context.api.skillBlob(sha256, signal),
         );
         await addRepoSkills(context, spec, repos, join(folder.pluginDir, 'skills'));
+        await logInstructions(context, spec, repos);
         const jsonSchema = JSON.stringify(jobOutputJsonSchema(spec.outputs));
 
         /** One `claude` run of the job: a new session, or `resumeSessionId` resumed. */

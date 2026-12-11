@@ -22,6 +22,13 @@ export {
     UploadSkillBlob,
 } from './application/skill-index/skill-index.use-cases';
 export { GetLibraryIndex, RepoChanges } from './application/skill-index/repo-changes.use-cases';
+export {
+    CreateInstruction,
+    DeleteInstruction,
+    GetInstruction,
+    ListInstructions,
+    UpdateInstruction,
+} from './application/instructions/instruction.use-cases';
 export { ListVersions } from './application/versions/list-versions.query';
 export { RestoreVersion } from './application/versions/restore-version.use-case';
 export { Agent } from './domain/agent/agent.aggregate';
@@ -32,12 +39,15 @@ export {
     BlockKindChanged,
     BlockNotFound,
     ConcurrencyError,
+    InstructionNameTaken,
+    InstructionNotFound,
     InvalidAgentRule,
     InvalidSubPipeline,
     NotAllowedToEditLibrary,
     SkillFolderTaken,
     SkillNotFound,
     UnknownBlock,
+    UnknownInstruction,
     UnknownSkill,
     UnknownSkillBlob,
     VersionNotFound,
@@ -48,6 +58,7 @@ export type { SkillRepository } from './domain/ports/skill.repository';
 export type { SkillBlobStore } from './domain/ports/skill-blob-store';
 export type { SkillIndexRepository } from './domain/ports/skill-index';
 export type { RepoChangeStore } from './domain/ports/repo-change-store';
+export type { InstructionRepository } from './domain/ports/instruction.repository';
 export type { IndexedItemStore } from './domain/ports/indexed-item-store';
 export type { People } from './domain/ports/people';
 export type { VersionHistory } from './domain/ports/version-history';
@@ -60,6 +71,7 @@ export { DrizzleSkillRepository } from './infrastructure/db/drizzle-skill.reposi
 export { DrizzleSkillBlobStore } from './infrastructure/db/drizzle-skill-blob-store';
 export { DrizzleSkillIndex } from './infrastructure/db/drizzle-skill-index';
 export { DrizzleRepoChangeStore } from './infrastructure/db/drizzle-repo-change-store';
+export { DrizzleInstructionRepository } from './infrastructure/db/drizzle-instruction.repository';
 export { DrizzleIndexedItemStore } from './infrastructure/db/drizzle-indexed-item-store';
 export { DrizzleVersionHistory } from './infrastructure/db/drizzle-version-history';
 export {
@@ -69,6 +81,7 @@ export {
     LIBRARY_WORKSPACES,
     SKILL_BLOB_STORE,
     INDEXED_ITEMS,
+    INSTRUCTION_REPOSITORY,
     REPO_CHANGES,
     SKILL_INDEX,
     SKILL_REPOSITORY,

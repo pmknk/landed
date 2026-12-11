@@ -186,7 +186,7 @@ export class Ticket {
             parent: null,
             pipelineVersion: 0,
             graph: { nodes: [], edges: [] },
-            library: { agents: [], skills: [], blocks: [], repoKeys: {} },
+            library: { agents: [], skills: [], blocks: [], instructions: [], repoKeys: {} },
             budgetUsd: null,
             run: draftRunState(),
             earlierRuns: [],

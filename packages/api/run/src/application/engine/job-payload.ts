@@ -192,6 +192,7 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
             agent: {
                 agent,
                 ...agentSkillsOf(agent, library),
+                ...agentInstructionsOf(agent, library),
                 tools: tools.map((block, index) => ({
                     toolName: toolNames[index] ?? '',
                     block,
@@ -318,4 +319,27 @@ export function agentSkillsOf(
         return repositoryKey === undefined ? [] : [{ repositoryKey, folder: ref.folder }];
     });
     return { skills, repoSkills };
+}
+
+/**
+ * An agent's instructions for its job: its Landed instructions as the library copy has them,
+ * and its Repo instructions by repository key (Claude Code loads them itself when the step
+ * works in that repository; the worker checks and logs them). One the copy no longer has is
+ * left out.
+ */
+export function agentInstructionsOf(
+    agent: Pick<Agent, 'instructionRefs'>,
+    library: Pick<TicketLibrary, 'instructions' | 'repoKeys'>,
+): Pick<AgentJobSpec, 'instructions' | 'repoInstructions'> {
+    const instructions = agent.instructionRefs.flatMap((ref) => {
+        if (ref.kind !== 'landed') return [];
+        const instruction = library.instructions.find(({ id }) => id === ref.instructionId);
+        return instruction === undefined ? [] : [instruction];
+    });
+    const repoInstructions = agent.instructionRefs.flatMap((ref) => {
+        if (ref.kind !== 'repo') return [];
+        const repositoryKey = library.repoKeys[ref.repositoryId];
+        return repositoryKey === undefined ? [] : [{ repositoryKey, name: ref.name }];
+    });
+    return { instructions, repoInstructions };
 }

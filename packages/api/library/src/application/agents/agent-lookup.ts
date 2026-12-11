@@ -3,11 +3,13 @@ import {
     AgentNotFound,
     InvalidAgentRule,
     UnknownBlock,
+    UnknownInstruction,
     UnknownSkill,
 } from '../../domain/library.errors';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { Agent } from '../../domain/agent/agent.aggregate';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
+import type { InstructionRepository } from '../../domain/ports/instruction.repository';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
 
 /** The workspace's agent with this id; throws `AgentNotFound` when it has none. */
@@ -42,10 +44,24 @@ export async function assertSkillsExist(
  * contract's schema checked them.
  */
 export async function assertAgentFits(
-    deps: { skills: SkillRepository; blocks: BlockRepository },
+    deps: {
+        skills: SkillRepository;
+        blocks: BlockRepository;
+        instructions?: InstructionRepository;
+    },
     workspaceId: string,
     settings: AgentSettings,
 ): Promise<void> {
+    // Likewise only a Landed instruction must exist: `UnknownInstruction` otherwise.
+    const instructionIds = settings.instructionRefs.flatMap((ref) =>
+        ref.kind === 'landed' ? [ref.instructionId] : [],
+    );
+    if (instructionIds.length > 0 && deps.instructions !== undefined) {
+        const known = new Set(
+            (await deps.instructions.listByWorkspace(workspaceId)).map(({ id }) => id),
+        );
+        if (instructionIds.some((id) => !known.has(id))) throw new UnknownInstruction();
+    }
     // A Repo skill is a folder of a repository's branch: it may come and go there, so only a
     // Landed skill must exist.
     const landed = settings.skills.flatMap((ref) => (ref.kind === 'landed' ? [ref.skillId] : []));

@@ -24,18 +24,23 @@ import { Route as AuthenticatedWorkspaceBlocksIndexRouteImport } from './routes/
 import { Route as AuthenticatedWorkspaceBlocksBlockIdRouteImport } from './routes/_authenticated/_workspace/blocks.$blockId'
 import { Route as AuthenticatedWorkspaceFlowsIndexRouteImport } from './routes/_authenticated/_workspace/flows.index'
 import { Route as AuthenticatedWorkspaceFlowsFlowIdRouteImport } from './routes/_authenticated/_workspace/flows.$flowId'
+import { Route as AuthenticatedWorkspaceInstructionsIndexRouteImport } from './routes/_authenticated/_workspace/instructions.index'
+import { Route as AuthenticatedWorkspaceInstructionsInstructionIdRouteImport } from './routes/_authenticated/_workspace/instructions.$instructionId'
 import { Route as AuthenticatedWorkspaceProjectsIndexRouteImport } from './routes/_authenticated/_workspace/projects.index'
 import { Route as AuthenticatedWorkspaceRepositoriesIndexRouteImport } from './routes/_authenticated/_workspace/repositories.index'
 import { Route as AuthenticatedWorkspaceRepositoriesRepoIdRouteImport } from './routes/_authenticated/_workspace/repositories.$repoId'
 import { Route as AuthenticatedWorkspaceSkillsIndexRouteImport } from './routes/_authenticated/_workspace/skills.index'
 import { Route as AuthenticatedWorkspaceSkillsSkillIdRouteImport } from './routes/_authenticated/_workspace/skills.$skillId'
 import { Route as AuthenticatedWorkspaceAgentsMergeNameRouteImport } from './routes/_authenticated/_workspace/agents.merge.$name'
+import { Route as AuthenticatedWorkspaceInstructionsMergeNameRouteImport } from './routes/_authenticated/_workspace/instructions.merge.$name'
 import { Route as AuthenticatedWorkspaceProjectsProjectIdIndexRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.index'
 import { Route as AuthenticatedWorkspaceProjectsProjectIdPipelineRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.pipeline'
 import { Route as AuthenticatedWorkspaceProjectsProjectIdSettingsRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.settings'
 import { Route as AuthenticatedWorkspaceSkillsMergeFolderRouteImport } from './routes/_authenticated/_workspace/skills.merge.$folder'
 import { Route as AuthenticatedWorkspaceAgentsGlobalWorkerIdNameRouteImport } from './routes/_authenticated/_workspace/agents.global.$workerId.$name'
 import { Route as AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRouteImport } from './routes/_authenticated/_workspace/agents.repo.$repositoryId.$name'
+import { Route as AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRouteImport } from './routes/_authenticated/_workspace/instructions.global.$workerId.$name'
+import { Route as AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRouteImport } from './routes/_authenticated/_workspace/instructions.repo.$repositoryId.$name'
 import { Route as AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRouteImport } from './routes/_authenticated/_workspace/projects.$projectId.tickets.$ticketNumber'
 import { Route as AuthenticatedWorkspaceSkillsGlobalWorkerIdFolderRouteImport } from './routes/_authenticated/_workspace/skills.global.$workerId.$folder'
 import { Route as AuthenticatedWorkspaceSkillsRepoRepositoryIdFolderRouteImport } from './routes/_authenticated/_workspace/skills.repo.$repositoryId.$folder'
@@ -124,6 +129,18 @@ const AuthenticatedWorkspaceFlowsFlowIdRoute =
     path: '/flows/$flowId',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
+const AuthenticatedWorkspaceInstructionsIndexRoute =
+  AuthenticatedWorkspaceInstructionsIndexRouteImport.update({
+    id: '/instructions/',
+    path: '/instructions/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceInstructionsInstructionIdRoute =
+  AuthenticatedWorkspaceInstructionsInstructionIdRouteImport.update({
+    id: '/instructions/$instructionId',
+    path: '/instructions/$instructionId',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
 const AuthenticatedWorkspaceProjectsIndexRoute =
   AuthenticatedWorkspaceProjectsIndexRouteImport.update({
     id: '/projects/',
@@ -158,6 +175,12 @@ const AuthenticatedWorkspaceAgentsMergeNameRoute =
   AuthenticatedWorkspaceAgentsMergeNameRouteImport.update({
     id: '/agents/merge/$name',
     path: '/agents/merge/$name',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceInstructionsMergeNameRoute =
+  AuthenticatedWorkspaceInstructionsMergeNameRouteImport.update({
+    id: '/instructions/merge/$name',
+    path: '/instructions/merge/$name',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
 const AuthenticatedWorkspaceProjectsProjectIdIndexRoute =
@@ -196,6 +219,18 @@ const AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute =
     path: '/agents/repo/$repositoryId/$name',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
+const AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute =
+  AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRouteImport.update({
+    id: '/instructions/global/$workerId/$name',
+    path: '/instructions/global/$workerId/$name',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute =
+  AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRouteImport.update({
+    id: '/instructions/repo/$repositoryId/$name',
+    path: '/instructions/repo/$repositoryId/$name',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
 const AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute =
   AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRouteImport.update({
     id: '/projects/$projectId/tickets/$ticketNumber',
@@ -226,21 +261,26 @@ export interface FileRoutesByFullPath {
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
   '/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
+  '/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   '/repositories/$repoId': typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
   '/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   '/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/blocks/': typeof AuthenticatedWorkspaceBlocksIndexRoute
   '/flows/': typeof AuthenticatedWorkspaceFlowsIndexRoute
+  '/instructions/': typeof AuthenticatedWorkspaceInstructionsIndexRoute
   '/projects/': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/repositories/': typeof AuthenticatedWorkspaceRepositoriesIndexRoute
   '/skills/': typeof AuthenticatedWorkspaceSkillsIndexRoute
   '/agents/merge/$name': typeof AuthenticatedWorkspaceAgentsMergeNameRoute
+  '/instructions/merge/$name': typeof AuthenticatedWorkspaceInstructionsMergeNameRoute
   '/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   '/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   '/skills/merge/$folder': typeof AuthenticatedWorkspaceSkillsMergeFolderRoute
   '/projects/$projectId/': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
   '/agents/global/$workerId/$name': typeof AuthenticatedWorkspaceAgentsGlobalWorkerIdNameRoute
   '/agents/repo/$repositoryId/$name': typeof AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute
+  '/instructions/global/$workerId/$name': typeof AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute
+  '/instructions/repo/$repositoryId/$name': typeof AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute
   '/projects/$projectId/tickets/$ticketNumber': typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
   '/skills/global/$workerId/$folder': typeof AuthenticatedWorkspaceSkillsGlobalWorkerIdFolderRoute
   '/skills/repo/$repositoryId/$folder': typeof AuthenticatedWorkspaceSkillsRepoRepositoryIdFolderRoute
@@ -256,21 +296,26 @@ export interface FileRoutesByTo {
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
   '/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
+  '/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   '/repositories/$repoId': typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
   '/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   '/agents': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/blocks': typeof AuthenticatedWorkspaceBlocksIndexRoute
   '/flows': typeof AuthenticatedWorkspaceFlowsIndexRoute
+  '/instructions': typeof AuthenticatedWorkspaceInstructionsIndexRoute
   '/projects': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/repositories': typeof AuthenticatedWorkspaceRepositoriesIndexRoute
   '/skills': typeof AuthenticatedWorkspaceSkillsIndexRoute
   '/agents/merge/$name': typeof AuthenticatedWorkspaceAgentsMergeNameRoute
+  '/instructions/merge/$name': typeof AuthenticatedWorkspaceInstructionsMergeNameRoute
   '/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   '/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   '/skills/merge/$folder': typeof AuthenticatedWorkspaceSkillsMergeFolderRoute
   '/projects/$projectId': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
   '/agents/global/$workerId/$name': typeof AuthenticatedWorkspaceAgentsGlobalWorkerIdNameRoute
   '/agents/repo/$repositoryId/$name': typeof AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute
+  '/instructions/global/$workerId/$name': typeof AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute
+  '/instructions/repo/$repositoryId/$name': typeof AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute
   '/projects/$projectId/tickets/$ticketNumber': typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
   '/skills/global/$workerId/$folder': typeof AuthenticatedWorkspaceSkillsGlobalWorkerIdFolderRoute
   '/skills/repo/$repositoryId/$folder': typeof AuthenticatedWorkspaceSkillsRepoRepositoryIdFolderRoute
@@ -289,21 +334,26 @@ export interface FileRoutesById {
   '/_authenticated/_workspace/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/_authenticated/_workspace/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
   '/_authenticated/_workspace/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
+  '/_authenticated/_workspace/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   '/_authenticated/_workspace/repositories/$repoId': typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
   '/_authenticated/_workspace/skills/$skillId': typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   '/_authenticated/_workspace/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/_authenticated/_workspace/blocks/': typeof AuthenticatedWorkspaceBlocksIndexRoute
   '/_authenticated/_workspace/flows/': typeof AuthenticatedWorkspaceFlowsIndexRoute
+  '/_authenticated/_workspace/instructions/': typeof AuthenticatedWorkspaceInstructionsIndexRoute
   '/_authenticated/_workspace/projects/': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/_authenticated/_workspace/repositories/': typeof AuthenticatedWorkspaceRepositoriesIndexRoute
   '/_authenticated/_workspace/skills/': typeof AuthenticatedWorkspaceSkillsIndexRoute
   '/_authenticated/_workspace/agents/merge/$name': typeof AuthenticatedWorkspaceAgentsMergeNameRoute
+  '/_authenticated/_workspace/instructions/merge/$name': typeof AuthenticatedWorkspaceInstructionsMergeNameRoute
   '/_authenticated/_workspace/projects/$projectId/pipeline': typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   '/_authenticated/_workspace/projects/$projectId/settings': typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   '/_authenticated/_workspace/skills/merge/$folder': typeof AuthenticatedWorkspaceSkillsMergeFolderRoute
   '/_authenticated/_workspace/projects/$projectId/': typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
   '/_authenticated/_workspace/agents/global/$workerId/$name': typeof AuthenticatedWorkspaceAgentsGlobalWorkerIdNameRoute
   '/_authenticated/_workspace/agents/repo/$repositoryId/$name': typeof AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute
+  '/_authenticated/_workspace/instructions/global/$workerId/$name': typeof AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute
+  '/_authenticated/_workspace/instructions/repo/$repositoryId/$name': typeof AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute
   '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber': typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
   '/_authenticated/_workspace/skills/global/$workerId/$folder': typeof AuthenticatedWorkspaceSkillsGlobalWorkerIdFolderRoute
   '/_authenticated/_workspace/skills/repo/$repositoryId/$folder': typeof AuthenticatedWorkspaceSkillsRepoRepositoryIdFolderRoute
@@ -321,21 +371,26 @@ export interface FileRouteTypes {
     | '/agents/$agentId'
     | '/blocks/$blockId'
     | '/flows/$flowId'
+    | '/instructions/$instructionId'
     | '/repositories/$repoId'
     | '/skills/$skillId'
     | '/agents/'
     | '/blocks/'
     | '/flows/'
+    | '/instructions/'
     | '/projects/'
     | '/repositories/'
     | '/skills/'
     | '/agents/merge/$name'
+    | '/instructions/merge/$name'
     | '/projects/$projectId/pipeline'
     | '/projects/$projectId/settings'
     | '/skills/merge/$folder'
     | '/projects/$projectId/'
     | '/agents/global/$workerId/$name'
     | '/agents/repo/$repositoryId/$name'
+    | '/instructions/global/$workerId/$name'
+    | '/instructions/repo/$repositoryId/$name'
     | '/projects/$projectId/tickets/$ticketNumber'
     | '/skills/global/$workerId/$folder'
     | '/skills/repo/$repositoryId/$folder'
@@ -351,21 +406,26 @@ export interface FileRouteTypes {
     | '/agents/$agentId'
     | '/blocks/$blockId'
     | '/flows/$flowId'
+    | '/instructions/$instructionId'
     | '/repositories/$repoId'
     | '/skills/$skillId'
     | '/agents'
     | '/blocks'
     | '/flows'
+    | '/instructions'
     | '/projects'
     | '/repositories'
     | '/skills'
     | '/agents/merge/$name'
+    | '/instructions/merge/$name'
     | '/projects/$projectId/pipeline'
     | '/projects/$projectId/settings'
     | '/skills/merge/$folder'
     | '/projects/$projectId'
     | '/agents/global/$workerId/$name'
     | '/agents/repo/$repositoryId/$name'
+    | '/instructions/global/$workerId/$name'
+    | '/instructions/repo/$repositoryId/$name'
     | '/projects/$projectId/tickets/$ticketNumber'
     | '/skills/global/$workerId/$folder'
     | '/skills/repo/$repositoryId/$folder'
@@ -383,21 +443,26 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace/agents/$agentId'
     | '/_authenticated/_workspace/blocks/$blockId'
     | '/_authenticated/_workspace/flows/$flowId'
+    | '/_authenticated/_workspace/instructions/$instructionId'
     | '/_authenticated/_workspace/repositories/$repoId'
     | '/_authenticated/_workspace/skills/$skillId'
     | '/_authenticated/_workspace/agents/'
     | '/_authenticated/_workspace/blocks/'
     | '/_authenticated/_workspace/flows/'
+    | '/_authenticated/_workspace/instructions/'
     | '/_authenticated/_workspace/projects/'
     | '/_authenticated/_workspace/repositories/'
     | '/_authenticated/_workspace/skills/'
     | '/_authenticated/_workspace/agents/merge/$name'
+    | '/_authenticated/_workspace/instructions/merge/$name'
     | '/_authenticated/_workspace/projects/$projectId/pipeline'
     | '/_authenticated/_workspace/projects/$projectId/settings'
     | '/_authenticated/_workspace/skills/merge/$folder'
     | '/_authenticated/_workspace/projects/$projectId/'
     | '/_authenticated/_workspace/agents/global/$workerId/$name'
     | '/_authenticated/_workspace/agents/repo/$repositoryId/$name'
+    | '/_authenticated/_workspace/instructions/global/$workerId/$name'
+    | '/_authenticated/_workspace/instructions/repo/$repositoryId/$name'
     | '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber'
     | '/_authenticated/_workspace/skills/global/$workerId/$folder'
     | '/_authenticated/_workspace/skills/repo/$repositoryId/$folder'
@@ -516,6 +581,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspaceFlowsFlowIdRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
+    '/_authenticated/_workspace/instructions/': {
+      id: '/_authenticated/_workspace/instructions/'
+      path: '/instructions'
+      fullPath: '/instructions/'
+      preLoaderRoute: typeof AuthenticatedWorkspaceInstructionsIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/instructions/$instructionId': {
+      id: '/_authenticated/_workspace/instructions/$instructionId'
+      path: '/instructions/$instructionId'
+      fullPath: '/instructions/$instructionId'
+      preLoaderRoute: typeof AuthenticatedWorkspaceInstructionsInstructionIdRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
     '/_authenticated/_workspace/projects/': {
       id: '/_authenticated/_workspace/projects/'
       path: '/projects'
@@ -556,6 +635,13 @@ declare module '@tanstack/react-router' {
       path: '/agents/merge/$name'
       fullPath: '/agents/merge/$name'
       preLoaderRoute: typeof AuthenticatedWorkspaceAgentsMergeNameRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/instructions/merge/$name': {
+      id: '/_authenticated/_workspace/instructions/merge/$name'
+      path: '/instructions/merge/$name'
+      fullPath: '/instructions/merge/$name'
+      preLoaderRoute: typeof AuthenticatedWorkspaceInstructionsMergeNameRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
     '/_authenticated/_workspace/projects/$projectId/': {
@@ -600,6 +686,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
+    '/_authenticated/_workspace/instructions/global/$workerId/$name': {
+      id: '/_authenticated/_workspace/instructions/global/$workerId/$name'
+      path: '/instructions/global/$workerId/$name'
+      fullPath: '/instructions/global/$workerId/$name'
+      preLoaderRoute: typeof AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/instructions/repo/$repositoryId/$name': {
+      id: '/_authenticated/_workspace/instructions/repo/$repositoryId/$name'
+      path: '/instructions/repo/$repositoryId/$name'
+      fullPath: '/instructions/repo/$repositoryId/$name'
+      preLoaderRoute: typeof AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
     '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber': {
       id: '/_authenticated/_workspace/projects/$projectId/tickets/$ticketNumber'
       path: '/projects/$projectId/tickets/$ticketNumber'
@@ -632,21 +732,26 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceAgentsAgentIdRoute: typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   AuthenticatedWorkspaceBlocksBlockIdRoute: typeof AuthenticatedWorkspaceBlocksBlockIdRoute
   AuthenticatedWorkspaceFlowsFlowIdRoute: typeof AuthenticatedWorkspaceFlowsFlowIdRoute
+  AuthenticatedWorkspaceInstructionsInstructionIdRoute: typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   AuthenticatedWorkspaceRepositoriesRepoIdRoute: typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
   AuthenticatedWorkspaceSkillsSkillIdRoute: typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   AuthenticatedWorkspaceAgentsIndexRoute: typeof AuthenticatedWorkspaceAgentsIndexRoute
   AuthenticatedWorkspaceBlocksIndexRoute: typeof AuthenticatedWorkspaceBlocksIndexRoute
   AuthenticatedWorkspaceFlowsIndexRoute: typeof AuthenticatedWorkspaceFlowsIndexRoute
+  AuthenticatedWorkspaceInstructionsIndexRoute: typeof AuthenticatedWorkspaceInstructionsIndexRoute
   AuthenticatedWorkspaceProjectsIndexRoute: typeof AuthenticatedWorkspaceProjectsIndexRoute
   AuthenticatedWorkspaceRepositoriesIndexRoute: typeof AuthenticatedWorkspaceRepositoriesIndexRoute
   AuthenticatedWorkspaceSkillsIndexRoute: typeof AuthenticatedWorkspaceSkillsIndexRoute
   AuthenticatedWorkspaceAgentsMergeNameRoute: typeof AuthenticatedWorkspaceAgentsMergeNameRoute
+  AuthenticatedWorkspaceInstructionsMergeNameRoute: typeof AuthenticatedWorkspaceInstructionsMergeNameRoute
   AuthenticatedWorkspaceProjectsProjectIdPipelineRoute: typeof AuthenticatedWorkspaceProjectsProjectIdPipelineRoute
   AuthenticatedWorkspaceProjectsProjectIdSettingsRoute: typeof AuthenticatedWorkspaceProjectsProjectIdSettingsRoute
   AuthenticatedWorkspaceSkillsMergeFolderRoute: typeof AuthenticatedWorkspaceSkillsMergeFolderRoute
   AuthenticatedWorkspaceProjectsProjectIdIndexRoute: typeof AuthenticatedWorkspaceProjectsProjectIdIndexRoute
   AuthenticatedWorkspaceAgentsGlobalWorkerIdNameRoute: typeof AuthenticatedWorkspaceAgentsGlobalWorkerIdNameRoute
   AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute: typeof AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute
+  AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute: typeof AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute
+  AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute: typeof AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute
   AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute: typeof AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute
   AuthenticatedWorkspaceSkillsGlobalWorkerIdFolderRoute: typeof AuthenticatedWorkspaceSkillsGlobalWorkerIdFolderRoute
   AuthenticatedWorkspaceSkillsRepoRepositoryIdFolderRoute: typeof AuthenticatedWorkspaceSkillsRepoRepositoryIdFolderRoute
@@ -664,6 +769,8 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceBlocksBlockIdRoute,
     AuthenticatedWorkspaceFlowsFlowIdRoute:
       AuthenticatedWorkspaceFlowsFlowIdRoute,
+    AuthenticatedWorkspaceInstructionsInstructionIdRoute:
+      AuthenticatedWorkspaceInstructionsInstructionIdRoute,
     AuthenticatedWorkspaceRepositoriesRepoIdRoute:
       AuthenticatedWorkspaceRepositoriesRepoIdRoute,
     AuthenticatedWorkspaceSkillsSkillIdRoute:
@@ -674,6 +781,8 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceBlocksIndexRoute,
     AuthenticatedWorkspaceFlowsIndexRoute:
       AuthenticatedWorkspaceFlowsIndexRoute,
+    AuthenticatedWorkspaceInstructionsIndexRoute:
+      AuthenticatedWorkspaceInstructionsIndexRoute,
     AuthenticatedWorkspaceProjectsIndexRoute:
       AuthenticatedWorkspaceProjectsIndexRoute,
     AuthenticatedWorkspaceRepositoriesIndexRoute:
@@ -682,6 +791,8 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceSkillsIndexRoute,
     AuthenticatedWorkspaceAgentsMergeNameRoute:
       AuthenticatedWorkspaceAgentsMergeNameRoute,
+    AuthenticatedWorkspaceInstructionsMergeNameRoute:
+      AuthenticatedWorkspaceInstructionsMergeNameRoute,
     AuthenticatedWorkspaceProjectsProjectIdPipelineRoute:
       AuthenticatedWorkspaceProjectsProjectIdPipelineRoute,
     AuthenticatedWorkspaceProjectsProjectIdSettingsRoute:
@@ -694,6 +805,10 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceAgentsGlobalWorkerIdNameRoute,
     AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute:
       AuthenticatedWorkspaceAgentsRepoRepositoryIdNameRoute,
+    AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute:
+      AuthenticatedWorkspaceInstructionsGlobalWorkerIdNameRoute,
+    AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute:
+      AuthenticatedWorkspaceInstructionsRepoRepositoryIdNameRoute,
     AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute:
       AuthenticatedWorkspaceProjectsProjectIdTicketsTicketNumberRoute,
     AuthenticatedWorkspaceSkillsGlobalWorkerIdFolderRoute:

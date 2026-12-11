@@ -9,6 +9,8 @@ export {
     type PathChoice,
 } from './model/file-compare';
 export {
+    duplicateNameOf,
+    fileNameAt,
     itemPathAt,
     placeKey,
     placeLabel,

@@ -40,6 +40,7 @@ export function draftOf(agent: Agent): AgentDraft {
         tools: [...agent.tools],
         skills: [...agent.skills],
         useRepositorySkills: agent.useRepositorySkills,
+        instructionRefs: [...agent.instructionRefs],
         maxTurns: agent.maxTurns === null ? null : limitText('maxTurns', agent.maxTurns),
         maxSpendUsd:
             agent.maxSpendUsd === null ? null : limitText('maxSpendUsd', agent.maxSpendUsd),

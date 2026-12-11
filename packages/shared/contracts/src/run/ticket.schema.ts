@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { StoredAgent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
+import { Instruction } from '../library/instruction.schema';
 import { PipelineGraph, PipelineNodeKind, RunNodeId, WaitMode } from '../pipeline/pipeline.schema';
 import { ProjectId, TicketTypeName } from '../project/project.schema';
 import { MAX_PROJECT_REPOSITORIES, RepositoryKey } from '../project/repository.schema';
@@ -145,6 +146,28 @@ export const RunEvent = z.discriminatedUnion('type', [
             .max(100),
         /** Whether every skill of the step's repositories loads too (`useRepositorySkills`). */
         repositorySkills: z.boolean().default(false),
+    }),
+    z.object({
+        /**
+         * The instructions a run had: each Landed instruction (added to the agent's own), and
+         * each Repo instruction checked in a repository's worktree (its branch), which Claude
+         * Code loads there itself, or not found there.
+         */
+        type: z.literal('instructions'),
+        at: z.iso.datetime(),
+        instructions: z
+            .array(
+                z.object({
+                    name: eventText,
+                    /** Null for a Landed instruction. */
+                    repositoryKey: z.string().max(100).nullable(),
+                    /** The branch a Repo instruction was read from. */
+                    branch: z.string().max(200).nullable(),
+                    /** A Repo instruction its repository's branch does not have. */
+                    missing: z.boolean().default(false),
+                }),
+            )
+            .max(100),
     }),
     z.object({
         type: z.literal('milestone'),
@@ -350,6 +373,8 @@ export const TicketLibrary = z.object({
     agents: z.array(StoredAgent),
     skills: z.array(Skill),
     blocks: z.array(Block),
+    /** Its agents' Landed instructions; tickets started before instructions had none. */
+    instructions: z.array(Instruction).default([]),
     /**
      * The workspace's repositories' keys by id, as the ticket started: a Repo skill names its
      * repository by id, a job's repositories go by key.

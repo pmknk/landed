@@ -8,6 +8,7 @@ import type {
     ScriptOutput,
     SkillFile,
     SkillIndexFile,
+    InstructionRef,
     SkillRef,
     SkippedFile,
 } from '@landed/contracts';
@@ -56,6 +57,8 @@ export const agents = pgTable(
         /** Its skills: `{kind:'landed', skillId}` or `{kind:'repo', repositoryId, folder}`. */
         skills: jsonb('skills').$type<SkillRef[]>().notNull().default([]),
         useRepositorySkills: boolean('use_repository_skills').notNull(),
+        /** Its instructions: `{kind:'landed', instructionId}` or `{kind:'repo', repositoryId, name}`. */
+        instructionRefs: jsonb('instruction_refs').$type<InstructionRef[]>().notNull().default([]),
         /** Null for no limit. */
         maxTurns: integer('max_turns'),
         /** The spend limit in US cents; null for no limit. */
@@ -98,6 +101,24 @@ export const skills = pgTable(
             table.workspaceId,
             table.folderName,
         ),
+    ],
+);
+
+/** A workspace's instructions; a name is unique in its workspace. */
+export const instructions = pgTable(
+    'instructions',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        name: text('name').notNull(),
+        /** Its Markdown text. */
+        body: text('body').notNull(),
+        version: integer('version').notNull(),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [
+        uniqueIndex('instructions_workspace_id_name_unique').on(table.workspaceId, table.name),
     ],
 );
 

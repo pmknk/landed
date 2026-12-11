@@ -103,7 +103,26 @@ export function TestRunOutcome({ run, outputLabel, showData = true }: TestRunOut
                                                   )
                                                   .join(', ') || t('testRun.skillsNone'),
                                       })}${event.repositorySkills ? ` ${t('testRun.repositorySkills')}` : ''}`
-                                    : event.type}
+                                    : event.type === 'instructions'
+                                      ? t('testRun.instructions', {
+                                            list: event.instructions
+                                                .map(({ name, repositoryKey, branch, missing }) =>
+                                                    repositoryKey === null
+                                                        ? t('testRun.instructionLanded', { name })
+                                                        : t(
+                                                              missing
+                                                                  ? 'testRun.instructionMissing'
+                                                                  : 'testRun.instructionRepo',
+                                                              {
+                                                                  name,
+                                                                  repository: repositoryKey,
+                                                                  branch: branch ?? '',
+                                                              },
+                                                          ),
+                                                )
+                                                .join(', '),
+                                        })
+                                      : event.type}
                         </li>
                     ))}
                 </ul>

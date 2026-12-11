@@ -1,5 +1,7 @@
 import type { Clock } from '@landed/kernel';
 import {
+    sameInstructionRef,
+    type InstructionRef,
     sameSkillRef,
     type AgentSettings,
     type AgentTemplate,
@@ -140,6 +142,25 @@ export class Agent {
             {
                 ...this._settings,
                 skills: this._settings.skills.filter((one) => !sameSkillRef(one, ref)),
+            },
+            clock,
+        );
+    }
+
+    /** Whether it attaches the instruction. */
+    usesInstruction(ref: InstructionRef): boolean {
+        return this._settings.instructionRefs.some((one) => sameInstructionRef(one, ref));
+    }
+
+    /** The instruction was deleted: the agent stops attaching it, as the next version. */
+    dropInstruction(ref: InstructionRef, clock: Clock): void {
+        if (!this.usesInstruction(ref)) return;
+        this.update(
+            {
+                ...this._settings,
+                instructionRefs: this._settings.instructionRefs.filter(
+                    (one) => !sameInstructionRef(one, ref),
+                ),
             },
             clock,
         );

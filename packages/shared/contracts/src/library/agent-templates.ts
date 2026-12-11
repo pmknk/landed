@@ -13,8 +13,8 @@ import {
 // The Landed agents a workspace can copy ("Copy a Landed agent"). A copy is the workspace's
 // own from then on; it keeps its template's key only to show "From Landed".
 
-/** What a copy starts with; it takes no skills, since a new workspace has none. */
-export type AgentTemplateSettings = Omit<AgentSettings, 'skills' | 'tools'>;
+/** What a copy starts with; it takes no skills or instructions, since a new workspace has none. */
+export type AgentTemplateSettings = Omit<AgentSettings, 'skills' | 'tools' | 'instructionRefs'>;
 
 const COMMON: Pick<
     AgentTemplateSettings,

@@ -1,15 +1,18 @@
 import {
     UpdateAgentInput,
     UpdateBlockInput,
+    UpdateInstructionInput,
     UpdateSkillInput,
     type Agent,
     type Block,
+    type Instruction,
     type LibraryItemKind,
     type Skill,
 } from '@landed/contracts';
 import {
     AgentNotFound,
     BlockNotFound,
+    InstructionNotFound,
     SkillNotFound,
     VersionNotFound,
 } from '../../domain/library.errors';
@@ -18,16 +21,18 @@ import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
 import type { UpdateAgent } from '../agents/update-agent.use-case';
 import type { UpdateBlock } from '../blocks/update-block.use-case';
+import type { UpdateInstruction } from '../instructions/instruction.use-cases';
 import type { UpdateSkill } from '../skills/update-skill.use-case';
 
 const NOT_FOUND = {
     agent: () => new AgentNotFound(),
     skill: () => new SkillNotFound(),
     block: () => new BlockNotFound(),
+    instruction: () => new InstructionNotFound(),
 } as const;
 
 /**
- * An Owner or an Admin restores an earlier version of an agent, a skill or a block: its
+ * An Owner or an Admin restores an earlier version of an agent, a skill, a block or an instruction: its
  * settings are saved as the next version, as any save is (so nothing is lost, and the save
  * names the current version, refused with `ConcurrencyError` when the item moved on). A
  * version that was never saved, or that no longer fits the item's settings, is refused with
@@ -41,6 +46,7 @@ export class RestoreVersion {
             updateAgent: UpdateAgent;
             updateSkill: UpdateSkill;
             updateBlock: UpdateBlock;
+            updateInstruction?: UpdateInstruction;
         },
     ) {}
 
@@ -53,7 +59,7 @@ export class RestoreVersion {
         restore: number;
         /** The item's current version, as the person saw it. */
         current: number;
-    }): Promise<Agent | Skill | Block> {
+    }): Promise<Agent | Skill | Block | Instruction> {
         await assertEditor(this.deps.workspaces, input, NOT_FOUND[input.kind]);
         const entry = await this.deps.history.get(
             input.kind,
@@ -93,6 +99,18 @@ export class RestoreVersion {
                     workspaceId,
                     blockId: itemId,
                     block: block.data,
+                });
+            }
+            case 'instruction': {
+                const instruction = UpdateInstructionInput.safeParse(settings);
+                if (!instruction.success || this.deps.updateInstruction === undefined) {
+                    throw new VersionNotFound();
+                }
+                return this.deps.updateInstruction.execute({
+                    userId,
+                    workspaceId,
+                    instructionId: itemId,
+                    instruction: instruction.data,
                 });
             }
         }

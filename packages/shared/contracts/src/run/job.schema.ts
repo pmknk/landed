@@ -7,6 +7,7 @@ import {
     Milestone,
 } from '../library/agent.schema';
 import { Block, McpServer } from '../library/block.schema';
+import { Instruction, InstructionFileName } from '../library/instruction.schema';
 import { ReadSkillTarget, SkillDirName } from '../library/skill-location.schema';
 import {
     PrStatusSpec,
@@ -222,6 +223,13 @@ export const JobRepoSkill = z.object({
 });
 export type JobRepoSkill = z.infer<typeof JobRepoSkill>;
 
+/** A Repo instruction an agent attaches: the repository by key and the file in it. */
+export const JobRepoInstruction = z.object({
+    repositoryKey: z.string(),
+    name: InstructionFileName,
+});
+export type JobRepoInstruction = z.infer<typeof JobRepoInstruction>;
+
 /** The work of an agent block. */
 export const AgentJobSpec = z.object({
     /** The agent as the ticket started with it: model, access, instructions and limits. */
@@ -234,6 +242,13 @@ export const AgentJobSpec = z.object({
      * every repository skill anyway (`useRepositorySkills`).
      */
     repoSkills: z.array(JobRepoSkill).default([]),
+    /** Its Landed instructions: the worker adds each to the agent's instructions. */
+    instructions: z.array(Instruction).default([]),
+    /**
+     * Its Repo instructions. Claude Code loads `CLAUDE.md` and `.claude/rules/` of the
+     * repositories the step works in itself, so the worker only checks and logs each one.
+     */
+    repoInstructions: z.array(JobRepoInstruction).default([]),
     /** The blocks it may call as tools: its own, then the pipeline block's extra ones. */
     tools: z.array(JobTool),
     /** The block's task instructions, with every `@ref` filled in. */

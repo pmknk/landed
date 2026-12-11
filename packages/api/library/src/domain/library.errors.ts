@@ -132,3 +132,33 @@ export class InvalidSubPipeline extends DomainError {
         super('The sub-pipeline has problems.');
     }
 }
+
+/**
+ * The instruction is unknown, belongs to another workspace, or the caller is not a member of
+ * the workspace: one answer for all three, so a refusal does not tell that a workspace exists.
+ */
+export class InstructionNotFound extends DomainError {
+    override readonly name = 'InstructionNotFound';
+
+    constructor() {
+        super('The instruction was not found.');
+    }
+}
+
+/** Another instruction of the workspace already has this name. */
+export class InstructionNameTaken extends DomainError {
+    override readonly name = 'InstructionNameTaken';
+
+    constructor() {
+        super('Another instruction of the workspace has this name.');
+    }
+}
+
+/** The agent attaches a Landed instruction the workspace does not have. */
+export class UnknownInstruction extends DomainError {
+    override readonly name = 'UnknownInstruction';
+
+    constructor() {
+        super('The agent attaches an instruction the workspace does not have.');
+    }
+}

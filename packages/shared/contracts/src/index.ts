@@ -11,6 +11,7 @@ export * from './library/skill.schema';
 export * from './library/skill-markdown';
 export * from './library/skill-location.schema';
 export * from './library/item-location.schema';
+export * from './library/instruction.schema';
 export * from './library/version.schema';
 export * from './project/repository.schema';
 export * from './project/project.schema';

@@ -5,6 +5,14 @@ import {
     BLOCK_REPOSITORY,
     CreateAgent,
     CreateBlock,
+    CreateInstruction,
+    DeleteInstruction,
+    DrizzleInstructionRepository,
+    GetInstruction,
+    INSTRUCTION_REPOSITORY,
+    ListInstructions,
+    UpdateInstruction,
+    type InstructionRepository,
     CreateSkill,
     DeleteAgent,
     DeleteBlock,
@@ -67,17 +75,24 @@ import { WorkspaceModule } from '../workspace/workspace.module';
 import { AgentsController } from './http/agents.controller';
 import { BlocksController } from './http/blocks.controller';
 import { SkillsController } from './http/skills.controller';
+import { InstructionsController } from './http/instructions.controller';
 import { LibraryIndexController } from './http/library-index.controller';
 
 /**
- * Wires the library context: a workspace's agents, skills and blocks over HTTP (JSON bodies
+ * Wires the library context: a workspace's agents, skills, blocks and instructions over HTTP (JSON bodies
  * only).
  * Every member reads them; the role that may change them is read through workspace's public
  * API.
  */
 @Module({
     imports: [WorkspaceModule, IdentityModule],
-    controllers: [AgentsController, SkillsController, BlocksController, LibraryIndexController],
+    controllers: [
+        AgentsController,
+        SkillsController,
+        BlocksController,
+        InstructionsController,
+        LibraryIndexController,
+    ],
     providers: [
         {
             provide: AGENT_REPOSITORY,
@@ -181,6 +196,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 AGENT_REPOSITORY,
                 SKILL_REPOSITORY,
                 BLOCK_REPOSITORY,
+                INSTRUCTION_REPOSITORY,
                 VERSION_HISTORY,
                 LIBRARY_WORKSPACES,
             ],
@@ -188,20 +204,37 @@ import { LibraryIndexController } from './http/library-index.controller';
                 agents: AgentRepository,
                 skills: SkillRepository,
                 blocks: BlockRepository,
+                instructions: InstructionRepository,
                 history: VersionHistory,
                 workspaces: Workspaces,
-            ) => new ListVersions({ agents, skills, blocks, history, workspaces }),
+            ) => new ListVersions({ agents, skills, blocks, instructions, history, workspaces }),
         },
         {
             provide: RestoreVersion,
-            inject: [VERSION_HISTORY, LIBRARY_WORKSPACES, UpdateAgent, UpdateSkill, UpdateBlock],
+            inject: [
+                VERSION_HISTORY,
+                LIBRARY_WORKSPACES,
+                UpdateAgent,
+                UpdateSkill,
+                UpdateBlock,
+                UpdateInstruction,
+            ],
             useFactory: (
                 history: VersionHistory,
                 workspaces: Workspaces,
                 updateAgent: UpdateAgent,
                 updateSkill: UpdateSkill,
                 updateBlock: UpdateBlock,
-            ) => new RestoreVersion({ history, workspaces, updateAgent, updateSkill, updateBlock }),
+                updateInstruction: UpdateInstruction,
+            ) =>
+                new RestoreVersion({
+                    history,
+                    workspaces,
+                    updateAgent,
+                    updateSkill,
+                    updateBlock,
+                    updateInstruction,
+                }),
         },
         {
             provide: LIBRARY_WORKSPACES,
@@ -226,6 +259,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 AGENT_REPOSITORY,
                 SKILL_REPOSITORY,
                 BLOCK_REPOSITORY,
+                INSTRUCTION_REPOSITORY,
                 LIBRARY_WORKSPACES,
                 IDS,
                 CLOCK,
@@ -236,6 +270,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 agents: AgentRepository,
                 skills: SkillRepository,
                 blocks: BlockRepository,
+                instructions: InstructionRepository,
                 workspaces: Workspaces,
                 ids: IdGenerator,
                 clock: Clock,
@@ -246,6 +281,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                     agents,
                     skills,
                     blocks,
+                    instructions,
                     workspaces,
                     ids,
                     clock,
@@ -259,6 +295,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 AGENT_REPOSITORY,
                 SKILL_REPOSITORY,
                 BLOCK_REPOSITORY,
+                INSTRUCTION_REPOSITORY,
                 LIBRARY_WORKSPACES,
                 CLOCK,
                 VERSION_HISTORY,
@@ -268,11 +305,22 @@ import { LibraryIndexController } from './http/library-index.controller';
                 agents: AgentRepository,
                 skills: SkillRepository,
                 blocks: BlockRepository,
+                instructions: InstructionRepository,
                 workspaces: Workspaces,
                 clock: Clock,
                 history: VersionHistory,
                 people: People,
-            ) => new UpdateAgent({ agents, skills, blocks, workspaces, clock, history, people }),
+            ) =>
+                new UpdateAgent({
+                    agents,
+                    skills,
+                    blocks,
+                    instructions,
+                    workspaces,
+                    clock,
+                    history,
+                    people,
+                }),
         },
         {
             provide: DeleteAgent,
@@ -343,6 +391,69 @@ import { LibraryIndexController } from './http/library-index.controller';
             ) => new DeleteSkill({ skills, agents, workspaces, clock }),
         },
         {
+            provide: INSTRUCTION_REPOSITORY,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleInstructionRepository(db),
+        },
+        {
+            provide: ListInstructions,
+            inject: [INSTRUCTION_REPOSITORY, LIBRARY_WORKSPACES],
+            useFactory: (instructions: InstructionRepository, workspaces: Workspaces) =>
+                new ListInstructions({ instructions, workspaces }),
+        },
+        {
+            provide: GetInstruction,
+            inject: [INSTRUCTION_REPOSITORY, LIBRARY_WORKSPACES],
+            useFactory: (instructions: InstructionRepository, workspaces: Workspaces) =>
+                new GetInstruction({ instructions, workspaces }),
+        },
+        {
+            provide: CreateInstruction,
+            inject: [
+                INSTRUCTION_REPOSITORY,
+                LIBRARY_WORKSPACES,
+                IDS,
+                CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
+            ],
+            useFactory: (
+                instructions: InstructionRepository,
+                workspaces: Workspaces,
+                ids: IdGenerator,
+                clock: Clock,
+                history: VersionHistory,
+                people: People,
+            ) => new CreateInstruction({ instructions, workspaces, ids, clock, history, people }),
+        },
+        {
+            provide: UpdateInstruction,
+            inject: [
+                INSTRUCTION_REPOSITORY,
+                LIBRARY_WORKSPACES,
+                CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
+            ],
+            useFactory: (
+                instructions: InstructionRepository,
+                workspaces: Workspaces,
+                clock: Clock,
+                history: VersionHistory,
+                people: People,
+            ) => new UpdateInstruction({ instructions, workspaces, clock, history, people }),
+        },
+        {
+            provide: DeleteInstruction,
+            inject: [INSTRUCTION_REPOSITORY, AGENT_REPOSITORY, LIBRARY_WORKSPACES, CLOCK],
+            useFactory: (
+                instructions: InstructionRepository,
+                agents: AgentRepository,
+                workspaces: Workspaces,
+                clock: Clock,
+            ) => new DeleteInstruction({ instructions, agents, workspaces, clock }),
+        },
+        {
             provide: ListBlocks,
             inject: [BLOCK_REPOSITORY, LIBRARY_WORKSPACES],
             useFactory: (blocks: BlockRepository, workspaces: Workspaces) =>
@@ -408,6 +519,7 @@ import { LibraryIndexController } from './http/library-index.controller';
     exports: [
         ListAgents,
         ListSkills,
+        ListInstructions,
         ListBlocks,
         RecordRepoScan,
         RecordGlobalScan,

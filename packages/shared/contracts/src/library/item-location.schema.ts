@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DEFAULT_GITHUB_TOKEN_SECRET } from '../pipeline/pipeline.schema';
 import { RepositoryId } from '../project/repository.schema';
 import { WorkerId } from '../worker/worker.schema';
+import { CLAUDE_MD, InstructionFileName } from './instruction.schema';
 import { SkillDirName } from './skill-location.schema';
 import {
     CommitSha,
@@ -48,26 +49,6 @@ export const AgentFileName = z
     .regex(/^[A-Za-z0-9._-]+$/)
     .refine((name) => !name.startsWith('.'));
 export type AgentFileName = z.infer<typeof AgentFileName>;
-
-/** The instruction file at a repository's root, and at `~/.claude/CLAUDE.md`. */
-export const CLAUDE_MD = 'CLAUDE.md';
-
-/**
- * An instruction file in a repository or `~/.claude`: `CLAUDE.md`, or a rule of
- * `.claude/rules/` by its path there without `.md` (`testing`, `frontend/react`).
- */
-export const InstructionFileName = z
-    .string()
-    .min(1)
-    .max(200)
-    .refine(
-        (name) =>
-            name === CLAUDE_MD ||
-            name
-                .split('/')
-                .every((part) => /^[A-Za-z0-9._-]+$/.test(part) && !part.startsWith('.')),
-    );
-export type InstructionFileName = z.infer<typeof InstructionFileName>;
 
 /** One item in a repository or `~/.claude`, by kind and name. */
 export const ItemKey = z.discriminatedUnion('kind', [

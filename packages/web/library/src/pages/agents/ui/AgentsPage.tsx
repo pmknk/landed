@@ -14,7 +14,7 @@ import {
     type FileItemRow,
 } from '../../../entities/skill';
 import { NewAgentDialog } from '../../../features/create-agent';
-import { agentFileNameOf } from '../../../features/transfer-item';
+import { agentFileNameOf, duplicateNameOf } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { ChangeBadge } from '../../../shared/ui/ChangeBadge';
@@ -51,7 +51,7 @@ type AgentEntry =
       };
 
 /** Copies that are the same agent: the same file name, case aside. */
-const duplicateKey = (entry: AgentEntry): string => entry.name.toLowerCase();
+const duplicateKey = (entry: AgentEntry): string => duplicateNameOf('agent', entry.name);
 
 export interface AgentsPageProps {
     /** The shown workspace's id. */

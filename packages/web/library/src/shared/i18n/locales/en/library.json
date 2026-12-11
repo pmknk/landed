@@ -164,7 +164,17 @@
         "skillGoneText": "This skill was deleted.",
         "globalNotAssignable": "On {{worker}} — can't be assigned",
         "whyNoGlobal": "Why no Global skills?",
-        "globalTooltip": "Global skills live in one machine's ~/.claude/skills. Landed never uses them in runs, so a step runs the same on every worker. Copy one to Landed to use it."
+        "globalTooltip": "Global skills live in one machine's ~/.claude/skills. Landed never uses them in runs, so a step runs the same on every worker. Copy one to Landed to use it.",
+        "addInstruction": "Add instruction",
+        "instructionGone": "Deleted instruction",
+        "instructionGoneText": "This instruction was deleted. Remove it, or runs go on without it.",
+        "landedInstructionHint": "Added to the agent's prompt in every run.",
+        "repoInstructionHint": "{{path}} in {{repository}}: read from the ticket's branch when the step uses it.",
+        "repoInstructionNotIndexed": "Not in the last scan of its repository. A run logs it as not found if it is still missing.",
+        "noInstructionsYet": "No instructions yet. Make one on the Instructions page.",
+        "noInstructionsToAdd": "Every instruction is attached.",
+        "instructionRefsText": "Text every run of this agent keeps in mind. A Landed instruction is added to the agent's prompt; a repository's CLAUDE.md or rule is read from the ticket's branch, only in steps that work in that repository.",
+        "instructionRefs": "Attached instructions"
     },
     "skills": {
         "title": "Skills – Landed",
@@ -894,7 +904,11 @@
         "skillLanded": "{{name}} (Landed)",
         "skillRepo": "{{name}} ({{repository}} @ {{branch}})",
         "skillMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",
-        "repositorySkills": "— and every skill of the step's repositories"
+        "repositorySkills": "— and every skill of the step's repositories",
+        "instructions": "Instructions: {{list}}",
+        "instructionLanded": "{{name}} (Landed)",
+        "instructionRepo": "{{name}} ({{repository}} @ {{branch}}, loaded by Claude Code)",
+        "instructionMissing": "{{name}} ({{repository}} @ {{branch}}, not found)"
     },
     "skillPick": {
         "title": "Will an agent pick it?",
@@ -1438,5 +1452,70 @@
         "commitUpdate": "Merge {{kind}} {{name}}",
         "prBody": "Merges the copies of the {{kind}} `{{name}}` ({{from}}), written by Landed.",
         "prRemoveBody": "Removes the {{kind}} `{{name}}`: it was merged into `{{to}}`. Written by Landed."
+    },
+    "instruction": {
+        "title": "{{name}} · Instruction",
+        "notFound": "This instruction doesn't exist any more.",
+        "back": "Back to instructions",
+        "eyebrow": "Instruction · Landed",
+        "version": "v{{version}}",
+        "saved": "Saved {{name}}.",
+        "saving": "Saving…",
+        "save": "Save",
+        "nameTaken": "Another instruction already has this name.",
+        "nameRule": "Use letters, digits, dots, dashes and underscores, up to 100 characters, not starting with a dot.",
+        "delete": "Delete",
+        "deleteTitle": "Delete {{name}}?",
+        "deleteText_one": "1 agent attaches it; it is removed from that agent. Its versions are deleted too.",
+        "deleteText_other": "{{count}} agents attach it; it is removed from them. Its versions are deleted too.",
+        "deleted": "Instruction deleted.",
+        "conflict": "Someone saved this instruction while you were editing. Reload to see their version; your changes are kept until you do.",
+        "reload": "Reload",
+        "invalid": "The text can't be longer than 100,000 characters.",
+        "about": "About",
+        "aboutText": "Its name, as agents and the version history show it.",
+        "name": "Name",
+        "nameHint": "Copied to a repository, it becomes <code>{{path}}</code>.",
+        "body": "Text",
+        "bodyText": "Markdown. Added to the prompt of every agent that attaches it, under its name.",
+        "rail": "About this instruction",
+        "usedByEmpty": "No agent attaches it yet. Attach it in an agent's Instructions section.",
+        "inRuns": "In runs",
+        "inRunsText": "Added to the prompt of the agents that attach it, in every step they run. The run's log lists it under \"Instructions\"."
+    },
+    "instructions": {
+        "title": "Instructions",
+        "heading": "Instructions",
+        "intro": "What agents keep in mind in every run: Landed instructions, each repository's CLAUDE.md and rules, and the CLAUDE.md of the workers' machines.",
+        "new": "New instruction",
+        "inWorkspace": "In this workspace",
+        "location": "Where",
+        "noneHere": "No instructions here.",
+        "empty": {
+            "heading": "No instructions yet",
+            "text": "Write down what every run should know: conventions, commands, things to avoid. Agents attach the instructions they need."
+        },
+        "mergeLabel": "Merge every copy of {{name}}",
+        "usedBy_one": "Attached by {{names}}",
+        "usedBy_other": "Attached by {{count}} agents: {{names}}",
+        "unused": "No agent attaches it yet.",
+        "repoFileNote": "Claude Code loads it in steps that work in {{repository}}.",
+        "globalFileNote": "Serves this machine's own Claude Code; runs never use it.",
+        "note": "Landed doesn't add an instruction twice: a repository's <code>CLAUDE.md</code> and <code>.claude/rules</code> are loaded by Claude Code itself, from the ticket's branch, in steps that work in that repository.",
+        "paths": "Only for files matching <code>{{paths}}</code>",
+        "rootFile": "At the repository's root"
+    },
+    "newInstruction": {
+        "title": "New instruction",
+        "description": "Name it and choose where it is kept. You write its text next.",
+        "placeholder": "conventions",
+        "nameHint": "Letters, digits, dots, dashes and underscores.",
+        "repoNameHint": "A rule's name (a file in .claude/rules/), or {{claudeMd}} for the repository's root file.",
+        "nameRule": "Use a rule name like conventions or backend/style, or CLAUDE.md.",
+        "landedHint": "Kept in Landed, with versions. Agents attach it.",
+        "repoHint": "A pull request adds <code>{{path}}</code>.",
+        "create": "Create",
+        "created": "Created {{name}}.",
+        "repoCreated": "Pull request #{{number}} adds the instruction."
     }
 }

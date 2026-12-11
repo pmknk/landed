@@ -10,7 +10,8 @@ import { z } from 'zod';
  * as the other kind; `InvalidAgentRule` (422) for an agent's rule or check that does not fit its
  * block; `VersionNotFound` (404) for a version an item never had; `InvalidSubPipeline` (422),
  * with `problems`, for a sub-pipeline whose map breaks the rules; `UnknownSkillBlob` (422) for a
- * skill file whose bytes were never uploaded to the workspace. A Member who asks to change any of them is refused with
+ * skill file whose bytes were never uploaded to the workspace; `InstructionNotFound` (404),
+ * `InstructionNameTaken` (409) and `UnknownInstruction` (422) as their skill counterparts. A Member who asks to change any of them is refused with
  * `NotAllowedForRole` (403).
  */
 export const LibraryErrorCode = z.enum([
@@ -25,5 +26,8 @@ export const LibraryErrorCode = z.enum([
     'VersionNotFound',
     'InvalidSubPipeline',
     'UnknownSkillBlob',
+    'InstructionNotFound',
+    'InstructionNameTaken',
+    'UnknownInstruction',
 ]);
 export type LibraryErrorCode = z.infer<typeof LibraryErrorCode>;

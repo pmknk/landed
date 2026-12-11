@@ -58,6 +58,19 @@ export const agentToolNamesOf = (spec: AgentJobSpec): string[] => [
     ...spec.milestones.map(({ toolName }) => toolName),
 ];
 
+/**
+ * The agent file's body: the agent's own instructions, then each of its Landed instructions
+ * under a heading of its name. Repo instructions are not added: Claude Code loads the step's
+ * repositories' `CLAUDE.md` and `.claude/rules/` itself.
+ */
+export function agentInstructionsText(spec: Pick<AgentJobSpec, 'agent' | 'instructions'>): string {
+    const parts = [spec.agent.instructions.trimEnd()];
+    for (const instruction of spec.instructions) {
+        parts.push(`## Instructions: ${instruction.name}\n\n${instruction.body.trim()}`);
+    }
+    return parts.filter((part) => part !== '').join('\n\n');
+}
+
 /** Writes the run folder of an agent job. */
 export async function writeRunFolder(
     path: string,
@@ -96,7 +109,7 @@ export async function writeRunFolder(
     await mkdir(join(pluginDir, 'agents'), { recursive: true });
     await writeFile(
         join(pluginDir, 'agents', `${agentFileName(agent.name)}.md`),
-        `${agentHead}\n${agent.instructions}\n`,
+        `${agentHead}\n${agentInstructionsText(spec)}\n`,
     );
 
     const mcpConfig = join(path, 'tools.json');

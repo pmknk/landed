@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BlockName } from './block-base';
+import { InstructionRef, sameInstructionRef } from './instruction.schema';
 import { sameSkillRef, SkillRef } from './skill-location.schema';
 
 // Agent contracts shared by the web app and the API. An agent is a role a pipeline step runs:
@@ -305,6 +306,24 @@ export const AgentSettings = z.object({
      * Repo skills it lists.
      */
     useRepositorySkills: z.boolean(),
+    /**
+     * The instructions it works by, besides its own: Landed ones by id (added to its
+     * instructions in every run), Repo ones by repository and file (loaded by Claude Code only
+     * when its step works in that repository, from the ticket's branch). Agents saved before
+     * instructions had none.
+     */
+    instructionRefs: z
+        .array(InstructionRef)
+        .max(MAX_AGENT_LIST_LENGTH)
+        .refine(
+            (refs) =>
+                refs.every(
+                    (ref, index) =>
+                        refs.findIndex((other) => sameInstructionRef(ref, other)) === index,
+                ),
+            { params: { reason: 'duplicateInstruction' } },
+        )
+        .default([]),
     /** The most turns one step run may take; null for no limit. */
     maxTurns: z.number().int().min(1).max(MAX_AGENT_TURNS).nullable(),
     /** The most one step run may spend, in US dollars, to the cent; null for no limit. */
@@ -339,6 +358,7 @@ export function agentDefaults(): Omit<AgentSettings, 'name'> {
         tools: [],
         skills: [],
         useRepositorySkills: true,
+        instructionRefs: [],
         maxTurns: DEFAULT_AGENT_TURNS,
         maxSpendUsd: DEFAULT_AGENT_SPEND_USD,
         maxMinutes: DEFAULT_AGENT_MINUTES,

@@ -118,6 +118,21 @@ export const DOMAIN_ERROR_ANSWERS = {
     },
     // Another skill of the workspace has the folder name.
     SkillFolderTaken: { status: HttpStatus.CONFLICT, code: LibraryErrorCode.enum.SkillFolderTaken },
+    // An instruction the workspace does not have, or a caller who is not its member.
+    InstructionNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: LibraryErrorCode.enum.InstructionNotFound,
+    },
+    // Another instruction of the workspace has the name.
+    InstructionNameTaken: {
+        status: HttpStatus.CONFLICT,
+        code: LibraryErrorCode.enum.InstructionNameTaken,
+    },
+    // An agent that attaches an instruction the workspace does not have.
+    UnknownInstruction: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.UnknownInstruction,
+    },
     // An agent that lists a skill the workspace does not have.
     UnknownSkill: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,

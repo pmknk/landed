@@ -11,6 +11,8 @@ export const WorkspacePath = {
     // agents call.
     Agents: '/agents',
     Skills: '/skills',
+    // What every run of an agent should keep in mind: CLAUDE.md files and rules.
+    Instructions: '/instructions',
     Blocks: '/blocks',
     // Blocks run as one: a map of blocks a pipeline or another flow uses as a block.
     Flows: '/flows',
@@ -28,6 +30,7 @@ export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Projects, label: 'workspaceNav.projects' },
     { path: WorkspacePath.Agents, label: 'workspaceNav.agents' },
     { path: WorkspacePath.Skills, label: 'workspaceNav.skills' },
+    { path: WorkspacePath.Instructions, label: 'workspaceNav.instructions' },
     { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks' },
     { path: WorkspacePath.Flows, label: 'workspaceNav.flows' },
     { path: WorkspacePath.Workers, label: 'workspaceNav.workers' },

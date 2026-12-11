@@ -4,6 +4,7 @@ import {
     AgentRule,
     AgentTemplate,
     FilesAccess,
+    InstructionRef,
     InternetAccess,
     Milestone,
     SkillRef,
@@ -35,6 +36,7 @@ function toDomain(row: AgentRow): Agent {
             tools: row.tools,
             skills: z.array(SkillRef).parse(row.skills),
             useRepositorySkills: row.useRepositorySkills,
+            instructionRefs: z.array(InstructionRef).parse(row.instructionRefs),
             maxTurns: row.maxTurns,
             maxSpendUsd: row.maxSpendCents === null ? null : row.maxSpendCents / 100,
             maxMinutes: row.maxMinutes,
@@ -66,6 +68,7 @@ function settingsRow(agent: Agent) {
         tools: settings.tools,
         skills: settings.skills,
         useRepositorySkills: settings.useRepositorySkills,
+        instructionRefs: settings.instructionRefs,
         maxTurns: settings.maxTurns,
         maxSpendCents:
             settings.maxSpendUsd === null ? null : Math.round(settings.maxSpendUsd * 100),

@@ -7,6 +7,8 @@ export { BlockEditorPage, type BlockEditorPageProps } from './pages/block-editor
 export { BlocksPage, type BlocksPageProps } from './pages/blocks';
 export { FlowEditorPage, type FlowEditorPageProps } from './pages/flow-editor';
 export { FlowsPage, type FlowProject, type FlowsPageProps } from './pages/flows';
+export { InstructionEditorPage, type InstructionEditorPageProps } from './pages/instruction-editor';
+export { InstructionsPage, type InstructionsPageProps } from './pages/instructions';
 export {
     LiveFileItemPage,
     type FileItemTarget,

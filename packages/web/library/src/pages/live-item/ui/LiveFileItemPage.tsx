@@ -68,7 +68,7 @@ export interface LiveFileItemPageProps {
 }
 
 /** The list page and the live page's path, by kind. */
-const LIST_PATH = { agent: '/agents', instruction: '/agents' } as const;
+const LIST_PATH = { agent: '/agents', instruction: '/instructions' } as const;
 
 /**
  * `/agents/repo/$repositoryId/$name`, `/agents/global/$workerId/$name` (and the same under

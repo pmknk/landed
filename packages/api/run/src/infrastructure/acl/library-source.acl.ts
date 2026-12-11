@@ -1,10 +1,11 @@
 import type { TicketLibrary } from '@landed/contracts';
-import type { ListAgents, ListBlocks, ListSkills } from '@landed/library';
+import type { ListAgents, ListBlocks, ListInstructions, ListSkills } from '@landed/library';
 import type { ListWorkspaceRepositories } from '@landed/project';
 import type { Library } from '../../domain/ports/library';
 
 /**
- * Run's `Library` port on library's public `ListAgents`, `ListSkills` and `ListBlocks` (and
+ * Run's `Library` port on library's public `ListAgents`, `ListSkills`, `ListBlocks` and
+ * `ListInstructions` (and
  * the repositories' keys, for Repo skills): a ticket copies the items its pipeline uses when
  * it starts. Blocks carry the names of the
  * worker secrets they read, never a value.
@@ -15,16 +16,19 @@ export class LibrarySourceAcl implements Library {
         private readonly listSkills: ListSkills,
         private readonly listBlocks: ListBlocks,
         private readonly listRepositories: ListWorkspaceRepositories,
+        private readonly listInstructions?: ListInstructions,
     ) {}
 
     async contentsOf(userId: string, workspaceId: string): Promise<TicketLibrary> {
-        const [{ agents }, { skills }, { blocks }, repositories] = await Promise.all([
-            this.listAgents.execute({ userId, workspaceId }),
-            this.listSkills.execute({ userId, workspaceId }),
-            this.listBlocks.execute({ userId, workspaceId }),
-            this.listRepositories.execute({ workspaceId }),
-        ]);
+        const [{ agents }, { skills }, { blocks }, repositories, { instructions }] =
+            await Promise.all([
+                this.listAgents.execute({ userId, workspaceId }),
+                this.listSkills.execute({ userId, workspaceId }),
+                this.listBlocks.execute({ userId, workspaceId }),
+                this.listRepositories.execute({ workspaceId }),
+                this.listInstructions?.execute({ userId, workspaceId }) ?? { instructions: [] },
+            ]);
         const repoKeys = Object.fromEntries(repositories.map(({ id, key }) => [id, key]));
-        return { agents, skills, blocks, repoKeys };
+        return { agents, skills, blocks, instructions, repoKeys };
     }
 }

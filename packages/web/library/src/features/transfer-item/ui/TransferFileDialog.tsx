@@ -27,7 +27,7 @@ import { Code } from '../../../shared/ui/Code';
 import { TextDiff } from '../../../shared/ui/TextDiff';
 import type { FileCopy, FileIo, FileWriteOutcome } from '../api/file-io';
 import { TransferFailed } from '../api/skill-io';
-import { itemPathAt, placeLabel, samePlace, type ItemPlace } from '../model/item-place';
+import { fileNameAt, itemPathAt, placeLabel, samePlace, type ItemPlace } from '../model/item-place';
 import type { TransferMode } from './TransferSkillDialog';
 
 /** Where a file transfer wrote the item. */
@@ -86,7 +86,7 @@ function TransferFileBody({
     copy,
     mode,
     onDone,
-    nameFor = (_place, name) => name,
+    nameFor = (place, name) => fileNameAt(io.kind, place, name),
     close,
 }: Omit<TransferFileDialogProps, 'open' | 'onOpenChange'> & { readonly close: () => void }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);

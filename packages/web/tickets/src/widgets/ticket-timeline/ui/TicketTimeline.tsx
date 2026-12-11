@@ -9,6 +9,7 @@ import type {
 import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import {
     BookOpen,
+    ScrollText,
     Check,
     ChevronRight,
     Clock,
@@ -531,6 +532,8 @@ function EventIcon({ event }: { readonly event: RunEvent }) {
             return <RotateCcw aria-hidden="true" className={`${className} text-info-text`} />;
         case 'skills':
             return <BookOpen aria-hidden="true" className={`${className} text-warn-text`} />;
+        case 'instructions':
+            return <ScrollText aria-hidden="true" className={`${className} text-ok-text`} />;
     }
 }
 
@@ -570,6 +573,25 @@ function eventText(event: RunEvent, t: TFunction<typeof TICKETS_NAMESPACE>): str
                 .join(', ');
             const text = t('run.event.skills', { list: list || t('run.event.skillsNone') });
             return event.repositorySkills ? `${text} ${t('run.event.repositorySkills')}` : text;
+        }
+        case 'instructions': {
+            const list = event.instructions
+                .map(({ name, repositoryKey, branch, missing }) =>
+                    repositoryKey === null
+                        ? t('run.event.instructionLanded', { name })
+                        : t(
+                              missing
+                                  ? 'run.event.instructionMissing'
+                                  : 'run.event.instructionRepo',
+                              {
+                                  name,
+                                  repository: repositoryKey,
+                                  branch: branch ?? '',
+                              },
+                          ),
+                )
+                .join(', ');
+            return t('run.event.instructions', { list });
         }
     }
 }

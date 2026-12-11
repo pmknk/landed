@@ -30,6 +30,8 @@ import { InstructionIcon } from '../../../entities/instruction';
 import type { FileItemKind } from '../../../entities/skill';
 import {
     TransferFailed,
+    duplicateNameOf,
+    fileNameAt,
     itemPathAt,
     placeKey,
     placeLabel,
@@ -59,7 +61,7 @@ type CopyRead =
     | { readonly kind: 'failed'; readonly reason: string };
 
 /** The list page, by kind. */
-const LIST_PATH = { agent: '/agents', instruction: '/agents' } as const;
+const LIST_PATH = { agent: '/agents', instruction: '/instructions' } as const;
 
 /**
  * `/agents/merge/$name` (and `/instructions/merge/$name`): every copy of an agent or
@@ -75,7 +77,7 @@ export function MergeFileItemsPage({ workspaceId, kind, name }: MergeFileItemsPa
     const afterTransfer = useAfterFileTransfer();
     const io = useFileIo(workspaceId, kind, useLandedFiles(workspaceId, kind));
     const copies: FileCopy[] = (io.copies ?? []).filter(
-        (copy) => copy.item.name.toLowerCase() === name.toLowerCase(),
+        (copy) => duplicateNameOf(kind, copy.item.name) === duplicateNameOf(kind, name),
     );
     const copyKeys = copies.map(({ key }) => key).join('|');
     const [reads, setReads] = useState<ReadonlyMap<string, CopyRead>>(new Map());
@@ -153,7 +155,11 @@ export function MergeFileItemsPage({ workspaceId, kind, name }: MergeFileItemsPa
     }
     const target = places.find((place) => placeKey(place) === targetKey) ?? places[0];
     const targetItem: ItemKey =
-        (target && copies.find((copy) => samePlace(copy.place, target))?.item) ?? sample;
+        (target && copies.find((copy) => samePlace(copy.place, target))?.item) ??
+        ({
+            kind,
+            name: target === undefined ? sample.name : fileNameAt(kind, target, sample.name),
+        } as ItemKey);
     const others = copies.filter((copy) => target === undefined || !samePlace(copy.place, target));
     const removable = (copy: FileCopy): boolean => copy.location !== 'landed';
     const toRemove = others.filter((copy) => removing.has(copy.key) && removable(copy));

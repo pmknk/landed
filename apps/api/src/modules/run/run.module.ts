@@ -12,6 +12,7 @@ import {
     ForgetGlobalSkills,
     ListAgents,
     ListBlocks,
+    ListInstructions,
     ListSkills,
     RecordGlobalScan,
     RecordRepoScan,
@@ -315,13 +316,20 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_LIBRARY,
-            inject: [ListAgents, ListSkills, ListBlocks, ListWorkspaceRepositories],
+            inject: [
+                ListAgents,
+                ListSkills,
+                ListBlocks,
+                ListWorkspaceRepositories,
+                ListInstructions,
+            ],
             useFactory: (
                 agents: ListAgents,
                 skills: ListSkills,
                 blocks: ListBlocks,
                 repositories: ListWorkspaceRepositories,
-            ) => new LibrarySourceAcl(agents, skills, blocks, repositories),
+                instructions: ListInstructions,
+            ) => new LibrarySourceAcl(agents, skills, blocks, repositories, instructions),
         },
         {
             provide: RUN_PEOPLE,

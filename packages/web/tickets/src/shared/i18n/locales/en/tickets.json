@@ -175,7 +175,11 @@
             "skillLanded": "{{name}} (Landed)",
             "skillRepo": "{{name}} ({{repository}} @ {{branch}})",
             "skillMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",
-            "repositorySkills": "— and every skill of the step's repositories"
+            "repositorySkills": "— and every skill of the step's repositories",
+            "instructions": "Instructions: {{list}}",
+            "instructionLanded": "{{name}} (Landed)",
+            "instructionRepo": "{{name}} ({{repository}} @ {{branch}}, loaded by Claude Code)",
+            "instructionMissing": "{{name}} ({{repository}} @ {{branch}}, not found)"
         },
         "flow": "Flow",
         "flowOutput": "→ {{output}}",

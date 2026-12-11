@@ -28,7 +28,7 @@ import {
     TestRunNotFound,
     WorkerOffline,
 } from '../../domain/run.errors';
-import { agentSkillsOf } from '../engine/job-payload';
+import { agentInstructionsOf, agentSkillsOf } from '../engine/job-payload';
 import { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { memberOf } from '../access/run-access';
 import { testRunViewOf } from './test-run-view';
@@ -360,6 +360,7 @@ export class CreateTestRun {
                             updatedAt: stamp,
                         },
                         ...agentSkillsOf(request.agent, contents),
+                        ...agentInstructionsOf(request.agent, contents),
                         tools: tools.map((block, index) => ({
                             toolName: toolNames[index] ?? '',
                             block,

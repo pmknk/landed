@@ -77,6 +77,23 @@ export function useAfterFileTransfer() {
                     params: { workerId: done.place.workerId, name: item.name },
                 });
             }
+        } else if (item.kind === 'instruction') {
+            if (done.outcome.location === 'landed') {
+                void navigate({
+                    to: '/instructions/$instructionId',
+                    params: { instructionId: done.outcome.id },
+                });
+            } else if (done.place.location === 'repo') {
+                void navigate({
+                    to: '/instructions/repo/$repositoryId/$name',
+                    params: { repositoryId: done.place.repositoryId, name: item.name },
+                });
+            } else if (done.place.location === 'global') {
+                void navigate({
+                    to: '/instructions/global/$workerId/$name',
+                    params: { workerId: done.place.workerId, name: item.name },
+                });
+            }
         }
     };
 }

@@ -39,6 +39,7 @@ import { AgentTestPanel } from '../../../entities/test-run';
 import { useUpdateAgent } from '../api/update-agent.mutation';
 import { draftOf, limitText, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
 import { AgentCommandPreview } from './AgentCommandPreview';
+import { AgentInstructionsField } from './AgentInstructionsField';
 import { AgentSkillsField } from './AgentSkillsField';
 import { AgentToolsField } from './AgentToolsField';
 import { LimitField } from './LimitField';
@@ -540,6 +541,18 @@ export function AgentEditor({
                                 components={{ code: <Code /> }}
                             />
                         }
+                    />
+                </EditorSection>
+
+                <EditorSection
+                    title={t('agent.instructionRefs')}
+                    text={t('agent.instructionRefsText')}
+                >
+                    <AgentInstructionsField
+                        workspaceId={workspaceId}
+                        refs={draft.instructionRefs}
+                        onChange={(refs) => change('instructionRefs', refs)}
+                        readOnly={readOnly}
                     />
                 </EditorSection>
 
