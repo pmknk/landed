@@ -1,25 +1,12 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { PipelineEditor } from '@landed/web-pipeline';
-import { ProjectPage, ProjectSection } from '@landed/web-projects';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-/**
- * `/projects/$projectId/pipeline`: a project's pipeline — web-projects' `ProjectPage` around
- * web-pipeline's `PipelineEditor`.
- */
+/** `/projects/$projectId/pipeline`: the old address of a project's one pipeline; now its list. */
 export const Route = createFileRoute('/_authenticated/_workspace/projects/$projectId/pipeline')({
-    component: ProjectPipelineRoute,
+    beforeLoad: ({ params }) => {
+        throw redirect({
+            to: '/projects/$projectId/pipelines',
+            params: { projectId: params.projectId },
+            replace: true,
+        });
+    },
 });
-
-function ProjectPipelineRoute() {
-    const { workspace } = Route.useRouteContext();
-    const { projectId } = Route.useParams();
-    const workspaceId = workspace.workspace.id;
-    return (
-        <ProjectPage
-            workspaceId={workspaceId}
-            projectId={projectId}
-            section={ProjectSection.Pipeline}
-            pipeline={<PipelineEditor workspaceId={workspaceId} projectId={projectId} />}
-        />
-    );
-}

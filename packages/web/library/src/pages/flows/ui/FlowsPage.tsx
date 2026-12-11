@@ -229,7 +229,7 @@ function FlowRow({
                         {(projects ?? []).map((project) => (
                             <li key={project.id}>
                                 <Link
-                                    to="/projects/$projectId/pipeline"
+                                    to="/projects/$projectId/pipelines"
                                     params={{ projectId: project.id }}
                                     className="text-small text-link underline underline-offset-3"
                                 >

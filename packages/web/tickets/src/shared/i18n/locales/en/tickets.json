@@ -69,7 +69,8 @@
             "PipelineNotReady": "The pipeline is not saved or has problems. Fix it, then create the ticket.",
             "failed": "The ticket could not be created. Try again.",
             "UnknownTicketType": "This project no longer has that type. Pick another one.",
-            "UnknownRepository": "The workspace no longer has one of those repositories. Pick them again."
+            "UnknownRepository": "The workspace no longer has one of those repositories. Pick them again.",
+            "UnknownPipeline": "The project no longer has that pipeline. Pick another one."
         },
         "editTitle": "Edit {{key}}",
         "type": "Type",
@@ -94,7 +95,18 @@
         "startManual": "Manually",
         "startAutoHint": "It runs on the project’s pipeline as soon as it is created.",
         "startManualHint": "It is saved as a draft and nothing runs. Start it from the ticket when it is ready.",
-        "createManual": "Create, start later"
+        "createManual": "Create, start later",
+        "pipelineSelect": "Pipeline",
+        "pipelineChosen": "Chosen by you.",
+        "pipelineDefault": "The project's default.",
+        "pipelineByRule": "Picked by the rule “{{rule}}”.",
+        "pipelineOfDraft": "The pipeline this draft was made for.",
+        "ruleKinds": {
+            "type": "Type is {{value}}",
+            "label": "Has label {{value}}",
+            "onlyRepo": "Only repository is {{value}}",
+            "includesRepo": "Repositories include {{value}}"
+        }
     },
     "errors": {
         "title": {
@@ -142,7 +154,8 @@
         "version": "Version {{version}}",
         "loop": "Back to {{target}}",
         "loopUsed_one": "{{count}} of {{max}} used",
-        "loopUsed_other": "{{count}} of {{max}} used"
+        "loopUsed_other": "{{count}} of {{max}} used",
+        "pipelineVersion": "{{name}} · v{{version}}"
     },
     "pipeline": {
         "heading": "Pipeline",

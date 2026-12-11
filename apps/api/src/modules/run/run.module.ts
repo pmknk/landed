@@ -18,7 +18,7 @@ import {
     RecordRepoScan,
     RepoChanges,
 } from '@landed/library';
-import { GetPipeline, GetWaitHookSecret } from '@landed/pipeline';
+import { GetPipeline, GetWaitHookSecret, ListPipelines } from '@landed/pipeline';
 import {
     GetProject,
     ListProjects,
@@ -351,8 +351,8 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_PIPELINES,
-            inject: [GetPipeline],
-            useFactory: (get: GetPipeline) => new PipelineSourceAcl(get),
+            inject: [GetPipeline, ListPipelines],
+            useFactory: (get: GetPipeline, list: ListPipelines) => new PipelineSourceAcl(get, list),
         },
         {
             provide: RUN_LIBRARY,

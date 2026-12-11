@@ -468,7 +468,15 @@ const ticketFields = {
  * once, or keeps it as a draft (`start: false`) until a person starts it. A type the project
  * does not have is refused with `422` `UnknownTicketType`.
  */
-export const CreateTicketInput = z.object({ ...ticketFields, start: z.boolean().default(true) });
+export const CreateTicketInput = z.object({
+    ...ticketFields,
+    start: z.boolean().default(true),
+    /**
+     * The project's pipeline it runs; null to let the project's pick rules choose (else its
+     * default). A pipeline the project does not have is refused with `422` `UnknownPipeline`.
+     */
+    pipelineId: z.uuid().nullable().default(null),
+});
 export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
 
 /**
@@ -502,6 +510,9 @@ export const TicketSummary = z.object({
     /** One of its project's ticket types, or none. */
     type: z.string().nullable().default(null),
     labels: z.array(z.string()).default([]),
+    /** The project's pipeline it runs and its name then; null for tasks. */
+    pipelineId: z.uuid().nullable().default(null),
+    pipelineName: z.string().nullable().default(null),
     /** 1 for its first run through the pipeline; "Start again" makes 2, 3… */
     runNumber: z.number().int().positive().default(1),
     status: TicketStatus,
@@ -687,5 +698,7 @@ export const TicketErrorCode = z.enum([
     'UnknownTicketType',
     /** A repository the workspace does not have (422). */
     'UnknownRepository',
+    /** A pipeline the project does not have (422). */
+    'UnknownPipeline',
 ]);
 export type TicketErrorCode = z.infer<typeof TicketErrorCode>;

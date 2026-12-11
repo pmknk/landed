@@ -92,7 +92,12 @@ function LoadedTicketMap({
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const api = useApiClient();
-    const pipeline = useQuery(pipelineQueries.detail(api, workspaceId, projectId));
+    // The pipeline the ticket runs, as it is now; a task or a deleted pipeline reads nothing.
+    const pipeline = useQuery({
+        ...pipelineQueries.one(api, workspaceId, projectId, ticket.pipelineId ?? ''),
+        enabled: ticket.pipelineId !== null,
+        retry: false,
+    });
     const graph = ticket.graph;
     const [state, setState] = useState<EditorState>(() => initialEditor(graph));
     const flow = useReactFlow<MapFlowNode, MapWire>();
@@ -216,8 +221,8 @@ function LoadedTicketMap({
                             project: pipeline.data.version,
                         })}{' '}
                         <Link
-                            to="/projects/$projectId/pipeline"
-                            params={{ projectId }}
+                            to="/projects/$projectId/pipelines/$pipelineId"
+                            params={{ projectId, pipelineId: pipeline.data.id }}
                             className="text-link underline underline-offset-3"
                         >
                             {t('ticketMap.openPipeline')}

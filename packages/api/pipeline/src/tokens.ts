@@ -6,3 +6,5 @@ export const PIPELINE_PROJECTS = Symbol('pipeline.Projects');
 export const PIPELINE_LIBRARY = Symbol('pipeline.Library');
 export const PIPELINE_WAIT_HOOKS = Symbol('pipeline.WaitHookRepository');
 export const PIPELINE_WAIT_HOOK_SECRETS = Symbol('pipeline.WaitHookSecrets');
+export const PIPELINE_PICK_RULES = Symbol('pipeline.PickRuleRepository');
+export const PIPELINE_TICKETS = Symbol('pipeline.PipelineTickets');

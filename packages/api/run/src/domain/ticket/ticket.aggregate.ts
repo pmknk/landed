@@ -44,6 +44,9 @@ export interface TicketSnapshot {
     readonly repositories: readonly TicketRepository[];
     /** The project's default repositories, by key, the primary one first. */
     readonly defaultRepos: readonly string[];
+    /** The project's pipeline it runs, and its name then. */
+    readonly pipelineId: string;
+    readonly pipelineName: string;
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
     readonly library: TicketLibrary;
@@ -90,6 +93,12 @@ export interface TicketState {
     readonly defaultRepos: readonly string[];
     /** Its chosen repositories (`@Ticket.repos`), by key, the primary one first. */
     readonly repos: readonly string[];
+    /**
+     * The project's pipeline it runs (chosen when it was created: by the person, by a pick rule
+     * or the project's default) and its name then; null for tasks and child runs.
+     */
+    readonly pipelineId: string | null;
+    readonly pipelineName: string | null;
     /** The pipeline and the library items it started with. */
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
@@ -143,13 +152,17 @@ export class Ticket {
             | 'earlierRuns'
             | 'type'
             | 'labels'
+            | 'pipelineId'
+            | 'pipelineName'
         > &
-            Partial<Pick<TicketState, 'type' | 'labels'>>,
+            Partial<Pick<TicketState, 'type' | 'labels' | 'pipelineId' | 'pipelineName'>>,
     ): Ticket {
         return new Ticket({
             ...props,
             type: props.type ?? null,
             labels: props.labels ?? [],
+            pipelineId: props.pipelineId ?? null,
+            pipelineName: props.pipelineName ?? null,
             run: initialRunState(),
             earlierRuns: [],
             version: 0,
@@ -265,6 +278,12 @@ export class Ticket {
     }
     get repos(): readonly string[] {
         return this.props.repos;
+    }
+    get pipelineId(): string | null {
+        return this.props.pipelineId;
+    }
+    get pipelineName(): string | null {
+        return this.props.pipelineName;
     }
     get pipelineVersion(): number {
         return this.props.pipelineVersion;

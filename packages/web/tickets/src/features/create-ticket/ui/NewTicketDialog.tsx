@@ -5,6 +5,8 @@ import {
     CreateTicketInput,
     TicketErrorCode,
     hasBlockAfterStart,
+    pickPipeline,
+    type PipelinePickRule,
     type Project,
     type Repository,
     type TicketDetail,
@@ -30,7 +32,7 @@ import {
     SegmentedControl,
 } from '@landed/design-system';
 import { HelpMeWrite } from '@landed/web-library';
-import { pipelineQueries } from '@landed/web-pipeline';
+import { PipelineIcon, PipelineMiniMap, mapLabelOf, pipelineQueries } from '@landed/web-pipeline';
 import { RepositoryPicker, repositoryQueries, TICKET_TYPE_TONE } from '@landed/web-projects';
 import {
     ApiError,
@@ -39,22 +41,22 @@ import {
     useAnnounce,
     useApiClient,
 } from '@landed/web-shell';
-import { ArrowRight, FileText, Play } from 'lucide-react';
-import { Fragment, useId, useState } from 'react';
+import { FileText, Play } from 'lucide-react';
+import { useId, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { LabelsInput } from '../../../shared/ui/LabelsInput';
-import { NodeKindIcon } from '../../../shared/ui/NodeKindIcon';
 import { useCreateTicket } from '../api/create-ticket.mutation';
 import { useEditDraft } from '../api/edit-draft.mutation';
-import { mainPathOf } from '../model/pipeline-path';
 
 const BODY = 'flex flex-col gap-4 px-5 py-[1.125rem]';
 const FOOTER = 'border-t border-line px-5 py-3.5';
 /** The type select's value for a ticket without a type. */
 const NO_TYPE = '__none';
+/** Up to this many types are a segmented control; more are a select. */
+const MAX_SEGMENTED_TYPES = 4;
 
 type TicketFormValues = z.input<typeof CreateTicketInput>;
 
@@ -114,6 +116,7 @@ type Refusal =
     | typeof TicketErrorCode.enum.PipelineNotReady
     | typeof TicketErrorCode.enum.UnknownRepository
     | typeof TicketErrorCode.enum.UnknownTicketType
+    | typeof TicketErrorCode.enum.UnknownPipeline
     | 'failed';
 
 function TicketForm({
@@ -139,7 +142,11 @@ function TicketForm({
     const startHintId = useId();
     const create = useCreateTicket(workspaceId, project.id);
     const edit = useEditDraft(workspaceId, project.id, draft?.number ?? 0);
-    const pipeline = useQuery(pipelineQueries.detail(api, workspaceId, project.id));
+    const pipelineId = useId();
+    const pipelineHintId = useId();
+    const pipelines = useQuery(pipelineQueries.list(api, workspaceId, project.id));
+    // The pipeline the person picked; null lets the project's rules pick it.
+    const [chosenPipeline, setChosenPipeline] = useState<string | null>(null);
     const catalog = useQuery(repositoryQueries.list(api, workspaceId));
     const reposId = useId();
     const reposHintId = useId();
@@ -160,7 +167,7 @@ function TicketForm({
         defaultValues: {
             title: draft?.title ?? '',
             description: draft?.description ?? '',
-            type: draft?.type ?? null,
+            type: draft ? draft.type : (project.ticketTypes[0]?.name ?? null),
             labels: draft ? [...draft.labels] : [],
             start: true,
         },
@@ -194,6 +201,7 @@ function TicketForm({
                 }
                 const ticket = await create.mutateAsync({
                     ...values,
+                    pipelineId: effectivePipeline?.id ?? null,
                     repos:
                         repoKeys === null || sameKeys(repoKeys, defaultKeys) ? null : [...repoKeys],
                     start,
@@ -211,7 +219,8 @@ function TicketForm({
                 setRefusal(
                     code === TicketErrorCode.enum.PipelineNotReady ||
                         code === TicketErrorCode.enum.UnknownRepository ||
-                        code === TicketErrorCode.enum.UnknownTicketType
+                        code === TicketErrorCode.enum.UnknownTicketType ||
+                        code === TicketErrorCode.enum.UnknownPipeline
                         ? code
                         : 'failed',
                 );
@@ -220,9 +229,31 @@ function TicketForm({
 
     const description = useWatch({ control: form.control, name: 'description' }) ?? '';
     const descriptionLabel = t(withCode ? 'newTicket.description' : 'newTicket.neutralLabel');
-    const path = pipeline.data?.graph ? mainPathOf(pipeline.data.graph) : null;
-    const pipelineHref = `/projects/${encodeURIComponent(project.id)}/pipeline`;
     const types = project.ticketTypes;
+    const watchedType = useWatch({ control: form.control, name: 'type' }) ?? null;
+    const watchedLabels = useWatch({ control: form.control, name: 'labels' }) ?? [];
+    const list = pipelines.data;
+    const picked = list
+        ? pickPipeline(list, { type: watchedType, labels: watchedLabels, repos: keys })
+        : null;
+    const draftPipeline = draft?.pipelineId ?? null;
+    const effectiveId = draftPipeline ?? chosenPipeline ?? picked?.pipelineId ?? null;
+    const effectivePipeline = list?.pipelines.find(({ id }) => id === effectiveId) ?? null;
+    const pipelineHint =
+        draft !== undefined
+            ? t('newTicket.pipelineOfDraft')
+            : chosenPipeline !== null
+              ? t('newTicket.pipelineChosen')
+              : picked?.rule
+                ? t('newTicket.pipelineByRule', { rule: ruleText(picked.rule) })
+                : t('newTicket.pipelineDefault');
+    const pipelineHref = effectivePipeline
+        ? `/projects/${encodeURIComponent(project.id)}/pipelines/${encodeURIComponent(effectivePipeline.id)}`
+        : `/projects/${encodeURIComponent(project.id)}/pipelines`;
+    /** A rule as the hint quotes it: "Type is Bug". */
+    function ruleText(rule: PipelinePickRule): string {
+        return t(`newTicket.ruleKinds.${rule.condition.kind}`, { value: rule.condition.value });
+    }
     /** What "Help me write" is told about the ticket: the project and the other fields. */
     const contextOf = (forDescription: boolean) => {
         const values = form.getValues();
@@ -244,12 +275,12 @@ function TicketForm({
             { label: 'Labels', value: (values.labels ?? []).join(', ') },
         ].filter(({ value }) => value.trim() !== '');
     };
-    // Nothing would run: no pipeline saved, or nothing wired to its entry point.
-    const cannotRun: 'noPipeline' | 'noBlocks' | null = !pipeline.data
+    // Nothing would run: the pipeline's map not saved, or nothing wired to its entry point.
+    const cannotRun: 'noPipeline' | 'noBlocks' | null = !effectivePipeline
         ? null
-        : pipeline.data.graph === null
+        : effectivePipeline.graph === null
           ? 'noPipeline'
-          : hasBlockAfterStart(pipeline.data.graph)
+          : hasBlockAfterStart(effectivePipeline.graph)
             ? null
             : 'noBlocks';
 
@@ -308,48 +339,66 @@ function TicketForm({
                         {...form.register('title')}
                     />
                 </Field>
-                <div className="grid items-start gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor={typeId} className="font-medium">
-                            {t('newTicket.type')}
-                        </label>
+                <div className="grid items-start gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
+                    {types.length > 0 && types.length <= MAX_SEGMENTED_TYPES ? (
                         <Controller
                             control={form.control}
                             name="type"
                             render={({ field }) => (
-                                <Select
-                                    value={field.value ?? NO_TYPE}
-                                    onValueChange={(value) =>
-                                        field.onChange(value === NO_TYPE ? null : value)
-                                    }
-                                >
-                                    <SelectTrigger id={typeId} onBlur={field.onBlur}>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value={NO_TYPE}>
-                                            {t('newTicket.noType')}
-                                        </SelectItem>
-                                        {types.map((type) => (
-                                            <SelectItem key={type.name} value={type.name}>
-                                                <span className="inline-flex items-center gap-2">
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className={`size-2.5 rounded-full border ${
-                                                            type.color
-                                                                ? TICKET_TYPE_TONE[type.color]
-                                                                : 'border-line-3'
-                                                        }`}
-                                                    />
-                                                    {type.name}
-                                                </span>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <SegmentedControl
+                                    legend={t('newTicket.type')}
+                                    options={types.map((type) => ({
+                                        value: type.name,
+                                        label: type.name,
+                                    }))}
+                                    value={field.value ?? ''}
+                                    onValueChange={(value) => field.onChange(value)}
+                                />
                             )}
                         />
-                    </div>
+                    ) : (
+                        <div className="flex flex-col gap-1.5">
+                            <label htmlFor={typeId} className="font-medium">
+                                {t('newTicket.type')}
+                            </label>
+                            <Controller
+                                control={form.control}
+                                name="type"
+                                render={({ field }) => (
+                                    <Select
+                                        value={field.value ?? NO_TYPE}
+                                        onValueChange={(value) =>
+                                            field.onChange(value === NO_TYPE ? null : value)
+                                        }
+                                    >
+                                        <SelectTrigger id={typeId} onBlur={field.onBlur}>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NO_TYPE}>
+                                                {t('newTicket.noType')}
+                                            </SelectItem>
+                                            {types.map((type) => (
+                                                <SelectItem key={type.name} value={type.name}>
+                                                    <span className="inline-flex items-center gap-2">
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className={`size-2.5 rounded-full border ${
+                                                                type.color
+                                                                    ? TICKET_TYPE_TONE[type.color]
+                                                                    : 'border-line-3'
+                                                            }`}
+                                                        />
+                                                        {type.name}
+                                                    </span>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
+                        </div>
+                    )}
                     <div className="flex min-w-0 flex-col gap-1.5">
                         <label htmlFor={labelsId} className="font-medium">
                             {t('newTicket.labels')}
@@ -395,6 +444,47 @@ function TicketForm({
                         {t('newTicket.reposHint')}
                     </p>
                 </div>
+                <div className="flex flex-col gap-1.5">
+                    <label htmlFor={pipelineId} className="font-medium">
+                        {t('newTicket.pipelineSelect')}
+                    </label>
+                    <Select
+                        value={effectivePipeline?.id ?? ''}
+                        disabled={draft !== undefined || !list}
+                        onValueChange={(value) => setChosenPipeline(value)}
+                    >
+                        <SelectTrigger id={pipelineId} aria-describedby={pipelineHintId}>
+                            <SelectValue placeholder="…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {(list?.pipelines ?? []).map((one) => (
+                                <SelectItem key={one.id} value={one.id}>
+                                    <span className="inline-flex items-center gap-2">
+                                        <PipelineIcon pipeline={one} size="sm" />
+                                        {one.name}
+                                        {one.description && (
+                                            <span className="text-muted-foreground">
+                                                · {one.description}
+                                            </span>
+                                        )}
+                                    </span>
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <p id={pipelineHintId} className="text-small text-muted-foreground">
+                        {pipelineHint}
+                    </p>
+                    {effectivePipeline && (
+                        <div className="overflow-hidden rounded-box border border-line bg-background px-2 py-1.5">
+                            <PipelineMiniMap
+                                graph={effectivePipeline.graph}
+                                label={mapLabelOf(effectivePipeline.name, effectivePipeline.graph)}
+                                className="h-20"
+                            />
+                        </div>
+                    )}
+                </div>
                 <Field
                     label={descriptionLabel}
                     description={t(
@@ -432,30 +522,6 @@ function TicketForm({
                         }
                     />
                 </Field>
-                {path !== null && path.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-text-2">
-                        <span className="text-muted-foreground">{t('newTicket.pipeline')}</span>
-                        <ol
-                            aria-label={t('newTicket.pipelineLabel')}
-                            className="contents list-none"
-                        >
-                            {path.map((node, index) => (
-                                <Fragment key={node.id}>
-                                    {index > 0 && (
-                                        <ArrowRight
-                                            aria-hidden="true"
-                                            className="size-3.5 text-faint"
-                                        />
-                                    )}
-                                    <li className="inline-flex items-center gap-1.5">
-                                        <NodeKindIcon kind={node.kind} size="sm" />
-                                        {node.title}
-                                    </li>
-                                </Fragment>
-                            ))}
-                        </ol>
-                    </div>
-                )}
                 {draft === undefined && (
                     <div className="flex flex-col gap-1.5">
                         <SegmentedControl

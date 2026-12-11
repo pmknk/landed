@@ -370,7 +370,24 @@ function Details({
                 {ticket.branch}
             </span>,
         ],
-        [t('details.pipeline'), t('details.version', { version: ticket.pipelineVersion })],
+        [
+            t('details.pipeline'),
+            ticket.pipelineName !== null && ticket.pipelineId !== null ? (
+                <Link
+                    key="pipeline"
+                    to="/projects/$projectId/pipelines/$pipelineId"
+                    params={{ projectId: ticket.projectId, pipelineId: ticket.pipelineId }}
+                    className="text-link underline underline-offset-3"
+                >
+                    {t('details.pipelineVersion', {
+                        name: ticket.pipelineName,
+                        version: ticket.pipelineVersion,
+                    })}
+                </Link>
+            ) : (
+                t('details.version', { version: ticket.pipelineVersion })
+            ),
+        ],
         ...ticket.loops.map((loop): [string, ReactNode] => [
             t('details.loop', { target: loop.targetTitle }),
             t('details.loopUsed', { count: loop.count, max: loop.max }),

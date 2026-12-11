@@ -5,7 +5,8 @@ import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.d
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
 /**
- * A project's pipeline, guarded like the project: every member reads it; only an Owner or an
+ * A project's default pipeline (the editor's endpoints per pipeline are in
+ * `PipelinesController`) and its Wait blocks' webhooks, guarded like the project: every member reads it; only an Owner or an
  * Admin saves it (a Member is refused with `403`). To anyone outside the workspace, or for a
  * project it does not have, it answers 404 `ProjectNotFound`.
  */
@@ -18,7 +19,7 @@ export class PipelineController {
         private readonly revealWaitHook: RevealWaitHook,
     ) {}
 
-    /** The saved pipeline; `graph: null` at version 0 while none is saved. */
+    /** The project's default pipeline; `graph: null` at version 0 while its map is not saved. */
     @Get()
     get(
         @SignedIn() { userId }: SignedInSession,
@@ -40,7 +41,13 @@ export class PipelineController {
         @Param('projectId') projectId: string,
         @Body(new ZodValidationPipe(SavePipelineInput)) pipeline: SavePipelineInput,
     ): Promise<Pipeline> {
-        return this.savePipeline.execute({ userId, workspaceId, projectId, pipeline });
+        return this.savePipeline.execute({
+            userId,
+            workspaceId,
+            projectId,
+            pipelineId: null,
+            pipeline,
+        });
     }
 
     /**

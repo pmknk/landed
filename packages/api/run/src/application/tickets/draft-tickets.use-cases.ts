@@ -132,7 +132,7 @@ export class StartTicket {
             }
         };
         check(found);
-        const snapshot = await snapshotFor(this.deps, project, input);
+        const snapshot = await snapshotFor(this.deps, project, input, found.pipelineId);
         return this.deps.transaction.runLocked(`ticket:${found.id}`, async (scope) => {
             const ticket = await ticketByNumber(scope.tickets, input);
             check(ticket);

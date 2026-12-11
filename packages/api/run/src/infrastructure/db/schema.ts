@@ -66,6 +66,13 @@ export const tickets = pgTable(
         repos: jsonb('repos')
             .notNull()
             .default(sql`'[]'::jsonb`),
+        /**
+         * The project's pipeline it runs (pipeline context's id) and its name then; null for
+         * tasks and child runs. Tickets from before projects had several pipelines ran the
+         * project's default one, whose id is the project's.
+         */
+        pipelineId: uuid('pipeline_id'),
+        pipelineName: text('pipeline_name'),
         pipelineVersion: integer('pipeline_version').notNull(),
         graph: jsonb('graph').notNull(),
         library: jsonb('library').notNull(),
@@ -102,6 +109,9 @@ export const tickets = pgTable(
             .on(table.projectId, table.number)
             .where(sql`${table.kind} <> 'child'`),
         index('tickets_workspace_project_index').on(table.workspaceId, table.projectId),
+        index('tickets_pipeline_index')
+            .on(table.projectId, table.pipelineId)
+            .where(sql`${table.pipelineId} is not null`),
     ],
 );
 

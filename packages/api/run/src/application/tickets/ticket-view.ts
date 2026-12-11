@@ -36,6 +36,8 @@ export function summaryOf(ticket: Ticket): TicketSummary {
         agentName: ticket.library.agents.find(({ id }) => id === taskAgentId)?.name ?? null,
         type: ticket.type,
         labels: [...ticket.labels],
+        pipelineId: ticket.kind === 'pipeline' ? ticket.pipelineId : null,
+        pipelineName: ticket.kind === 'pipeline' ? ticket.pipelineName : null,
         runNumber: ticket.runNumber,
         status: run.status,
         waitingOn: run.waitingOn,

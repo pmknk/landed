@@ -13,12 +13,13 @@ import type { Projects } from '../../domain/ports/projects';
 function usesOf(pipeline: Pipeline): PipelineUse[] {
     const use = (nodeId: string, nodeTitle: string, kind: PipelineUseKind, itemId: string) => ({
         projectId: pipeline.projectId,
+        pipelineId: pipeline.id,
         nodeId,
         nodeTitle,
         kind,
         itemId,
     });
-    return pipeline.graph.nodes.flatMap((node): PipelineUse[] => {
+    return (pipeline.graph?.nodes ?? []).flatMap((node): PipelineUse[] => {
         if (node.kind === PipelineNodeKind.enum.agent) {
             return [
                 ...(node.agentId === null
@@ -79,7 +80,7 @@ export class ListPipelineRepositoryUses {
         return pipelines
             .filter(({ projectId }) => projectIds.has(projectId))
             .flatMap((pipeline) =>
-                repositoryUsesOf(pipeline.graph).map((use) => ({
+                (pipeline.graph === null ? [] : repositoryUsesOf(pipeline.graph)).map((use) => ({
                     projectId: pipeline.projectId,
                     ...use,
                 })),

@@ -214,8 +214,18 @@ export class ChatReadModel {
         const asker = await this.asker(caller);
         const found = await this.projectBy(asker, project);
         if (found === null) return { error: `There is no project ${project}.` };
-        const pipeline = await this.deps.pipelines.get(asker.userId, asker.workspaceId, found.id);
-        return { project: projectSummary(found), version: pipeline.version, graph: pipeline.graph };
+        const pipeline = await this.deps.pipelines.get(
+            asker.userId,
+            asker.workspaceId,
+            found.id,
+            null,
+        );
+        return {
+            project: projectSummary(found),
+            pipeline: pipeline?.name ?? null,
+            version: pipeline?.version ?? 0,
+            graph: pipeline?.graph ?? null,
+        };
     }
 
     async listTickets(caller: Caller, query: ChatTicketsQuery): Promise<ChatToolAnswer> {

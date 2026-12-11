@@ -225,6 +225,27 @@ export const DOMAIN_ERROR_ANSWERS = {
     // A ticket the project does not have, or a caller who is not a member.
     TicketNotFound: { status: HttpStatus.NOT_FOUND, code: TicketErrorCode.enum.TicketNotFound },
     // A ticket of a project whose pipeline is not saved, or breaks the rules.
+    PipelineNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: PipelineErrorCode.enum.PipelineNotFound,
+    },
+    UnknownPickPipeline: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: PipelineErrorCode.enum.PipelineNotFound,
+    },
+    PipelineIsDefault: {
+        status: HttpStatus.CONFLICT,
+        code: PipelineErrorCode.enum.PipelineIsDefault,
+    },
+    PipelineInUse: { status: HttpStatus.CONFLICT, code: PipelineErrorCode.enum.PipelineInUse },
+    TooManyPipelines: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: PipelineErrorCode.enum.TooManyPipelines,
+    },
+    UnknownTicketPipeline: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TicketErrorCode.enum.UnknownPipeline,
+    },
     PipelineNotReady: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: TicketErrorCode.enum.PipelineNotReady,

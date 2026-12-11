@@ -53,6 +53,8 @@ function toDomain(row: TicketRow): Ticket {
         repositories: StoredRepositories.parse(row.repositories),
         defaultRepos: StoredKeys.parse(row.defaultRepos),
         repos: StoredKeys.parse(row.repos),
+        pipelineId: row.pipelineId,
+        pipelineName: row.pipelineName,
         pipelineVersion: row.pipelineVersion,
         // Written only from checked values; parsed again so a hand-edited row fails loudly.
         graph: PipelineGraph.parse(row.graph),
@@ -79,6 +81,8 @@ function changedRow(ticket: Ticket) {
         repositories: ticket.repositories,
         defaultRepos: [...ticket.defaultRepos],
         repos: [...ticket.repos],
+        pipelineId: ticket.pipelineId,
+        pipelineName: ticket.pipelineName,
         pipelineVersion: ticket.pipelineVersion,
         graph: ticket.graph,
         library: ticket.library,
@@ -129,6 +133,26 @@ export class DrizzleTicketRepository implements TicketRepository {
             .from(tickets)
             .where(and(eq(tickets.workspaceId, workspaceId), eq(tickets.id, ticketId)));
         return row === undefined ? null : toDomain(row);
+    }
+
+    async isPipelineRunning(
+        workspaceId: string,
+        projectId: string,
+        pipelineId: string,
+    ): Promise<boolean> {
+        const rows = await this.db
+            .select({ id: tickets.id })
+            .from(tickets)
+            .where(
+                and(
+                    eq(tickets.workspaceId, workspaceId),
+                    eq(tickets.projectId, projectId),
+                    eq(tickets.pipelineId, pipelineId),
+                    inArray(tickets.status, ['running', 'waiting', 'stuck']),
+                ),
+            )
+            .limit(1);
+        return rows.length > 0;
     }
 
     async getByNumber(

@@ -33,8 +33,9 @@
         "heading": "Your projects",
         "new": "New project",
         "tickets": "Tickets",
-        "pipeline": "Pipeline",
-        "settings": "Settings"
+        "pipeline": "Pipelines",
+        "settings": "Settings",
+        "pipelines": "Pipelines"
     },
     "newProject": {
         "title": "New project",

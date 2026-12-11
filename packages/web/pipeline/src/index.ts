@@ -17,5 +17,14 @@ export {
     type PipelineUsedInProps,
     type ProjectUsing,
 } from './widgets/pipeline-used-in';
-export { pipelineQueries } from './entities/pipeline';
+export {
+    PIPELINE_COLOR_TONE,
+    PipelineIcon,
+    PipelineMiniMap,
+    mapLabelOf,
+    pipelineQueries,
+    type PipelineIconProps,
+    type PipelineMiniMapProps,
+} from './entities/pipeline';
+export { PipelinesPage, type PipelinesPageProps } from './pages/pipelines';
 export { PIPELINE_NAMESPACE, pipelineMessages } from './shared/i18n/pipeline-messages';

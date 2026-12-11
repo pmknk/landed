@@ -1,8 +1,10 @@
 import {
     catalogOfLibrary,
     PipelineNodeKind,
+    pickPipeline,
     pipelineProblems,
     type CreateTicketInput,
+    type PickTicket,
     type PipelineGraph,
     type TicketDetail,
     type TicketLibrary,
@@ -11,6 +13,7 @@ import {
 import {
     PipelineNotReady,
     TicketNotFound,
+    UnknownTicketPipeline,
     UnknownTicketRepository,
     UnknownTicketType,
 } from '../../domain/run.errors';
@@ -137,17 +140,22 @@ export function ticketReposOf(
 }
 
 /**
- * What a ticket of the project runs with if it starts now: the workspace's repositories, the
- * project's default ones, its saved pipeline and the library items it uses. A project whose
- * pipeline is not saved or breaks the rules is refused with `PipelineNotReady`.
+ * What a ticket of the project runs with if it starts now on one of its pipelines (its default
+ * when `pipelineId` is null, or when that pipeline was deleted meanwhile): the workspace's
+ * repositories, the project's default ones, the pipeline's saved map and the library items it
+ * uses. A pipeline whose map is not saved or breaks the rules is refused with
+ * `PipelineNotReady`.
  */
 export async function snapshotFor(
     deps: StartDeps,
     project: RunProject,
     input: { userId: string; workspaceId: string },
+    pipelineId: string | null,
 ): Promise<TicketSnapshot> {
-    const pipeline = await deps.pipelines.get(input.userId, input.workspaceId, project.id);
-    if (pipeline.graph === null) throw new PipelineNotReady();
+    const pipeline =
+        (await deps.pipelines.get(input.userId, input.workspaceId, project.id, pipelineId)) ??
+        (await deps.pipelines.get(input.userId, input.workspaceId, project.id, null));
+    if (pipeline === null || pipeline.graph === null) throw new PipelineNotReady();
     const graph = pipeline.graph;
     const contents = await deps.library.contentsOf(input.userId, input.workspaceId);
     if (pipelineProblems(graph, catalogOfLibrary(contents)).length > 0) {
@@ -157,11 +165,31 @@ export async function snapshotFor(
     return {
         repositories,
         defaultRepos: ticketReposOf(null, project, repositories),
+        pipelineId: pipeline.id,
+        pipelineName: pipeline.name,
         pipelineVersion: pipeline.version,
         graph,
         library: libraryUsedBy(graph, contents),
         budgetUsd: project.maxSpendPerTicketUsd,
     };
+}
+
+/**
+ * The pipeline a new ticket gets: the one the person chose (`UnknownTicketPipeline` when the
+ * project has no such pipeline), else the first pick rule that matches it, else the project's
+ * default.
+ */
+export async function chosenPipeline(
+    deps: StartDeps,
+    input: { userId: string; workspaceId: string; projectId: string },
+    chosen: string | null,
+    ticket: PickTicket,
+): Promise<{ id: string; name: string }> {
+    const list = await deps.pipelines.list(input.userId, input.workspaceId, input.projectId);
+    const id = chosen ?? pickPipeline(list, ticket).pipelineId;
+    const found = list.pipelines.find((pipeline) => pipeline.id === id);
+    if (found === undefined) throw new UnknownTicketPipeline();
+    return { id: found.id, name: found.name };
 }
 
 /**
@@ -195,10 +223,17 @@ export class CreateTicket {
         );
         const member = await memberOf(this.deps.people, input, () => new TicketNotFound());
         const type = ticketTypeOf(project, input.ticket.type);
-        const snapshot = input.ticket.start ? await snapshotFor(this.deps, project, input) : null;
-        const catalog =
-            snapshot?.repositories ?? (await catalogOf(this.deps.repositories, input.workspaceId));
+        const catalog = await catalogOf(this.deps.repositories, input.workspaceId);
         const repos = ticketReposOf(input.ticket.repos, project, catalog);
+        const pipeline = await chosenPipeline(
+            this.deps,
+            { ...input, projectId: project.id },
+            input.ticket.pipelineId,
+            { type, labels: input.ticket.labels, repos },
+        );
+        const snapshot = input.ticket.start
+            ? await snapshotFor(this.deps, project, input, pipeline.id)
+            : null;
 
         return this.deps.transaction.runLocked(`project:${project.id}`, async (scope) => {
             const fields = {
@@ -221,6 +256,8 @@ export class CreateTicket {
                 snapshot === null
                     ? Ticket.createDraft({
                           ...fields,
+                          pipelineId: pipeline.id,
+                          pipelineName: pipeline.name,
                           repositories: [],
                           defaultRepos: ticketReposOf(null, project, catalog),
                       })

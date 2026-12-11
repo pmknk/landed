@@ -42,7 +42,7 @@ export interface ProjectPageProps {
 }
 
 /**
- * `/projects/$projectId` and its `/pipeline` and `/settings`: the project's header — its tile,
+ * `/projects/$projectId` and its `/pipelines` and `/settings`: the project's header — its tile,
  * the `h1` with its name and key, its default repositories with their main branches (or "No
  * repositories") — then links to its pages, and the shown one: Tickets shows
  * the `tickets` the app passes (the tickets package's list); Pipeline shows the `pipeline` the app passes (the pipeline
@@ -195,7 +195,7 @@ function SectionLink({ to, children }: { readonly to: string; readonly children:
     return (
         <Link
             to={to}
-            activeOptions={{ exact: true }}
+            activeOptions={{ exact: to.endsWith('/pipelines') ? false : true }}
             className="inline-flex shrink-0 items-center border-b-2 border-transparent px-2.5 pt-1 pb-2 text-label whitespace-nowrap text-muted-foreground no-underline transition-colors duration-200 hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground forced-colors:aria-[current=page]:border-[Highlight]"
         >
             {children}

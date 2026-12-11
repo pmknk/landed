@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useBlocker } from '@tanstack/react-router';
+import { Link, useBlocker } from '@tanstack/react-router';
+import { ArrowLeft } from 'lucide-react';
 import {
     CONDITION_NO_KEY,
     CONDITION_OTHER_KEY,
@@ -23,6 +24,7 @@ import {
     type Block,
     type BlockKind,
     type NodeOutput,
+    type Pipeline,
     type PipelineCatalog,
     type PipelineNode,
     type PipelinePosition,
@@ -42,6 +44,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     AlertTitle,
+    Badge,
     Button,
     TooltipProvider,
 } from '@landed/design-system';
@@ -67,7 +70,7 @@ import {
     type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { pipelineQueries } from '../../../entities/pipeline';
+import { PipelineIcon, pipelineQueries } from '../../../entities/pipeline';
 import { useSavePipeline } from '../../../features/save-pipeline';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { useCanEditPipeline } from '../../../shared/lib/useCanEditPipeline';
@@ -125,6 +128,8 @@ const WIRE_VARIABLES = {
 export interface PipelineEditorProps {
     readonly workspaceId: string;
     readonly projectId: string;
+    /** Which of the project's pipelines. */
+    readonly pipelineId: string;
 }
 
 /**
@@ -133,7 +138,7 @@ export interface PipelineEditorProps {
  * empty: only its entry point ("When · Ticket created"); "Start from a template" in the
  * toolbar replaces the map with a starter one. Owners and Admins edit; Members read the map.
  */
-export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) {
+export function PipelineEditor({ workspaceId, projectId, pipelineId }: PipelineEditorProps) {
     const api = useApiClient();
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     // Bumped by "Reload", so the editor starts again from the pipeline as stored now.
@@ -142,7 +147,7 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
     // and starts the editor again.
     const [template, setTemplate] = useState<StarterPipeline | null>(null);
     const pipeline = useQuery({
-        ...pipelineQueries.detail(api, workspaceId, projectId),
+        ...pipelineQueries.one(api, workspaceId, projectId, pipelineId),
         staleTime: Infinity,
     });
     const agents = useQuery(agentQueries.list(api, workspaceId));
@@ -151,7 +156,13 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
     const repositories = useQuery(repositoryQueries.list(api, workspaceId));
     // What "Ask AI" attaches to a message asked from this page.
     useProvidePageContext(
-        project.data ? { kind: 'pipeline', id: projectId, title: project.data.name } : null,
+        project.data && pipeline.data
+            ? {
+                  kind: 'pipeline',
+                  id: projectId,
+                  title: `${project.data.name} · ${pipeline.data.name}`,
+              }
+            : null,
     );
 
     if (pipeline.data && agents.data && blocks.data && project.data && repositories.data) {
@@ -163,6 +174,7 @@ export function PipelineEditor({ workspaceId, projectId }: PipelineEditorProps) 
                 <LoadedPipeline
                     workspaceId={workspaceId}
                     projectId={projectId}
+                    pipeline={pipeline.data}
                     graph={
                         template === 'triage'
                             ? triagePipelineGraph(agents.data.agents)
@@ -228,6 +240,7 @@ type SaveFailure = (typeof SaveFailure)[keyof typeof SaveFailure];
 function LoadedPipeline({
     workspaceId,
     projectId,
+    pipeline,
     graph,
     version,
     agents,
@@ -240,6 +253,7 @@ function LoadedPipeline({
 }: {
     readonly workspaceId: string;
     readonly projectId: string;
+    readonly pipeline: Pipeline;
     readonly graph: PipelineGraph;
     /** Whether the map is a template just picked: it counts as an unsaved change. */
     readonly fromTemplate: boolean;
@@ -254,7 +268,7 @@ function LoadedPipeline({
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const canEdit = useCanEditPipeline();
-    const save = useSavePipeline(workspaceId, projectId);
+    const save = useSavePipeline(workspaceId, projectId, pipeline.id);
     const announce = useAnnounce();
     const headingId = useId();
     return (
@@ -301,10 +315,24 @@ function LoadedPipeline({
             }
             header={({ dirty, version: at, onSave }) => (
                 <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-0.5">
-                        <h2 id={headingId} className="text-h2">
-                            {t('heading')}
-                        </h2>
+                    <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-1">
+                        <Link
+                            to="/projects/$projectId/pipelines"
+                            params={{ projectId }}
+                            className="inline-flex w-fit items-center gap-1 text-small text-muted-foreground no-underline hover:text-foreground"
+                        >
+                            <ArrowLeft aria-hidden="true" className="size-3.5" />
+                            {t('pipelines.back')}
+                        </Link>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                            <PipelineIcon pipeline={pipeline} />
+                            <h2 id={headingId} className="text-h2 [overflow-wrap:anywhere]">
+                                {pipeline.name}
+                            </h2>
+                            {pipeline.isDefault && (
+                                <Badge variant="neutral">{t('pipelines.default')}</Badge>
+                            )}
+                        </div>
                         <p className="text-muted-foreground">
                             {canEdit ? t('intro') : t('readOnly')}
                         </p>

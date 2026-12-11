@@ -30,6 +30,9 @@ export interface TicketRepository {
     /** The workspace's ticket with this id; null when it has none. */
     get(workspaceId: string, ticketId: string): Promise<Ticket | null>;
 
+    /** Whether a ticket of the project is running, waiting or stuck on the pipeline. */
+    isPipelineRunning(workspaceId: string, projectId: string, pipelineId: string): Promise<boolean>;
+
     /** The project's ticket with this number; null when it has none. */
     getByNumber(workspaceId: string, projectId: string, number: number): Promise<Ticket | null>;
 

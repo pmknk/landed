@@ -287,3 +287,12 @@ export class TicketBusy extends DomainError {
         super('The ticket is running; its folder can be removed once it is not.');
     }
 }
+
+/** A new ticket names a pipeline its project does not have. */
+export class UnknownTicketPipeline extends DomainError {
+    override readonly name = 'UnknownTicketPipeline';
+
+    constructor() {
+        super('The project has no such pipeline.');
+    }
+}

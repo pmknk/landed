@@ -15,6 +15,13 @@
       "when": 1796914790530,
       "tag": "0001_wait-hooks",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796996687322,
+      "tag": "0002_several-pipelines",
+      "breakpoints": true
     }
   ]
 }

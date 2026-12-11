@@ -78,6 +78,13 @@
             "when": 1796992054171,
             "tag": "0010_ticket-worktrees",
             "breakpoints": true
+        },
+        {
+            "idx": 11,
+            "version": "7",
+            "when": 1796996863150,
+            "tag": "0011_ticket-pipelines",
+            "breakpoints": true
         }
     ]
 }

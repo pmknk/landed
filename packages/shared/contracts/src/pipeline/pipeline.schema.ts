@@ -10,10 +10,11 @@ import { BlockId, BlockName, SecretName } from '../library/block-base';
 import { ProjectId } from '../project/project.schema';
 import { MAX_PROJECT_REPOSITORIES, RepositoryKey } from '../project/repository.schema';
 
-// Pipeline contracts shared by the web app and the API. Every project has one pipeline: a map
-// of blocks. A ticket enters at the entry point (the Start block, "When · Ticket created") and moves along wires, from the
-// output a block finished with to the block that comes next, until it reaches Done, or stops
-// at an output that is not wired. For now it is configuration only: nothing runs it yet.
+// Pipeline contracts shared by the web app and the API. A project has one or more pipelines
+// (one of them its default), each a map of blocks; pick rules say which one a new ticket gets.
+// A ticket enters at the entry point (the Start block, "When · Ticket created") and moves along
+// wires, from the output a block finished with to the block that comes next, until it reaches
+// Done, or stops at an output that is not wired.
 // Schemas set no messages: every refusal is identified by its zod issue code, path and params;
 // the rules across blocks and wires are checked by `pipelineProblems` (pipeline-rules.ts).
 
@@ -530,30 +531,176 @@ export const PipelineGraph = z
     });
 export type PipelineGraph = z.infer<typeof PipelineGraph>;
 
+/** The id of one of a project's pipelines. The default pipeline of a project made before
+ * projects had several pipelines has the project's id. */
+export const PipelineId = z.uuid();
+export type PipelineId = z.infer<typeof PipelineId>;
+
+/** The longest pipeline name and description, counted after trimming. */
+export const MAX_PIPELINE_NAME_LENGTH = 40;
+export const MAX_PIPELINE_DESCRIPTION_LENGTH = 200;
+/** How many pipelines a project may have. */
+export const MAX_PROJECT_PIPELINES = 20;
+/** The name of a project's first pipeline. */
+export const DEFAULT_PIPELINE_NAME = 'Feature';
+
+export const PipelineName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_PIPELINE_NAME_LENGTH)
+    .regex(/^[^\r\n]+$/);
+export type PipelineName = z.infer<typeof PipelineName>;
+
+/** The colours a pipeline's icon may be drawn in. */
+export const PipelineColor = z.enum(['gray', 'blue', 'green', 'amber', 'red', 'violet']);
+export type PipelineColor = z.infer<typeof PipelineColor>;
+
 /**
- * `GET /api/workspaces/:workspaceId/projects/:projectId/pipeline`: the saved pipeline, or
- * `graph: null` and version 0 while nothing has been saved (the web app then offers a
- * default one).
+ * `GET /api/workspaces/:workspaceId/projects/:projectId/pipelines/:pipelineId` (and the project's
+ * default one at `…/pipeline`): one of the project's pipelines, with `graph: null` and version 0
+ * while its map has not been saved (the web app then offers an empty one).
  */
 export const Pipeline = z.object({
+    id: PipelineId,
     projectId: ProjectId,
+    name: z.string(),
+    description: z.string().default(''),
+    color: PipelineColor.default('blue'),
+    /** The pipeline a new ticket gets when no pick rule matches; each project has one. */
+    isDefault: z.boolean().default(true),
     graph: PipelineGraph.nullable(),
     /** 0 while nothing is saved; then starts at 1 and goes up by one on every save. */
     version: z.number().int().min(0),
+    createdAt: z.iso.datetime().nullable().default(null),
     updatedAt: z.iso.datetime().nullable(),
 });
 export type Pipeline = z.infer<typeof Pipeline>;
 
 /**
- * `PUT /api/workspaces/:workspaceId/projects/:projectId/pipeline`: the whole map, and the
- * version the person edited (0 for the first save); a save on any other version is refused
- * with `409`, a map with problems with `422` `InvalidPipeline` and its `problems`.
+ * `PUT …/pipelines/:pipelineId/graph` (and `PUT …/pipeline` for the default one): the whole
+ * map, and the version the person edited (0 for the first save); a save on any other version
+ * is refused with `409`, a map with problems with `422` `InvalidPipeline` and its `problems`.
  */
 export const SavePipelineInput = z.object({
     graph: PipelineGraph,
     version: z.number().int().min(0),
 });
 export type SavePipelineInput = z.infer<typeof SavePipelineInput>;
+
+/** `POST …/projects/:projectId/pipelines`: a new pipeline, empty or a copy of another one. */
+export const CreatePipelineInput = z.object({
+    name: PipelineName,
+    description: z.string().trim().max(MAX_PIPELINE_DESCRIPTION_LENGTH).default(''),
+    color: PipelineColor.default('blue'),
+    /** The pipeline whose map it starts with; null for an empty map (only When). */
+    copyOf: PipelineId.nullable().default(null),
+});
+export type CreatePipelineInput = z.infer<typeof CreatePipelineInput>;
+
+/** `PATCH …/pipelines/:pipelineId`: its name, description and colour. */
+export const UpdatePipelineInput = z.object({
+    name: PipelineName,
+    description: z.string().trim().max(MAX_PIPELINE_DESCRIPTION_LENGTH).default(''),
+    color: PipelineColor,
+});
+export type UpdatePipelineInput = z.infer<typeof UpdatePipelineInput>;
+
+/** The longest value a pick rule compares with. */
+export const MAX_PICK_RULE_VALUE_LENGTH = 60;
+/** How many pick rules a project may have. */
+export const MAX_PICK_RULES = 20;
+
+/** What a pick rule looks at on a new ticket. */
+export const PickConditionKind = z.enum(['type', 'label', 'onlyRepo', 'includesRepo']);
+export type PickConditionKind = z.infer<typeof PickConditionKind>;
+
+/**
+ * When a pick rule matches a new ticket: its type is `value`, it has the label `value`, its only
+ * repository is `value`, or its repositories include `value` (repository keys). Compared
+ * without regard to case.
+ */
+export const PickCondition = z.object({
+    kind: PickConditionKind,
+    value: z.string().trim().min(1).max(MAX_PICK_RULE_VALUE_LENGTH),
+});
+export type PickCondition = z.infer<typeof PickCondition>;
+
+/** One row of "Which pipeline a new ticket gets": when the condition matches, this pipeline. */
+export const PipelinePickRule = z.object({ condition: PickCondition, pipelineId: PipelineId });
+export type PipelinePickRule = z.infer<typeof PipelinePickRule>;
+
+/**
+ * `PUT …/projects/:projectId/pipeline-rules`: the project's pick rules in order, and the version
+ * the person edited (`409` otherwise). A rule naming a pipeline the project does not have is
+ * refused with `422` `PipelineNotFound`.
+ */
+export const SavePickRulesInput = z.object({
+    rules: z.array(PipelinePickRule).max(MAX_PICK_RULES),
+    version: z.number().int().min(0),
+});
+export type SavePickRulesInput = z.infer<typeof SavePickRulesInput>;
+
+/**
+ * `GET /api/workspaces/:workspaceId/projects/:projectId/pipelines`: the project's pipelines, the
+ * default first then by name, and its pick rules in order (`rulesVersion` 0 while none were saved).
+ */
+export const PipelineList = z.object({
+    pipelines: z.array(Pipeline),
+    rules: z.array(PipelinePickRule),
+    rulesVersion: z.number().int().min(0),
+});
+export type PipelineList = z.infer<typeof PipelineList>;
+
+/** What a pick rule reads of a new ticket. */
+export interface PickTicket {
+    readonly type: string | null;
+    readonly labels: readonly string[];
+    readonly repos: readonly string[];
+}
+
+/** Which pipeline a new ticket gets, and the rule that picked it (null: the project's default). */
+export interface PickedPipeline {
+    readonly pipelineId: string | null;
+    readonly rule: PipelinePickRule | null;
+}
+
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** Whether a pick rule's condition matches the ticket. */
+export function pickConditionMatches(condition: PickCondition, ticket: PickTicket): boolean {
+    switch (condition.kind) {
+        case 'type':
+            return ticket.type !== null && same(ticket.type, condition.value);
+        case 'label':
+            return ticket.labels.some((label) => same(label, condition.value));
+        case 'onlyRepo':
+            return ticket.repos.length === 1 && same(ticket.repos[0] ?? '', condition.value);
+        case 'includesRepo':
+            return ticket.repos.some((repo) => same(repo, condition.value));
+    }
+}
+
+/**
+ * The pipeline a new ticket gets: the first rule (in order) that matches it and names a
+ * pipeline the project has, else the project's default; `pipelineId` is null only for a
+ * project without pipelines.
+ */
+export function pickPipeline(
+    list: {
+        readonly pipelines: readonly { readonly id: string; readonly isDefault: boolean }[];
+        readonly rules: readonly PipelinePickRule[];
+    },
+    ticket: PickTicket,
+): PickedPipeline {
+    const ids = new Set(list.pipelines.map(({ id }) => id));
+    const rule = list.rules.find(
+        (one) => ids.has(one.pipelineId) && pickConditionMatches(one.condition, ticket),
+    );
+    if (rule !== undefined) return { pipelineId: rule.pipelineId, rule };
+    const fallback = list.pipelines.find(({ isDefault }) => isDefault) ?? list.pipelines[0];
+    return { pipelineId: fallback?.id ?? null, rule: null };
+}
 
 /** What is wrong with a map; each code names the block, wire, output or reference. */
 export const PipelineProblemCode = z.enum([
@@ -658,6 +805,8 @@ export type PipelineUseKind = z.infer<typeof PipelineUseKind>;
 /** One block of one project's pipeline that uses an agent or a library block. */
 export const PipelineUse = z.object({
     projectId: ProjectId,
+    /** The pipeline of the project the block is on. */
+    pipelineId: PipelineId.nullable().default(null),
     nodeId: PipelineNodeId,
     nodeTitle: z.string(),
     /** `agent`: the node runs this agent; `block`: it is this block; `tool`: it may call it. */
@@ -680,7 +829,17 @@ export type PipelineUseList = z.infer<typeof PipelineUseList>;
  * to save is refused with `NotAllowedForRole` (403), and a save on a stale version with
  * `Conflict` (409).
  */
-export const PipelineErrorCode = z.enum(['InvalidPipeline']);
+export const PipelineErrorCode = z.enum([
+    'InvalidPipeline',
+    /** A pipeline the project does not have (404), or a rule that names one (422). */
+    'PipelineNotFound',
+    /** Deleting the project's default pipeline (409): make another one the default first. */
+    'PipelineIsDefault',
+    /** Deleting a pipeline a ticket is running (409). */
+    'PipelineInUse',
+    /** A project that has as many pipelines as it may (422). */
+    'TooManyPipelines',
+]);
 export type PipelineErrorCode = z.infer<typeof PipelineErrorCode>;
 
 /**
