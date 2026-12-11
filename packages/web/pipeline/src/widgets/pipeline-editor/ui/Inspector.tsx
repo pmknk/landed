@@ -25,6 +25,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
     Field,
+    Label,
     Input,
     Select,
     SelectContent,
@@ -428,16 +429,19 @@ function AgentSettings({
     const agent = agents.find(({ id }) => id === node.agentId);
     return (
         <>
-            <div className="flex items-center gap-2">
-                <label htmlFor={agentId} className="w-12 flex-none text-muted-foreground">
-                    {t('inspector.agent')}
-                </label>
+            <div className="grid gap-1.5">
+                <Label htmlFor={agentId}>{t('inspector.agent')}</Label>
                 <Select
                     value={node.agentId ?? undefined}
                     disabled={readOnly}
                     onValueChange={(value) => change((one) => ({ ...one, agentId: value }))}
                 >
-                    <SelectTrigger id={agentId} inputSize="sm" aria-invalid={agent === undefined}>
+                    <SelectTrigger
+                        id={agentId}
+                        inputSize="sm"
+                        // Red only for an agent that is gone; an empty pick is shown on the map.
+                        aria-invalid={node.agentId !== null && agent === undefined}
+                    >
                         <SelectValue placeholder={t('map.pickAgent')} />
                     </SelectTrigger>
                     <SelectContent>
