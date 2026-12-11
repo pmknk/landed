@@ -384,7 +384,6 @@ function TicketForm({
                                 )
                             }
                             canEdit
-                            canCreate={false}
                         />
                     </div>
                     <p id={reposHintId} className="text-small text-muted-foreground">

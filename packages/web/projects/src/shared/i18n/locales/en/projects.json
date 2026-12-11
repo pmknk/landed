@@ -50,7 +50,7 @@
         "create": "Create project",
         "created": "{{name}} created",
         "repositories": "Repositories",
-        "repositoriesHint": "Optional. The repositories its tickets work in by default; the first is the primary one. Leave empty for work without code."
+        "repositoriesHint": "Optional. Pick from the workspace's repositories; the first is the primary one. Leave empty for work without code."
     },
     "project": {
         "title": "{{name}} – Projects – Landed",
@@ -189,6 +189,8 @@
         "chosenLabel": "Chosen repositories, the primary one first",
         "makePrimary": "Make {{key}} the primary repository",
         "addPlaceholder": "Add a repository…",
+        "noneInWorkspace": "The workspace has no repositories yet.",
+        "openRepositories": "Add one on the Repositories page",
         "new": "New repository"
     },
     "chooseFolder": {

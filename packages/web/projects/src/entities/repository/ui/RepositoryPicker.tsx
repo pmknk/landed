@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { MAX_PROJECT_REPOSITORIES, repositoryLabelOf } from '@landed/contracts';
 import {
     Button,
@@ -9,12 +10,11 @@ import {
     SelectValue,
 } from '@landed/design-system';
 import { useApiClient } from '@landed/web-shell';
-import { ArrowUp, GitBranch, Plus, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { ArrowUp, GitBranch, X } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { repositoryQueries } from '../api/repository.queries';
-import { NewRepositoryDialog } from './NewRepositoryDialog';
 
 export interface RepositoryPickerProps {
     readonly workspaceId: string;
@@ -23,8 +23,6 @@ export interface RepositoryPickerProps {
     readonly onChange: (ids: string[]) => void;
     /** Whether the person may change them; read-only otherwise. */
     readonly canEdit: boolean;
-    /** Whether it offers "New repository" (Owners and Admins); `canEdit` by default. */
-    readonly canCreate?: boolean;
     /** The id of the text that describes the picker, e.g. its hint. */
     readonly describedBy?: string;
 }
@@ -32,21 +30,20 @@ export interface RepositoryPickerProps {
 /**
  * An ordered pick of the workspace's repositories: the chosen ones as rows (key, name and main
  * branch; the first one marked primary, each with "Make primary" and Remove), then a select to
- * add another and "New repository", which creates one and picks it. None is fine: a project
- * without repositories runs work without code.
+ * add another of the workspace's repositories. Repositories are added on the Repositories page,
+ * never here; with none yet, it links there. None is fine: a project without repositories runs
+ * work without code.
  */
 export function RepositoryPicker({
     workspaceId,
     value,
     onChange,
     canEdit,
-    canCreate = canEdit,
     describedBy,
 }: RepositoryPickerProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const api = useApiClient();
     const repositories = useQuery(repositoryQueries.list(api, workspaceId));
-    const [creating, setCreating] = useState(false);
     const addId = useId();
     const all = repositories.data?.repositories ?? [];
     const chosen = value.flatMap((id) => all.filter((repository) => repository.id === id));
@@ -159,28 +156,22 @@ export function RepositoryPicker({
                             </SelectContent>
                         </Select>
                     )}
-                    {!full && canCreate && (
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setCreating(true)}
-                        >
-                            <Plus aria-hidden="true" />
-                            {t('repositories.new')}
-                        </Button>
+                    {repositories.isSuccess && all.length === 0 && (
+                        <p className="text-small text-muted-foreground">
+                            {t('repositories.noneInWorkspace')}{' '}
+                            <Link
+                                to="/repositories"
+                                className="text-link underline underline-offset-3"
+                            >
+                                {t('repositories.openRepositories')}
+                            </Link>
+                        </p>
                     )}
                     {full && (
                         <p className="text-small text-muted-foreground">{t('repositories.max')}</p>
                     )}
                 </div>
             )}
-            <NewRepositoryDialog
-                workspaceId={workspaceId}
-                open={creating}
-                onOpenChange={setCreating}
-                onCreated={(repository) => onChange([...value, repository.id])}
-            />
         </div>
     );
 }
