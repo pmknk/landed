@@ -170,7 +170,13 @@ export function AppLayout({
     const [open, setOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [pageTrail, setPageTrail] = useState<readonly BreadcrumbLevel[] | undefined>();
-    const pathname = useRouterState({ select: (state) => state.location.pathname });
+    // The path of the page on screen: the deepest rendered match's, not `location`, which moves
+    // as soon as a navigation starts, while the previous page is still rendered. Keying the
+    // page by `location` remounted the previous page under the new key for the frames until
+    // the new one was ready, replaying its entrance from transparent: the screen blinked.
+    const pathname = useRouterState({
+        select: (state) => state.matches.at(-1)?.pathname ?? state.location.pathname,
+    });
 
     // ⌘K / Ctrl+K opens "Search or jump to…" from anywhere in the workspace.
     useEffect(() => {
