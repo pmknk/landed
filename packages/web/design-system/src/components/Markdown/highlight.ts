@@ -1,4 +1,7 @@
 import type { Root } from 'hast';
+import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
+import type { ReactNode } from 'react';
+import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { createLowlight } from 'lowlight';
 import bash from 'highlight.js/lib/languages/bash';
 import css from 'highlight.js/lib/languages/css';
@@ -64,4 +67,13 @@ export function languageOf(name: string): string | null {
 export function highlightTree(code: string, language: string): Root | null {
     const known = languageOf(language);
     return known === null ? null : lowlight.highlight(known, code);
+}
+
+/**
+ * The code coloured as React elements (text only: hast carries no raw HTML here); null when
+ * the language is not known. Lives in this lazily loaded module with the highlighter.
+ */
+export function highlightedNodes(code: string, language: string): ReactNode | null {
+    const tree = highlightTree(code, language);
+    return tree === null ? null : toJsxRuntime(tree, { Fragment, jsx, jsxs });
 }
