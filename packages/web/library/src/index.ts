@@ -26,6 +26,7 @@ export {
     RuleSummary,
     RulesField,
     agentQueries,
+    agentsPath,
     agentTone,
     useCheckSummary,
     type AgentIconProps,
@@ -43,6 +44,15 @@ export {
     type BlockLook,
     type SubPipelineEditorSlotProps,
 } from './entities/block';
-export { SkillIcon, skillQueries, type SkillIconProps } from './entities/skill';
+export { SkillIcon, skillQueries, skillsPath, type SkillIconProps } from './entities/skill';
+export {
+    ItemJobFailed,
+    RepoPicker,
+    useRepositoryName,
+    writeGlobalItem,
+    writeRepoItem,
+    type RepoPickerProps,
+    type RepoPlace,
+} from './entities/test-run';
 export { HelpMeWrite, type HelpMeWriteProps } from './entities/write-help';
 export { LIBRARY_NAMESPACE, libraryMessages } from './shared/i18n/library-messages';

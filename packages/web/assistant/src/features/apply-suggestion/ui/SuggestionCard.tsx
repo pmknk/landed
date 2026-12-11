@@ -26,6 +26,7 @@ import { foldDiff, lineDiff } from '../../../shared/lib/line-diff';
 import { applyFailureOf, useApplySuggestion, type ApplyFailure } from '../api/apply-suggestion';
 import type { ChainStep } from '../model/chain';
 import { canEditLibrary } from '../model/roles';
+import { CreateItemCard } from './CreateItemCard';
 import { PipelineChangeCard } from './PipelineChangeCard';
 import { DismissedSuggestion } from './SuggestionShell';
 
@@ -65,7 +66,7 @@ export function SuggestionCard(props: SuggestionCardProps) {
             return <PipelineChangeCard {...props} step={props.step} suggestion={suggestion} />;
         case 'createSkill':
         case 'createAgent':
-            return null;
+            return <CreateItemCard {...props} step={props.step} suggestion={suggestion} />;
     }
 }
 

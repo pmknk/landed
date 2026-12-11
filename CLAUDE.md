@@ -219,6 +219,19 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   (`agentRef` in a pipeline change, a skill ref in an agent's skills). Applied suggestions keep
   what they made (`result`: id, place, path, PR; `POST …/applied` body), dismissed ones
   `dismissed` (`POST …/dismissed`); both live in the message's `suggestions` JSON.
+  In the web app (`features/apply-suggestion`): a pipeline change's card previews the result on
+  `PipelineMiniMap` (`marks`: new green, changed amber) with `PipelineChangeList`; "Open in
+  editor" marks it applied (`openedInEditor`) and hands it to the editor through the shell's
+  `ai-changes` store, then navigates to `/projects/$projectId/pipelines/$pipelineId`. The editor
+  applies it to the map as it is now, unsaved (banner: Review changes, Undo all; outlines on
+  the map; notes when the version moved or an op no longer fits) and reports opened / saved /
+  undone back to the card. Skill and agent cards pick the place (Landed · Repository ·
+  Machine), show the path, and create with POST skills/agents, `writeRepoItem` or
+  `writeGlobalItem` (the machine's worker must show personal items); "Edit first" makes a
+  Landed item and opens its editor, else a larger editor dialog. `model/chain.ts` numbers an
+  answer's suggestions when they use each other's refs, shows "N of M applied", disables a
+  step whose dependency is not applied ("Needs … from step N"), and swaps refs for what was
+  made (a Landed agent id in `agentRef`, a skill ref in an agent's skills).
 - **Usage** (contracts `run/usage.schema.ts`, `packages/api/run/src/{domain,application}/usage`,
   `packages/web/usage`, `/usage` in the web app): what Claude spent on the workers. The worker
   meters every `claude` invocation of a job (`apps/cli/src/jobs/claude-usage.ts`): it sums
