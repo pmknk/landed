@@ -4,6 +4,7 @@ import {
     nodeTitle,
     PipelineNodeKind,
     TASK_AGENT_NODE_ID,
+    ticketKeyOf,
     type PipelineNode,
     type TicketDetail,
     type TicketFlow,
@@ -12,13 +13,14 @@ import {
 } from '@landed/contracts';
 import type { InboxItem } from '../../domain/inbox/inbox-item.aggregate';
 import type { Job } from '../../domain/job/job.aggregate';
+import type { SubTicketCount } from '../../domain/ports/ticket.repository';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 
 /** How many lines of a job's log the ticket page shows. */
 const LOG_TAIL_LINES = 40;
 
 /** The ticket as a list shows it. */
-export function summaryOf(ticket: Ticket): TicketSummary {
+export function summaryOf(ticket: Ticket, subTickets?: SubTicketCount): TicketSummary {
     const run = ticket.run;
     const current = ticket.runGraph.nodes.find(({ id }) => id === run.currentNodeId);
     const taskNode = ticket.graph.nodes.find(({ id }) => id === TASK_AGENT_NODE_ID);
@@ -38,6 +40,13 @@ export function summaryOf(ticket: Ticket): TicketSummary {
         labels: [...ticket.labels],
         pipelineId: ticket.kind === 'pipeline' ? ticket.pipelineId : null,
         pipelineName: ticket.kind === 'pipeline' ? ticket.pipelineName : null,
+        parentNumber: ticket.parentNumber,
+        parentKey:
+            ticket.parentNumber === null
+                ? null
+                : ticketKeyOf(ticket.projectKey, ticket.parentNumber),
+        subTicketCount: subTickets?.count ?? 0,
+        subTicketsDone: subTickets?.done ?? 0,
         runNumber: ticket.runNumber,
         status: run.status,
         waitingOn: run.waitingOn,
@@ -168,5 +177,7 @@ export function detailOf(
         earlierRuns: [...ticket.earlierRuns],
         runStartedAt: ticket.startedAt?.toISOString() ?? null,
         runStartedBy: ticket.runStartedBy,
+        parentTitle: null,
+        subTickets: [],
     };
 }

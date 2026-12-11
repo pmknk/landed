@@ -51,7 +51,9 @@
         "label": "Label",
         "anyLabel": "Any label",
         "created": "Created",
-        "run": "run {{number}}"
+        "run": "run {{number}}",
+        "subTicketOf": "Sub-ticket of {{key}}",
+        "subTickets": "{{done}}/{{count}} sub-tickets done"
     },
     "newTicket": {
         "title": "New ticket",
@@ -71,7 +73,8 @@
             "failed": "The ticket could not be created. Try again.",
             "UnknownTicketType": "This project no longer has that type. Pick another one.",
             "UnknownRepository": "The workspace no longer has one of those repositories. Pick them again.",
-            "UnknownPipeline": "The project no longer has that pipeline. Pick another one."
+            "UnknownPipeline": "The project no longer has that pipeline. Pick another one.",
+            "UnknownParentTicket": "That ticket can no longer have sub-tickets. Close this and try again."
         },
         "editTitle": "Edit {{key}}",
         "type": "Type",
@@ -107,7 +110,9 @@
             "label": "Has label {{value}}",
             "onlyRepo": "Only repository is {{value}}",
             "includesRepo": "Repositories include {{value}}"
-        }
+        },
+        "subTitle": "New sub-ticket",
+        "parentOf": "{{project}} · sub-ticket of {{key}} {{title}}"
     },
     "errors": {
         "title": {
@@ -514,5 +519,20 @@
         "stoppedBy": "Stopped by {{name}}",
         "showTimeline": "Timeline of run {{number}}",
         "currentTimeline": "Its timeline is above."
+    },
+    "subTickets": {
+        "heading": "Sub-tickets",
+        "progress": "{{done}} of {{count}} done",
+        "add": "Add sub-ticket",
+        "empty": "Split this ticket into smaller tickets: each runs its own pipeline on its own branch.",
+        "caption": "Sub-tickets of {{key}}",
+        "ticket": "Ticket",
+        "pipeline": "Pipeline",
+        "repositories": "Repositories",
+        "status": "Status",
+        "noRepos": "None",
+        "of": "Sub-ticket of",
+        "notDone_one": "{{count}} sub-ticket is not done yet. You can still run a pipeline.",
+        "notDone_other": "{{count}} sub-tickets are not done yet. You can still run a pipeline."
     }
 }

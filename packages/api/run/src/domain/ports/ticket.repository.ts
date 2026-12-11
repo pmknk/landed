@@ -16,6 +16,12 @@ export interface DueTicket {
     readonly workspaceId: string;
 }
 
+/** How many sub-tickets a ticket has, and how many of them are done. */
+export interface SubTicketCount {
+    readonly count: number;
+    readonly done: number;
+}
+
 /** Stores tickets. */
 export interface TicketRepository {
     /** Stores a new ticket. */
@@ -24,8 +30,14 @@ export interface TicketRepository {
     /** Writes what the ticket may change: its fields, what it runs with, its run and times. */
     save(ticket: Ticket): Promise<void>;
 
-    /** Removes a ticket (a draft). */
+    /** Removes a ticket (a draft); its sub-tickets stay, without a parent. */
     delete(ticket: Ticket): Promise<void>;
+
+    /** The ticket's sub-tickets, by number. */
+    listSubTickets(workspaceId: string, parentTicketId: string): Promise<Ticket[]>;
+
+    /** The project's tickets that have sub-tickets, by id, with their counts. */
+    subTicketCounts(workspaceId: string, projectId: string): Promise<Map<string, SubTicketCount>>;
 
     /** The workspace's ticket with this id; null when it has none. */
     get(workspaceId: string, ticketId: string): Promise<Ticket | null>;

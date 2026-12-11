@@ -17,7 +17,7 @@ import {
 } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
 import { useTranslation } from 'react-i18next';
-import { Pencil } from 'lucide-react';
+import { CornerDownRight, Pencil } from 'lucide-react';
 import { reasonText, TicketStatusBadge, TicketTags, ticketQueries } from '../../../entities/ticket';
 import { TicketActions } from '../../../features/act-on-ticket';
 import { NewTicketDialog } from '../../../features/create-ticket';
@@ -32,8 +32,9 @@ import { TicketWorktreeCard } from '../../../widgets/ticket-worktree';
 import { TicketMoreActions } from './TicketMoreActions';
 import { TicketRepositories } from './TicketRepositories';
 import { TicketRuns } from './TicketRuns';
+import { SubTickets } from './SubTickets';
 import { WorkerWaitNotice } from './WorkerWaitNotice';
-import { projectTicketsPath } from '../../../shared/config/ticket-paths';
+import { projectTicketsPath, ticketPagePath } from '../../../shared/config/ticket-paths';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
@@ -142,6 +143,8 @@ function TicketView({
     const reason = ticket.reason;
     const draft = ticket.status === 'draft';
     const again = ticket.earlierRuns.length > 0;
+    const notDone = ticket.subTicketCount - ticket.subTicketsDone;
+    const runNote = notDone > 0 ? t('subTickets.notDone', { count: notDone }) : undefined;
     const onNodeClick = useCallback((nodeId: string) => {
         const items = document.querySelectorAll<HTMLElement>(
             `[data-timeline="current"] [data-node-id="${CSS.escape(nodeId)}"]`,
@@ -158,7 +161,22 @@ function TicketView({
         <div className="flex flex-col gap-6">
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex min-w-0 flex-col gap-1.5">
-                    <p className="font-mono text-mono-sm text-muted-foreground">{ticket.key}</p>
+                    <p className="flex flex-wrap items-center gap-2 font-mono text-mono-sm text-muted-foreground">
+                        {ticket.key}
+                        {ticket.parentNumber !== null && ticket.parentKey !== null && (
+                            <span className="inline-flex items-center gap-1 font-sans text-small">
+                                <CornerDownRight aria-hidden="true" className="size-3.5" />
+                                {t('subTickets.of')}
+                                <Link
+                                    to={ticketPagePath(ticket.projectId, ticket.parentNumber)}
+                                    className="text-link underline underline-offset-3"
+                                >
+                                    {ticket.parentKey}
+                                    {ticket.parentTitle !== null ? ` ${ticket.parentTitle}` : ''}
+                                </Link>
+                            </span>
+                        )}
+                    </p>
                     <h1 className="text-h1 tracking-[-0.015em] [overflow-wrap:anywhere]">
                         {ticket.title}
                     </h1>
@@ -223,7 +241,11 @@ function TicketView({
                                     void navigate({ to: projectTicketsPath(ticket.projectId) })
                                 }
                             />
-                            <RunPipelineButton workspaceId={workspaceId} ticket={ticket} />
+                            <RunPipelineButton
+                                workspaceId={workspaceId}
+                                ticket={ticket}
+                                note={runNote}
+                            />
                             <StartTicketButton
                                 workspaceId={workspaceId}
                                 projectId={ticket.projectId}
@@ -233,7 +255,11 @@ function TicketView({
                         </>
                     ) : isTicketFinished(ticket.status) && ticket.kind === 'pipeline' ? (
                         <>
-                            <RunPipelineButton workspaceId={workspaceId} ticket={ticket} />
+                            <RunPipelineButton
+                                workspaceId={workspaceId}
+                                ticket={ticket}
+                                note={runNote}
+                            />
                             <StartAgainButton workspaceId={workspaceId} ticket={ticket} />
                         </>
                     ) : (
@@ -276,6 +302,9 @@ function TicketView({
                 </section>
             )}
             {ticket.kind === 'pipeline' && <TicketRuns workspaceId={workspaceId} ticket={ticket} />}
+            {ticket.kind === 'pipeline' && ticket.parentNumber === null && (
+                <SubTickets workspaceId={workspaceId} ticket={ticket} project={project} />
+            )}
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
                 <section aria-labelledby="ticket-timeline" className="flex min-w-0 flex-col gap-3">
                     <h2 id="ticket-timeline" className={again ? 'text-h3' : 'sr-only'}>

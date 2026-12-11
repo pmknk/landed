@@ -476,6 +476,11 @@ export const CreateTicketInput = z.object({
      * default). A pipeline the project does not have is refused with `422` `UnknownPipeline`.
      */
     pipelineId: z.uuid().nullable().default(null),
+    /**
+     * Makes it a sub-ticket of the project's ticket with this number (one that is not a
+     * sub-ticket itself); `422` `UnknownParentTicket` otherwise.
+     */
+    parentNumber: z.number().int().positive().nullable().default(null),
 });
 export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
 
@@ -522,6 +527,12 @@ export const TicketSummary = z.object({
     /** The project's pipeline it runs and its name then; null for tasks. */
     pipelineId: z.uuid().nullable().default(null),
     pipelineName: z.string().nullable().default(null),
+    /** A sub-ticket: its parent's number and key; null otherwise. */
+    parentNumber: z.number().int().positive().nullable().default(null),
+    parentKey: z.string().nullable().default(null),
+    /** How many sub-tickets it has, and how many of them are done. */
+    subTicketCount: z.number().int().min(0).default(0),
+    subTicketsDone: z.number().int().min(0).default(0),
     /** 1 for its first run through the pipeline; "Start again" makes 2, 3… */
     runNumber: z.number().int().positive().default(1),
     status: TicketStatus,
@@ -657,6 +668,10 @@ export const WorkerWait = z.object({
 });
 export type WorkerWait = z.infer<typeof WorkerWait>;
 
+/** A sub-ticket as its parent's page lists it: with its chosen repositories. */
+export const SubTicket = TicketSummary.extend({ repos: z.array(z.string()).default([]) });
+export type SubTicket = z.infer<typeof SubTicket>;
+
 /** `GET /api/workspaces/:workspaceId/projects/:projectId/tickets/:number`. */
 export const TicketDetail = TicketSummary.extend({
     description: z.string(),
@@ -695,6 +710,10 @@ export const TicketDetail = TicketSummary.extend({
     /** When its current run started and who started it; null for a draft. */
     runStartedAt: z.iso.datetime().nullable().default(null),
     runStartedBy: z.string().nullable().default(null),
+    /** A sub-ticket: its parent's title. */
+    parentTitle: z.string().nullable().default(null),
+    /** Its sub-tickets, oldest first. */
+    subTickets: z.array(SubTicket).default([]),
 });
 export type TicketDetail = z.infer<typeof TicketDetail>;
 
@@ -722,5 +741,7 @@ export const TicketErrorCode = z.enum([
     'UnknownRepository',
     /** A pipeline the project does not have (422). */
     'UnknownPipeline',
+    /** A parent the project does not have, or one that is a sub-ticket itself (422). */
+    'UnknownParentTicket',
 ]);
 export type TicketErrorCode = z.infer<typeof TicketErrorCode>;

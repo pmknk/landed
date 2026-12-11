@@ -21,7 +21,7 @@ import {
 } from '@landed/design-system';
 import { projectQueries } from '@landed/web-projects';
 import { COMMON_NAMESPACE, LoadFailed, useApiClient } from '@landed/web-shell';
-import { Plus, Ticket } from 'lucide-react';
+import { CornerDownRight, ListTree, Plus, Ticket } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TicketStatusBadge, TicketTags, ticketQueries } from '../../../entities/ticket';
@@ -235,6 +235,31 @@ function TicketTable({
                                 </TableRowLink>
                                 {ticket.kind === 'task' && (
                                     <Badge className="shrink-0">{t('list.task')}</Badge>
+                                )}
+                                {ticket.parentKey !== null && (
+                                    <span className="inline-flex shrink-0 items-center gap-1 self-center text-small text-muted-foreground">
+                                        <CornerDownRight aria-hidden="true" className="size-3.5" />
+                                        <span className="sr-only">
+                                            {t('list.subTicketOf', { key: ticket.parentKey })}
+                                        </span>
+                                        <span aria-hidden="true" className="font-mono text-mono-sm">
+                                            {ticket.parentKey}
+                                        </span>
+                                    </span>
+                                )}
+                                {ticket.subTicketCount > 0 && (
+                                    <span className="inline-flex shrink-0 items-center gap-1 self-center rounded-full border border-line px-1.5 text-small text-text-2">
+                                        <ListTree aria-hidden="true" className="size-3.5" />
+                                        <span className="sr-only">
+                                            {t('list.subTickets', {
+                                                done: ticket.subTicketsDone,
+                                                count: ticket.subTicketCount,
+                                            })}
+                                        </span>
+                                        <span aria-hidden="true">
+                                            {ticket.subTicketsDone}/{ticket.subTicketCount}
+                                        </span>
+                                    </span>
                                 )}
                                 {ticket.runNumber > 1 && (
                                     <span className="shrink-0 text-small text-muted-foreground">

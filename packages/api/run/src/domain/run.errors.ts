@@ -288,6 +288,15 @@ export class TicketBusy extends DomainError {
     }
 }
 
+/** A new sub-ticket names a parent the project does not have, or one that is a sub-ticket. */
+export class UnknownParentTicket extends DomainError {
+    override readonly name = 'UnknownParentTicket';
+
+    constructor() {
+        super('The project has no such ticket to be the parent.');
+    }
+}
+
 /** A new ticket names a pipeline its project does not have. */
 export class UnknownTicketPipeline extends DomainError {
     override readonly name = 'UnknownTicketPipeline';

@@ -1,1 +1,5 @@
-export { NewTicketDialog, type NewTicketDialogProps } from './ui/NewTicketDialog';
+export {
+    NewTicketDialog,
+    type NewTicketDialogProps,
+    type ParentTicket,
+} from './ui/NewTicketDialog';

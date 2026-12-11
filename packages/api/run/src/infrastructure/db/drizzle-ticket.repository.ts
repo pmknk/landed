@@ -5,10 +5,25 @@ import {
     TicketRepository as TicketRepositorySchema,
     TicketRunState,
 } from '@landed/contracts';
-import { and, asc, desc, eq, gt, inArray, lte, max, ne, notInArray, or, sql } from 'drizzle-orm';
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    gt,
+    inArray,
+    isNotNull,
+    lte,
+    max,
+    ne,
+    notInArray,
+    or,
+    sql,
+} from 'drizzle-orm';
 import { z } from 'zod';
 import type {
     DueTicket,
+    SubTicketCount,
     TicketFilter,
     TicketRepository,
 } from '../../domain/ports/ticket.repository';
@@ -55,6 +70,8 @@ function toDomain(row: TicketRow): Ticket {
         repos: StoredKeys.parse(row.repos),
         pipelineId: row.pipelineId,
         pipelineName: row.pipelineName,
+        parentTicketId: row.parentTicketId,
+        parentNumber: row.parentNumber,
         pipelineVersion: row.pipelineVersion,
         // Written only from checked values; parsed again so a hand-edited row fails loudly.
         graph: PipelineGraph.parse(row.graph),
@@ -117,6 +134,8 @@ export class DrizzleTicketRepository implements TicketRepository {
             createdBy: ticket.createdBy,
             createdByName: ticket.createdByName,
             createdAt: ticket.createdAt,
+            parentTicketId: ticket.parentTicketId,
+            parentNumber: ticket.parentNumber,
             ...changedRow(ticket),
         });
     }
@@ -126,7 +145,54 @@ export class DrizzleTicketRepository implements TicketRepository {
     }
 
     async delete(ticket: Ticket): Promise<void> {
+        // Its sub-tickets stay, as tickets of their own.
+        await this.db
+            .update(tickets)
+            .set({ parentTicketId: null, parentNumber: null })
+            .where(eq(tickets.parentTicketId, ticket.id));
         await this.db.delete(tickets).where(eq(tickets.id, ticket.id));
+    }
+
+    async listSubTickets(workspaceId: string, parentTicketId: string): Promise<Ticket[]> {
+        const rows = await this.db
+            .select()
+            .from(tickets)
+            .where(
+                and(
+                    eq(tickets.workspaceId, workspaceId),
+                    eq(tickets.parentTicketId, parentTicketId),
+                ),
+            )
+            .orderBy(asc(tickets.number));
+        return rows.map(toDomain);
+    }
+
+    async subTicketCounts(
+        workspaceId: string,
+        projectId: string,
+    ): Promise<Map<string, SubTicketCount>> {
+        const rows = await this.db
+            .select({
+                parentTicketId: tickets.parentTicketId,
+                count: sql<number>`count(*)::int`,
+                done: sql<number>`(count(*) filter (where ${tickets.status} = 'done'))::int`,
+            })
+            .from(tickets)
+            .where(
+                and(
+                    eq(tickets.workspaceId, workspaceId),
+                    eq(tickets.projectId, projectId),
+                    isNotNull(tickets.parentTicketId),
+                ),
+            )
+            .groupBy(tickets.parentTicketId);
+        return new Map(
+            rows.flatMap((row) =>
+                row.parentTicketId === null
+                    ? []
+                    : [[row.parentTicketId, { count: row.count, done: row.done }] as const],
+            ),
+        );
     }
 
     async get(workspaceId: string, ticketId: string): Promise<Ticket | null> {

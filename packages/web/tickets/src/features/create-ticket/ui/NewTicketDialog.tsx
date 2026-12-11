@@ -60,6 +60,13 @@ const MAX_SEGMENTED_TYPES = 4;
 
 type TicketFormValues = z.input<typeof CreateTicketInput>;
 
+/** The ticket a new sub-ticket belongs to. */
+export interface ParentTicket {
+    readonly number: number;
+    readonly key: string;
+    readonly title: string;
+}
+
 export interface NewTicketDialogProps {
     readonly workspaceId: string;
     readonly project: Project;
@@ -69,6 +76,8 @@ export interface NewTicketDialogProps {
     readonly onCreated: (ticket: TicketDetail) => void;
     /** A draft to edit instead: its fields, saved with "Save draft". */
     readonly draft?: TicketDetail;
+    /** The ticket a new ticket is a sub-ticket of ("Add sub-ticket"). */
+    readonly parent?: ParentTicket;
 }
 
 /**
@@ -76,7 +85,7 @@ export interface NewTicketDialogProps {
  * default) and what should change (a neutral "Description" when it has none), then the blocks
  * of the pipeline it will pass. "Starts: Automatically" creates and starts it at once; "Manually" keeps it
  * until someone starts it. A pipeline that is not saved or has problems is said in words with
- * a way to fix it. With `draft`, it is "Edit draft".
+ * a way to fix it. With `draft`, it is "Edit draft"; with `parent`, "New sub-ticket" of it.
  */
 export function NewTicketDialog({
     workspaceId,
@@ -85,6 +94,7 @@ export function NewTicketDialog({
     onOpenChange,
     onCreated,
     draft,
+    parent,
 }: NewTicketDialogProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     return (
@@ -94,15 +104,26 @@ export function NewTicketDialog({
                     <DialogTitle className="text-h2">
                         {draft
                             ? t('newTicket.editTitle', { key: draft.key })
-                            : t('newTicket.title')}
+                            : parent
+                              ? t('newTicket.subTitle')
+                              : t('newTicket.title')}
                     </DialogTitle>
-                    <DialogDescription className="text-text-2">{project.name}</DialogDescription>
+                    <DialogDescription className="text-text-2">
+                        {parent && !draft
+                            ? t('newTicket.parentOf', {
+                                  project: project.name,
+                                  key: parent.key,
+                                  title: parent.title,
+                              })
+                            : project.name}
+                    </DialogDescription>
                 </DialogHeader>
                 {open && (
                     <TicketForm
                         workspaceId={workspaceId}
                         project={project}
                         draft={draft}
+                        parentNumber={parent?.number ?? null}
                         close={() => onOpenChange(false)}
                         onCreated={onCreated}
                     />
@@ -117,18 +138,21 @@ type Refusal =
     | typeof TicketErrorCode.enum.UnknownRepository
     | typeof TicketErrorCode.enum.UnknownTicketType
     | typeof TicketErrorCode.enum.UnknownPipeline
+    | typeof TicketErrorCode.enum.UnknownParentTicket
     | 'failed';
 
 function TicketForm({
     workspaceId,
     project,
     draft,
+    parentNumber,
     close,
     onCreated,
 }: {
     readonly workspaceId: string;
     readonly project: Project;
     readonly draft: TicketDetail | undefined;
+    readonly parentNumber: number | null;
     readonly close: () => void;
     readonly onCreated: (ticket: TicketDetail) => void;
 }) {
@@ -202,6 +226,7 @@ function TicketForm({
                 const ticket = await create.mutateAsync({
                     ...values,
                     pipelineId: effectivePipeline?.id ?? null,
+                    parentNumber,
                     repos:
                         repoKeys === null || sameKeys(repoKeys, defaultKeys) ? null : [...repoKeys],
                     start,
@@ -220,7 +245,8 @@ function TicketForm({
                     code === TicketErrorCode.enum.PipelineNotReady ||
                         code === TicketErrorCode.enum.UnknownRepository ||
                         code === TicketErrorCode.enum.UnknownTicketType ||
-                        code === TicketErrorCode.enum.UnknownPipeline
+                        code === TicketErrorCode.enum.UnknownPipeline ||
+                        code === TicketErrorCode.enum.UnknownParentTicket
                         ? code
                         : 'failed',
                 );

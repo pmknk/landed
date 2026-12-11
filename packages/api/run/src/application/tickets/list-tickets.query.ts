@@ -14,11 +14,10 @@ export class ListTickets {
         filter: TicketListQuery;
     }): Promise<TicketList> {
         await this.deps.projects.get(input.userId, input.workspaceId, input.projectId);
-        const tickets = await this.deps.tickets.listByProject(
-            input.workspaceId,
-            input.projectId,
-            input.filter,
-        );
-        return { tickets: tickets.map(summaryOf) };
+        const [tickets, counts] = await Promise.all([
+            this.deps.tickets.listByProject(input.workspaceId, input.projectId, input.filter),
+            this.deps.tickets.subTicketCounts(input.workspaceId, input.projectId),
+        ]);
+        return { tickets: tickets.map((ticket) => summaryOf(ticket, counts.get(ticket.id))) };
     }
 }

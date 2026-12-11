@@ -41,7 +41,7 @@ export class ListInbox {
         ]);
         return {
             items: items.map(inboxViewOf),
-            tasks: tasks.map(summaryOf),
+            tasks: tasks.map((task) => summaryOf(task)),
             counts: {
                 all: counts.question + counts.stuck,
                 question: counts.question,

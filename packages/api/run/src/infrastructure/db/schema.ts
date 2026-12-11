@@ -73,6 +73,9 @@ export const tickets = pgTable(
          */
         pipelineId: uuid('pipeline_id'),
         pipelineName: text('pipeline_name'),
+        /** A sub-ticket: its parent ticket in the same project, by id and number. */
+        parentTicketId: uuid('parent_ticket_id'),
+        parentNumber: integer('parent_number'),
         pipelineVersion: integer('pipeline_version').notNull(),
         graph: jsonb('graph').notNull(),
         library: jsonb('library').notNull(),
@@ -111,6 +114,9 @@ export const tickets = pgTable(
             .on(table.projectId, table.number)
             .where(sql`${table.kind} <> 'child'`),
         index('tickets_workspace_project_index').on(table.workspaceId, table.projectId),
+        index('tickets_parent_index')
+            .on(table.parentTicketId)
+            .where(sql`${table.parentTicketId} is not null`),
         index('tickets_pipeline_index')
             .on(table.projectId, table.pipelineId)
             .where(sql`${table.pipelineId} is not null`),

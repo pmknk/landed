@@ -8,7 +8,7 @@ import type { TicketRepository } from '../../domain/ports/ticket.repository';
 import type { Workers } from '../../domain/ports/workers';
 import { suitableWorkers, workerHas } from '../worker-jobs/claim-job.use-case';
 import { ticketByNumber } from './ticket-lookup';
-import { detailOf } from './ticket-view';
+import { detailOf, summaryOf } from './ticket-view';
 
 /** One ticket of a project, by its number, with its timeline, for any member. */
 export class GetTicket {
@@ -31,14 +31,25 @@ export class GetTicket {
     }): Promise<TicketDetail> {
         await this.deps.projects.get(input.userId, input.workspaceId, input.projectId);
         const ticket = await ticketByNumber(this.deps.tickets, input);
-        const [jobs, openItems] = await Promise.all([
+        const [jobs, openItems, subTickets, parent] = await Promise.all([
             this.deps.jobs.listByTicket(ticket.id),
             this.deps.inbox.listOpenByTicket(ticket.id),
+            this.deps.tickets.listSubTickets(input.workspaceId, ticket.id),
+            ticket.parentTicketId === null
+                ? null
+                : this.deps.tickets.get(input.workspaceId, ticket.parentTicketId),
         ]);
         const queued = jobs.find(({ state }) => state === 'queued');
         const workerWait =
             queued === undefined ? null : await this.workerWaitOf(input.workspaceId, queued);
-        return detailOf(ticket, jobs, openItems, workerWait);
+        const done = subTickets.filter((sub) => sub.run.status === 'done').length;
+        return {
+            ...detailOf(ticket, jobs, openItems, workerWait),
+            subTicketCount: subTickets.length,
+            subTicketsDone: done,
+            parentTitle: parent?.title ?? null,
+            subTickets: subTickets.map((sub) => ({ ...summaryOf(sub), repos: [...sub.repos] })),
+        };
     }
 
     /**

@@ -13,6 +13,7 @@ import {
 import {
     PipelineNotReady,
     TicketNotFound,
+    UnknownParentTicket,
     UnknownTicketPipeline,
     UnknownTicketRepository,
     UnknownTicketType,
@@ -236,6 +237,21 @@ export class CreateTicket {
             : null;
 
         return this.deps.transaction.runLocked(`project:${project.id}`, async (scope) => {
+            const parentNumber = input.ticket.parentNumber;
+            const parent =
+                parentNumber === null
+                    ? null
+                    : await scope.tickets.getByNumber(input.workspaceId, project.id, parentNumber);
+            if (
+                parentNumber !== null &&
+                (parent === null || parent.kind !== 'pipeline' || parent.parentTicketId !== null)
+            ) {
+                throw new UnknownParentTicket();
+            }
+            const parentFields = {
+                parentTicketId: parent?.id ?? null,
+                parentNumber: parent?.number ?? null,
+            };
             const fields = {
                 id: this.deps.ids.next(),
                 workspaceId: input.workspaceId,
@@ -258,10 +274,17 @@ export class CreateTicket {
                           ...fields,
                           pipelineId: pipeline.id,
                           pipelineName: pipeline.name,
+                          ...parentFields,
                           repositories: [],
                           defaultRepos: ticketReposOf(null, project, catalog),
                       })
-                    : Ticket.create({ ...fields, ...snapshot, kind: 'pipeline', parent: null });
+                    : Ticket.create({
+                          ...fields,
+                          ...snapshot,
+                          ...parentFields,
+                          kind: 'pipeline',
+                          parent: null,
+                      });
             await scope.tickets.add(ticket);
             if (snapshot !== null) await advance(scope, ticket, { type: 'start' }, this.deps);
             return detailOf(

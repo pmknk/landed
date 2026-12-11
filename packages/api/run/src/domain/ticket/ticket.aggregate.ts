@@ -99,6 +99,9 @@ export interface TicketState {
      */
     readonly pipelineId: string | null;
     readonly pipelineName: string | null;
+    /** A sub-ticket: its parent ticket in the same project, by id and number; null otherwise. */
+    readonly parentTicketId: string | null;
+    readonly parentNumber: number | null;
     /** The pipeline and the library items it started with. */
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
@@ -157,8 +160,20 @@ export class Ticket {
             | 'pipelineId'
             | 'pipelineName'
             | 'runStartedBy'
+            | 'parentTicketId'
+            | 'parentNumber'
         > &
-            Partial<Pick<TicketState, 'type' | 'labels' | 'pipelineId' | 'pipelineName'>>,
+            Partial<
+                Pick<
+                    TicketState,
+                    | 'type'
+                    | 'labels'
+                    | 'pipelineId'
+                    | 'pipelineName'
+                    | 'parentTicketId'
+                    | 'parentNumber'
+                >
+            >,
     ): Ticket {
         return new Ticket({
             ...props,
@@ -166,6 +181,8 @@ export class Ticket {
             labels: props.labels ?? [],
             pipelineId: props.pipelineId ?? null,
             pipelineName: props.pipelineName ?? null,
+            parentTicketId: props.parentTicketId ?? null,
+            parentNumber: props.parentNumber ?? null,
             run: initialRunState(),
             earlierRuns: [],
             version: 0,
@@ -196,7 +213,10 @@ export class Ticket {
             | 'library'
             | 'budgetUsd'
             | 'runStartedBy'
-        >,
+            | 'parentTicketId'
+            | 'parentNumber'
+        > &
+            Partial<Pick<TicketState, 'parentTicketId' | 'parentNumber'>>,
     ): Ticket {
         return new Ticket({
             ...props,
@@ -206,6 +226,8 @@ export class Ticket {
             graph: { nodes: [], edges: [] },
             library: { agents: [], skills: [], blocks: [], instructions: [], repoKeys: {} },
             budgetUsd: null,
+            parentTicketId: props.parentTicketId ?? null,
+            parentNumber: props.parentNumber ?? null,
             run: draftRunState(),
             earlierRuns: [],
             version: 0,
@@ -256,6 +278,12 @@ export class Ticket {
     }
     get earlierRuns(): readonly TicketEarlierRun[] {
         return this.props.earlierRuns;
+    }
+    get parentTicketId(): string | null {
+        return this.props.parentTicketId;
+    }
+    get parentNumber(): number | null {
+        return this.props.parentNumber;
     }
     get runStartedBy(): string | null {
         return this.props.runStartedBy;

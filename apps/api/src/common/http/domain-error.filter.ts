@@ -242,6 +242,10 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: PipelineErrorCode.enum.TooManyPipelines,
     },
+    UnknownParentTicket: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TicketErrorCode.enum.UnknownParentTicket,
+    },
     UnknownTicketPipeline: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: TicketErrorCode.enum.UnknownPipeline,
