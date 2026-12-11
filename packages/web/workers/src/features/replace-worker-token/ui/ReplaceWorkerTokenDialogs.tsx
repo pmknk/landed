@@ -10,6 +10,7 @@ import {
     AlertDialogTitle,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -110,9 +111,9 @@ export function ReplaceWorkerTokenDialogs({
                             {t('replace.text', { name: worker.name })}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="px-5 py-[1.125rem]">
+                    <DialogBody className="px-5 py-[1.125rem]">
                         {issued && <TokenAndCommand token={issued.token} />}
-                    </div>
+                    </DialogBody>
                     <DialogFooter className="border-t border-line px-5 py-3.5">
                         <Button type="button" onClick={closeToken}>
                             {t('replace.done')}

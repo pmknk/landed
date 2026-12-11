@@ -11,6 +11,7 @@ import {
     Button,
     Checkbox,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -25,12 +26,11 @@ import {
 } from '@landed/design-system';
 import { HelpMeWrite } from '@landed/web-library';
 import { projectQueries, repositoriesOf, repositoryQueries } from '@landed/web-projects';
-import { ApiError, useAnnounce, useApiClient } from '@landed/web-shell';
+import { ApiError, TranslatedMarkdownEditor, useAnnounce, useApiClient } from '@landed/web-shell';
 import { Play } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
-import { TEXTAREA } from '../../../shared/ui/text-styles';
 import { taskAgentsQuery, useCreateTask } from '../api/create-task.mutation';
 
 export interface NewTaskDialogProps {
@@ -139,7 +139,7 @@ function NewTaskForm({
 
     return (
         <form noValidate onSubmit={(event) => void submit(event)}>
-            <div className="flex flex-col gap-4 px-5 py-[1.125rem]">
+            <DialogBody className="flex flex-col gap-4 px-5 py-[1.125rem]">
                 {failure && (
                     <Alert variant="err" role="alert">
                         <AlertDescription>{t(`newTask.errors.${failure}`)}</AlertDescription>
@@ -218,12 +218,14 @@ function NewTaskForm({
                         />
                     }
                 >
-                    <textarea
+                    <TranslatedMarkdownEditor
+                        kind="task-text"
+                        fieldLabel={t('newTask.task')}
                         rows={5}
                         value={task}
                         placeholder={t('newTask.taskPlaceholder')}
-                        className={TEXTAREA}
-                        onChange={(event) => setTask(event.target.value)}
+                        className="font-sans"
+                        onValueChange={setTask}
                     />
                 </Field>
                 <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
@@ -241,7 +243,7 @@ function NewTaskForm({
                         onChange={(event) => setAskBeforeFinish(event.target.checked)}
                     />
                 </fieldset>
-            </div>
+            </DialogBody>
             <DialogFooter className="flex-wrap items-center gap-3 border-t border-line px-5 py-3.5 sm:justify-between">
                 <p className="text-small text-muted-foreground">
                     {agent

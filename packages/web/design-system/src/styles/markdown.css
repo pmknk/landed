@@ -1,0 +1,234 @@
+/*
+ * Rendered Markdown (`Markdown`, `CodeView`): type and spacing on the app's scale, colours from
+ * the tokens, so it follows the light and dark themes. Code colours are highlight.js's token
+ * classes mapped onto the tokens' accents.
+ */
+@layer components {
+    .md-prose {
+        @apply text-body text-foreground;
+        overflow-wrap: anywhere;
+    }
+
+    .md-prose > :first-child {
+        margin-top: 0;
+    }
+
+    .md-prose > :last-child {
+        margin-bottom: 0;
+    }
+
+    .md-prose :where(p, ul, ol, blockquote, pre, .md-table, hr) {
+        margin-block: 0.625rem;
+    }
+
+    .md-prose :where(h3, h4, h5, h6) {
+        margin-top: 1.125rem;
+        margin-bottom: 0.375rem;
+        font-weight: 600;
+        color: var(--text);
+    }
+
+    .md-prose h3 {
+        @apply text-h2;
+    }
+
+    .md-prose h4 {
+        @apply text-h3;
+    }
+
+    .md-prose :where(h5, h6) {
+        @apply text-h4;
+    }
+
+    .md-prose :where(ul, ol) {
+        padding-inline-start: 1.375rem;
+    }
+
+    .md-prose ul {
+        list-style: disc;
+    }
+
+    .md-prose ol {
+        list-style: decimal;
+    }
+
+    .md-prose li + li {
+        margin-top: 0.1875rem;
+    }
+
+    .md-prose li > :where(ul, ol) {
+        margin-block: 0.1875rem;
+    }
+
+    .md-prose li::marker {
+        color: var(--text-2);
+    }
+
+    /* Task lists: the checkbox sits where the bullet was. */
+    .md-prose :where(ul.contains-task-list) {
+        list-style: none;
+        padding-inline-start: 0.25rem;
+    }
+
+    .md-prose .task-list-item input[type='checkbox'] {
+        margin-inline-end: 0.5rem;
+        vertical-align: -0.125rem;
+        accent-color: var(--primary);
+        opacity: 1;
+    }
+
+    .md-prose a {
+        color: var(--link);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    .md-prose a:hover {
+        color: var(--link-hover);
+    }
+
+    .md-prose strong {
+        font-weight: 600;
+    }
+
+    .md-prose blockquote {
+        border-inline-start: 3px solid var(--line-3);
+        padding-inline-start: 0.75rem;
+        color: var(--text-2);
+    }
+
+    .md-prose hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+    }
+
+    .md-prose :not(pre) > code {
+        @apply font-mono text-mono-sm;
+        border-radius: 4px;
+        background: var(--muted-bg);
+        padding: 0.0625rem 0.25rem;
+        color: var(--code-text);
+    }
+
+    .md-prose pre,
+    .md-code-view {
+        @apply font-mono;
+        font-size: 0.8125rem;
+        line-height: 1.25rem;
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--code-bg);
+        padding: 0.625rem 0.75rem;
+        color: var(--code-text);
+        white-space: pre;
+        overflow-wrap: normal;
+    }
+
+    .md-table {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+    }
+
+    .md-table table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .md-table :where(th, td) {
+        border-top: 1px solid var(--line);
+        padding: 0.375rem 0.625rem;
+        text-align: start;
+        vertical-align: top;
+    }
+
+    .md-table thead th {
+        border-top: 0;
+        background: var(--surface);
+        font-weight: 600;
+    }
+
+    .md-table tbody tr:first-child :where(th, td) {
+        border-top: 0;
+    }
+
+    .md-table thead + tbody tr:first-child :where(th, td) {
+        border-top: 1px solid var(--line);
+    }
+
+    /* SKILL.md's frontmatter: keys on the left, mono. */
+    .md-frontmatter th {
+        @apply font-mono text-mono-sm;
+        width: 1%;
+        white-space: nowrap;
+        background: var(--surface);
+        color: var(--text-2);
+        font-weight: 500;
+    }
+
+    .md-frontmatter td {
+        white-space: pre-wrap;
+    }
+
+    .md-compact {
+        @apply text-body;
+    }
+
+    .md-compact :where(p, ul, ol, blockquote, pre, .md-table, hr) {
+        margin-block: 0.375rem;
+    }
+
+    /* highlight.js token classes, on the tokens' accents. */
+    .hljs-comment,
+    .hljs-quote,
+    .hljs-meta {
+        color: var(--muted);
+        font-style: italic;
+    }
+
+    .hljs-keyword,
+    .hljs-selector-tag,
+    .hljs-built_in,
+    .hljs-literal,
+    .hljs-type {
+        color: var(--link);
+    }
+
+    .hljs-string,
+    .hljs-regexp,
+    .hljs-addition,
+    .hljs-symbol {
+        color: var(--ok-text);
+    }
+
+    .hljs-number,
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-variable,
+    .hljs-template-variable,
+    .hljs-params {
+        color: var(--warn-text);
+    }
+
+    .hljs-title,
+    .hljs-section,
+    .hljs-name,
+    .hljs-selector-class,
+    .hljs-selector-id {
+        color: var(--mod-text);
+        font-weight: 600;
+    }
+
+    .hljs-deletion {
+        color: var(--err-text);
+    }
+
+    .hljs-emphasis {
+        font-style: italic;
+    }
+
+    .hljs-strong {
+        font-weight: 600;
+    }
+}

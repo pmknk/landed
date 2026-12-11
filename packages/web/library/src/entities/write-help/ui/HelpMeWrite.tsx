@@ -13,6 +13,7 @@ import {
     Button,
     Checkbox,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -263,7 +264,7 @@ function HelpDialogBody({
             </DialogHeader>
 
             {step === 'ask' && (
-                <div className="flex flex-col gap-4 px-5 py-[1.125rem]">
+                <DialogBody className="flex flex-col gap-4 px-5 py-[1.125rem]">
                     {startFailure !== null && (
                         <Alert variant="err">
                             <AlertDescription>
@@ -368,11 +369,11 @@ function HelpDialogBody({
                             onChange={(event) => setReadCode(event.target.checked)}
                         />
                     )}
-                </div>
+                </DialogBody>
             )}
 
             {step === 'running' && (
-                <div
+                <DialogBody
                     role="status"
                     className="flex min-h-40 flex-col items-center justify-center gap-2 px-5 py-8 text-center"
                 >
@@ -384,47 +385,54 @@ function HelpDialogBody({
                     {current?.state === TestRunState.enum.queued && (
                         <p className="text-small text-muted-foreground">{t('writeHelp.queued')}</p>
                     )}
-                </div>
+                </DialogBody>
             )}
 
             {step === 'result' && current?.text != null && (
-                <div className="flex flex-col gap-3 px-5 py-[1.125rem]">
-                    {current.note && (
-                        <p className="rounded-ctl bg-info-bg px-3.5 py-2.5 text-small text-info-text">
-                            {current.note}
+                <>
+                    <DialogBody className="flex flex-col gap-3 px-5 py-[1.125rem]">
+                        {current.note && (
+                            <p className="rounded-ctl bg-info-bg px-3.5 py-2.5 text-small text-info-text">
+                                {current.note}
+                            </p>
+                        )}
+                        <div className="flex flex-col gap-1.5">
+                            <h3 className="text-small font-semibold text-text-2">
+                                {before.trim() === ''
+                                    ? t('writeHelp.suggestionNew')
+                                    : t('writeHelp.suggestion')}
+                            </h3>
+                            <TextDiff before={before} after={current.text} />
+                        </div>
+                    </DialogBody>
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line px-5 py-2.5">
+                        <button
+                            type="button"
+                            className="text-small text-link"
+                            onClick={() => setHelpId(null)}
+                        >
+                            {t('writeHelp.changeAsk')}
+                        </button>
+                        <p className="text-small text-muted-foreground">
+                            {[
+                                t('writeHelp.on', { worker: workerName }),
+                                current.costUsd === null
+                                    ? null
+                                    : t('writeHelp.cost', { cost: current.costUsd.toFixed(4) }),
+                                current.durationMs === null
+                                    ? null
+                                    : t('writeHelp.took', {
+                                          seconds: Math.max(
+                                              1,
+                                              Math.round(current.durationMs / 1000),
+                                          ),
+                                      }),
+                            ]
+                                .filter((part) => part !== null)
+                                .join(' · ')}
                         </p>
-                    )}
-                    <div className="flex flex-col gap-1.5">
-                        <h3 className="text-small font-semibold text-text-2">
-                            {before.trim() === ''
-                                ? t('writeHelp.suggestionNew')
-                                : t('writeHelp.suggestion')}
-                        </h3>
-                        <TextDiff before={before} after={current.text} className="max-h-80" />
                     </div>
-                    <button
-                        type="button"
-                        className="self-start text-small text-link"
-                        onClick={() => setHelpId(null)}
-                    >
-                        {t('writeHelp.changeAsk')}
-                    </button>
-                    <p className="text-small text-muted-foreground">
-                        {[
-                            t('writeHelp.on', { worker: workerName }),
-                            current.costUsd === null
-                                ? null
-                                : t('writeHelp.cost', { cost: current.costUsd.toFixed(4) }),
-                            current.durationMs === null
-                                ? null
-                                : t('writeHelp.took', {
-                                      seconds: Math.max(1, Math.round(current.durationMs / 1000)),
-                                  }),
-                        ]
-                            .filter((part) => part !== null)
-                            .join(' · ')}
-                    </p>
-                </div>
+                </>
             )}
 
             <DialogFooter className="flex-wrap border-t border-line px-5 py-3.5">

@@ -1,11 +1,12 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
     agentFileName,
     agentToolsOf,
     allowedToolsOf,
+    frontmatterOf,
     RUN_PLUGIN_NAME,
-    SKILL_FILE_NAME,
+    skillFolderFiles,
     TOOLS_SERVER,
     type AgentJobSpec,
     type McpServer,
@@ -42,36 +43,38 @@ export interface RunFolder {
     readonly mcpConfig: string;
 }
 
-/** A YAML scalar: JSON's double-quoted strings are valid YAML. */
-const yaml = (value: string): string => JSON.stringify(value);
-
-function frontmatter(fields: Readonly<Record<string, string | boolean>>): string {
-    const lines = Object.entries(fields).map(
-        ([key, value]) => `${key}: ${typeof value === 'boolean' ? String(value) : yaml(value)}`,
-    );
-    return `---\n${lines.join('\n')}\n---\n`;
-}
-
 /** Writes a file at a relative path inside `root`, refusing a path that leaves it. */
-async function writeInside(root: string, path: string, content: string): Promise<void> {
+export async function writeInside(
+    root: string,
+    path: string,
+    content: string,
+    mode = 0o600,
+): Promise<void> {
     const target = resolve(root, path);
     const inside = relative(root, target);
     if (inside === '' || inside === '..' || inside.startsWith(`..${sep}`)) {
         throw new Error(`A skill file path leaves its folder: ${path}`);
     }
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content, { mode: 0o600 });
+    await writeFile(target, content, { mode });
+    await chmod(target, mode);
 }
 
-export async function writeSkill(skillsDir: string, skill: Skill): Promise<void> {
+/**
+ * Writes a skill's folder (SKILL.md with its frontmatter, then its files) under `skillsDir`:
+ * private (0600) for a run's plugin; `mode` 0644 for a repository, where a file that starts
+ * with `#!` is made executable.
+ */
+export async function writeSkill(
+    skillsDir: string,
+    skill: Pick<Skill, 'folderName' | 'name' | 'description' | 'invocation' | 'body' | 'files'>,
+    mode = 0o600,
+): Promise<void> {
     const folder = join(skillsDir, skill.folderName);
-    const head = frontmatter({
-        name: skill.folderName,
-        description: skill.description || skill.name,
-        ...(skill.invocation === 'explicit' ? { 'disable-model-invocation': true } : {}),
-    });
-    await writeInside(folder, SKILL_FILE_NAME, `${head}\n${skill.body}\n`);
-    for (const file of skill.files) await writeInside(folder, file.path, file.content);
+    for (const file of skillFolderFiles(skill)) {
+        const executable = mode !== 0o600 && file.content.startsWith('#!');
+        await writeInside(folder, file.path, file.content, executable ? 0o755 : mode);
+    }
 }
 
 /** The tools server's command: this CLI, run by the same Node, as `landed mcp-tools`. */
@@ -117,7 +120,7 @@ export async function writeRunFolder(
 
     const agent = spec.agent;
     const toolNames = agentToolNamesOf(spec);
-    const agentHead = frontmatter({
+    const agentHead = frontmatterOf({
         name: agentFileName(agent.name),
         description: agent.description || agent.name,
         model: agent.model,

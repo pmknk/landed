@@ -142,6 +142,7 @@
         "headingRun": "Pipeline · run {{number}}"
     },
     "run": {
+        "notes": "Notes for its next run",
         "status": {
             "queued": "Waits for the worker",
             "running": "Running",
@@ -247,6 +248,7 @@
         "failed": "That did not work. Try again."
     },
     "inbox": {
+        "answer": "The answer",
         "heading": "Inbox",
         "filter": "Show",
         "filters": {

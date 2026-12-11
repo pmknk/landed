@@ -6,10 +6,11 @@ import { projectQueries } from '@landed/web-projects';
 import {
     COMMON_NAMESPACE,
     LoadFailed,
-    WorkspacePath,
+    TranslatedMarkdown,
     useApiClient,
     useDocumentTitle,
     usePageBreadcrumb,
+    WorkspacePath,
 } from '@landed/web-shell';
 import { Bot, CircleAlert, Inbox, MessageSquare, Plus, RotateCcw, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -318,11 +319,26 @@ function ItemDetail({
                 </p>
             </header>
             {item.state !== 'open' ? (
-                <p className="rounded-box bg-muted-bg px-4 py-3 text-text-2">
-                    {item.resolvedByName
-                        ? t('inbox.resolvedBy', { name: item.resolvedByName })
-                        : t('inbox.closed')}
-                </p>
+                <div className="flex flex-col gap-3">
+                    {item.question && (
+                        <TranslatedMarkdown className="rounded-box border border-line px-4 py-3">
+                            {item.question}
+                        </TranslatedMarkdown>
+                    )}
+                    {item.resolution?.text && (
+                        <div className="flex flex-col gap-1.5">
+                            <p className="text-text-2">{t('inbox.answer')}</p>
+                            <TranslatedMarkdown className="rounded-box bg-surface px-4 py-3">
+                                {item.resolution.text}
+                            </TranslatedMarkdown>
+                        </div>
+                    )}
+                    <p className="rounded-box bg-muted-bg px-4 py-3 text-text-2">
+                        {item.resolvedByName
+                            ? t('inbox.resolvedBy', { name: item.resolvedByName })
+                            : t('inbox.closed')}
+                    </p>
+                </div>
             ) : item.type === 'question' ? (
                 <>
                     {item.question && (
@@ -338,9 +354,9 @@ function ItemDetail({
                                         ? t('question.forWho', { who: item.who })
                                         : t('question.asks')}
                             </p>
-                            <p className="rounded-box border border-warn-line bg-warn-bg/50 px-4 py-3 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+                            <TranslatedMarkdown className="rounded-box border border-warn-line bg-warn-bg/50 px-4 py-3">
                                 {item.question}
-                            </p>
+                            </TranslatedMarkdown>
                         </div>
                     )}
                     <AnswerQuestion workspaceId={workspaceId} item={item} />

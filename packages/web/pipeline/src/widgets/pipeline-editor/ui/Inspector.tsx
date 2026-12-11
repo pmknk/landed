@@ -1,3 +1,4 @@
+import { TranslatedMarkdownEditor } from '@landed/web-shell';
 import { Link } from '@tanstack/react-router';
 import {
     MAX_PIPELINE_LIST_LENGTH,
@@ -49,7 +50,6 @@ import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
 import { PushSettings } from './PushSettings';
 import { NodeReposField, RunInField, type MapRepository } from './RepositoryFields';
-import { TEXTAREA } from './text-styles';
 import { WaitSettings, type WaitChange, type WaitHookPlace } from './WaitSettings';
 
 export interface InspectorProps {
@@ -227,15 +227,16 @@ export function Inspector(props: InspectorProps) {
                             )
                         }
                     >
-                        <textarea
+                        <TranslatedMarkdownEditor
+                            kind="person-question"
+                            fieldLabel={t('inspector.question')}
                             rows={4}
                             value={node.question}
                             readOnly={readOnly}
-                            className={TEXTAREA}
-                            onChange={(event) =>
+                            onValueChange={(text) =>
                                 onChange((one) =>
                                     one.kind === PipelineNodeKind.enum.person
-                                        ? { ...one, question: event.target.value }
+                                        ? { ...one, question: text }
                                         : one,
                                 )
                             }
@@ -495,15 +496,14 @@ function AgentSettings({
                     )
                 }
             >
-                <textarea
+                <TranslatedMarkdownEditor
+                    kind="task-instructions"
+                    fieldLabel={t('inspector.instructions')}
                     rows={4}
                     value={node.instructions}
                     readOnly={readOnly}
                     placeholder={t('inspector.instructionsPlaceholder')}
-                    className={TEXTAREA}
-                    onChange={(event) =>
-                        change((one) => ({ ...one, instructions: event.target.value }))
-                    }
+                    onValueChange={(text) => change((one) => ({ ...one, instructions: text }))}
                 />
             </Field>
             <NodeReposField

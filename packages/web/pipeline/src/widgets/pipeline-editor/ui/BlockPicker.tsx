@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { Block, BlockKind } from '@landed/contracts';
 import {
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogHeader,
@@ -78,42 +79,41 @@ export function BlockPicker({ open, onOpenChange, kind, blocks, onPick }: BlockP
                         />
                     </div>
                 </div>
-                <ul
-                    aria-label={title}
-                    className="flex max-h-[22rem] flex-col gap-1 overflow-y-auto border-t border-line px-3 py-2"
-                >
-                    {shown.map((block) => (
-                        <li key={block.id}>
-                            <button
-                                type="button"
-                                className="flex w-full items-center gap-3 rounded-box px-2 py-2 text-left hover:bg-surface focus-visible:shadow-focus focus-visible:outline-none"
-                                onClick={() => {
-                                    onPick(block);
-                                    setQuery('');
-                                }}
-                            >
-                                <BlockIcon look={block.kind} size="sm" />
-                                <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="font-semibold">{block.name}</span>
-                                    <span className="truncate font-mono text-mono-sm text-muted-foreground">
-                                        {blockSummary(block)}
+                <DialogBody className="border-t border-line">
+                    <ul aria-label={title} className="flex flex-col gap-1 px-3 py-2">
+                        {shown.map((block) => (
+                            <li key={block.id}>
+                                <button
+                                    type="button"
+                                    className="flex w-full items-center gap-3 rounded-box px-2 py-2 text-left hover:bg-surface focus-visible:shadow-focus focus-visible:outline-none"
+                                    onClick={() => {
+                                        onPick(block);
+                                        setQuery('');
+                                    }}
+                                >
+                                    <BlockIcon look={block.kind} size="sm" />
+                                    <span className="flex min-w-0 flex-1 flex-col">
+                                        <span className="font-semibold">{block.name}</span>
+                                        <span className="truncate font-mono text-mono-sm text-muted-foreground">
+                                            {blockSummary(block)}
+                                        </span>
                                     </span>
-                                </span>
-                                <span className="text-small text-muted-foreground">
-                                    {t(`kind.${block.kind}`)}
-                                </span>
-                            </button>
-                        </li>
-                    ))}
-                    {shown.length === 0 && (
-                        <li className="px-2 py-6 text-center text-muted-foreground">
-                            {words === ''
-                                ? t(`picker.empty.${kind ?? 'all'}`)
-                                : t('picker.noMatch')}
-                        </li>
-                    )}
-                </ul>
-                <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
+                                    <span className="text-small text-muted-foreground">
+                                        {t(`kind.${block.kind}`)}
+                                    </span>
+                                </button>
+                            </li>
+                        ))}
+                        {shown.length === 0 && (
+                            <li className="px-2 py-6 text-center text-muted-foreground">
+                                {words === ''
+                                    ? t(`picker.empty.${kind ?? 'all'}`)
+                                    : t('picker.noMatch')}
+                            </li>
+                        )}
+                    </ul>
+                </DialogBody>
+                <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-5 py-3">
                     <span className="text-small text-muted-foreground">{t('picker.missing')}</span>
                     <Link
                         to={kind === 'subpipeline' ? '/flows' : '/blocks'}

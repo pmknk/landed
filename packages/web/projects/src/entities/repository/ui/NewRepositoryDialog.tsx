@@ -5,6 +5,7 @@ import {
     AlertDescription,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -64,10 +65,7 @@ export function NewRepositoryDialog({
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent
-                closeLabel={t('cancel')}
-                className="max-h-[calc(100dvh-2rem)] max-w-[36rem] gap-0 overflow-y-auto p-0"
-            >
+            <DialogContent closeLabel={t('cancel')} className="max-w-[36rem] gap-0 p-0">
                 <DialogHeader className="gap-1.5 px-5 pt-5">
                     <DialogTitle className="text-h2">{t('newRepository.title')}</DialogTitle>
                     <DialogDescription className="text-text-2">
@@ -114,9 +112,9 @@ function NewRepositoryBody({
     }
     if (workers.isError) {
         return (
-            <div className={BODY}>
+            <DialogBody className={BODY}>
                 <LoadFailed onRetry={() => void workers.refetch()} />
-            </div>
+            </DialogBody>
         );
     }
     return (
@@ -212,7 +210,7 @@ function NewRepositoryForm({
     const workerName = worker?.name ?? '';
     return (
         <form noValidate onSubmit={submit}>
-            <div className={BODY}>
+            <DialogBody className={BODY}>
                 {failed && (
                     <Alert variant="err" className="border-err-line [&>svg]:size-4">
                         <AlertDescription className="text-body text-err-text">
@@ -329,7 +327,7 @@ function NewRepositoryForm({
                         />
                     </Field>
                 </div>
-            </div>
+            </DialogBody>
             <DialogFooter className={FOOTER}>
                 <Button type="button" variant="secondary" onClick={close}>
                     {t('cancel')}

@@ -14,10 +14,11 @@ import {
     ApiError,
     COMMON_NAMESPACE,
     LoadFailed,
-    WorkspacePath,
+    TranslatedMarkdown,
     useApiClient,
     useDocumentTitle,
     usePageBreadcrumb,
+    WorkspacePath,
 } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
 import { useTranslation } from 'react-i18next';
@@ -277,9 +278,9 @@ function TicketView({
                     {ticket.description !== '' && (
                         <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
                             <h2 className="text-h3">{t('ticket.description')}</h2>
-                            <p className="whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]">
+                            <TranslatedMarkdown className="text-text-2">
                                 {ticket.description}
-                            </p>
+                            </TranslatedMarkdown>
                         </section>
                     )}
                 </aside>

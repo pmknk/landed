@@ -4,6 +4,7 @@ import {
     AlertDescription,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -121,7 +122,7 @@ function NewBlockForm({
                 <DialogTitle className="text-h2">{t('newBlock.title')}</DialogTitle>
                 <DialogDescription>{t('newBlock.description')}</DialogDescription>
             </DialogHeader>
-            <div className="flex flex-col gap-5 px-6 py-5">
+            <DialogBody className="flex flex-col gap-5 px-6 py-5">
                 {failed && (
                     <Alert variant="err">
                         <AlertDescription>{t('failed')}</AlertDescription>
@@ -238,7 +239,7 @@ function NewBlockForm({
                         </div>
                     </div>
                 )}
-            </div>
+            </DialogBody>
             <DialogFooter className="border-t border-line px-6 py-4">
                 <Button type="button" variant="secondary" onClick={close}>
                     {t('cancel')}

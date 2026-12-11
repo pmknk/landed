@@ -700,6 +700,8 @@
         "scriptText": "Passes on exit code 0. It reads the answer as JSON in"
     },
     "versions": {
+        "diffTab": "Changes",
+        "previewTab": "v{{version}} rendered",
         "heading": "Versions",
         "loadFailed": "The versions could not be loaded.",
         "none": "No saved versions yet. Each save is kept from now on.",

@@ -14,6 +14,7 @@ import {
     AlertDescription,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -30,16 +31,21 @@ import {
 import { HelpMeWrite } from '@landed/web-library';
 import { pipelineQueries } from '@landed/web-pipeline';
 import { RepositoryPicker, repositoryQueries, TICKET_TYPE_TONE } from '@landed/web-projects';
-import { ApiError, issueMessage, useAnnounce, useApiClient } from '@landed/web-shell';
+import {
+    ApiError,
+    issueMessage,
+    TranslatedMarkdownEditor,
+    useAnnounce,
+    useApiClient,
+} from '@landed/web-shell';
 import { ArrowRight, FileText, Play } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { LabelsInput } from '../../../shared/ui/LabelsInput';
 import { NodeKindIcon } from '../../../shared/ui/NodeKindIcon';
-import { TEXTAREA } from '../../../shared/ui/text-styles';
 import { useCreateTicket } from '../api/create-ticket.mutation';
 import { useEditDraft } from '../api/edit-draft.mutation';
 import { mainPathOf } from '../model/pipeline-path';
@@ -211,6 +217,7 @@ function TicketForm({
             }
         });
 
+    const description = useWatch({ control: form.control, name: 'description' }) ?? '';
     const descriptionLabel = t(withCode ? 'newTicket.description' : 'newTicket.neutralLabel');
     const path = pipeline.data?.graph ? mainPathOf(pipeline.data.graph) : null;
     const pipelineHref = `/projects/${encodeURIComponent(project.id)}/pipeline`;
@@ -256,7 +263,7 @@ function TicketForm({
                 void save(draft === undefined)(event);
             }}
         >
-            <div className={BODY}>
+            <DialogBody className={BODY}>
                 {refusal !== null && (
                     <Alert variant="err" className="border-err-line [&>svg]:size-4">
                         <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-err-text">
@@ -406,15 +413,19 @@ function TicketForm({
                         />
                     }
                 >
-                    <textarea
+                    <TranslatedMarkdownEditor
+                        kind="ticket-description"
+                        fieldLabel={descriptionLabel}
                         rows={6}
-                        className={TEXTAREA}
                         placeholder={t(
                             withCode
                                 ? 'newTicket.descriptionPlaceholder'
                                 : 'newTicket.neutralPlaceholder',
                         )}
-                        {...form.register('description')}
+                        value={description}
+                        onValueChange={(text) =>
+                            form.setValue('description', text, { shouldDirty: true })
+                        }
                     />
                 </Field>
                 {path !== null && path.length > 0 && (
@@ -452,7 +463,7 @@ function TicketForm({
                         </Link>
                     </p>
                 )}
-            </div>
+            </DialogBody>
             <DialogFooter className={FOOTER}>
                 <Button type="button" variant="secondary" onClick={close}>
                     {t('cancel')}

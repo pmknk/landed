@@ -21,7 +21,12 @@ export interface DialogContentProps extends ComponentProps<typeof DialogPrimitiv
     readonly closeLabel: string;
 }
 
-/** The dialog's card: a raised card, scrolling inside when taller than the viewport. */
+/**
+ * The dialog's card: a raised card as tall as its content, at most 85% of the viewport. It is
+ * a flex column (a `<form>` directly inside is one too), so the header and the footer keep
+ * their place and only a `DialogBody` scrolls when the content is taller. A dialog without a
+ * body scrolls as a whole, as a fallback.
+ */
 export function DialogContent({ className, children, closeLabel, ...props }: DialogContentProps) {
     const reducedMotion = useReducedMotion();
     return (
@@ -33,7 +38,9 @@ export function DialogContent({ className, children, closeLabel, ...props }: Dia
             <DialogPrimitive.Content
                 data-slot="dialog-content"
                 className={cn(
-                    'fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-[36rem] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-panel border border-line-2 bg-raised p-6 text-body text-foreground shadow-dialog',
+                    'fixed left-1/2 top-1/2 z-50 flex w-[calc(100vw-2rem)] max-w-[36rem] max-h-[min(85dvh,calc(100dvh-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-panel border border-line-2 bg-raised p-6 text-body text-foreground shadow-dialog',
+                    // A form that holds the header, body and footer is the column itself.
+                    '[&>form]:flex [&>form]:min-h-0 [&>form]:flex-col [&>*]:min-w-0',
                     'forced-colors:border-[color:CanvasText]',
                     !reducedMotion &&
                         'data-[state=open]:animate-[landed-dialog-in_260ms_var(--spring)]',
@@ -56,7 +63,29 @@ export function DialogContent({ className, children, closeLabel, ...props }: Dia
 /** The title and description, stacked; room on the right for the close button. */
 export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
     return (
-        <div data-slot="dialog-header" className={cn('grid gap-1.5 pr-8', className)} {...props} />
+        <div
+            data-slot="dialog-header"
+            className={cn('grid shrink-0 gap-1.5 pr-8', className)}
+            {...props}
+        />
+    );
+}
+
+/**
+ * The part of a dialog between its header and its footer, and the only part that scrolls
+ * (a thin scrollbar with its gutter kept, so nothing moves when it appears). Nothing inside
+ * it should scroll on its own.
+ */
+export function DialogBody({ className, ...props }: ComponentProps<'div'>) {
+    return (
+        <div
+            data-slot="dialog-body"
+            className={cn(
+                'min-h-0 shrink overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] [scrollbar-width:thin]',
+                className,
+            )}
+            {...props}
+        />
     );
 }
 
@@ -65,7 +94,10 @@ export function DialogFooter({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
             data-slot="dialog-footer"
-            className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+            className={cn(
+                'flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+                className,
+            )}
             {...props}
         />
     );

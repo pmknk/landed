@@ -32,7 +32,13 @@ import {
     type SubPipelineEditorSlotProps,
 } from '@landed/web-library';
 import { repositoryQueries } from '@landed/web-projects';
-import { ApiError, LoadFailed, useAnnounce, useApiClient } from '@landed/web-shell';
+import {
+    ApiError,
+    LoadFailed,
+    TranslatedMarkdownEditor,
+    useAnnounce,
+    useApiClient,
+} from '@landed/web-shell';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Bot, Clock, KeyRound, Plus, Workflow, X } from 'lucide-react';
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
@@ -41,7 +47,6 @@ import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { fieldNameOf, keyOf, uniqueKey } from '../model/editor-state';
 import { MapEditor } from './PipelineEditor';
 import type { MapRepository } from './RepositoryFields';
-import { TEXTAREA } from './text-styles';
 
 const UNPROCESSABLE = 422;
 
@@ -517,14 +522,15 @@ function SubPipelineRail({
                         }
                     />
                 </div>
-                <textarea
+                <TranslatedMarkdownEditor
                     id={whenId}
+                    kind="flow-description"
+                    fieldLabel={t('sub.when')}
                     rows={3}
                     value={settings.description}
                     readOnly={readOnly}
-                    className={TEXTAREA}
-                    onChange={(event) =>
-                        onChange((current) => ({ ...current, description: event.target.value }))
+                    onValueChange={(text) =>
+                        onChange((current) => ({ ...current, description: text }))
                     }
                 />
                 {settings.usableAsTool && (

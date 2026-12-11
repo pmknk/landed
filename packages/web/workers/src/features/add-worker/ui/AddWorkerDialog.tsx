@@ -5,6 +5,7 @@ import {
     AlertDescription,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -169,7 +170,7 @@ function AddWorkerSteps({
 
             {step === Step.Name && (
                 <form noValidate onSubmit={submit}>
-                    <div className={BODY}>
+                    <DialogBody className={BODY}>
                         {failed && (
                             <Alert variant="err" className="border-err-line [&>svg]:size-4">
                                 <AlertDescription className="text-body text-err-text">
@@ -196,7 +197,7 @@ function AddWorkerSteps({
                             />
                             {t('add.privacy')}
                         </p>
-                    </div>
+                    </DialogBody>
                     <DialogFooter className={FOOTER}>
                         <Button type="button" variant="secondary" onClick={close}>
                             {t('add.cancel')}
@@ -213,7 +214,7 @@ function AddWorkerSteps({
 
             {step === Step.Command && issued && (
                 <>
-                    <div ref={commandRef} tabIndex={-1} className={`${BODY} outline-none`}>
+                    <DialogBody ref={commandRef} tabIndex={-1} className={`${BODY} outline-none`}>
                         <DialogDescription className="text-body text-text-2">
                             <Trans
                                 t={t}
@@ -238,7 +239,7 @@ function AddWorkerSteps({
                                 </span>
                             </span>
                         </div>
-                    </div>
+                    </DialogBody>
                     <DialogFooter className={FOOTER}>
                         <Button type="button" variant="secondary" onClick={close}>
                             {t('add.later')}
@@ -249,7 +250,7 @@ function AddWorkerSteps({
 
             {step === Step.Connected && connected && (
                 <>
-                    <div className={BODY}>
+                    <DialogBody className={BODY}>
                         <p
                             role="status"
                             className="m-scale flex items-center gap-3 rounded-[10px] border border-ok-line bg-ok-bg p-3.5 text-ok-text"
@@ -264,7 +265,7 @@ function AddWorkerSteps({
                                 {t('add.connected', { details: workerDetails(connected) })}
                             </span>
                         </p>
-                    </div>
+                    </DialogBody>
                     <DialogFooter className={FOOTER}>
                         <Button ref={doneRef} type="button" onClick={close}>
                             {t('add.done')}

@@ -6,9 +6,10 @@ import {
     type Agent,
     type SkillSettings,
     Skill,
+    skillMarkdownOf,
 } from '@landed/contracts';
 import { Alert, AlertDescription, Badge, Button, Field, Input } from '@landed/design-system';
-import { ApiError, useAnnounce } from '@landed/web-shell';
+import { ApiError, TranslatedMarkdownEditor, useAnnounce } from '@landed/web-shell';
 import { Bot } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -19,7 +20,7 @@ import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
-import { CODE_TEXTAREA, NATIVE_CHOICE, TEXTAREA } from '../../../shared/ui/text-styles';
+import { NATIVE_CHOICE, TEXTAREA } from '../../../shared/ui/text-styles';
 import { SkillPickPanel } from '../../../entities/test-run';
 import { useUpdateSkill } from '../api/update-skill.mutation';
 import { SkillFilesField } from './SkillFilesField';
@@ -324,12 +325,15 @@ export function SkillEditor({
                         />
                     </div>
                     <Field label={t('skill.instructions')} labelHidden error={errors['body']}>
-                        <textarea
+                        <TranslatedMarkdownEditor
+                            kind="skill-body"
+                            fieldLabel={t('skill.instructions')}
                             rows={16}
+                            frontmatter
                             value={draft.body}
+                            previewValue={skillMarkdownOf(draft)}
                             readOnly={readOnly}
-                            className={CODE_TEXTAREA}
-                            onChange={(event) => change('body', event.target.value)}
+                            onValueChange={(text) => change('body', text)}
                         />
                     </Field>
                 </EditorSection>

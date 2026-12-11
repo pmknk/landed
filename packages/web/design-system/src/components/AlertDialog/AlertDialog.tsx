@@ -71,7 +71,7 @@ export function AlertDialogContent({
                 data-slot="alert-dialog-content"
                 aria-modal="true"
                 className={cn(
-                    'fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-[28rem] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-panel border border-line-2 bg-raised p-6 text-body text-foreground shadow-dialog',
+                    'fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-[28rem] max-h-[min(85dvh,calc(100dvh-2rem))] -translate-x-1/2 -translate-y-1/2 content-start gap-4 overflow-y-auto [scrollbar-width:thin] rounded-panel border border-line-2 bg-raised p-6 text-body text-foreground shadow-dialog',
                     'focus-visible:shadow-popover forced-colors:border-[color:CanvasText]',
                     !reducedMotion &&
                         'data-[state=open]:animate-[landed-dialog-in_260ms_var(--spring)]',

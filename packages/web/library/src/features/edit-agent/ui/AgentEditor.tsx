@@ -20,7 +20,7 @@ import {
     Input,
     Switch,
 } from '@landed/design-system';
-import { ApiError, useAnnounce } from '@landed/web-shell';
+import { ApiError, TranslatedMarkdownEditor, useAnnounce } from '@landed/web-shell';
 import { UserRound } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -32,7 +32,7 @@ import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
-import { CODE_TEXTAREA, NATIVE_CHOICE } from '../../../shared/ui/text-styles';
+import { NATIVE_CHOICE } from '../../../shared/ui/text-styles';
 import { AgentTestPanel } from '../../../entities/test-run';
 import { useUpdateAgent } from '../api/update-agent.mutation';
 import { draftOf, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
@@ -340,13 +340,13 @@ export function AgentEditor({
                         labelHidden
                         error={errors['instructions']}
                     >
-                        <textarea
+                        <TranslatedMarkdownEditor
+                            kind="agent-instructions"
+                            fieldLabel={t('agent.instructions')}
                             rows={10}
                             value={draft.instructions}
                             readOnly={readOnly}
-                            spellCheck
-                            className={CODE_TEXTAREA}
-                            onChange={(event) => change('instructions', event.target.value)}
+                            onValueChange={(text) => change('instructions', text)}
                         />
                     </Field>
                 </EditorSection>

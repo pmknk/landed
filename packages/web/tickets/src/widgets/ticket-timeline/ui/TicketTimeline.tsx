@@ -6,7 +6,7 @@ import type {
     TicketDetail,
     WaitState,
 } from '@landed/contracts';
-import { useApiClient } from '@landed/web-shell';
+import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import {
     Check,
     ChevronRight,
@@ -329,7 +329,7 @@ function RunItem({
                                 <dt className="font-mono text-mono-sm text-muted-foreground">
                                     {field}
                                 </dt>
-                                <dd className="min-w-0 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+                                <dd className="min-w-0 text-foreground [overflow-wrap:anywhere]">
                                     <DataValue field={field} value={value} />
                                 </dd>
                             </div>
@@ -337,6 +337,19 @@ function RunItem({
                     </dl>
                 )}
                 {run.events.length > 0 && <RunEvents events={run.events} />}
+                {run.notes !== null && run.notes.trim() !== '' && (
+                    <details className="group">
+                        <summary className="cursor-pointer text-small text-link">
+                            {t('run.notes')}
+                        </summary>
+                        <TranslatedMarkdown
+                            compact
+                            className="mt-2 rounded-box border border-line bg-surface px-3 py-2"
+                        >
+                            {run.notes}
+                        </TranslatedMarkdown>
+                    </details>
+                )}
                 {run.error && <p className="text-err-text">{run.error}</p>}
                 {run.logTail.length > 0 && (
                     <details open={live || run.status === 'failed'} className="group">
@@ -433,8 +446,11 @@ function DataValue({ field, value }: { readonly field: string; readonly value: u
         Array.isArray(value) &&
         value.length > 0 &&
         value.every((item) => textField(item, 'url') !== '' || textField(item, 'repo') !== '');
+    if (typeof value === 'string' && !LINKED_FIELDS.has(field)) {
+        return <TranslatedMarkdown compact>{value}</TranslatedMarkdown>;
+    }
     if (!linked || !LINKED_FIELDS.has(field)) {
-        return <>{dataText(value)}</>;
+        return <span className="whitespace-pre-wrap">{dataText(value)}</span>;
     }
     return (
         <ul className="flex flex-col gap-1">
@@ -567,9 +583,7 @@ function OpenItem({
                                       ? t('question.forWho', { who: item.data.who })
                                       : t('question.asks')}
                             </p>
-                            <p className="whitespace-pre-wrap text-foreground">
-                                {item.data.question}
-                            </p>
+                            <TranslatedMarkdown>{item.data.question}</TranslatedMarkdown>
                         </div>
                     )}
                     <AnswerQuestion workspaceId={workspaceId} item={item.data} />

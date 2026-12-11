@@ -6,13 +6,18 @@ import {
     Badge,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
 } from '@landed/design-system';
-import { ApiError, useAnnounce, useApiClient } from '@landed/web-shell';
+import { ApiError, TranslatedMarkdown, useAnnounce, useApiClient } from '@landed/web-shell';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
@@ -156,22 +161,26 @@ export function VersionsPanel<T extends { readonly version: number }>({
                                 })}
                             </DialogDescription>
                         </DialogHeader>
-                        <VersionDiff
-                            before={viewing.snapshot}
-                            after={current as unknown as Record<string, unknown>}
-                            version={viewing.version}
-                            currentVersion={current.version}
-                        />
-                        {conflict && (
-                            <Alert variant="warn">
-                                <AlertDescription>{t('versions.conflict')}</AlertDescription>
-                            </Alert>
-                        )}
-                        {restore.isError && !conflict && (
-                            <Alert variant="err">
-                                <AlertDescription>{t('versions.restoreFailed')}</AlertDescription>
-                            </Alert>
-                        )}
+                        <DialogBody className="flex flex-col gap-4">
+                            <VersionDiff
+                                before={viewing.snapshot}
+                                after={current as unknown as Record<string, unknown>}
+                                version={viewing.version}
+                                currentVersion={current.version}
+                            />
+                            {conflict && (
+                                <Alert variant="warn">
+                                    <AlertDescription>{t('versions.conflict')}</AlertDescription>
+                                </Alert>
+                            )}
+                            {restore.isError && !conflict && (
+                                <Alert variant="err">
+                                    <AlertDescription>
+                                        {t('versions.restoreFailed')}
+                                    </AlertDescription>
+                                </Alert>
+                            )}
+                        </DialogBody>
                         <DialogFooter>
                             {dirty && canRestore && (
                                 <p className="me-auto text-small text-warn-text">
@@ -199,6 +208,40 @@ export function VersionsPanel<T extends { readonly version: number }>({
                 )}
             </Dialog>
         </RailCard>
+    );
+}
+
+/** The settings written in Markdown: their change also shows as a rendered preview. */
+const MARKDOWN_KEYS = new Set(['body', 'instructions']);
+
+/** A Markdown setting's change: the line diff, or the version's text rendered (tabs). */
+function DiffOrPreview({
+    before,
+    after,
+    version,
+}: {
+    readonly before: string;
+    readonly after: string;
+    readonly version: number;
+}) {
+    const { t } = useTranslation(LIBRARY_NAMESPACE);
+    return (
+        <Tabs defaultValue="diff" className="gap-2">
+            <TabsList>
+                <TabsTrigger value="diff">{t('versions.diffTab')}</TabsTrigger>
+                <TabsTrigger value="preview">{t('versions.previewTab', { version })}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="diff">
+                <TextDiff before={before} after={after} />
+            </TabsContent>
+            <TabsContent value="preview" className="rounded-box border border-line px-4 py-3">
+                {before.trim() === '' ? (
+                    <p className="text-muted-foreground">{t('versions.empty')}</p>
+                ) : (
+                    <TranslatedMarkdown>{before}</TranslatedMarkdown>
+                )}
+            </TabsContent>
+        </Tabs>
     );
 }
 
@@ -262,7 +305,11 @@ function VersionDiff({
                             <span className="text-small font-semibold text-text-2">
                                 {label(key)}
                             </span>
-                            <TextDiff before={old} after={now} />
+                            {MARKDOWN_KEYS.has(key) ? (
+                                <DiffOrPreview before={old} after={now} version={version} />
+                            ) : (
+                                <TextDiff before={old} after={now} />
+                            )}
                         </div>
                     );
                 })}
@@ -276,7 +323,7 @@ function VersionDiff({
                         {same.map((key) => (
                             <div key={key} className="contents">
                                 <dt className="text-small text-muted-foreground">{label(key)}</dt>
-                                <dd className="max-h-40 overflow-auto font-mono text-mono-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                <dd className="font-mono text-mono-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
                                     {textOf(before[key]) || t('versions.empty')}
                                 </dd>
                             </div>

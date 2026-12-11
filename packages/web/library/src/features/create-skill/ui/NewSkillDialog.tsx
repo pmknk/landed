@@ -5,6 +5,7 @@ import {
     Badge,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -134,7 +135,7 @@ function NewSkillForm({
                 <DialogTitle className="text-h2">{t('newSkill.title')}</DialogTitle>
                 <DialogDescription>{t('newSkill.description')}</DialogDescription>
             </DialogHeader>
-            <div className="flex max-h-[70dvh] flex-col gap-5 overflow-y-auto px-6 py-5">
+            <DialogBody className="flex flex-col gap-5 px-6 py-5">
                 <fieldset className="m-0 min-w-0 border-0 p-0">
                     <legend className="mb-2.5 font-medium">{t('newSkill.startFrom')}</legend>
                     <div className="grid gap-2.5 sm:grid-cols-2">
@@ -201,7 +202,7 @@ function NewSkillForm({
                         </AlertDescription>
                     </Alert>
                 )}
-            </div>
+            </DialogBody>
             <DialogFooter className="border-t border-line px-6 py-4">
                 <Button type="button" variant="secondary" onClick={close}>
                     {t('cancel')}

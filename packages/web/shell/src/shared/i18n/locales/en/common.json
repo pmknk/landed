@@ -23,6 +23,14 @@
         "switchToLight": "Switch to light theme",
         "switchToDark": "Switch to dark theme"
     },
+    "markdown": {
+        "write": "Write",
+        "preview": "Preview",
+        "split": "Split",
+        "modes": "{{field}}: view",
+        "empty": "Nothing to preview yet.",
+        "frontmatter": "Frontmatter"
+    },
     "footer": {
         "terms": "Terms",
         "privacy": "Privacy",

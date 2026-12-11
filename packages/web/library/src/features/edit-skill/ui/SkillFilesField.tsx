@@ -1,5 +1,6 @@
 import { SKILL_FILE_NAME, type SkillFile } from '@landed/contracts';
-import { Button, Field, Input } from '@landed/design-system';
+import { Button, CodeView, Field, Input } from '@landed/design-system';
+import { TranslatedMarkdownEditor } from '@landed/web-shell';
 import { Plus, Upload, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -154,21 +155,12 @@ export function SkillFilesField({
                                             }
                                         />
                                     </Field>
-                                    <Field label={t('skill.content', { path: file.path })}>
-                                        <textarea
-                                            rows={10}
-                                            value={file.content}
-                                            readOnly={readOnly}
-                                            spellCheck={false}
-                                            className={CODE_TEXTAREA}
-                                            onChange={(event) =>
-                                                setFile(index, {
-                                                    ...file,
-                                                    content: event.target.value,
-                                                })
-                                            }
-                                        />
-                                    </Field>
+                                    <FileContent
+                                        file={file}
+                                        readOnly={readOnly}
+                                        label={t('skill.content', { path: file.path })}
+                                        onChange={(content) => setFile(index, { ...file, content })}
+                                    />
                                     <div>
                                         <Button
                                             type="button"
@@ -217,5 +209,64 @@ export function SkillFilesField({
                 </div>
             )}
         </div>
+    );
+}
+
+/** The extensions shown as highlighted code when read-only. */
+const CODE_EXTENSIONS = new Set(['sh', 'bash', 'py', 'js', 'mjs', 'ts', 'json', 'yaml', 'yml']);
+
+/** A file's extension, lower case; '' without one. */
+const extensionOf = (path: string): string =>
+    /\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
+
+/**
+ * One file's contents: Markdown (`.md`) in the Write / Preview / Split field; code read-only as
+ * highlighted code; anything else, and code being edited, as plain mono text.
+ */
+function FileContent({
+    file,
+    readOnly,
+    label,
+    onChange,
+}: {
+    readonly file: SkillFile;
+    readonly readOnly: boolean;
+    readonly label: string;
+    readonly onChange: (content: string) => void;
+}) {
+    const extension = extensionOf(file.path);
+    if (extension === 'md') {
+        return (
+            <Field label={label}>
+                <TranslatedMarkdownEditor
+                    kind="skill-file"
+                    fieldLabel={label}
+                    rows={10}
+                    value={file.content}
+                    readOnly={readOnly}
+                    onValueChange={onChange}
+                />
+            </Field>
+        );
+    }
+    if (readOnly && CODE_EXTENSIONS.has(extension)) {
+        return (
+            <section aria-label={label} className="flex flex-col gap-1.5">
+                <span className="text-label">{label}</span>
+                <CodeView code={file.content} language={extension} className="max-h-[32rem]" />
+            </section>
+        );
+    }
+    return (
+        <Field label={label}>
+            <textarea
+                rows={10}
+                value={file.content}
+                readOnly={readOnly}
+                spellCheck={false}
+                className={CODE_TEXTAREA}
+                onChange={(event) => onChange(event.target.value)}
+            />
+        </Field>
     );
 }

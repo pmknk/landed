@@ -60,3 +60,8 @@ export { PageHeader, type PageHeaderProps } from './shared/ui/PageHeader';
 export { usePageBreadcrumb } from './shared/ui/page-breadcrumb';
 export { TranslatedThemeToggle } from './shared/ui/TranslatedThemeToggle';
 export { rootRouteOptions } from './app/layout/root-route-options';
+export {
+    TranslatedMarkdown,
+    TranslatedMarkdownEditor,
+    type TranslatedMarkdownEditorProps,
+} from './shared/ui/TranslatedMarkdown';

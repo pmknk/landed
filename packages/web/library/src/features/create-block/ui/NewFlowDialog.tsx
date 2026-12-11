@@ -4,6 +4,7 @@ import {
     AlertDescription,
     Button,
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -99,7 +100,7 @@ function NewFlowForm({
                 <DialogTitle className="text-h2">{t('newFlow.title')}</DialogTitle>
                 <DialogDescription>{t('newFlow.description')}</DialogDescription>
             </DialogHeader>
-            <div className="flex flex-col gap-4 px-6 py-5">
+            <DialogBody className="flex flex-col gap-4 px-6 py-5">
                 {failed && (
                     <Alert variant="err">
                         <AlertDescription>{t('failed')}</AlertDescription>
@@ -129,7 +130,7 @@ function NewFlowForm({
                         onChange={(event) => setDescription(event.target.value)}
                     />
                 </Field>
-            </div>
+            </DialogBody>
             <DialogFooter className="border-t border-line px-6 py-4">
                 <Button type="button" variant="secondary" onClick={close}>
                     {t('cancel')}

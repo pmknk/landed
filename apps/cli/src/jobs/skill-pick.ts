@@ -67,13 +67,7 @@ async function writeSkillPlugin(folder: string, skill: SkillSettings): Promise<s
         join(pluginDir, '.claude-plugin', 'plugin.json'),
         `${JSON.stringify({ name: RUN_PLUGIN_NAME, version: '1.0.0', description: 'A skill under test.' }, null, 4)}\n`,
     );
-    await writeSkill(join(pluginDir, 'skills'), {
-        ...skill,
-        id: '00000000-0000-4000-8000-000000000000',
-        version: 1,
-        createdAt: new Date(0).toISOString(),
-        updatedAt: new Date(0).toISOString(),
-    });
+    await writeSkill(join(pluginDir, 'skills'), skill);
     return pluginDir;
 }
 
