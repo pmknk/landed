@@ -8,6 +8,7 @@ import {
 import { spawn as spawnPty, type IPty } from 'node-pty';
 import WebSocket, { type RawData } from 'ws';
 import { childEnv } from '../shared/child-process';
+import { ensureSpawnHelper, messageOf } from './pty-helper';
 import {
     gitBranch,
     shownFolder,
@@ -251,6 +252,7 @@ export class TerminalChannel {
         try {
             const folder = await terminalFolder(message.target, message.repositoryFolders);
             const program = await terminalProgram(message.start, message.resumeSessionId);
+            await ensureSpawnHelper();
             const pty = spawnPty(program.file, [...program.args], {
                 name: 'xterm-256color',
                 cols: message.cols,
@@ -292,7 +294,10 @@ export class TerminalChannel {
             const reason =
                 error instanceof TerminalOpenError
                     ? error.message
-                    : 'The terminal could not be started on this machine.';
+                    : `The terminal could not be started on this machine: ${messageOf(error)}`;
+            if (!(error instanceof TerminalOpenError)) {
+                console.error(`✗ Terminal did not start: ${messageOf(error)}`);
+            }
             this.send({ type: 'openFailed', sessionId, reason });
         }
     }
