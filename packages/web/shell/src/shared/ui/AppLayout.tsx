@@ -3,6 +3,7 @@ import { Button, Theme, ThemePreference, useTheme } from '@landed/design-system'
 import {
     BookOpen,
     Bot,
+    ChartColumn,
     ChevronsUpDown,
     FolderGit2,
     GitBranch,
@@ -108,6 +109,7 @@ const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Flows]: Workflow,
     [WorkspacePath.Workers]: Monitor,
     [WorkspacePath.Repositories]: GitBranch,
+    [WorkspacePath.Usage]: ChartColumn,
     [WorkspacePath.Settings]: Settings,
 };
 

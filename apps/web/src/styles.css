@@ -18,5 +18,6 @@
 @source '../../../packages/web/pipeline/src';
 @source '../../../packages/web/projects/src';
 @source '../../../packages/web/tickets/src';
+@source '../../../packages/web/usage/src';
 @source '../../../packages/web/workers/src';
 @source '../../../packages/web/workspace/src';

@@ -4,17 +4,23 @@ import { projectInitial, projectTone } from '../model/project-tile';
 
 export interface ProjectTileProps {
     readonly project: Pick<Project, 'name' | 'key'>;
-    /** `md` 40px in lists, `lg` 48px in the project's header. */
-    readonly size?: 'md' | 'lg';
+    /** `sm` 18px in table rows, `md` 40px in lists, `lg` 48px in the project's header. */
+    readonly size?: 'sm' | 'md' | 'lg';
 }
+
+const SIZE_CLASS = {
+    sm: 'size-[18px] rounded-[5px] text-[10px]',
+    md: 'size-10 rounded-[10px] text-[1.0625rem]',
+    lg: 'size-12 rounded-[10px] text-[1.25rem]',
+} as const;
 
 /** The project's initial on a tile coloured by its key, as in the navigation. Decorative. */
 export function ProjectTile({ project, size = 'md' }: ProjectTileProps) {
     return (
         <span
             aria-hidden="true"
-            className={`inline-flex shrink-0 items-center justify-center rounded-[10px] font-mono leading-none font-bold ${
-                size === 'lg' ? 'size-12 text-[1.25rem]' : 'size-10 text-[1.0625rem]'
+            className={`inline-flex shrink-0 items-center justify-center font-mono leading-none font-bold ${
+                SIZE_CLASS[size]
             } ${NAVIGATION_TILE_CLASS[projectTone(project.key)]}`}
         >
             {projectInitial(project.name)}

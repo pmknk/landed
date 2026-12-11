@@ -7,6 +7,7 @@ import { pipelineMessages } from '@landed/web-pipeline';
 import { projectsMessages } from '@landed/web-projects';
 import { commonMessages, type MessageBundle } from '@landed/web-shell';
 import { ticketsMessages } from '@landed/web-tickets';
+import { usageMessages } from '@landed/web-usage';
 import { workersMessages } from '@landed/web-workers';
 import { workspaceMessages } from '@landed/web-workspace';
 
@@ -21,4 +22,5 @@ export const APP_MESSAGES: readonly MessageBundle[] = [
     pipelineMessages,
     ticketsMessages,
     assistantMessages,
+    usageMessages,
 ];

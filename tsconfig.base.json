@@ -37,6 +37,7 @@
             "@landed/web-projects": ["./packages/web/projects/src/index.ts"],
             "@landed/web-tickets": ["./packages/web/tickets/src/index.ts"],
             "@landed/web-library": ["./packages/web/library/src/index.ts"],
+            "@landed/web-usage": ["./packages/web/usage/src/index.ts"],
             "@landed/web-workers": ["./packages/web/workers/src/index.ts"],
             "@landed/web-workspace": ["./packages/web/workspace/src/index.ts"]
         }

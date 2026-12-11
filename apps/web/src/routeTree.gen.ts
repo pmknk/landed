@@ -16,6 +16,7 @@ import { Route as AuthenticatedWorkspaceRouteImport } from './routes/_authentica
 import { Route as AuthenticatedWorkspaceIndexRouteImport } from './routes/_authenticated/_workspace/index'
 import { Route as AuthenticatedWorkspaceInboxRouteImport } from './routes/_authenticated/_workspace/inbox'
 import { Route as AuthenticatedWorkspaceSettingsRouteImport } from './routes/_authenticated/_workspace/settings'
+import { Route as AuthenticatedWorkspaceUsageRouteImport } from './routes/_authenticated/_workspace/usage'
 import { Route as AuthenticatedWorkspaceWorkersRouteImport } from './routes/_authenticated/_workspace/workers'
 import { Route as AuthenticatedOnboardingWorkspaceRouteImport } from './routes/_authenticated/onboarding/workspace'
 import { Route as AuthenticatedWorkspaceAgentsIndexRouteImport } from './routes/_authenticated/_workspace/agents.index'
@@ -79,6 +80,12 @@ const AuthenticatedWorkspaceSettingsRoute =
   AuthenticatedWorkspaceSettingsRouteImport.update({
     id: '/settings',
     path: '/settings',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceUsageRoute =
+  AuthenticatedWorkspaceUsageRouteImport.update({
+    id: '/usage',
+    path: '/usage',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
 const AuthenticatedWorkspaceWorkersRoute =
@@ -256,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/sign-up': typeof SignUpRoute
   '/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
+  '/usage': typeof AuthenticatedWorkspaceUsageRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
@@ -291,6 +299,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRoute
   '/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
+  '/usage': typeof AuthenticatedWorkspaceUsageRoute
   '/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
@@ -328,6 +337,7 @@ export interface FileRoutesById {
   '/_authenticated/_workspace': typeof AuthenticatedWorkspaceRouteWithChildren
   '/_authenticated/_workspace/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/_authenticated/_workspace/settings': typeof AuthenticatedWorkspaceSettingsRoute
+  '/_authenticated/_workspace/usage': typeof AuthenticatedWorkspaceUsageRoute
   '/_authenticated/_workspace/workers': typeof AuthenticatedWorkspaceWorkersRoute
   '/_authenticated/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/_authenticated/_workspace/': typeof AuthenticatedWorkspaceIndexRoute
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/inbox'
     | '/settings'
+    | '/usage'
     | '/workers'
     | '/onboarding/workspace'
     | '/agents/$agentId'
@@ -401,6 +412,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/inbox'
     | '/settings'
+    | '/usage'
     | '/workers'
     | '/onboarding/workspace'
     | '/agents/$agentId'
@@ -437,6 +449,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace'
     | '/_authenticated/_workspace/inbox'
     | '/_authenticated/_workspace/settings'
+    | '/_authenticated/_workspace/usage'
     | '/_authenticated/_workspace/workers'
     | '/_authenticated/onboarding/workspace'
     | '/_authenticated/_workspace/'
@@ -523,6 +536,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AuthenticatedWorkspaceSettingsRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/usage': {
+      id: '/_authenticated/_workspace/usage'
+      path: '/usage'
+      fullPath: '/usage'
+      preLoaderRoute: typeof AuthenticatedWorkspaceUsageRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
     '/_authenticated/_workspace/workers': {
@@ -727,6 +747,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceInboxRoute: typeof AuthenticatedWorkspaceInboxRoute
   AuthenticatedWorkspaceSettingsRoute: typeof AuthenticatedWorkspaceSettingsRoute
+  AuthenticatedWorkspaceUsageRoute: typeof AuthenticatedWorkspaceUsageRoute
   AuthenticatedWorkspaceWorkersRoute: typeof AuthenticatedWorkspaceWorkersRoute
   AuthenticatedWorkspaceIndexRoute: typeof AuthenticatedWorkspaceIndexRoute
   AuthenticatedWorkspaceAgentsAgentIdRoute: typeof AuthenticatedWorkspaceAgentsAgentIdRoute
@@ -761,6 +782,7 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
   {
     AuthenticatedWorkspaceInboxRoute: AuthenticatedWorkspaceInboxRoute,
     AuthenticatedWorkspaceSettingsRoute: AuthenticatedWorkspaceSettingsRoute,
+    AuthenticatedWorkspaceUsageRoute: AuthenticatedWorkspaceUsageRoute,
     AuthenticatedWorkspaceWorkersRoute: AuthenticatedWorkspaceWorkersRoute,
     AuthenticatedWorkspaceIndexRoute: AuthenticatedWorkspaceIndexRoute,
     AuthenticatedWorkspaceAgentsAgentIdRoute:
