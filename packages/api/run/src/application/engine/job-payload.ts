@@ -148,6 +148,7 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
         runIn: null,
         push: null,
         ciPoll: null,
+        chat: null,
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
         const agent = library.agents.find(({ id }) => id === node.agentId);

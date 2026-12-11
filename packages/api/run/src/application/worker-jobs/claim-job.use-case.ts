@@ -5,6 +5,7 @@ import type { Repositories, RunRepository } from '../../domain/ports/repositorie
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
 import type { RunWorker, Workers } from '../../domain/ports/workers';
+import { onChatOf } from '../chat/chat-jobs';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { onTestRunOf } from '../test-runs/test-run-jobs';
 import type { CallingWorker } from './worker-job-access';
@@ -220,6 +221,7 @@ export class ClaimJob {
             if (await onTestRunOf(scope, job, (testRun) => testRun.start(now))) {
                 return job.payload;
             }
+            if (await onChatOf(scope, job, (message) => message.start())) return job.payload;
             if (ticket !== null) {
                 await advance(scope, ticket, { type: 'jobClaimed', runId: job.runId }, this.deps);
             }

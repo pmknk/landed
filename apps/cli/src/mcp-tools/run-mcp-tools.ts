@@ -9,10 +9,12 @@ import {
 import { z } from 'zod';
 import { CallPoll } from '../jobs/agent/tools-endpoint';
 
-// `landed mcp-tools --job <id> --endpoint <url>`: the stdio MCP server `claude` starts for an
-// agent job (from the run folder's tools.json). It serves the job's block tools and
-// `ask_person` by asking the worker that runs the job, on 127.0.0.1 with the job's key
-// (`LANDED_TOOLS_KEY`). stdout is the MCP channel: nothing else is written to it.
+// `landed mcp-tools --job <id> --endpoint <url> [--mode agent|chat]`: the stdio MCP server
+// `claude` starts for a job (from its tools.json). It serves the job's tools by asking the
+// worker that runs the job, on 127.0.0.1 with the job's key (`LANDED_TOOLS_KEY`): an agent's
+// block tools, milestones and `ask_person` (`agent`, the default), or an "Ask AI" message's
+// read-only Landed tools and `suggest_change` (`chat`), where a call to a tool the worker did
+// not list is refused here already. stdout is the MCP channel: nothing else is written to it.
 
 const ToolList = z.object({
     tools: z.array(
@@ -31,11 +33,15 @@ export async function runMcpTools(
     env: Readonly<Record<string, string | undefined>>,
     version: string,
 ): Promise<number> {
-    let values: { job?: string; endpoint?: string };
+    let values: { job?: string; endpoint?: string; mode?: string };
     try {
         ({ values } = parseArgs({
             args: [...argv],
-            options: { job: { type: 'string' }, endpoint: { type: 'string' } },
+            options: {
+                job: { type: 'string' },
+                endpoint: { type: 'string' },
+                mode: { type: 'string', default: 'agent' },
+            },
             strict: true,
         }));
     } catch (error) {
@@ -44,6 +50,11 @@ export async function runMcpTools(
     }
     const endpoint = values.endpoint ?? '';
     const key = env['LANDED_TOOLS_KEY'] ?? '';
+    const chatMode = values.mode === 'chat';
+    if (values.mode !== 'agent' && !chatMode) {
+        process.stderr.write(`✗ Unknown mode ${values.mode ?? ''}: agent or chat.\n`);
+        return 2;
+    }
     if (!values.job || !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint) || key === '') {
         process.stderr.write(
             '✗ landed mcp-tools is started by `claude` for a job of `landed worker`; it is not run by hand.\n',
@@ -62,14 +73,24 @@ export async function runMcpTools(
     };
 
     const server = new Server({ name: 'landed', version }, { capabilities: { tools: {} } });
-    server.setRequestHandler(ListToolsRequestSchema, async () => {
+    /** The tools the worker listed; in chat mode, only these may be called. */
+    let listed: ReadonlySet<string> | null = null;
+    const listTools = async () => {
         const list = ToolList.parse(await call('/tools'));
-        return { tools: list.tools };
-    });
+        listed = new Set(list.tools.map(({ name }) => name));
+        return list.tools;
+    };
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: await listTools() }));
     server.setRequestHandler(
         CallToolRequestSchema,
         async (request, extra): Promise<CallToolResult> => {
             try {
+                if (chatMode) {
+                    const known = listed ?? new Set((await listTools()).map(({ name }) => name));
+                    if (!known.has(request.params.name)) {
+                        throw new Error(`There is no tool ${request.params.name}.`);
+                    }
+                }
                 const started = CallStarted.parse(
                     await call('/calls', {
                         method: 'POST',

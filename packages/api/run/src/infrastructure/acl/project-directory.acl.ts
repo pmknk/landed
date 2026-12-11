@@ -1,4 +1,5 @@
-import type { GetProject, ListRepositories } from '@landed/project';
+import type { Project } from '@landed/contracts';
+import type { GetProject, ListProjects, ListRepositories } from '@landed/project';
 import type { Projects, RunProject } from '../../domain/ports/projects';
 
 /**
@@ -11,6 +12,7 @@ export class ProjectDirectoryAcl implements Projects {
     constructor(
         private readonly getProject: GetProject,
         private readonly listRepositories: ListRepositories,
+        private readonly listProjects: ListProjects,
     ) {}
 
     async get(userId: string, workspaceId: string, projectId: string): Promise<RunProject> {
@@ -18,15 +20,27 @@ export class ProjectDirectoryAcl implements Projects {
         const keys =
             project.repositoryIds.length === 0
                 ? new Map<string, string>()
-                : new Map(
-                      (
-                          await this.listRepositories.execute({ userId, workspaceId })
-                      ).repositories.map(({ id, key }) => [id, key]),
-                  );
+                : await this.repositoryKeys(userId, workspaceId);
+        return this.runProjectOf(project, keys);
+    }
+
+    async list(userId: string, workspaceId: string): Promise<readonly RunProject[]> {
+        const { projects } = await this.listProjects.execute({ userId, workspaceId });
+        const keys = await this.repositoryKeys(userId, workspaceId);
+        return projects.map((project) => this.runProjectOf(project, keys));
+    }
+
+    private async repositoryKeys(userId: string, workspaceId: string) {
+        const { repositories } = await this.listRepositories.execute({ userId, workspaceId });
+        return new Map(repositories.map(({ id, key }) => [id, key]));
+    }
+
+    private runProjectOf(project: Project, keys: ReadonlyMap<string, string>): RunProject {
         return {
             id: project.id,
             name: project.name,
             key: project.key,
+            description: project.description,
             defaultRepos: project.repositoryIds.flatMap((id) => {
                 const key = keys.get(id);
                 return key === undefined ? [] : [key];

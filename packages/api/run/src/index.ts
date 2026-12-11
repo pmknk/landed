@@ -11,6 +11,10 @@ export { CancelTestRun } from './application/test-runs/cancel-test-run.use-case'
 export { CreateTestRun } from './application/test-runs/create-test-run.use-case';
 export { GetTestRun } from './application/test-runs/get-test-run.query';
 export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-help.use-cases';
+export { ChatUseCases } from './application/chat/chat.use-cases';
+export { ChatReadModel, type ChatToolAnswer } from './application/chat/chat-read-model';
+export type { ChatRepository } from './domain/ports/chat.repository';
+export { DrizzleChatRepository } from './infrastructure/db/drizzle-chat.repository';
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';
 export { CreateTask } from './application/tickets/create-task.use-case';
 export { CreateTicket } from './application/tickets/create-ticket.use-case';
@@ -38,7 +42,12 @@ export type { WaitHooks } from './domain/ports/wait-hooks';
 export { WaitHooksAcl } from './infrastructure/acl/wait-hooks.acl';
 export type { CallingWorker } from './application/worker-jobs/worker-job-access';
 export {
+    ChatBusy,
+    ChatConversationNotFound,
+    ChatNeedsProject,
+    ChatTooLong,
     ChildRunNotFound,
+    NotAllowedToChangeChatSettings,
     ConcurrencyError,
     InboxItemClosed,
     InboxItemNotFound,
@@ -97,4 +106,5 @@ export {
     RUN_WORKERS,
     TEST_RUN_REPOSITORY,
     TICKET_REPOSITORY,
+    CHAT_REPOSITORY,
 } from './tokens';

@@ -1,0 +1,181 @@
+import {
+    ChatContext,
+    ChatMessageState,
+    ChatModel,
+    ChatRole,
+    ChatSettings,
+    ChatSuggestion,
+} from '@landed/contracts';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import { ChatConversation, ChatMessage } from '../../domain/chat/chat.aggregate';
+import type { ChatRepository } from '../../domain/ports/chat.repository';
+import type { RunDatabase } from './database';
+import { chatConversations, chatMessages, chatSettings } from './schema';
+
+type ConversationRow = typeof chatConversations.$inferSelect;
+type MessageRow = typeof chatMessages.$inferSelect;
+
+const Suggestions = z.array(ChatSuggestion);
+
+const conversationOf = (row: ConversationRow): ChatConversation =>
+    ChatConversation.restore({ ...row });
+
+function messageOf(row: MessageRow): ChatMessage {
+    return ChatMessage.restore({
+        id: row.id,
+        conversationId: row.conversationId,
+        role: ChatRole.parse(row.role),
+        text: row.text,
+        state: ChatMessageState.parse(row.state),
+        statusLine: row.statusLine,
+        model: ChatModel.parse(row.model),
+        readCode: row.readCode,
+        context: row.context === null ? null : ChatContext.parse(row.context),
+        suggestions: Suggestions.parse(row.suggestions),
+        costUsd: row.costUsd,
+        turns: row.turns,
+        sessionId: row.sessionId,
+        newSession: row.newSession,
+        error: row.error,
+        jobId: row.jobId,
+        createdAt: row.createdAt,
+        finishedAt: row.finishedAt,
+    });
+}
+
+const messageColumns = (message: ChatMessage) => ({
+    text: message.text,
+    state: message.state,
+    statusLine: message.statusLine,
+    suggestions: [...message.suggestions],
+    costUsd: message.costUsd,
+    turns: message.turns,
+    sessionId: message.sessionId,
+    newSession: message.newSession,
+    error: message.error,
+    finishedAt: message.finishedAt,
+});
+
+/** Stores "Ask AI" conversations in Postgres, one statement per call. */
+export class DrizzleChatRepository implements ChatRepository {
+    constructor(private readonly db: RunDatabase) {}
+
+    async addConversation(conversation: ChatConversation): Promise<void> {
+        await this.db.insert(chatConversations).values({
+            id: conversation.id,
+            workspaceId: conversation.workspaceId,
+            userId: conversation.userId,
+            title: conversation.title,
+            workerId: conversation.workerId,
+            costUsd: conversation.costUsd,
+            createdAt: conversation.createdAt,
+            updatedAt: conversation.updatedAt,
+        });
+    }
+
+    async saveConversation(conversation: ChatConversation): Promise<void> {
+        await this.db
+            .update(chatConversations)
+            .set({
+                title: conversation.title,
+                workerId: conversation.workerId,
+                costUsd: conversation.costUsd,
+                updatedAt: conversation.updatedAt,
+            })
+            .where(eq(chatConversations.id, conversation.id));
+    }
+
+    async getConversation(conversationId: string): Promise<ChatConversation | null> {
+        const [row] = await this.db
+            .select()
+            .from(chatConversations)
+            .where(eq(chatConversations.id, conversationId))
+            .limit(1);
+        return row === undefined ? null : conversationOf(row);
+    }
+
+    async listConversations(
+        workspaceId: string,
+        userId: string,
+    ): Promise<readonly ChatConversation[]> {
+        const rows = await this.db
+            .select()
+            .from(chatConversations)
+            .where(
+                and(
+                    eq(chatConversations.workspaceId, workspaceId),
+                    eq(chatConversations.userId, userId),
+                ),
+            )
+            .orderBy(desc(chatConversations.updatedAt))
+            .limit(200);
+        return rows.map(conversationOf);
+    }
+
+    async deleteConversation(conversationId: string): Promise<void> {
+        await this.db.delete(chatMessages).where(eq(chatMessages.conversationId, conversationId));
+        await this.db.delete(chatConversations).where(eq(chatConversations.id, conversationId));
+    }
+
+    async addMessage(message: ChatMessage): Promise<void> {
+        await this.db.insert(chatMessages).values({
+            id: message.id,
+            conversationId: message.conversationId,
+            role: message.role,
+            model: message.model,
+            readCode: message.readCode,
+            context: message.context,
+            jobId: message.jobId,
+            createdAt: message.createdAt,
+            ...messageColumns(message),
+        });
+    }
+
+    async saveMessage(message: ChatMessage): Promise<void> {
+        await this.db
+            .update(chatMessages)
+            .set(messageColumns(message))
+            .where(eq(chatMessages.id, message.id));
+    }
+
+    async getMessage(messageId: string): Promise<ChatMessage | null> {
+        const [row] = await this.db
+            .select()
+            .from(chatMessages)
+            .where(eq(chatMessages.id, messageId))
+            .limit(1);
+        return row === undefined ? null : messageOf(row);
+    }
+
+    async listMessages(conversationId: string): Promise<readonly ChatMessage[]> {
+        const rows = await this.db
+            .select()
+            .from(chatMessages)
+            .where(eq(chatMessages.conversationId, conversationId))
+            // A person's message and its answer are made at once: the person's comes first.
+            .orderBy(asc(chatMessages.createdAt), desc(chatMessages.role));
+        return rows.map(messageOf);
+    }
+
+    async getSettings(workspaceId: string): Promise<ChatSettings | null> {
+        const [row] = await this.db
+            .select()
+            .from(chatSettings)
+            .where(eq(chatSettings.workspaceId, workspaceId))
+            .limit(1);
+        return row === undefined
+            ? null
+            : ChatSettings.parse({ maxTurns: row.maxTurns, maxBudgetUsd: row.maxBudgetUsd });
+    }
+
+    async saveSettings(workspaceId: string, settings: ChatSettings, now: Date): Promise<void> {
+        await this.db
+            .insert(chatSettings)
+            .values({ workspaceId, ...settings, updatedAt: now })
+            .onConflictDoUpdate({
+                target: chatSettings.workspaceId,
+                set: { ...settings, updatedAt: now },
+            });
+    }
+}

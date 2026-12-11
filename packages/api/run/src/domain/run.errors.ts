@@ -206,3 +206,48 @@ export class InvalidPayload extends DomainError {
         super('The body is not JSON.');
     }
 }
+
+/** A conversation that does not exist, or one of another person: one answer for both. */
+export class ChatConversationNotFound extends DomainError {
+    override readonly name = 'ChatConversationNotFound';
+
+    constructor() {
+        super('There is no such conversation.');
+    }
+}
+
+/** A message sent while the conversation's last answer is not over. */
+export class ChatBusy extends DomainError {
+    override readonly name = 'ChatBusy';
+
+    constructor() {
+        super('Wait for the answer, or stop it, before you send another message.');
+    }
+}
+
+/** "Let Claude look at the code" without a project to read. */
+export class ChatNeedsProject extends DomainError {
+    override readonly name = 'ChatNeedsProject';
+
+    constructor() {
+        super("Claude can look at the code from a project's pipeline or a ticket only.");
+    }
+}
+
+/** A conversation that holds as many messages as one may. */
+export class ChatTooLong extends DomainError {
+    override readonly name = 'ChatTooLong';
+
+    constructor() {
+        super('This conversation is full: start a new one.');
+    }
+}
+
+/** A Member asked to change what an "Ask AI" message may take: only an Owner or an Admin may. */
+export class NotAllowedToChangeChatSettings extends DomainError {
+    override readonly name = 'NotAllowedToChangeChatSettings';
+
+    constructor() {
+        super('Only an Owner or an Admin may change the limits of Ask AI.');
+    }
+}

@@ -2,6 +2,7 @@ import { Catch, HttpStatus, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import {
     AuthErrorCode,
+    ChatErrorCode,
     InboxErrorCode,
     JobErrorCode,
     LibraryErrorCode,
@@ -47,6 +48,7 @@ interface DomainErrorAnswer {
         | InboxErrorCode
         | JobErrorCode
         | TestRunErrorCode
+        | ChatErrorCode
         | WaitHookErrorCode
         | GenericErrorCode;
 }
@@ -274,6 +276,21 @@ export const DOMAIN_ERROR_ANSWERS = {
     InvalidPayload: {
         status: HttpStatus.BAD_REQUEST,
         code: WaitHookErrorCode.enum.InvalidPayload,
+    },
+    // "Ask AI": another person's conversation answers as one that does not exist.
+    ChatConversationNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: ChatErrorCode.enum.ChatConversationNotFound,
+    },
+    ChatBusy: { status: HttpStatus.CONFLICT, code: ChatErrorCode.enum.ChatBusy },
+    ChatNeedsProject: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: ChatErrorCode.enum.ChatNeedsProject,
+    },
+    ChatTooLong: { status: HttpStatus.CONFLICT, code: ChatErrorCode.enum.ChatTooLong },
+    NotAllowedToChangeChatSettings: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkspaceErrorCode.enum.NotAllowedForRole,
     },
     // A task for an agent the workspace does not have.
     UnknownTaskAgent: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.AgentNotFound },

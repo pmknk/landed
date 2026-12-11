@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
+    boolean,
+    doublePrecision,
     index,
     integer,
     jsonb,
@@ -188,3 +190,67 @@ export const testRuns = pgTable(
     },
     (table) => [index('test_runs_workspace_index').on(table.workspaceId, table.createdAt)],
 );
+
+/**
+ * "Ask AI" conversations: each belongs to one person of a workspace, who alone reads it.
+ * `cost_usd` adds up what its answers cost.
+ */
+export const chatConversations = pgTable(
+    'chat_conversations',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        userId: uuid('user_id').notNull(),
+        title: text('title').notNull(),
+        workerId: uuid('worker_id').notNull(),
+        costUsd: doublePrecision('cost_usd').notNull().default(0),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [
+        index('chat_conversations_user_index').on(table.workspaceId, table.userId, table.updatedAt),
+    ],
+);
+
+/**
+ * The messages of a conversation: a person's, or Claude's answer with its job (`job_id`), the
+ * text streamed so far, its suggestions (`ChatSuggestion[]`), cost, turns and session.
+ */
+export const chatMessages = pgTable(
+    'chat_messages',
+    {
+        id: uuid('id').primaryKey(),
+        conversationId: uuid('conversation_id')
+            .notNull()
+            .references(() => chatConversations.id, { onDelete: 'cascade' }),
+        role: text('role').notNull(),
+        text: text('text').notNull(),
+        state: text('state').notNull(),
+        statusLine: text('status_line'),
+        model: text('model').notNull(),
+        readCode: boolean('read_code').notNull(),
+        context: jsonb('context'),
+        suggestions: jsonb('suggestions')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        costUsd: doublePrecision('cost_usd'),
+        turns: integer('turns'),
+        sessionId: text('session_id'),
+        newSession: boolean('new_session').notNull().default(false),
+        error: text('error'),
+        jobId: uuid('job_id'),
+        createdAt: instant('created_at').notNull(),
+        finishedAt: instant('finished_at'),
+    },
+    (table) => [
+        index('chat_messages_conversation_index').on(table.conversationId, table.createdAt),
+    ],
+);
+
+/** What one "Ask AI" message may take in a workspace, as an Owner or an Admin set it. */
+export const chatSettings = pgTable('chat_settings', {
+    workspaceId: uuid('workspace_id').primaryKey(),
+    maxTurns: integer('max_turns').notNull(),
+    maxBudgetUsd: doublePrecision('max_budget_usd').notNull(),
+    updatedAt: instant('updated_at').notNull(),
+});

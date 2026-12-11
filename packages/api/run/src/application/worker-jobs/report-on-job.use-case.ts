@@ -1,4 +1,5 @@
 import {
+    ChatFinish,
     CI_POLL_OUTPUT,
     JobFailInput,
     JobFinishInput,
@@ -16,6 +17,7 @@ import type { JobRepository } from '../../domain/ports/job.repository';
 import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
 import { JobOver } from '../../domain/run.errors';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
+import { onChatOf } from '../chat/chat-jobs';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { finishedWith, onTestRunOf } from '../test-runs/test-run-jobs';
 import { jobOfWorker, jobStateOf, type CallingWorker } from './worker-job-access';
@@ -81,6 +83,9 @@ export class ReportJobProgress {
             job.report(progress.lines, progress.statusLine, this.deps.clock.now());
             await scope.jobs.save(job);
             await onTestRunOf(scope, job, (testRun) => testRun.addEvents(progress.events));
+            await onChatOf(scope, job, (message) =>
+                message.stream(progress.chat, progress.statusLine),
+            );
             if (ticket !== null && progress.events.length > 0) {
                 await advance(
                     scope,
@@ -168,6 +173,22 @@ export class FinishJob {
                 ),
             );
             if (tested) return { accepted: true, unknownOutput: false, missingFields: [] };
+            const answered = ChatFinish.safeParse(finish.data);
+            const chatted = await onChatOf(scope, job, (message, conversation) => {
+                message.finish(
+                    {
+                        ...(answered.success ? answered.data : {}),
+                        costUsd: finish.costUsd,
+                        turns: finish.turns,
+                        sessionId: finish.sessionId,
+                    },
+                    now,
+                );
+                conversation.spend(finish.costUsd, now);
+            });
+            if (chatted) {
+                return { accepted: answered.success, unknownOutput: false, missingFields: [] };
+            }
             const node = ticket?.runGraph.nodes.find(({ id }) => id === job.payload.node.id);
             // A Wait block's poll answers with the runs it saw, not with one of its outputs.
             const poll =
@@ -221,6 +242,18 @@ export class FailJob {
                     now,
                 ),
             );
+            await onChatOf(scope, job, (message, conversation) => {
+                message.fail(
+                    {
+                        error: failure.error,
+                        costUsd: failure.costUsd,
+                        turns: failure.turns,
+                        sessionId: failure.sessionId,
+                    },
+                    now,
+                );
+                conversation.spend(failure.costUsd, now);
+            });
             if (ticket !== null) {
                 await advance(
                     scope,

@@ -168,7 +168,12 @@ const CallRequest = z.object({
     arguments: z.record(z.string(), z.unknown()).default({}),
 });
 
-export class ToolsEndpoint {
+/**
+ * A job's tools on 127.0.0.1, behind a key of the job, for `landed mcp-tools` to list and call:
+ * a call starts at once and its answer is fetched by long polling, so a wait of hours is fine.
+ * Which tools there are and what a call does is the subclass's.
+ */
+export abstract class LocalToolServer {
     private server: Server | null = null;
     private readonly key = randomBytes(32).toString('hex');
     private readonly calls = new Map<
@@ -176,11 +181,11 @@ export class ToolsEndpoint {
         { answer: ToolAnswer | null; waiters: (() => void)[] }
     >();
 
-    constructor(
-        private readonly tools: readonly JobTool[],
-        private readonly milestones: readonly JobMilestone[],
-        private readonly handlers: ToolHandlers,
-    ) {}
+    /** The tools, as MCP lists them. */
+    protected abstract describe(): ToolDescription[];
+
+    /** Runs one call; every failure is an answer the agent reads. */
+    protected abstract run(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
 
     /** Starts listening on 127.0.0.1; resolves with its URL and key. */
     async start(): Promise<{ endpoint: string; key: string }> {
@@ -235,21 +240,26 @@ export class ToolsEndpoint {
         if (!this.authorized(request)) return this.send(response, 401, { error: 'Unauthorized' });
         const url = new URL(request.url ?? '/', 'http://127.0.0.1');
         if (request.method === 'GET' && url.pathname === '/tools') {
-            return this.send(response, 200, {
-                tools: toolDescriptions(this.tools, this.milestones),
-            });
+            return this.send(response, 200, { tools: this.describe() });
         }
         if (request.method === 'POST' && url.pathname === '/calls') {
             const call = CallRequest.safeParse(await this.body(request).catch(() => null));
             if (!call.success) return this.send(response, 400, { error: 'Bad call' });
             const id = randomUUID();
             this.calls.set(id, { answer: null, waiters: [] });
-            void this.run(call.data.name, call.data.arguments).then((answer) => {
-                const entry = this.calls.get(id);
-                if (entry === undefined) return;
-                entry.answer = answer;
-                for (const wake of entry.waiters.splice(0)) wake();
-            });
+            void this.run(call.data.name, call.data.arguments)
+                .catch(
+                    (error: unknown): ToolAnswer => ({
+                        text: error instanceof Error ? error.message : String(error),
+                        isError: true,
+                    }),
+                )
+                .then((answer) => {
+                    const entry = this.calls.get(id);
+                    if (entry === undefined) return;
+                    entry.answer = answer;
+                    for (const wake of entry.waiters.splice(0)) wake();
+                });
             return this.send(response, 201, { id });
         }
         const poll = url.pathname.match(/^\/calls\/([0-9a-f-]{36})$/);
@@ -270,9 +280,24 @@ export class ToolsEndpoint {
         }
         return this.send(response, 404, { error: 'Not found' });
     }
+}
+
+/** An agent job's tools: its block tools, its milestones and `ask_person`. */
+export class ToolsEndpoint extends LocalToolServer {
+    constructor(
+        private readonly tools: readonly JobTool[],
+        private readonly milestones: readonly JobMilestone[],
+        private readonly handlers: ToolHandlers,
+    ) {
+        super();
+    }
+
+    protected describe(): ToolDescription[] {
+        return toolDescriptions(this.tools, this.milestones);
+    }
 
     /** Runs one call; every failure is an answer the agent reads. */
-    private async run(name: string, args: Record<string, unknown>): Promise<ToolAnswer> {
+    protected async run(name: string, args: Record<string, unknown>): Promise<ToolAnswer> {
         try {
             if (name === serverToolName(ASK_PERSON_TOOL)) {
                 const input = AskPersonInput.safeParse(args);

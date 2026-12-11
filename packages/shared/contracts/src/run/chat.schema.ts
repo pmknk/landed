@@ -1,0 +1,333 @@
+import { z } from 'zod';
+import { MAX_AGENT_INSTRUCTIONS_LENGTH } from '../library/agent.schema';
+import { TOOLS_SERVER } from '../library/claude-command';
+import { MAX_SKILL_TEXT_LENGTH } from '../library/skill.schema';
+import { ProjectId } from '../project/project.schema';
+import { WorkerId } from '../worker/worker.schema';
+import { MAX_TICKET_DESCRIPTION_LENGTH } from './ticket.schema';
+
+// "Ask AI": a person chats with Claude about their workspace from a panel docked in the
+// workspace frame. Each message they send is one `chat` job on the worker they picked: the
+// worker runs `claude -p` (a new session for the first message, `--resume <session>` after)
+// with a read-only Landed tool server, streams the answer's text back as job progress, and
+// finishes with the answer, its cost and its session. Claude changes nothing: it may only
+// suggest changes (`suggest_change`), which the panel shows as cards a person who may edit
+// the item applies with the normal editing APIs. Conversations are private to their person.
+//
+//   GET    /api/workspaces/:workspaceId/chat/conversations                → ChatConversationList
+//   GET    /api/workspaces/:workspaceId/chat/conversations/:id            → ChatConversation
+//   DELETE /api/workspaces/:workspaceId/chat/conversations/:id            → 204
+//   POST   /api/workspaces/:workspaceId/chat/messages      SendChatMessageInput → 201 ChatConversation
+//   POST   /api/workspaces/:workspaceId/chat/conversations/:id/stop       → ChatConversation
+//   POST   /api/workspaces/:workspaceId/chat/conversations/:id/suggestions/:suggestionId/applied
+//                                                                         → ChatConversation
+//   GET    /api/workspaces/:workspaceId/chat/settings                     → ChatSettings
+//   PUT    /api/workspaces/:workspaceId/chat/settings  ChatSettings       → ChatSettings (Owner, Admin)
+//
+// The worker reads the workspace through read-only routes under its job (contracts
+// `job.schema.ts`): `GET /api/worker-api/jobs/:jobId/chat/<what>`, only while the job is a
+// running `chat` job, as the person who sent the message sees the workspace. No secret value
+// and no worker token is ever in what they answer; log tails have anything that looks like a
+// credential masked.
+
+/** How often the panel polls a conversation while its last answer is not over, in ms. */
+export const CHAT_POLL_MS = 700;
+/** The longest message a person sends, in characters. */
+export const MAX_CHAT_MESSAGE_LENGTH = 20_000;
+/** The longest answer kept, in characters. */
+export const MAX_CHAT_ANSWER_LENGTH = 100_000;
+/** The longest conversation title, in characters. */
+export const MAX_CHAT_TITLE_LENGTH = 80;
+/** How many suggestions one answer may carry. */
+export const MAX_CHAT_SUGGESTIONS = 10;
+/** How many earlier messages a new session gets as its summary when a resume fails. */
+export const CHAT_SUMMARY_MESSAGES = 12;
+/** The longest earlier message in that summary, in characters. */
+export const CHAT_SUMMARY_MESSAGE_LENGTH = 1_200;
+/** How many messages one conversation holds. */
+export const MAX_CHAT_MESSAGES = 400;
+
+/** What a message may spend and the turns it may take, by default. */
+export const DEFAULT_CHAT_MAX_TURNS = 20;
+export const DEFAULT_CHAT_MAX_BUDGET_USD = 0.5;
+/** The bounds an Owner or an Admin may set them within. */
+export const MAX_CHAT_MAX_TURNS = 100;
+export const MAX_CHAT_MAX_BUDGET_USD = 10;
+
+/** The models a conversation runs on: the middle one by default. */
+export const ChatModel = z.enum(['sonnet', 'opus']);
+export type ChatModel = z.infer<typeof ChatModel>;
+
+/** The tools Claude may use while it reads the code: reading only. */
+export const CHAT_CODE_TOOLS = ['Read', 'Grep', 'Glob'] as const;
+
+/** The read-only Landed tools a chat has, as `landed mcp-tools` serves them. */
+export const ChatReadTool = z.enum([
+    'list_agents',
+    'get_agent',
+    'list_skills',
+    'get_skill',
+    'list_blocks',
+    'get_block',
+    'list_flows',
+    'get_flow',
+    'list_projects',
+    'get_pipeline',
+    'list_tickets',
+    'get_ticket',
+    'list_inbox',
+]);
+export type ChatReadTool = z.infer<typeof ChatReadTool>;
+
+/** The one tool that records a suggestion; it changes nothing. */
+export const SUGGEST_CHANGE_TOOL = 'suggest_change';
+
+/** The name `claude` knows a chat tool by: `mcp__landed__<name>`. */
+export const chatToolName = (name: string): string => `mcp__${TOOLS_SERVER}__${name}`;
+
+/** Every chat tool by its `claude` name, for `--allowedTools`. */
+export const CHAT_TOOL_NAMES: readonly string[] = [
+    ...ChatReadTool.options.map(chatToolName),
+    chatToolName(SUGGEST_CHANGE_TOOL),
+];
+
+/** The pages that attach their item to a message (the chip above the input). */
+export const ChatContextKind = z.enum([
+    'agent',
+    'skill',
+    'block',
+    'flow',
+    'pipeline',
+    'ticket',
+    'inboxItem',
+]);
+export type ChatContextKind = z.infer<typeof ChatContextKind>;
+
+/**
+ * The page a message was sent from: its kind, the item's id (a pipeline's is its project's)
+ * and its title. Only these travel: Claude reads the item with its tools.
+ */
+export const ChatContext = z.object({
+    kind: ChatContextKind,
+    id: z.uuid(),
+    title: z.string().trim().max(200),
+});
+export type ChatContext = z.infer<typeof ChatContext>;
+
+/** The kinds of change Claude may suggest. */
+export const ChatSuggestionKind = z.enum([
+    'agentInstructions',
+    'skillBody',
+    'addSkillToAgent',
+    'ticketDescription',
+    'pipelineNote',
+]);
+export type ChatSuggestionKind = z.infer<typeof ChatSuggestionKind>;
+
+const reason = z.string().trim().max(1_000).default('');
+
+/** What Claude passes to `suggest_change`: one typed change and why, in a sentence. */
+export const ChatSuggestionInput = z.discriminatedUnion('kind', [
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.agentInstructions),
+        agentId: z.uuid(),
+        newText: z.string().max(MAX_AGENT_INSTRUCTIONS_LENGTH),
+        reason,
+    }),
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.skillBody),
+        skillId: z.uuid(),
+        newText: z.string().max(MAX_SKILL_TEXT_LENGTH),
+        reason,
+    }),
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.addSkillToAgent),
+        agentId: z.uuid(),
+        skillId: z.uuid(),
+        reason,
+    }),
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.ticketDescription),
+        ticketId: z.uuid(),
+        newText: z.string().trim().max(MAX_TICKET_DESCRIPTION_LENGTH),
+        reason,
+    }),
+    z.object({
+        kind: z.literal(ChatSuggestionKind.enum.pipelineNote),
+        projectId: ProjectId,
+        text: z.string().trim().min(1).max(4_000),
+        reason,
+    }),
+]);
+export type ChatSuggestionInput = z.input<typeof ChatSuggestionInput>;
+
+/**
+ * A suggestion as the answer keeps it: what Claude passed, an id, the title of the item it is
+ * about (as the worker found it when Claude made it), what a ticket's card needs to reach the
+ * ticket, and whether a person applied it.
+ */
+export const ChatSuggestion = z.intersection(
+    ChatSuggestionInput,
+    z.object({
+        id: z.uuid(),
+        title: z.string().max(300),
+        /** Tickets: the project and the number its editing route takes; null otherwise. */
+        projectId: ProjectId.nullable().default(null),
+        number: z.number().int().positive().nullable().default(null),
+        /** Add a skill: the skill's name. */
+        skillName: z.string().max(200).nullable().default(null),
+        applied: z.boolean().default(false),
+    }),
+);
+export type ChatSuggestion = z.infer<typeof ChatSuggestion>;
+
+export const ChatRole = z.enum(['user', 'assistant']);
+export type ChatRole = z.infer<typeof ChatRole>;
+
+/**
+ * Where an answer is: `queued` until the worker claims its job, `running`, then `done`,
+ * `failed` (with why) or `stopped` (a person pressed Stop). A person's message is `done`.
+ */
+export const ChatMessageState = z.enum(['queued', 'running', 'done', 'failed', 'stopped']);
+export type ChatMessageState = z.infer<typeof ChatMessageState>;
+
+/** Whether an answer is over: the panel stops polling. */
+export const isChatMessageOver = (state: ChatMessageState): boolean =>
+    state !== ChatMessageState.enum.queued && state !== ChatMessageState.enum.running;
+
+/** One message of a conversation. */
+export const ChatMessage = z.object({
+    id: z.uuid(),
+    role: ChatRole,
+    /** A person's words, or the answer so far (Markdown). */
+    text: z.string(),
+    state: ChatMessageState,
+    /** While it runs: what Claude is doing ("Reading the pipeline"). */
+    statusLine: z.string().nullable(),
+    model: ChatModel,
+    readCode: z.boolean(),
+    context: ChatContext.nullable(),
+    suggestions: z.array(ChatSuggestion),
+    costUsd: z.number().min(0).nullable(),
+    turns: z.number().int().min(0).nullable(),
+    /** Answers: the session it ran in, which the next message resumes. */
+    sessionId: z.string().nullable(),
+    /** Answers: true when its session could not be resumed and a new one started. */
+    newSession: z.boolean(),
+    error: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime().nullable(),
+});
+export type ChatMessage = z.infer<typeof ChatMessage>;
+
+/** A conversation in the history list. */
+export const ChatConversationSummary = z.object({
+    id: z.uuid(),
+    title: z.string(),
+    workerId: WorkerId,
+    /** What its answers cost so far, in US dollars. */
+    costUsd: z.number().min(0),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+});
+export type ChatConversationSummary = z.infer<typeof ChatConversationSummary>;
+
+/** The person's conversations, the last one used first. */
+export const ChatConversationList = z.object({
+    conversations: z.array(ChatConversationSummary),
+});
+export type ChatConversationList = z.infer<typeof ChatConversationList>;
+
+/** One conversation with its messages, oldest first. */
+export const ChatConversation = ChatConversationSummary.extend({
+    messages: z.array(ChatMessage),
+});
+export type ChatConversation = z.infer<typeof ChatConversation>;
+
+/**
+ * `POST …/chat/messages`: a message, to a conversation (or a new one when `conversationId` is
+ * null), on a worker that is online. With `readCode`, Claude may read the code of the project
+ * of the context (a pipeline's or a ticket's), in its primary repository's folder on that
+ * worker; without such a context it is refused with `ChatNeedsProject` (422).
+ */
+export const SendChatMessageInput = z.object({
+    conversationId: z.uuid().nullable().default(null),
+    workerId: WorkerId,
+    text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH),
+    model: ChatModel.default('sonnet'),
+    readCode: z.boolean().default(false),
+    context: ChatContext.nullable().default(null),
+});
+export type SendChatMessageInput = z.input<typeof SendChatMessageInput>;
+
+/** What one message may take: turns, and spend in US dollars. Owners and Admins set them. */
+export const ChatSettings = z.object({
+    maxTurns: z.number().int().min(1).max(MAX_CHAT_MAX_TURNS),
+    maxBudgetUsd: z.number().min(0.01).max(MAX_CHAT_MAX_BUDGET_USD).multipleOf(0.01),
+});
+export type ChatSettings = z.infer<typeof ChatSettings>;
+
+export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
+    maxTurns: DEFAULT_CHAT_MAX_TURNS,
+    maxBudgetUsd: DEFAULT_CHAT_MAX_BUDGET_USD,
+};
+
+/** One earlier message, for the summary a new session starts with when a resume fails. */
+export const ChatSummaryLine = z.object({ role: ChatRole, text: z.string() });
+export type ChatSummaryLine = z.infer<typeof ChatSummaryLine>;
+
+/** The work of a `chat` job, as the worker gets it. */
+export const ChatJobSpec = z.object({
+    conversationId: z.uuid(),
+    messageId: z.uuid(),
+    /** The person's message. */
+    text: z.string(),
+    context: ChatContext.nullable(),
+    model: ChatModel,
+    readCode: z.boolean(),
+    /** The session of the conversation's last answer; null for its first message. */
+    resumeSessionId: z.string().max(200).nullable(),
+    /** The conversation so far, cut short: a new session's start when the resume fails. */
+    summary: z.array(ChatSummaryLine).max(CHAT_SUMMARY_MESSAGES),
+    limits: ChatSettings,
+});
+export type ChatJobSpec = z.infer<typeof ChatJobSpec>;
+
+/** A chat job's progress: the answer's text so far and the suggestions made so far. */
+export const ChatProgress = z.object({
+    text: z.string().max(MAX_CHAT_ANSWER_LENGTH),
+    suggestions: z.array(ChatSuggestion).max(MAX_CHAT_SUGGESTIONS),
+});
+export type ChatProgress = z.infer<typeof ChatProgress>;
+
+/** The output a chat job finishes with; its data is a `ChatFinish`. */
+export const CHAT_DONE_OUTPUT = 'answered';
+
+/** What a chat job finishes (or fails) with besides its cost, turns and session. */
+export const ChatFinish = ChatProgress.extend({
+    /** Its session could not be resumed: it started a new one with the summary. */
+    newSession: z.boolean().default(false),
+});
+export type ChatFinish = z.infer<typeof ChatFinish>;
+
+/** `list_tickets`' filter: a project (by id or key) and a status, both optional. */
+export const ChatTicketsQuery = z.object({
+    project: z.string().trim().max(100).optional(),
+    status: z.string().trim().max(40).optional(),
+});
+export type ChatTicketsQuery = z.infer<typeof ChatTicketsQuery>;
+
+/**
+ * The codes the chat endpoints answer with besides the shared ones: `ChatConversationNotFound`
+ * (404, also for another person's conversation), `ChatBusy` (409, its last answer is not over),
+ * `ChatNeedsProject` (422, "look at the code" without a project), `ChatTooLong` (409, the
+ * conversation holds `MAX_CHAT_MESSAGES`), and test runs' `WorkerOffline` and
+ * `RepositoryNotOnWorker`.
+ */
+export const ChatErrorCode = z.enum([
+    'ChatConversationNotFound',
+    'ChatBusy',
+    'ChatNeedsProject',
+    'ChatTooLong',
+]);
+export type ChatErrorCode = z.infer<typeof ChatErrorCode>;

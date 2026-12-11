@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
 import type { RunDatabase } from './database';
+import { DrizzleChatRepository } from './drizzle-chat.repository';
 import { DrizzleInboxRepository } from './drizzle-inbox.repository';
 import { DrizzleJobRepository } from './drizzle-job.repository';
 import { DrizzleTestRunRepository } from './drizzle-test-run.repository';
@@ -23,6 +24,7 @@ export class DrizzleRunTransaction implements RunTransaction {
                 jobs: new DrizzleJobRepository(tx),
                 inbox: new DrizzleInboxRepository(tx),
                 testRuns: new DrizzleTestRunRepository(tx),
+                chats: new DrizzleChatRepository(tx),
             });
         });
     }

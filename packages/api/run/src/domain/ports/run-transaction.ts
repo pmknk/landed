@@ -1,3 +1,4 @@
+import type { ChatRepository } from './chat.repository';
 import type { InboxRepository } from './inbox.repository';
 import type { JobRepository } from './job.repository';
 import type { TestRunRepository } from './test-run.repository';
@@ -9,6 +10,7 @@ export interface RunScope {
     readonly jobs: JobRepository;
     readonly inbox: InboxRepository;
     readonly testRuns: TestRunRepository;
+    readonly chats: ChatRepository;
 }
 
 /**

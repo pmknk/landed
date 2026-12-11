@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import {
     isJobOver,
     JOB_HEARTBEAT_SECONDS,
@@ -11,6 +12,7 @@ import {
 import type { SecretMask } from '../shared/secret-mask';
 import { WorkerApiError, WorkerApiFailure, type WorkerApiClient } from '../worker/api-client';
 import { runAgentJob } from './agent/run-agent';
+import { runChatJob } from './chat/run-chat';
 import { runCiPollJob } from './ci-poll';
 import type { BlockRunContext } from './block-result';
 import { runHttpBlock } from './http-block';
@@ -70,6 +72,15 @@ async function retried<T>(call: () => Promise<T>, signal?: AbortSignal): Promise
     }
 }
 
+/** The workspace of a job that prepares its own folders. */
+const noWorkspace = (): Workspace => ({
+    ticketDir: homedir(),
+    repos: [],
+    cwd: homedir(),
+    created: false,
+    dispose: async () => undefined,
+});
+
 /** Masks every text of a value sent to Landed. */
 function maskedData(data: OutputData, mask: SecretMask): OutputData {
     return JSON.parse(mask.mask(JSON.stringify(data))) as OutputData;
@@ -101,7 +112,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
 
     const reporter = new JobReporter(api, job.id, mask, job.ticket.key);
     reporter.start();
-    if (job.testRun?.folder !== 'none') {
+    if (job.testRun?.folder !== 'none' && job.kind !== 'chat') {
         reporter.status(
             job.testRun === null ? 'Preparing the ticket branch' : 'Preparing the test',
         );
@@ -131,7 +142,12 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
     let before: RepoStates | null = null;
     const reportsChanges = job.kind === 'agent' || job.kind === 'script' || job.kind === 'push';
     try {
-        workspace = await prepareWorkspace(job, (line) => reporter.log(line));
+        // A chat message makes no worktree: it runs in its conversation's folder, or reads
+        // the project's primary repository folder as it is.
+        workspace =
+            job.kind === 'chat'
+                ? noWorkspace()
+                : await prepareWorkspace(job, (line) => reporter.log(line));
         if (reportsChanges) before = await repoStates(workspace);
         const context: JobContext = {
             api,
@@ -232,6 +248,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'listTools') return listTools(job, context);
     if (job.kind === 'pickFolder') return runPickFolder(context);
     if (job.kind === 'write') return runWriteHelp(context, job);
+    if (job.kind === 'chat') return runChatJob(context, job);
     if (job.kind === 'push') return runPushJob(context, job);
     if (job.kind === 'ciPoll') return runCiPollJob(context, job);
     if (job.kind === 'scanRepo') return runScanRepo(context, job);

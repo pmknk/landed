@@ -221,6 +221,7 @@ export class CreateTestRun {
             runIn: null,
             push: null,
             ciPoll: null,
+            chat: null,
         };
         const testRun = {
             id: at.testRunId,

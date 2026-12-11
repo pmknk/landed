@@ -125,6 +125,14 @@ export class WorkerApiClient {
         return this.parse(WorkerJobState, body, 'the job state');
     }
 
+    /**
+     * A read-only Landed tool of a running `chat` job: `GET /worker-api/jobs/:jobId/chat/<path>`
+     * (`path` with its parts already encoded), as the person who sent the message sees it.
+     */
+    async chatRead(jobId: string, path: string, signal: AbortSignal): Promise<unknown> {
+        return this.call('GET', `/worker-api/jobs/${jobId}/chat/${path}`, undefined, signal);
+    }
+
     /** Tells the API the job is still at work; the answer says whether it was stopped. */
     async jobHeartbeat(jobId: string, signal: AbortSignal): Promise<WorkerJobState> {
         const body = await this.post(`/worker-api/jobs/${jobId}/heartbeat`, undefined, signal);

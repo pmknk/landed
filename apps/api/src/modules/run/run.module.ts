@@ -3,11 +3,21 @@ import { GetCurrentSession } from '@landed/identity';
 import type { Clock, IdGenerator } from '@landed/kernel';
 import { ListAgents, ListBlocks, ListSkills } from '@landed/library';
 import { GetPipeline, GetWaitHookSecret } from '@landed/pipeline';
-import { GetProject, ListRepositories, ListWorkspaceRepositories } from '@landed/project';
+import {
+    GetProject,
+    ListProjects,
+    ListRepositories,
+    ListWorkspaceRepositories,
+} from '@landed/project';
 import { ListWorkers, ListWorkspaceWorkers } from '@landed/worker';
 import {
     ActOnInboxItem,
     ActOnTicket,
+    CHAT_REPOSITORY,
+    ChatReadModel,
+    ChatUseCases,
+    DrizzleChatRepository,
+    type ChatRepository,
     AnswerInboxItem,
     AskQuestion,
     ClaimJob,
@@ -84,6 +94,8 @@ import { InboxController } from './http/inbox.controller';
 import { TasksController } from './http/tasks.controller';
 import { TestRunsController } from './http/test-runs.controller';
 import { WriteHelpController } from './http/write-help.controller';
+import { ChatController } from './http/chat.controller';
+import { WorkerChatController } from './http/worker-chat.controller';
 import { TicketsController } from './http/tickets.controller';
 import { WaitHooksController } from './http/wait-hooks.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
@@ -112,7 +124,9 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         InboxController,
         TestRunsController,
         WriteHelpController,
+        ChatController,
         WorkerJobsController,
+        WorkerChatController,
         ChildRunsController,
     ],
     providers: [
@@ -142,6 +156,84 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
             useFactory: (db: NodePgDatabase) => new DrizzleTestRunRepository(db),
         },
         {
+            provide: CHAT_REPOSITORY,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleChatRepository(db),
+        },
+        {
+            provide: ChatUseCases,
+            inject: [
+                ...ENGINE,
+                CHAT_REPOSITORY,
+                RUN_PEOPLE,
+                RUN_WORKERS,
+                RUN_PROJECTS,
+                RUN_REPOSITORIES,
+                TICKET_REPOSITORY,
+            ],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                chats: ChatRepository,
+                people: People,
+                workers: Workers,
+                projects: Projects,
+                repositories: Repositories,
+                tickets: TicketRepository,
+            ) =>
+                new ChatUseCases({
+                    transaction,
+                    clock,
+                    ids,
+                    chats,
+                    people,
+                    workers,
+                    projects,
+                    repositories,
+                    tickets,
+                }),
+        },
+        {
+            provide: ChatReadModel,
+            inject: [
+                JOB_REPOSITORY,
+                CHAT_REPOSITORY,
+                RUN_LIBRARY,
+                RUN_PROJECTS,
+                RUN_PIPELINES,
+                TICKET_REPOSITORY,
+                ListTickets,
+                GetTicket,
+                ListInbox,
+                GetInboxItem,
+            ],
+            useFactory: (
+                jobs: JobRepository,
+                chats: ChatRepository,
+                library: Library,
+                projects: Projects,
+                pipelines: Pipelines,
+                tickets: TicketRepository,
+                listTickets: ListTickets,
+                getTicket: GetTicket,
+                listInbox: ListInbox,
+                getInboxItem: GetInboxItem,
+            ) =>
+                new ChatReadModel({
+                    jobs,
+                    chats,
+                    library,
+                    projects,
+                    pipelines,
+                    tickets,
+                    listTickets,
+                    getTicket,
+                    listInbox,
+                    getInboxItem,
+                }),
+        },
+        {
             provide: RUN_WORKERS,
             inject: [ListWorkers, ListWorkspaceWorkers],
             useFactory: (list: ListWorkers, listOfWorkspace: ListWorkspaceWorkers) =>
@@ -159,9 +251,9 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_PROJECTS,
-            inject: [GetProject, ListRepositories],
-            useFactory: (get: GetProject, list: ListRepositories) =>
-                new ProjectDirectoryAcl(get, list),
+            inject: [GetProject, ListRepositories, ListProjects],
+            useFactory: (get: GetProject, list: ListRepositories, listProjects: ListProjects) =>
+                new ProjectDirectoryAcl(get, list, listProjects),
         },
         {
             provide: RUN_PIPELINES,
@@ -518,7 +610,9 @@ export class RunModule implements NestModule {
                 TasksController,
                 InboxController,
                 TestRunsController,
+                ChatController,
                 WorkerJobsController,
+                WorkerChatController,
                 ChildRunsController,
             );
     }

@@ -3,6 +3,7 @@ export interface RunProject {
     readonly id: string;
     readonly name: string;
     readonly key: string;
+    readonly description: string;
     /** Its default repositories, by key, the primary one first; none for work without code. */
     readonly defaultRepos: readonly string[];
     /** The kinds of ticket it has, by name. */
@@ -18,4 +19,7 @@ export interface Projects {
      * `ProjectNotFound` otherwise.
      */
     get(userId: string, workspaceId: string, projectId: string): Promise<RunProject>;
+
+    /** The workspace's projects, by name, as its member `userId` sees them. */
+    list(userId: string, workspaceId: string): Promise<readonly RunProject[]>;
 }

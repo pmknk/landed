@@ -21,6 +21,7 @@ import {
     TicketId,
     WaitTarget,
 } from './ticket.schema';
+import { ChatJobSpec, ChatProgress } from './chat.schema';
 import { ExportSkillSpec } from './repo-skills.schema';
 import { JobWrite } from './write-spec.schema';
 
@@ -82,7 +83,8 @@ export const MAX_JOB_ERROR_LENGTH = 20_000;
  * (`push`) or one look at the CI runs a Wait block waits on (`ciPoll`); for test runs also a
  * skill's pick test (`skillPick`), the tool list of an MCP server (`listTools`), the worker's
  * folder dialog (`pickFolder`), "Help me write" on a text field (`write`), reading a
- * repository's skills and agents (`scanRepo`) or saving a skill to it (`exportSkill`).
+ * repository's skills and agents (`scanRepo`) or saving a skill to it (`exportSkill`); and one
+ * message of an "Ask AI" conversation (`chat`, chat.schema.ts).
  */
 export const JobKind = z.enum([
     'agent',
@@ -97,6 +99,7 @@ export const JobKind = z.enum([
     'ciPoll',
     'scanRepo',
     'exportSkill',
+    'chat',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -342,6 +345,8 @@ export const WorkerJob = z.object({
     push: PushJobSpec.nullable().default(null),
     /** For `ciPoll` jobs. */
     ciPoll: CiPollSpec.nullable().default(null),
+    /** For `chat` jobs: one message of an "Ask AI" conversation. */
+    chat: ChatJobSpec.nullable().default(null),
 });
 export type WorkerJob = z.infer<typeof WorkerJob>;
 
@@ -413,6 +418,8 @@ export const JobProgressInput = z.object({
     statusLine: z.string().nullable().optional(),
     /** What happened inside an agent's run (milestones, checks), kept on the block's run. */
     events: z.array(RunEvent).max(100).default([]),
+    /** `chat` jobs: the answer's text so far and its suggestions, which replace the last. */
+    chat: ChatProgress.optional(),
 });
 export type JobProgressInput = z.input<typeof JobProgressInput>;
 

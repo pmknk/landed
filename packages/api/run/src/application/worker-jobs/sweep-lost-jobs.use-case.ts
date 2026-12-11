@@ -1,6 +1,7 @@
 import { JOB_LOST_AFTER_SECONDS, JobState } from '@landed/contracts';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
+import { onChatOf } from '../chat/chat-jobs';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { onTestRunOf } from '../test-runs/test-run-jobs';
 
@@ -29,6 +30,7 @@ export class SweepLostJobs {
                     job.lose(now);
                     await scope.jobs.save(job);
                     await onTestRunOf(scope, job, (testRun) => testRun.lose(now));
+                    await onChatOf(scope, job, (message) => message.lose(now));
                     const ticket = await scope.tickets.get(job.workspaceId, job.ticketId);
                     if (ticket !== null) {
                         await advance(
