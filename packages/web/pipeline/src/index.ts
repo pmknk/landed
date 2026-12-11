@@ -19,10 +19,12 @@ export {
 } from './widgets/pipeline-used-in';
 export {
     PIPELINE_COLOR_TONE,
+    PipelineChangeList,
     PipelineIcon,
     PipelineMiniMap,
     mapLabelOf,
     pipelineQueries,
+    type PipelineChangeListProps,
     type PipelineIconProps,
     type PipelineMiniMapProps,
 } from './entities/pipeline';

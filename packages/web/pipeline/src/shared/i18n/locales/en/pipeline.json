@@ -604,5 +604,54 @@
             "onlyRepo": "Only repository is",
             "includesRepo": "Repositories include"
         }
+    },
+    "aiChange": {
+        "region": "Changes from Ask AI",
+        "title_one": "{{count}} change from Ask AI",
+        "title_other": "{{count}} changes from Ask AI",
+        "text": "— not saved yet. New blocks and wires are outlined; check them, then save.",
+        "review": "Review changes",
+        "undoAll": "Undo all",
+        "applied_one": "{{count}} change from Ask AI applied to the map. It is not saved yet.",
+        "applied_other": "{{count}} changes from Ask AI applied to the map. They are not saved yet.",
+        "undone": "The changes from Ask AI were undone.",
+        "moved": "The pipeline changed since Ask AI read it (version {{from}}, now {{to}}): the changes were applied to the map as it is now.",
+        "notFit_one": "{{count}} change no longer fits the map and was left out:",
+        "notFit_other": "{{count}} changes no longer fit the map and were left out:",
+        "newTag": "New",
+        "changedTag": "Changed",
+        "legendNew": "New",
+        "legendChanged": "Changed",
+        "sign": {
+            "added": "Added: ",
+            "changed": "Changed: ",
+            "removed": "Removed: "
+        },
+        "type": {
+            "agent": "agent",
+            "person": "person",
+            "block": "block",
+            "flow": "flow"
+        },
+        "note": {
+            "block": "Block {{title}} · {{type}}",
+            "blockOf": "Block {{title}} · {{type}}: {{name}}",
+            "removeBlock": "Block {{title}}",
+            "wire": "Wire {{from}} · {{output}} → {{to}}",
+            "removeWire": "Wire {{from}} · {{output}} → {{to}}",
+            "changeBlock": "Block {{title}} · {{fields}}",
+            "resume": "resume",
+            "max": "max {{count}}",
+            "was": "was → {{to}}"
+        },
+        "field": {
+            "title": "title",
+            "agent": "agent",
+            "block": "block",
+            "instructions": "instructions",
+            "who": "who",
+            "inputs": "inputs",
+            "outputs": "outputs"
+        }
     }
 }

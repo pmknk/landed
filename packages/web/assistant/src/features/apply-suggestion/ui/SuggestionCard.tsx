@@ -4,7 +4,7 @@ import {
     Agent,
     MAX_PROJECT_DESCRIPTION_LENGTH,
     Project,
-    Role,
+    type Role,
     Skill,
     TicketDetail,
     TicketStatus,
@@ -24,9 +24,10 @@ import { useTranslation } from 'react-i18next';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import { foldDiff, lineDiff } from '../../../shared/lib/line-diff';
 import { applyFailureOf, useApplySuggestion, type ApplyFailure } from '../api/apply-suggestion';
-
-/** The roles that may change the library and a project's settings; the API checks it too. */
-const EDITING_ROLES: readonly Role[] = [Role.enum.Owner, Role.enum.Admin];
+import type { ChainStep } from '../model/chain';
+import { canEditLibrary } from '../model/roles';
+import { PipelineChangeCard } from './PipelineChangeCard';
+import { DismissedSuggestion } from './SuggestionShell';
 
 const ws = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`;
 
@@ -36,6 +37,8 @@ export interface SuggestionCardProps {
     readonly suggestion: ChatSuggestion;
     /** The person's role: who may edit the item sees Apply. */
     readonly role: Role | undefined;
+    /** Its place in its answer's chain, when its answer has more than one suggestion. */
+    readonly step?: ChainStep;
 }
 
 /**
@@ -46,6 +49,7 @@ export interface SuggestionCardProps {
  */
 export function SuggestionCard(props: SuggestionCardProps) {
     const { suggestion } = props;
+    if (suggestion.dismissed) return <DismissedSuggestion suggestion={suggestion} />;
     switch (suggestion.kind) {
         case 'agentInstructions':
             return <AgentInstructionsCard {...props} suggestion={suggestion} />;
@@ -57,6 +61,11 @@ export function SuggestionCard(props: SuggestionCardProps) {
             return <TicketDescriptionCard {...props} suggestion={suggestion} />;
         case 'pipelineNote':
             return <PipelineNoteCard {...props} suggestion={suggestion} />;
+        case 'pipelineChange':
+            return <PipelineChangeCard {...props} step={props.step} suggestion={suggestion} />;
+        case 'createSkill':
+        case 'createAgent':
+            return null;
     }
 }
 
@@ -291,9 +300,6 @@ function PipelineNoteCard({ workspaceId, suggestion, role, ...rest }: Of<'pipeli
         />
     );
 }
-
-const canEditLibrary = (role: Role | undefined): boolean =>
-    role !== undefined && EDITING_ROLES.includes(role);
 
 /** Saves an agent with some settings changed, on the version shown; its new version. */
 async function saveAgent(

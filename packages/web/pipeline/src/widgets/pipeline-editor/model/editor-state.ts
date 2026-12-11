@@ -492,3 +492,22 @@ export function newLibraryBlockNode(
 
 /** A condition's outputs, by key, for its two ports. */
 export const CONDITION_KEYS = [CONDITION_NO_KEY, CONDITION_YES_KEY] as const;
+
+/**
+ * The editor on another map (an Ask AI change applied, or undone): blocks that stay keep what
+ * the canvas measured of them; nothing is selected; it counts as unsaved.
+ */
+export function replaceGraph(state: EditorState, graph: PipelineGraph, dirty = true): EditorState {
+    const measured = new Map(state.flow.map((node) => [node.id, node]));
+    return {
+        graph,
+        flow: graph.nodes.map((node) => {
+            const known = measured.get(node.id);
+            return known === undefined
+                ? flowNodeOf(node)
+                : { ...known, position: node.position, selected: false };
+        }),
+        selectedId: null,
+        dirty,
+    };
+}

@@ -46,7 +46,8 @@ export function MapEdge({
     selected,
 }: EdgeProps<MapWire>) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
-    const { trail } = useMap();
+    const { trail, changeMarks } = useMap();
+    const mark = changeMarks?.edges[id];
     const loop = data?.loop ?? false;
     // On a ticket's map: the wires it followed stand out, the others fade.
     const taken = trail?.taken.has(id) ?? false;
@@ -71,9 +72,16 @@ export function MapEdge({
                 markerEnd={markerEnd}
                 interactionWidth={14}
                 style={{
-                    stroke: taken && tone !== 'failed' ? 'var(--primary)' : WIRE_COLOR[tone],
-                    strokeWidth: selected || taken ? 2.25 : 1.5,
-                    strokeDasharray: loop ? '5 4' : undefined,
+                    stroke:
+                        mark === 'new'
+                            ? 'var(--ok-text)'
+                            : mark === 'changed'
+                              ? 'var(--warn-text)'
+                              : taken && tone !== 'failed'
+                                ? 'var(--primary)'
+                                : WIRE_COLOR[tone],
+                    strokeWidth: selected || taken || mark !== undefined ? 2.25 : 1.5,
+                    strokeDasharray: mark === 'changed' || loop ? '5 4' : undefined,
                     opacity: faded ? 0.35 : 1,
                 }}
             />

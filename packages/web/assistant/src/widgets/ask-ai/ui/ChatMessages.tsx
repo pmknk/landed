@@ -1,11 +1,16 @@
-import { isChatMessageOver, type ChatMessage, type Role } from '@landed/contracts';
-import { Spinner } from '@landed/design-system';
+import {
+    isChatMessageOver,
+    type ChatMessage,
+    type ChatSuggestion,
+    type Role,
+} from '@landed/contracts';
+import { Progress, Spinner } from '@landed/design-system';
 import { TranslatedMarkdown } from '@landed/web-shell';
 import { AtSign, RotateCcw, Sparkles } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatCost } from '../../../entities/chat';
-import { SuggestionCard } from '../../../features/apply-suggestion';
+import { SuggestionCard, chainOf } from '../../../features/apply-suggestion';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 
 export interface ChatMessagesProps {
@@ -135,17 +140,12 @@ function AnswerMessage({
                 <p className="text-small text-muted-foreground italic">{t('message.stopped')}</p>
             )}
             {message.suggestions.length > 0 && (
-                <div className="grid gap-2">
-                    {message.suggestions.map((suggestion) => (
-                        <SuggestionCard
-                            key={suggestion.id}
-                            workspaceId={workspaceId}
-                            conversationId={conversationId}
-                            suggestion={suggestion}
-                            role={role}
-                        />
-                    ))}
-                </div>
+                <Suggestions
+                    workspaceId={workspaceId}
+                    conversationId={conversationId}
+                    suggestions={message.suggestions}
+                    role={role}
+                />
             )}
             {over && message.costUsd !== null && (
                 <p className="text-[0.6875rem] text-faint">
@@ -156,5 +156,51 @@ function AnswerMessage({
                 </p>
             )}
         </div>
+    );
+}
+
+/**
+ * An answer's suggestions. When some depend on others (a chain), they are numbered and a bar
+ * says how many are applied.
+ */
+function Suggestions({
+    workspaceId,
+    conversationId,
+    suggestions,
+    role,
+}: {
+    readonly workspaceId: string;
+    readonly conversationId: string;
+    readonly suggestions: readonly ChatSuggestion[];
+    readonly role: Role | undefined;
+}) {
+    const { t } = useTranslation(ASSISTANT_NAMESPACE);
+    const chain = chainOf(suggestions);
+    const cards = suggestions.map((suggestion) => (
+        <SuggestionCard
+            key={suggestion.id}
+            workspaceId={workspaceId}
+            conversationId={conversationId}
+            suggestion={suggestion}
+            role={role}
+            step={chain.steps.get(suggestion.id)}
+        />
+    ));
+    if (!chain.isChain) return <div className="grid gap-2">{cards}</div>;
+    return (
+        <section aria-label={t('chain.label')} className="grid gap-2">
+            <Progress
+                tone={chain.applied === chain.total ? 'ok' : 'default'}
+                label={t('chain.label')}
+                valueText={t('chain.progress', { applied: chain.applied, total: chain.total })}
+                value={chain.applied}
+                max={chain.total}
+            />
+            <ol className="grid gap-2">
+                {cards.map((card) => (
+                    <li key={card.key}>{card}</li>
+                ))}
+            </ol>
+        </section>
     );
 }

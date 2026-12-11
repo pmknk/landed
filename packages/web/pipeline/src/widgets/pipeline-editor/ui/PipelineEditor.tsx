@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useBlocker } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ListChecks, Sparkles, Undo2 } from 'lucide-react';
 import {
     CONDITION_NO_KEY,
     CONDITION_OTHER_KEY,
@@ -10,6 +10,7 @@ import {
     InvalidPipelineBody,
     PipelineGraph,
     PipelineNodeKind,
+    applyPipelineChange,
     defaultPipelineGraph,
     emptyPipelineGraph,
     loopEdgeIds,
@@ -26,6 +27,7 @@ import {
     type NodeOutput,
     type Pipeline,
     type PipelineCatalog,
+    type PipelineChangeResult,
     type PipelineNode,
     type PipelinePosition,
     type PipelineProblem,
@@ -51,26 +53,33 @@ import {
 import { agentQueries, blockQueries } from '@landed/web-library';
 import { repositoryQueries } from '@landed/web-projects';
 import {
+    AiChangeStatus,
     ApiError,
     COMMON_NAMESPACE,
     FILLS_FRAME,
     LoadFailed,
+    setAiChangeState,
+    useAiChangeState,
+    useAiPipelineChange,
     useAnnounce,
     useApiClient,
     useProvidePageContext,
+    type AiPipelineChange,
 } from '@landed/web-shell';
-import { NodeChangeset, ReactFlowProvider, useReactFlow } from '@xyflow/react';
+import { NodeChangeset, ReactFlowProvider, useNodesInitialized, useReactFlow } from '@xyflow/react';
 import {
     useCallback,
+    useEffect,
     useId,
     useMemo,
     useRef,
     useState,
     type CSSProperties,
     type ReactNode,
+    type Ref,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PipelineIcon, pipelineQueries } from '../../../entities/pipeline';
+import { PipelineChangeList, PipelineIcon, pipelineQueries } from '../../../entities/pipeline';
 import { useSavePipeline } from '../../../features/save-pipeline';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { useCanEditPipeline } from '../../../shared/lib/useCanEditPipeline';
@@ -88,6 +97,7 @@ import {
     newPersonNode,
     pickFlow,
     removeNode,
+    replaceGraph,
     selectNode,
     setLoopMax,
     setReturnMode,
@@ -294,6 +304,7 @@ function LoadedPipeline({
             writeHelp={{ workspaceId, preferredWorkerId: workerId }}
             waitHooks={{ workspaceId, projectId }}
             startDirty={fromTemplate}
+            aiPipelineId={pipeline.id}
             toolbarEnd={({ dirty }) => (
                 <TemplateMenu
                     dirty={dirty}
@@ -418,6 +429,17 @@ export interface MapEditorProps {
     readonly waitHooks?: WaitHookPlace;
     /** What the Add toolbar ends with, e.g. "Start from a template". */
     readonly toolbarEnd?: (state: { readonly dirty: boolean }) => ReactNode;
+    /** A project's pipeline: the id Ask AI hands its changes to this editor by. */
+    readonly aiPipelineId?: string;
+}
+
+/** An Ask AI change applied to the map, not saved yet: the map before it, and what it did. */
+interface AppliedAiChange {
+    readonly change: AiPipelineChange;
+    readonly before: EditorState;
+    readonly result: PipelineChangeResult;
+    /** The map's version when it was applied (it was checked against `change.baseVersion`). */
+    readonly version: number;
 }
 
 /**
@@ -443,6 +465,7 @@ export function MapEditor({
     toolbarEnd,
     writeHelp,
     waitHooks,
+    aiPipelineId,
 }: MapEditorProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const announce = useAnnounce();
@@ -498,6 +521,48 @@ export function MapEditor({
         }),
         [agents, blocks, subPipeline, repositories],
     );
+    // An Ask AI change handed to this pipeline: applied to the map as it is, unsaved.
+    const handed = useAiPipelineChange(aiPipelineId ?? '');
+    const [ai, setAi] = useState<AppliedAiChange | null>(null);
+    const [aiListOpen, setAiListOpen] = useState(false);
+    const aiState = useAiChangeState(ai?.change.suggestionId ?? '');
+    const appliedAt = useRef<number | null>(null);
+    useEffect(() => {
+        if (handed === null || readOnly || appliedAt.current === handed.requestedAt) return;
+        appliedAt.current = handed.requestedAt;
+        if (ai !== null && ai.change.suggestionId === handed.suggestionId) return;
+        const result = applyPipelineChange(state.graph, handed.ops, {
+            ...catalog,
+            agentNames: new Map(agents.map(({ id, name }) => [id, name])),
+        });
+        setAi({ change: handed, before: state, result, version });
+        setState((current) => replaceGraph(current, result.graph));
+        setServerProblems(null);
+        setShowProblems(false);
+        announce(t('aiChange.applied', { count: result.notes.length }));
+        setFitPending(true);
+        requestAnimationFrame(() => bannerRef.current?.focus());
+    }, [handed, readOnly, ai, state, catalog, agents, version, announce, t]);
+    // Once the changed map's blocks are measured, it is fitted into view.
+    const [fitPending, setFitPending] = useState(false);
+    const nodesInitialized = useNodesInitialized();
+    useEffect(() => {
+        if (!fitPending || !nodesInitialized) return;
+        setFitPending(false);
+        void flow.fitView({ duration: 250, padding: 32, maxZoom: 1 });
+    }, [fitPending, nodesInitialized, flow]);
+    // "Undo" on the chat card puts the map back as it was before the change.
+    useEffect(() => {
+        if (ai === null || aiState?.status !== AiChangeStatus.Undone) return;
+        setState((current) => replaceGraph(current, ai.before.graph, ai.before.dirty));
+        setAi(null);
+        announce(t('aiChange.undone'));
+    }, [ai, aiState, announce, t]);
+    const undoAi = () => {
+        if (ai === null) return;
+        setAiChangeState(ai.change.suggestionId, AiChangeStatus.Undone);
+    };
+
     const subOutputs = subPipeline?.outputs;
     const outputLabels = useMemo(
         () =>
@@ -649,8 +714,10 @@ export function MapEditor({
             onAddRule: addRule,
             subOutputLabels: outputLabels,
             ...(readOnly ? {} : { onStartTrigger: setStartTrigger }),
+            ...(ai === null ? {} : { changeMarks: ai.result.marks }),
         }),
         [
+            ai,
             setStartTrigger,
             outputLabels,
             graph,
@@ -808,6 +875,10 @@ export function MapEditor({
                 setVersion(next);
                 setState((current) => ({ ...current, dirty: false }));
                 setShowProblems(false);
+                if (ai !== null) {
+                    setAiChangeState(ai.change.suggestionId, AiChangeStatus.Saved, next);
+                    setAi(null);
+                }
             },
             failed: (error, listed) => {
                 if (error instanceof ApiError && error.status === CONFLICT) {
@@ -827,6 +898,25 @@ export function MapEditor({
             className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
         >
             {header({ dirty, version, onSave })}
+            {ai !== null && (
+                <AiChangeBanner
+                    ref={bannerRef}
+                    applied={ai}
+                    listOpen={aiListOpen}
+                    onToggleList={() => setAiListOpen((open) => !open)}
+                    onShow={(nodeId) => {
+                        const node = flow.getNode(nodeId);
+                        if (node) {
+                            change((current) => selectNode(current, nodeId));
+                            void flow.setCenter(node.position.x + 150, node.position.y + 50, {
+                                zoom: flow.getZoom(),
+                                duration: 250,
+                            });
+                        }
+                    }}
+                    onUndo={undoAi}
+                />
+            )}
             {failure === SaveFailure.Conflict && (
                 <Alert variant="warn" ref={bannerRef} tabIndex={-1}>
                     <AlertDescription className="flex flex-wrap items-center gap-3">
@@ -929,6 +1019,7 @@ export function MapEditor({
                                     }
                                 />
                             </MapContext.Provider>
+                            {ai !== null && <ChangeLegend />}
                         </div>
                         {selected && (
                             <SidePanel {...sidePanel}>
@@ -1132,4 +1223,109 @@ function withNewRule(
             },
         ],
     };
+}
+
+/**
+ * "N changes from Ask AI — not saved yet": what the change did (folded list), whether the map
+ * changed since Claude read it, what no longer fits, and Undo all.
+ */
+function AiChangeBanner({
+    ref,
+    applied,
+    listOpen,
+    onToggleList,
+    onShow,
+    onUndo,
+}: {
+    readonly ref: Ref<HTMLDivElement>;
+    readonly applied: AppliedAiChange;
+    readonly listOpen: boolean;
+    readonly onToggleList: () => void;
+    readonly onShow: (nodeId: string) => void;
+    readonly onUndo: () => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const listId = useId();
+    const { change, result, version } = applied;
+    const moved = change.baseVersion !== null && change.baseVersion !== version;
+    return (
+        <div
+            ref={ref}
+            tabIndex={-1}
+            role="region"
+            aria-label={t('aiChange.region')}
+            className="flex flex-col gap-2 rounded-box border border-info-line bg-info-bg px-4 py-3 text-info-text focus-visible:outline-2 focus-visible:outline-primary"
+        >
+            <div className="flex flex-wrap items-center gap-3">
+                <Sparkles aria-hidden="true" className="size-4 flex-none" />
+                <p className="min-w-0 flex-[1_1_20rem] text-foreground">
+                    <strong>{t('aiChange.title', { count: result.notes.length })}</strong>{' '}
+                    {t('aiChange.text')}
+                </p>
+                <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-expanded={listOpen}
+                    aria-controls={listId}
+                    onClick={onToggleList}
+                >
+                    <ListChecks aria-hidden="true" />
+                    {t('aiChange.review')}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={onUndo}>
+                    <Undo2 aria-hidden="true" />
+                    {t('aiChange.undoAll')}
+                </Button>
+            </div>
+            {moved && (
+                <p className="text-small text-foreground">
+                    {t('aiChange.moved', { from: change.baseVersion, to: version })}
+                </p>
+            )}
+            {result.errors.length > 0 && (
+                <div className="text-small text-warn-text">
+                    <p className="font-semibold">
+                        {t('aiChange.notFit', { count: result.errors.length })}
+                    </p>
+                    <ul className="list-disc ps-5">
+                        {result.errors.map(({ index, message }) => (
+                            <li key={index}>{message}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            <div id={listId} hidden={!listOpen}>
+                <PipelineChangeList
+                    notes={result.notes}
+                    onShow={(nodeId) => {
+                        if (result.graph.nodes.some(({ id }) => id === nodeId)) onShow(nodeId);
+                    }}
+                />
+            </div>
+        </div>
+    );
+}
+
+/** What the outlines on the map mean while an Ask AI change is not saved. */
+function ChangeLegend() {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    return (
+        <div className="pointer-events-none absolute top-3 right-3 z-10 flex items-center gap-3 rounded-ctl border border-line bg-background px-3 py-1.5 text-small text-text-2">
+            <span className="inline-flex items-center gap-1.5">
+                <span
+                    aria-hidden="true"
+                    className="inline-block h-3 w-4 rounded-[3px] border-2 border-dashed border-ok-text"
+                />
+                {t('aiChange.legendNew')}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+                <span
+                    aria-hidden="true"
+                    className="inline-block h-0 w-4 border-t-2 border-dashed border-warn-text"
+                />
+                {t('aiChange.legendChanged')}
+            </span>
+        </div>
+    );
 }

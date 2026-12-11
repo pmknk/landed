@@ -1,5 +1,6 @@
 import type {
     Agent,
+    ChangeMark,
     Block,
     NodeOutput,
     PipelineCatalog,
@@ -46,6 +47,11 @@ export interface MapContextValue {
     readonly onStartTrigger?: (trigger: StartTrigger) => void;
     /** A ticket's way through the map, on the ticket page. */
     readonly trail?: MapTrail;
+    /** Blocks and wires an Ask AI change added or changed, not saved yet, by id. */
+    readonly changeMarks?: {
+        readonly nodes: Readonly<Record<string, ChangeMark>>;
+        readonly edges: Readonly<Record<string, ChangeMark>>;
+    };
 }
 
 /** Where a ticket has been on its map, for the read-only ticket map. */

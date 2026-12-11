@@ -1,4 +1,5 @@
 import {
+    ChangeMark,
     PipelineNodeKind,
     StartTrigger,
     agentNodeRules,
@@ -195,9 +196,35 @@ export const MapNode = memo(function MapNode({ id, selected }: NodeProps<MapFlow
                 />
             ))}
             {problems.length > 0 && <ProblemBadge problems={problems} />}
+            {map.changeMarks?.nodes[id] !== undefined && (
+                <ChangeOutline mark={map.changeMarks.nodes[id]} />
+            )}
         </div>
     );
 });
+
+/** A block an Ask AI change added (green, "New") or changed (amber), not saved yet. */
+function ChangeOutline({ mark }: { readonly mark: ChangeMark }) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const added = mark === ChangeMark.New;
+    return (
+        <>
+            <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute -inset-1.5 rounded-[15px] border-2 border-dashed ${
+                    added ? 'border-ok-text' : 'border-warn-text'
+                }`}
+            />
+            <span
+                className={`pointer-events-none absolute -top-3 right-2 inline-flex h-5 items-center rounded-full px-2 text-[0.625rem] font-bold tracking-[0.06em] uppercase ${
+                    added ? 'bg-ok-text text-background' : 'bg-warn-text text-background'
+                }`}
+            >
+                {added ? t('aiChange.newTag') : t('aiChange.changedTag')}
+            </span>
+        </>
+    );
+}
 
 /** Where a ticket's way through the map left a block. */
 type TrailState = 'current' | 'failed' | 'visited' | 'unreached';

@@ -7,6 +7,15 @@ export { useArrivalAnnouncement } from './shared/lib/a11y/useArrivalAnnouncement
 export { useDocumentTitle } from './shared/lib/a11y/useDocumentTitle';
 export { useFocusAfterRender } from './shared/lib/a11y/useFocusAfterRender';
 export {
+    AiChangeStatus,
+    handAiPipelineChange,
+    setAiChangeState,
+    useAiChangeState,
+    useAiPipelineChange,
+    type AiChangeState,
+    type AiPipelineChange,
+} from './shared/lib/ai-changes/ai-changes';
+export {
     PageContextProvider,
     usePageContext,
     useProvidePageContext,

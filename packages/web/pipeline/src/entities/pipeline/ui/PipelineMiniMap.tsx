@@ -1,4 +1,5 @@
 import {
+    ChangeMark,
     PipelineNodeKind,
     emptyPipelineGraph,
     loopEdgeIds,
@@ -50,8 +51,23 @@ export interface PipelineMiniMapProps {
     /** The block ids to show as passed and the one the ticket is at, if any. */
     readonly passed?: ReadonlySet<string>;
     readonly current?: string | null;
+    /** Blocks and wires a change adds (outlined green, "NEW") or changes (amber), by id. */
+    readonly marks?: {
+        readonly nodes: Readonly<Record<string, ChangeMark>>;
+        readonly edges: Readonly<Record<string, ChangeMark>>;
+    };
+    /** The short tag on a new block ("NEW"), translated by the caller. */
+    readonly newLabel?: string;
     readonly className?: string;
 }
+
+/** The colour a change mark draws in. */
+const markColor = (mark: ChangeMark | undefined): string | undefined =>
+    mark === ChangeMark.New
+        ? 'var(--ok-text)'
+        : mark === ChangeMark.Changed
+          ? 'var(--warn-text)'
+          : undefined;
 
 /**
  * A pipeline's map, small and read-only: its blocks as boxes at their places on the map, with
@@ -63,6 +79,8 @@ export function PipelineMiniMap({
     label,
     passed,
     current = null,
+    marks,
+    newLabel = 'NEW',
     className = '',
 }: PipelineMiniMapProps) {
     const titleId = useId();
@@ -119,14 +137,21 @@ export function PipelineMiniMap({
                     !dimmed ||
                     (passed.has(edge.source) &&
                         (passed.has(edge.target) || edge.target === current));
+                const marked = markColor(marks?.edges[edge.id]);
                 return (
                     <path
                         key={edge.id}
                         d={d}
                         fill="none"
-                        stroke={lit ? 'var(--faint)' : 'var(--line-2)'}
-                        strokeWidth={4}
-                        strokeDasharray={back ? '10 8' : undefined}
+                        stroke={marked ?? (lit ? 'var(--faint)' : 'var(--line-2)')}
+                        strokeWidth={marked ? 5 : 4}
+                        strokeDasharray={
+                            marks?.edges[edge.id] === ChangeMark.Changed
+                                ? '14 8'
+                                : back
+                                  ? '10 8'
+                                  : undefined
+                        }
                     />
                 );
             })}
@@ -143,6 +168,8 @@ export function PipelineMiniMap({
                 const onStart =
                     node.kind === PipelineNodeKind.enum.start ||
                     node.kind === PipelineNodeKind.enum.input;
+                const mark = marks?.nodes[node.id];
+                const marked = markColor(mark);
                 return (
                     <g key={node.id} opacity={reached ? 1 : 0.4}>
                         <rect
@@ -152,9 +179,34 @@ export function PipelineMiniMap({
                             height={BOX_HEIGHT}
                             rx={14}
                             fill={onStart ? 'var(--raised)' : tone.fill}
-                            stroke={node.id === current ? 'var(--primary)' : tone.stroke}
-                            strokeWidth={node.id === current ? 6 : 3}
+                            stroke={
+                                marked ?? (node.id === current ? 'var(--primary)' : tone.stroke)
+                            }
+                            strokeWidth={marked ? 5 : node.id === current ? 6 : 3}
+                            strokeDasharray={marked ? '12 7' : undefined}
                         />
+                        {mark === ChangeMark.New && (
+                            <g>
+                                <rect
+                                    x={x + boxWidth - 78}
+                                    y={y - 16}
+                                    width={70}
+                                    height={28}
+                                    rx={14}
+                                    fill="var(--ok-text)"
+                                />
+                                <text
+                                    x={x + boxWidth - 43}
+                                    y={y + 4}
+                                    fontSize={18}
+                                    fontWeight={700}
+                                    textAnchor="middle"
+                                    fill="var(--bg)"
+                                >
+                                    {newLabel}
+                                </text>
+                            </g>
+                        )}
                         <rect
                             x={x + 14}
                             y={y + 16}

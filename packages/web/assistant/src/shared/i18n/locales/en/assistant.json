@@ -81,7 +81,10 @@
             "skillBody": "Skill",
             "addSkillToAgent": "Add a skill to an agent",
             "ticketDescription": "Ticket description",
-            "pipelineNote": "Project note"
+            "pipelineNote": "Project note",
+            "pipelineChange": "Pipeline change",
+            "createSkill": "New skill",
+            "createAgent": "New agent"
         },
         "addSkillDetail": "Add the skill {{skill}} to {{agent}}.",
         "applied": "Suggestion applied",
@@ -98,7 +101,8 @@
             "libraryRole": "Only an Owner or an Admin can change the library.",
             "projectRole": "Only an Owner or an Admin can change a project.",
             "notDraft": "Only a draft ticket's description can change.",
-            "tooLong": "The note would make the project's description too long."
+            "tooLong": "The note would make the project's description too long.",
+            "pipelineRole": "Only an Owner or an Admin can change a pipeline."
         },
         "unchanged": "Already as suggested.",
         "reload": "Reload",
@@ -107,7 +111,35 @@
         "folded_one": "{{count}} unchanged line",
         "folded_other": "{{count}} unchanged lines",
         "added": "Added: ",
-        "removed": "Removed: "
+        "removed": "Removed: ",
+        "kindStep": "{{kind}} · step {{number}} of {{total}}",
+        "dismiss": "Dismiss",
+        "dismissed": "Dismissed · {{kind}}: {{title}}",
+        "dismissedAnnounce": "Suggestion dismissed",
+        "dismissFailed": "The suggestion was not dismissed. Try again.",
+        "needs": "Needs {{name}} from step {{step}}",
+        "pipeline": {
+            "open": "Open in editor",
+            "openedAnnounce": "The change is open in the pipeline editor, not saved yet",
+            "newTag": "NEW",
+            "mapLabel": "Map of {{name}} with the change: {{blocks}}",
+            "legend": {
+                "new": "New",
+                "changed": "Changed"
+            },
+            "moved": "The pipeline changed since Claude read it (version {{from}}, now {{to}}). The change applies to it as it is now.",
+            "notFit_one": "{{count}} change no longer fits the map:",
+            "notFit_other": "{{count}} changes no longer fit the map:",
+            "pending": "A block waits for an agent another step makes.",
+            "needsLanded": "{{name}} was not made in Landed, and a pipeline can only use a Landed agent. Make it in Landed to use it here.",
+            "opened": "Opened in the editor · not saved yet",
+            "show": "Show on the map",
+            "openAgain": "Open again",
+            "undo": "Undo",
+            "undoneAnnounce": "The change was taken off the map",
+            "saved": "Saved in the pipeline · version {{version}}",
+            "view": "View"
+        }
     },
     "settings": {
         "title": "Ask AI",
@@ -125,5 +157,9 @@
         "saved": "Saved",
         "saving": "Saving…",
         "save": "Save changes"
+    },
+    "chain": {
+        "label": "Suggested steps",
+        "progress": "{{applied}} of {{total}} applied"
     }
 }
