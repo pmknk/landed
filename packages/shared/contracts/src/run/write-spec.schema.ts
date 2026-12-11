@@ -4,6 +4,7 @@ import {
     MAX_AGENT_INSTRUCTIONS_LENGTH,
 } from '../library/agent.schema';
 import { MAX_BLOCK_DESCRIPTION_LENGTH } from '../library/block.schema';
+import { MAX_INSTRUCTION_BODY_LENGTH } from '../library/instruction.schema';
 import { MAX_SKILL_DESCRIPTION_LENGTH, MAX_SKILL_TEXT_LENGTH } from '../library/skill.schema';
 import { MAX_PIPELINE_TEXT_LENGTH } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
@@ -42,6 +43,7 @@ export const WriteFieldKind = z.enum([
     'flowDescription',
     'taskText',
     'personQuestion',
+    'instructionBody',
 ]);
 export type WriteFieldKind = z.infer<typeof WriteFieldKind>;
 
@@ -62,6 +64,7 @@ export const WRITE_FIELD_MAX_LENGTH: Readonly<Record<WriteFieldKind, number>> = 
     flowDescription: MAX_BLOCK_DESCRIPTION_LENGTH,
     taskText: MAX_TASK_LENGTH,
     personQuestion: MAX_PIPELINE_TEXT_LENGTH,
+    instructionBody: MAX_INSTRUCTION_BODY_LENGTH,
 };
 
 /** The quick asks each field offers, in order. */
@@ -77,6 +80,7 @@ export const WRITE_INTENTS: Readonly<Record<WriteFieldKind, readonly WriteIntent
     flowDescription: ['fromNotes', 'clearer', 'shorter'],
     taskText: ['fromNotes', 'clearer', 'shorter', 'criteria'],
     personQuestion: ['fromNotes', 'clearer', 'shorter'],
+    instructionBody: ['fromNotes', 'clearer', 'shorter'],
 };
 
 /** Short fields run on the small model; the rest on the middle one. */

@@ -11,6 +11,8 @@ import { GitPullRequest } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { writeRepoItem } from '../../../entities/test-run';
+import { HelpMeWrite } from '../../../entities/write-help';
+import { fileParts, withBody } from '../../../shared/lib/file-head';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { ChangeCard } from '../../../shared/ui/ChangeCard';
 import { Code } from '../../../shared/ui/Code';
@@ -187,6 +189,26 @@ export function RepoFileEditor({
                         label={path}
                         labelHidden
                         error={tooLong ? t('repoFile.invalid') : undefined}
+                        labelAction={
+                            <HelpMeWrite
+                                workspaceId={workspaceId}
+                                field={
+                                    item.kind === 'agent' ? 'agentInstructions' : 'instructionBody'
+                                }
+                                fieldLabel={path}
+                                disabled={saving}
+                                preferredWorkerId={workerId}
+                                getValue={() => fileParts(text).body}
+                                getContext={() => [
+                                    { label: 'File', value: path },
+                                    {
+                                        label: 'Front matter',
+                                        value: fileParts(text).head.slice(0, 2000),
+                                    },
+                                ]}
+                                onApply={(next) => setText((now) => withBody(now, next))}
+                            />
+                        }
                     >
                         <TranslatedMarkdownEditor
                             kind={item.kind === 'agent' ? 'agent-file' : 'instruction-file'}

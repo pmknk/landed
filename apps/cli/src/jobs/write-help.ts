@@ -44,6 +44,8 @@ const FIELD_ROLES: Readonly<Record<WriteFieldKind, string>> = {
         'a task for an AI agent working on a project: what it must do and how to tell it is done, in the imperative',
     personQuestion:
         'the question a pipeline asks a person: short and plain, so they can answer it at a glance',
+    instructionBody:
+        'a rule file for Claude Code (.claude/rules/*.md, without the front matter): standing instructions every agent in the repository follows, in the imperative, in Markdown',
 };
 
 /** The quick asks, in words. */

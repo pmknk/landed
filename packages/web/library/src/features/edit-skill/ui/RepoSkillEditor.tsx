@@ -12,6 +12,8 @@ import { useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { SkillIcon } from '../../../entities/skill';
 import { writeRepoItem } from '../../../entities/test-run';
+import { HelpMeWrite } from '../../../entities/write-help';
+import { fileParts, withBody } from '../../../shared/lib/file-head';
 import { SkillFilesField } from './SkillFilesField';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { itemFilesOfRaw } from '../../../shared/lib/item-files';
@@ -188,6 +190,21 @@ export function RepoSkillEditor({
                         label={t('repoEdit.skillMd')}
                         labelHidden
                         error={tooLong ? t('repoEdit.invalid') : undefined}
+                        labelAction={
+                            <HelpMeWrite
+                                workspaceId={workspaceId}
+                                field="skillBody"
+                                fieldLabel={t('skill.instructions')}
+                                disabled={saving}
+                                preferredWorkerId={workerId}
+                                getValue={() => fileParts(skillMd).body}
+                                getContext={() => [
+                                    { label: 'Skill name', value: markdown.name || folder },
+                                    { label: 'When to use it', value: markdown.description ?? '' },
+                                ]}
+                                onApply={(text) => setSkillMd((now) => withBody(now, text))}
+                            />
+                        }
                     >
                         <TranslatedMarkdownEditor
                             kind="skill-body"

@@ -36,6 +36,7 @@ import { Bot, Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
+import { HelpMeWrite } from '../../../entities/write-help';
 import {
     INSTRUCTION_QUERY_ROOT,
     InstructionIcon,
@@ -376,7 +377,21 @@ function InstructionEditor({
                     </p>
                 </EditorSection>
                 <EditorSection title={t('instruction.body')} text={t('instruction.bodyText')}>
-                    <Field label={t('instruction.body')} labelHidden>
+                    <Field
+                        label={t('instruction.body')}
+                        labelHidden
+                        labelAction={
+                            <HelpMeWrite
+                                workspaceId={workspaceId}
+                                field="instructionBody"
+                                fieldLabel={t('instruction.body')}
+                                disabled={!canEdit}
+                                getValue={() => body}
+                                getContext={() => [{ label: 'Rule name', value: draftName }]}
+                                onApply={setBody}
+                            />
+                        }
+                    >
                         <TranslatedMarkdownEditor
                             kind="instruction-body"
                             defaultMode="split"
