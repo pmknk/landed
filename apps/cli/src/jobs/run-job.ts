@@ -29,7 +29,13 @@ import {
 } from './mcp-block';
 import { runPickFolder } from './pick-folder';
 import { runPushJob } from './push';
-import { runExportSkill, runReadSkill, runScanGlobal, runScanRepo } from './repo-skills';
+import {
+    runExportSkill,
+    runReadItem,
+    runReadSkill,
+    runScanGlobal,
+    runScanRepo,
+} from './repo-skills';
 import { runScriptBlock } from './script-block';
 import { runSkillPick } from './skill-pick';
 import { runWriteHelp } from './write-help';
@@ -260,6 +266,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'writeRepo') return runWriteRepo(context, job);
     if (job.kind === 'prStatus') return runPrStatus(context, job);
     if (job.kind === 'writeGlobal') return runWriteGlobal(context, job);
+    if (job.kind === 'readItem') return runReadItem(context, job);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');
     const blockContext: BlockRunContext = {

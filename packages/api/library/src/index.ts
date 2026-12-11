@@ -48,6 +48,7 @@ export type { SkillRepository } from './domain/ports/skill.repository';
 export type { SkillBlobStore } from './domain/ports/skill-blob-store';
 export type { SkillIndexRepository } from './domain/ports/skill-index';
 export type { RepoChangeStore } from './domain/ports/repo-change-store';
+export type { IndexedItemStore } from './domain/ports/indexed-item-store';
 export type { People } from './domain/ports/people';
 export type { VersionHistory } from './domain/ports/version-history';
 export type { Workspaces } from './domain/ports/workspaces';
@@ -59,6 +60,7 @@ export { DrizzleSkillRepository } from './infrastructure/db/drizzle-skill.reposi
 export { DrizzleSkillBlobStore } from './infrastructure/db/drizzle-skill-blob-store';
 export { DrizzleSkillIndex } from './infrastructure/db/drizzle-skill-index';
 export { DrizzleRepoChangeStore } from './infrastructure/db/drizzle-repo-change-store';
+export { DrizzleIndexedItemStore } from './infrastructure/db/drizzle-indexed-item-store';
 export { DrizzleVersionHistory } from './infrastructure/db/drizzle-version-history';
 export {
     AGENT_REPOSITORY,
@@ -66,6 +68,7 @@ export {
     LIBRARY_PEOPLE,
     LIBRARY_WORKSPACES,
     SKILL_BLOB_STORE,
+    INDEXED_ITEMS,
     REPO_CHANGES,
     SKILL_INDEX,
     SKILL_REPOSITORY,

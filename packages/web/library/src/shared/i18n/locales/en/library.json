@@ -17,7 +17,7 @@
     "agents": {
         "title": "Agents – Landed",
         "heading": "Agents",
-        "intro": "An agent is a role with its own instructions, model, access and skills. Pipeline steps pick which agent does the work. Agents run in Claude Code on your workers.",
+        "intro": "An agent is a role with its own instructions, model, access and skills. Pipeline steps pick which agent does the work. Agents run in Claude Code on your workers. Agent files in your repositories and on opted-in machines are listed too.",
         "new": "New agent",
         "inWorkspace": "In this workspace",
         "fromLanded": "From Landed",
@@ -32,7 +32,14 @@
             "heading": "No agents yet",
             "text": "Copy a Landed agent, such as a Coder or a Reviewer, or start one from blank."
         },
-        "repoSkill": "{{name}} ({{repository}})"
+        "repoSkill": "{{name}} ({{repository}})",
+        "location": "Where the agents live",
+        "noneHere": "No agents here.",
+        "agentFile": "Agent file",
+        "fileModel": "Model in the file: {{model}}",
+        "repoFileNote": "Read live from the repository.",
+        "globalFileNote": "On that machine's ~/.claude, for reference.",
+        "mergeLabel": "Merge the copies of {{name}}"
     },
     "newAgent": {
         "title": "New agent",
@@ -1260,7 +1267,8 @@
         "copied": "Copied to {{place}}.",
         "moved": "Moved to {{place}}.",
         "movedKept": "Copied to {{place}}. The Landed skill stays while agents use it.",
-        "inPr": "Copied to {{place}} in pull request #{{number}}."
+        "inPr": "Copied to {{place}} in pull request #{{number}}.",
+        "invalidFile": "Landed can't keep this file: check its frontmatter (a name and a description) and its size."
     },
     "merge": {
         "title": "Merge {{folder}} – Skills",
@@ -1318,5 +1326,117 @@
         "prRemoveBody": "Removes `{{folder}}`: it was merged into `{{to}}`. Written by Landed.",
         "done": "Merged into {{place}}.",
         "hideCompare": "Hide the comparison"
+    },
+    "fileKind": {
+        "agent": "agent",
+        "instruction": "instruction"
+    },
+    "transferFile": {
+        "copyText": "Copies <code>{{path}}</code> to another place. It stays where it is.",
+        "moveText": "Copies <code>{{path}}</code> to another place, then removes it here.",
+        "landedText": {
+            "agent": "Saved as a Landed agent, with versions. Name, description, model, tools and skills are mapped; the rest stays in its instructions.",
+            "instruction": "Saved as a Landed instruction, with versions. Agents can attach it in every run."
+        },
+        "repoText": {
+            "agent": "A pull request that adds it under .claude/agents/.",
+            "instruction": "A pull request that adds it as CLAUDE.md or under .claude/rules/."
+        },
+        "globalText": {
+            "agent": "~/.claude/agents on a worker that shows its machine's library.",
+            "instruction": "~/.claude/CLAUDE.md on a worker that shows its machine's library."
+        },
+        "conflict": "<code>{{path}}</code> already exists. Compare {{from}} (before) with {{to}} (after), then choose what to do.",
+        "same": "The two copies are the same.",
+        "reading": "Reading the file…",
+        "doLanded": "Landed gets a new {{kind}} <code>{{name}}</code>.",
+        "doLandedOverwrite": "The Landed {{kind}} <code>{{name}}</code> gets a new version with this text.",
+        "commitAdd": "Add {{kind}} {{name}}",
+        "commitUpdate": "Update {{kind}} {{name}}",
+        "commitRemove": "Remove {{kind}} {{name}}",
+        "prBody": "Copies the {{kind}} `{{name}}` from `{{from}}`, written by Landed.",
+        "prRemoveBody": "Removes the {{kind}} `{{name}}`: it moved to `{{to}}`. Written by Landed.",
+        "allMapped": "Everything in the file maps to Landed's fields.",
+        "notMapped": "Not mapped to a Landed field (kept in the instructions where it is text):"
+    },
+    "repoFile": {
+        "eyebrow": {
+            "agent": "Agent · {{repository}} · editing",
+            "instruction": "Instruction · {{repository}} · editing"
+        },
+        "how": "Saving writes the file on <code>{{branch}}</code> (made from <code>{{main}}</code>, or a new commit on top of the branch), pushes only that branch and opens or updates its pull request into <code>{{main}}</code>. Read from <code>{{from}}</code>.",
+        "text": {
+            "agent": "The whole agent file as the repository keeps it, frontmatter included.",
+            "instruction": "The whole instruction file as the repository keeps it. Claude Code loads it when it works in this repository."
+        },
+        "invalid": "The file can't be empty or longer than 512 KB.",
+        "prBody": "Changes to `{{path}}`, made in Landed."
+    },
+    "liveFile": {
+        "title": "{{name}} · {{kind}}",
+        "eyebrowRepo": {
+            "agent": "Agent · in a repository",
+            "instruction": "Instruction · in a repository"
+        },
+        "eyebrowGlobal": {
+            "agent": "Agent · on a worker's machine",
+            "instruction": "Instruction · on a worker's machine"
+        },
+        "reading": "Reading the file from the worker…",
+        "repoText": {
+            "agent": "Read live from <code>{{place}}</code> on {{branch}} at <code>{{commit}}</code>.",
+            "instruction": "Read live from <code>{{place}}</code> on {{branch}} at <code>{{commit}}</code>. Claude Code loads it in steps that use this repository, from the ticket's branch."
+        },
+        "globalText": {
+            "agent": "Read live from <code>{{place}}</code> on {{worker}}. Shown for reference only.",
+            "instruction": "Read live from <code>{{place}}</code> on {{worker}}. Shown for reference only."
+        },
+        "offlineText": "No worker with this file is online. The text the last scan read is shown.",
+        "gone": "<code>{{path}}</code> is not there any more.",
+        "notIndexed": "Landed has no index entry for this file.",
+        "back": "Back to the list",
+        "frontmatter": "Frontmatter",
+        "skipped": "The scan left it out: {{reason}}.",
+        "noText": "No text yet.",
+        "fromIndex": "Shown from the last scan; it is read live once a worker with it is online.",
+        "path": "Path",
+        "runsTitle": "In runs",
+        "runs": {
+            "repo": {
+                "agent": "Landed runs its own agents; this file serves Claude Code in {{repository}}. Copy it to Landed to use it in a pipeline.",
+                "instruction": "Claude Code loads it by itself in steps that work in {{repository}}, from the ticket's branch. Landed doesn't add it again."
+            },
+            "global": {
+                "agent": "A machine's agents serve that machine's own Claude Code. Landed never uses them in runs.",
+                "instruction": "A machine's CLAUDE.md serves that machine's own Claude Code. Landed never uses it in runs, so runs are the same on every worker."
+            }
+        }
+    },
+    "mergeFile": {
+        "title": "Merge {{name}}",
+        "intro_one": "1 copy of this name.",
+        "intro_other": "{{count}} copies of this {{kind}} name, read live. Choose the copy whose text the merged file keeps.",
+        "notDuplicate": "This name is not in two or more places any more.",
+        "read_one": "1 copy read.",
+        "read_other": "{{count}} copies read.",
+        "keep": "Keep the text of",
+        "kept": "Kept",
+        "sameAsKept": "The same as the kept text.",
+        "result": "Merged file",
+        "writes": "Writes <code>{{path}}</code>.",
+        "remove": {
+            "landed": "Delete the Landed {{kind}}",
+            "repo": "Remove it from {{place}} (pull request)",
+            "global": "Remove it from ~/.claude on {{place}}"
+        },
+        "landedStays": "The Landed {{kind}} stays: pipelines and agents refer to it.",
+        "confirmWrite": {
+            "landed": "Save the text from {{from}} in Landed as <code>{{path}}</code>.",
+            "repo": "Write the text from {{from}} to <code>{{path}}</code> in a pull request.",
+            "global": "Write the text from {{from}} to <code>{{path}}</code> on <b>{{worker}}</b>."
+        },
+        "commitUpdate": "Merge {{kind}} {{name}}",
+        "prBody": "Merges the copies of the {{kind}} `{{name}}` ({{from}}), written by Landed.",
+        "prRemoveBody": "Removes the {{kind}} `{{name}}`: it was merged into `{{to}}`. Written by Landed."
     }
 }

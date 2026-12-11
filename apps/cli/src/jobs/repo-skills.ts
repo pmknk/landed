@@ -1,11 +1,16 @@
 import { execFile } from 'node:child_process';
-import { readdir, rm } from 'node:fs/promises';
+import { lstat, readdir, readFile, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix } from 'node:path';
 import { promisify } from 'node:util';
 import {
+    AgentFileName,
+    CLAUDE_MD,
     exportBranchOf,
     GLOBAL_SCAN_DATA,
+    globalPathOf,
+    LIVE_ITEM_DATA,
+    repoPathOf,
     GLOBAL_SKILLS_DIR,
     LIVE_SKILL_DATA,
     MAX_SCAN_FILE_BYTES,
@@ -18,11 +23,13 @@ import {
     type ExportSkillSpec,
     type GlobalScan,
     type JobRepository,
+    type LiveItem,
     type LiveSkill,
     type PushJobSpec,
     type RepoScan,
     type ScannedAgent,
     type ScannedFile,
+    type ScannedItemFile,
     type ScannedRepoSkill,
     type ScannedSkill,
     type ScanSkipReason,
@@ -283,13 +290,17 @@ export async function runScanRepo(context: JobContext, job: WorkerJob): Promise<
             skipped: text === null ? 'binary' : null,
         });
     }
-    reporter.log(`Found ${skills.length} skills and ${agents.length} agents`);
+    const instructions = await repoInstructions(top, head, prefix);
+    reporter.log(
+        `Found ${skills.length} skills, ${agents.length} agents and ${instructions.length} instruction files`,
+    );
     const scan: RepoScan = {
         repositoryKey: repository.key,
         mainBranch,
         headCommit: head,
         skills,
         agents,
+        instructions,
     };
     return {
         kind: 'finish',
@@ -329,8 +340,11 @@ export async function runScanGlobal(context: JobContext): Promise<JobOutcome> {
     } else {
         reporter.log(`~/${GLOBAL_SKILLS_DIR} does not exist on this machine`);
     }
-    reporter.log(`Found ${skills.length} skills in ~/${GLOBAL_SKILLS_DIR}`);
-    const scan: GlobalScan = { skills };
+    const { agents, instructions } = await globalItems();
+    reporter.log(
+        `Found ${skills.length} skills in ~/${GLOBAL_SKILLS_DIR}, ${agents.length} agents and ${instructions.length} instruction files in ~/.claude`,
+    );
+    const scan: GlobalScan = { skills, agents, instructions };
     return {
         kind: 'finish',
         finish: { output: REPO_JOB_DONE_OUTPUT, data: { [GLOBAL_SCAN_DATA]: scan } },
@@ -595,4 +609,143 @@ function pushSpecOf(spec: ExportSkillSpec, update: boolean): PushJobSpec {
         body: `${title}.\n\nThe skill's folder \`${spec.path}\` (SKILL.md and its files), saved from Landed.`,
         tokenSecret: spec.tokenSecret,
     };
+}
+
+// Agents and instructions (one file each): a repository's `CLAUDE.md` and `.claude/rules/**.md`
+// on a commit, a machine's `~/.claude/agents/*.md` and `~/.claude/CLAUDE.md`.
+
+/** One committed file as a scan keeps it: its text, or why it was left out. */
+async function scannedTreeFile(
+    top: string,
+    head: string,
+    entry: TreeEntry,
+    path: string,
+): Promise<ScannedItemFile> {
+    const commit = (await git(top, ['log', '-1', '--format=%H', head, '--', entry.path])) || head;
+    if (entry.type !== 'blob' || entry.mode === '120000') {
+        return { path, commit, content: '', skipped: 'notAFile' };
+    }
+    if (entry.size > MAX_SCAN_FILE_BYTES) return { path, commit, content: '', skipped: 'tooLarge' };
+    const text = textOf(await gitBytes(top, `${head}:${entry.path}`));
+    return { path, commit, content: text ?? '', skipped: text === null ? 'binary' : null };
+}
+
+/** The instruction files on a commit: `CLAUDE.md` at the folder's root and the rules. */
+async function repoInstructions(
+    top: string,
+    head: string,
+    prefix: string,
+): Promise<ScannedItemFile[]> {
+    const rulesDir = `${prefix}.claude/rules`;
+    const entries = await listTree(top, head, [`${prefix}${CLAUDE_MD}`, rulesDir]);
+    const found: ScannedItemFile[] = [];
+    for (const entry of entries) {
+        if (entry.path === `${prefix}${CLAUDE_MD}`) {
+            found.push(await scannedTreeFile(top, head, entry, CLAUDE_MD));
+            continue;
+        }
+        const rest = entry.path.slice(rulesDir.length + 1);
+        if (!rest.endsWith('.md') || rest.split('/').some((part) => part.startsWith('.'))) {
+            continue;
+        }
+        found.push(await scannedTreeFile(top, head, entry, `.claude/rules/${rest}`));
+    }
+    return found;
+}
+
+/** A file in `~/.claude` as a scan keeps it; a link or anything but a file is left out. */
+async function scannedHomeFile(full: string, path: string): Promise<ScannedItemFile | null> {
+    const info = await lstat(full).catch(() => null);
+    if (info === null) return null;
+    if (!info.isFile()) return { path, commit: null, content: '', skipped: 'notAFile' };
+    if (info.size > MAX_SCAN_FILE_BYTES) {
+        return { path, commit: null, content: '', skipped: 'tooLarge' };
+    }
+    const text = textOf(new Uint8Array(await readFile(full)));
+    return { path, commit: null, content: text ?? '', skipped: text === null ? 'binary' : null };
+}
+
+/** `~/.claude/agents/*.md` and `~/.claude/CLAUDE.md` on this machine. */
+async function globalItems(): Promise<{
+    agents: ScannedItemFile[];
+    instructions: ScannedItemFile[];
+}> {
+    const home = join(homedir(), '.claude');
+    const agents: ScannedItemFile[] = [];
+    const agentsDir = join(home, 'agents');
+    if (await isFolder(agentsDir)) {
+        for (const name of (await readdir(agentsDir)).sort()) {
+            if (!name.endsWith('.md') || !AgentFileName.safeParse(name.slice(0, -3)).success) {
+                continue;
+            }
+            const file = await scannedHomeFile(join(agentsDir, name), `agents/${name}`);
+            if (file !== null) agents.push(file);
+        }
+    }
+    const claudeMd = await scannedHomeFile(join(home, CLAUDE_MD), CLAUDE_MD);
+    return { agents, instructions: claudeMd === null ? [] : [claudeMd] };
+}
+
+/**
+ * `readItem`: one agent or instruction file, live — a repository's main branch (or a
+ * `landed/*` branch) as committed, or `~/.claude` on this machine. A file that is not there
+ * answers null text.
+ */
+export async function runReadItem(context: JobContext, job: WorkerJob): Promise<JobOutcome> {
+    const target = job.testRun?.readItem ?? null;
+    if (target === null) throw new Error('The job has no file to read.');
+    const { reporter } = context;
+    const finish = (live: LiveItem): JobOutcome => ({
+        kind: 'finish',
+        finish: { output: REPO_JOB_DONE_OUTPUT, data: { [LIVE_ITEM_DATA]: live } },
+    });
+    if (target.location === 'global') {
+        const path = globalPathOf(target.item);
+        if (path === null || path.split('/').includes('..')) {
+            throw new WorkspaceError(`${target.item.name} has no place in ~/.claude.`);
+        }
+        reporter.status(`Reading ~/.claude/${path}`);
+        const file = await scannedHomeFile(join(homedir(), '.claude', path), path);
+        if (file?.skipped) {
+            throw new WorkspaceError(`~/.claude/${path} can't be read (${file.skipped}).`);
+        }
+        reporter.log(file === null ? `~/.claude/${path} is not there` : `Read ~/.claude/${path}`);
+        return finish({
+            item: target.item,
+            path: `~/.claude/${path}`,
+            text: file?.content ?? null,
+            commit: null,
+            branch: null,
+        });
+    }
+    const repository = job.project?.repositories[0];
+    if (repository === undefined) throw new Error('The job has no repository to read.');
+    const place = await repoPlace(repository);
+    const { top, prefix } = place;
+    const at =
+        target.branch === undefined
+            ? { head: place.head, branch: place.mainBranch }
+            : { head: await branchHead(top, target.branch, repository.key), branch: target.branch };
+    const relative = repoPathOf(target.item);
+    const full = posix.normalize(`${prefix}${relative}`);
+    if (full.startsWith('..') || posix.isAbsolute(full)) {
+        throw new WorkspaceError(`${relative} is not inside the repository.`);
+    }
+    reporter.status(`Reading ${repository.key}/${relative} on ${at.branch}`);
+    const [entry] = await listTree(top, at.head, [full]);
+    const path = `${repository.key}/${relative}`;
+    if (entry === undefined || entry.path !== full) {
+        reporter.log(`${path} is not on ${at.branch}`);
+        return finish({ item: target.item, path, text: null, commit: null, branch: at.branch });
+    }
+    const file = await scannedTreeFile(top, at.head, entry, relative);
+    if (file.skipped !== null) throw new WorkspaceError(`${path} can't be read (${file.skipped}).`);
+    reporter.log(`Read ${path} at ${at.branch} (${(file.commit ?? '').slice(0, 7)})`);
+    return finish({
+        item: target.item,
+        path,
+        text: file.content,
+        commit: file.commit,
+        branch: at.branch,
+    });
 }

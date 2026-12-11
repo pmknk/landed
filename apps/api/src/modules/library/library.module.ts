@@ -15,7 +15,10 @@ import {
     DrizzleSkillIndex,
     DrizzleSkillRepository,
     ForgetGlobalSkills,
+    DrizzleIndexedItemStore,
     DrizzleRepoChangeStore,
+    INDEXED_ITEMS,
+    type IndexedItemStore,
     GetLibraryIndex,
     REPO_CHANGES,
     RepoChanges,
@@ -108,16 +111,21 @@ import { LibraryIndexController } from './http/library-index.controller';
                 new GetSkillIndex({ index, workspaces }),
         },
         {
+            provide: INDEXED_ITEMS,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleIndexedItemStore(db),
+        },
+        {
             provide: RecordRepoScan,
-            inject: [SKILL_INDEX, CLOCK],
-            useFactory: (index: SkillIndexRepository, clock: Clock) =>
-                new RecordRepoScan({ index, clock }),
+            inject: [SKILL_INDEX, INDEXED_ITEMS, CLOCK],
+            useFactory: (index: SkillIndexRepository, items: IndexedItemStore, clock: Clock) =>
+                new RecordRepoScan({ index, items, clock }),
         },
         {
             provide: RecordGlobalScan,
-            inject: [SKILL_INDEX, CLOCK],
-            useFactory: (index: SkillIndexRepository, clock: Clock) =>
-                new RecordGlobalScan({ index, clock }),
+            inject: [SKILL_INDEX, INDEXED_ITEMS, CLOCK],
+            useFactory: (index: SkillIndexRepository, items: IndexedItemStore, clock: Clock) =>
+                new RecordGlobalScan({ index, items, clock }),
         },
         {
             provide: REPO_CHANGES,
@@ -132,14 +140,18 @@ import { LibraryIndexController } from './http/library-index.controller';
         },
         {
             provide: GetLibraryIndex,
-            inject: [REPO_CHANGES, LIBRARY_WORKSPACES],
-            useFactory: (changes: RepoChangeStore, workspaces: Workspaces) =>
-                new GetLibraryIndex({ changes, workspaces }),
+            inject: [REPO_CHANGES, INDEXED_ITEMS, LIBRARY_WORKSPACES],
+            useFactory: (
+                changes: RepoChangeStore,
+                items: IndexedItemStore,
+                workspaces: Workspaces,
+            ) => new GetLibraryIndex({ changes, items, workspaces }),
         },
         {
             provide: ForgetGlobalSkills,
-            inject: [SKILL_INDEX],
-            useFactory: (index: SkillIndexRepository) => new ForgetGlobalSkills({ index }),
+            inject: [SKILL_INDEX, INDEXED_ITEMS],
+            useFactory: (index: SkillIndexRepository, items: IndexedItemStore) =>
+                new ForgetGlobalSkills({ index, items }),
         },
         {
             provide: UploadSkillBlob,

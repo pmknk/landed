@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Clock } from '@landed/kernel';
 import {
+    CLAUDE_MD,
+    ItemKey,
     MAX_SKILL_BINARY_BYTES,
     SkillBlobSha,
     type GlobalScan,
     type GlobalSkill,
+    type IndexedItem,
     type RepoScan,
     type RepoSkill,
     type SkillBlobRef,
@@ -13,6 +16,7 @@ import {
 } from '@landed/contracts';
 import { SkillNotFound } from '../../domain/library.errors';
 import type { SkillBlobStore } from '../../domain/ports/skill-blob-store';
+import type { IndexedItemStore } from '../../domain/ports/indexed-item-store';
 import type { SkillIndexRepository } from '../../domain/ports/skill-index';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor, assertMember } from '../access/library-access';
@@ -34,7 +38,13 @@ export class GetSkillIndex {
  * by Landed itself with the job's workspace and repository, never by a person.
  */
 export class RecordRepoScan {
-    constructor(private readonly deps: { index: SkillIndexRepository; clock: Clock }) {}
+    constructor(
+        private readonly deps: {
+            index: SkillIndexRepository;
+            items: IndexedItemStore;
+            clock: Clock;
+        },
+    ) {}
 
     async execute(input: {
         workspaceId: string;
@@ -54,6 +64,11 @@ export class RecordRepoScan {
             scannedAt,
         }));
         await this.deps.index.replaceRepo(input.workspaceId, input.repositoryId, skills);
+        const items = [
+            ...input.scan.agents.map((file) => ({ ...file, kind: 'agent' as const })),
+            ...input.scan.instructions.map((file) => ({ ...file, kind: 'instruction' as const })),
+        ].flatMap((file) => indexedItemOf('repo', input.repositoryId, file, scannedAt));
+        await this.deps.items.replace(input.workspaceId, 'repo', input.repositoryId, items);
     }
 }
 
@@ -62,7 +77,13 @@ export class RecordRepoScan {
  * has now. Called by Landed itself, never by a person.
  */
 export class RecordGlobalScan {
-    constructor(private readonly deps: { index: SkillIndexRepository; clock: Clock }) {}
+    constructor(
+        private readonly deps: {
+            index: SkillIndexRepository;
+            items: IndexedItemStore;
+            clock: Clock;
+        },
+    ) {}
 
     async execute(input: {
         workspaceId: string;
@@ -81,15 +102,59 @@ export class RecordGlobalScan {
             scannedAt,
         }));
         await this.deps.index.replaceGlobal(input.workspaceId, input.workerId, skills);
+        const items = [
+            ...input.scan.agents.map((file) => ({ ...file, kind: 'agent' as const })),
+            ...input.scan.instructions.map((file) => ({ ...file, kind: 'instruction' as const })),
+        ].flatMap((file) => indexedItemOf('global', input.workerId, file, scannedAt));
+        await this.deps.items.replace(input.workspaceId, 'global', input.workerId, items);
     }
+}
+
+/**
+ * A scanned agent or instruction file as an index row, named by its path: `.claude/agents/x.md`
+ * and `agents/x.md` are the agent `x`; `CLAUDE.md` is itself; `.claude/rules/a/b.md` is the
+ * rule `a/b`. A path that names nothing Landed can keep is left out.
+ */
+function indexedItemOf(
+    location: IndexedItem['location'],
+    placeId: string,
+    file: {
+        kind: 'agent' | 'instruction';
+        path: string;
+        commit: string | null;
+        content: string;
+        skipped: string | null;
+    },
+    scannedAt: string,
+): IndexedItem[] {
+    const name =
+        file.kind === 'agent'
+            ? (file.path.split('/').pop() ?? '').replace(/\.md$/, '')
+            : file.path === CLAUDE_MD
+              ? CLAUDE_MD
+              : file.path.replace(/^\.claude\/rules\//, '').replace(/\.md$/, '');
+    const item = ItemKey.safeParse({ kind: file.kind, name });
+    if (!item.success) return [];
+    return [
+        {
+            location,
+            placeId,
+            item: item.data,
+            content: file.content,
+            skipped: file.skipped,
+            commit: file.commit,
+            scannedAt,
+        },
+    ];
 }
 
 /** A worker stopped showing its machine's skills (or was removed): its index rows go. */
 export class ForgetGlobalSkills {
-    constructor(private readonly deps: { index: SkillIndexRepository }) {}
+    constructor(private readonly deps: { index: SkillIndexRepository; items?: IndexedItemStore }) {}
 
-    execute(input: { workspaceId: string; workerId: string }): Promise<void> {
-        return this.deps.index.replaceGlobal(input.workspaceId, input.workerId, []);
+    async execute(input: { workspaceId: string; workerId: string }): Promise<void> {
+        await this.deps.index.replaceGlobal(input.workspaceId, input.workerId, []);
+        await this.deps.items?.replace(input.workspaceId, 'global', input.workerId, []);
     }
 }
 

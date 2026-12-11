@@ -22,3 +22,9 @@ export {
     pendingChangeOf,
     useLibraryIndex,
 } from './api/library-index.queries';
+export {
+    fileItemKey,
+    useFileItemCatalog,
+    type FileItemKind,
+    type FileItemRow,
+} from './model/file-item-catalog';

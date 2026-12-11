@@ -8,7 +8,12 @@ import {
 } from '../library/agent.schema';
 import { Block, McpServer } from '../library/block.schema';
 import { ReadSkillTarget, SkillDirName } from '../library/skill-location.schema';
-import { PrStatusSpec, WriteItemSpec, WriteRepoSpec } from '../library/item-location.schema';
+import {
+    PrStatusSpec,
+    ReadItemTarget,
+    WriteItemSpec,
+    WriteRepoSpec,
+} from '../library/item-location.schema';
 import { Skill, SkillSettings } from '../library/skill.schema';
 import { PipelineOutput, PushRepositories, RunNodeId } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
@@ -109,6 +114,7 @@ export const JobKind = z.enum([
     'writeRepo',
     'prStatus',
     'writeGlobal',
+    'readItem',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -337,6 +343,8 @@ export const JobTestRun = z.object({
     prStatus: PrStatusSpec.nullable().default(null),
     /** `writeGlobal`: the item to write (or remove) in `~/.claude` on this machine. */
     writeGlobal: WriteItemSpec.nullable().default(null),
+    /** `readItem`: the agent or instruction file to read (a Repo item's repository is the job's). */
+    readItem: ReadItemTarget.nullable().default(null),
 });
 export type JobTestRun = z.infer<typeof JobTestRun>;
 

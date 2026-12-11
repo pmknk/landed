@@ -18,6 +18,7 @@ import { blockQueries } from '../../../entities/block';
 import { skillQueries } from '../../../entities/skill';
 import { DeleteAgentButton } from '../../../features/delete-agent';
 import { AgentEditor } from '../../../features/edit-agent';
+import { TransferFileButtons, useFileIo, useLandedFiles } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 
@@ -32,7 +33,7 @@ export interface AgentEditorPageProps {
 
 /**
  * `/agents/$agentId`: the agent's editor, under the breadcrumb "Agents / <name>", with Delete
- * for an Owner or an Admin. While it loads, a skeleton; an agent the workspace does not have
+ * and "Copy to…" (as an agent file, to a repository or a machine) for an Owner or an Admin. While it loads, a skeleton; an agent the workspace does not have
  * says so with a way back. Titled "<name> – Agents – Landed".
  */
 export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPageProps) {
@@ -64,6 +65,8 @@ export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPag
             : undefined,
     );
     const back = () => void navigate({ to: WorkspacePath.Agents });
+    const io = useFileIo(workspaceId, 'agent', useLandedFiles(workspaceId, 'agent'));
+    const copy = io.copies?.find((one) => one.key === `landed:${agentId}`);
 
     if (agent.data && skills.data && blocks.data) {
         return (
@@ -80,11 +83,19 @@ export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPag
                 }}
                 headerActions={
                     canEdit && (
-                        <DeleteAgentButton
-                            workspaceId={workspaceId}
-                            agent={agent.data}
-                            onDeleted={back}
-                        />
+                        <>
+                            <DeleteAgentButton
+                                workspaceId={workspaceId}
+                                agent={agent.data}
+                                onDeleted={back}
+                            />
+                            <TransferFileButtons
+                                workspaceId={workspaceId}
+                                io={io}
+                                copy={io.ready ? copy : undefined}
+                                canMove={false}
+                            />
+                        </>
                     )
                 }
             />

@@ -15,7 +15,12 @@ import { ExportSkillSpec } from './repo-skills.schema';
 import { WriteSpec } from './write-spec.schema';
 import { RepositoryId } from '../project/repository.schema';
 import { ReadSkillTarget } from '../library/skill-location.schema';
-import { PrStatusSpec, WriteItemSpec, WriteRepoSpec } from '../library/item-location.schema';
+import {
+    PrStatusSpec,
+    ReadItemTarget,
+    WriteItemSpec,
+    WriteRepoSpec,
+} from '../library/item-location.schema';
 
 // Test runs: a job that is not part of a ticket, started from the library on a worker the
 // person picks, which must be online. It runs in a new temporary folder or in a throwaway
@@ -68,6 +73,7 @@ export const TestRunKind = z.enum([
     'writeRepo',
     'prStatus',
     'writeGlobal',
+    'readItem',
 ]);
 export type TestRunKind = z.infer<typeof TestRunKind>;
 
@@ -202,6 +208,16 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         workerId: WorkerId,
         projectId: z.null().default(null),
         write: WriteItemSpec,
+    }),
+    z.object({
+        /**
+         * Reads one agent or instruction file live: a repository's main branch (or a
+         * `landed/*` branch) on a worker with a folder of it, or `~/.claude` on its machine.
+         */
+        kind: z.literal(TestRunKind.enum.readItem),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+        target: ReadItemTarget,
     }),
 ]);
 export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;

@@ -45,6 +45,7 @@
         "projects": "Projects",
         "agents": "Agents",
         "skills": "Skills",
+        "instructions": "Instructions",
         "blocks": "Blocks",
         "flows": "Flows",
         "workers": "Workers",

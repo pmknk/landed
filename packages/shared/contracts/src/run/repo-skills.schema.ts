@@ -73,6 +73,19 @@ export const ScannedAgent = z.object({
 });
 export type ScannedAgent = z.infer<typeof ScannedAgent>;
 
+/**
+ * One agent or instruction file found in a repository or in `~/.claude`: its path there,
+ * the last commit that changed it (none on a machine), and its text.
+ */
+export const ScannedItemFile = z.object({
+    /** `.claude/agents/reviewer.md`, `CLAUDE.md`, `.claude/rules/testing.md`, `agents/x.md`. */
+    path: z.string(),
+    commit: CommitSha.nullable(),
+    content: z.string(),
+    skipped: ScanSkipReason.nullable(),
+});
+export type ScannedItemFile = z.infer<typeof ScannedItemFile>;
+
 /** What a scan found on the repository's main branch. */
 export const RepoScan = z.object({
     repositoryKey: z.string(),
@@ -81,11 +94,19 @@ export const RepoScan = z.object({
     headCommit: CommitSha,
     skills: z.array(ScannedRepoSkill),
     agents: z.array(ScannedAgent),
+    /** `CLAUDE.md` at the root and every `.md` file under `.claude/rules/`. */
+    instructions: z.array(ScannedItemFile).default([]),
 });
 export type RepoScan = z.infer<typeof RepoScan>;
 
 /** What a `scanGlobal` found in `~/.claude/skills` on the worker's machine. */
-export const GlobalScan = z.object({ skills: z.array(ScannedSkill) });
+export const GlobalScan = z.object({
+    skills: z.array(ScannedSkill),
+    /** `~/.claude/agents/*.md`. */
+    agents: z.array(ScannedItemFile).default([]),
+    /** `~/.claude/CLAUDE.md`, when there is one. */
+    instructions: z.array(ScannedItemFile).default([]),
+});
 export type GlobalScan = z.infer<typeof GlobalScan>;
 
 /** What happens after the commit: nothing more, push the branch, or push and open a PR. */

@@ -48,6 +48,7 @@ function repositoryIdOf(request: CreateTestRunInput): string | null {
         case TestRunKind.enum.prStatus:
             return request.repositoryId;
         case TestRunKind.enum.readSkill:
+        case TestRunKind.enum.readItem:
             return request.target.location === 'repo' ? request.target.repositoryId : null;
         default:
             return null;
@@ -132,13 +133,19 @@ export class CreateTestRun {
         if (
             request.kind === TestRunKind.enum.scanGlobal ||
             request.kind === TestRunKind.enum.writeGlobal ||
-            (request.kind === TestRunKind.enum.readSkill && request.target.location === 'global')
+            ((request.kind === TestRunKind.enum.readSkill ||
+                request.kind === TestRunKind.enum.readItem) &&
+                request.target.location === 'global')
         ) {
             const worker = (await this.deps.workers.list(input.workspaceId)).find(
                 ({ id }) => id === request.workerId,
             );
             if (worker === undefined || !worker.showGlobalSkills) throw new GlobalSkillsNotShown();
-            const target = request.kind === TestRunKind.enum.readSkill ? request.target : null;
+            const target =
+                request.kind === TestRunKind.enum.readSkill ||
+                request.kind === TestRunKind.enum.readItem
+                    ? request.target
+                    : null;
             if (target?.location === 'global' && target.workerId !== worker.id) {
                 throw new GlobalSkillsNotShown();
             }
@@ -292,7 +299,8 @@ export class CreateTestRun {
                 request.kind === TestRunKind.enum.readSkill ||
                 request.kind === TestRunKind.enum.writeRepo ||
                 request.kind === TestRunKind.enum.prStatus ||
-                request.kind === TestRunKind.enum.writeGlobal
+                request.kind === TestRunKind.enum.writeGlobal ||
+                request.kind === TestRunKind.enum.readItem
                     ? ('none' as const)
                     : at.project === null
                       ? ('temp' as const)
@@ -308,6 +316,7 @@ export class CreateTestRun {
             writeRepo: null,
             prStatus: null,
             writeGlobal: null,
+            readItem: null,
         };
         switch (request.kind) {
             case TestRunKind.enum.block: {
@@ -455,6 +464,14 @@ export class CreateTestRun {
                     node: { id: 'test', title: 'Read pull requests' },
                     inputs: {},
                     testRun: { ...testRun, prStatus: request.prStatus },
+                };
+            case TestRunKind.enum.readItem:
+                return {
+                    ...common,
+                    kind: JobKind.enum.readItem,
+                    node: { id: 'test', title: `Read ${request.target.item.name}` },
+                    inputs: {},
+                    testRun: { ...testRun, readItem: request.target },
                 };
             case TestRunKind.enum.writeGlobal:
                 return {

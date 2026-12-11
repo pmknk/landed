@@ -297,8 +297,53 @@ export const GLOBAL_WRITE_DATA = 'globalWrite';
 export const REPO_WRITE_DATA = 'repoWrite';
 export const PR_STATUS_DATA = 'prStatus';
 
+/**
+ * An agent or an instruction file indexed from a repository's main branch or a machine's
+ * `~/.claude`, with its text as the scan read it (pages read it again live).
+ */
+export const IndexedItem = z.object({
+    location: z.enum(['repo', 'global']),
+    /** The repository's id (Repo) or the worker's (Global). */
+    placeId: z.string(),
+    item: ItemKey,
+    content: z.string(),
+    /** Why the scan could not read it (too large, not a file…); null when read. */
+    skipped: z.string().nullable(),
+    commit: z.string().nullable(),
+    scannedAt: z.iso.datetime(),
+});
+export type IndexedItem = z.infer<typeof IndexedItem>;
+
+/** Where to read one agent or instruction file live. */
+export const ReadItemTarget = z.discriminatedUnion('location', [
+    z.object({
+        location: z.literal('repo'),
+        repositoryId: RepositoryId,
+        item: ItemKey,
+        /** Read from this `landed/*` branch (a change waiting in a pull request). */
+        branch: LandedBranch.optional(),
+    }),
+    z.object({ location: z.literal('global'), workerId: WorkerId, item: ItemKey }),
+]);
+export type ReadItemTarget = z.infer<typeof ReadItemTarget>;
+
+/** An agent or instruction file as read live: null text when it is not there. */
+export const LiveItem = z.object({
+    item: ItemKey,
+    /** `hortus/.claude/agents/reviewer.md`, `~/.claude/CLAUDE.md`. */
+    path: z.string(),
+    text: z.string().nullable(),
+    commit: z.string().nullable(),
+    branch: z.string().nullable(),
+});
+export type LiveItem = z.infer<typeof LiveItem>;
+
+export const LIVE_ITEM_DATA = 'liveItem';
+
 /** `GET …/library/index`: the changes Landed made in repositories through their branches. */
 export const LibraryIndex = z.object({
     changes: z.array(ItemChange),
+    /** Repo and Global agents and instructions. */
+    items: z.array(IndexedItem).default([]),
 });
 export type LibraryIndex = z.infer<typeof LibraryIndex>;

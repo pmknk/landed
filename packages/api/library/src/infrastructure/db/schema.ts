@@ -251,3 +251,31 @@ export const repoChanges = pgTable(
         }),
     ],
 );
+
+/**
+ * Agents and instruction files indexed from repositories' main branches and opted-in machines'
+ * `~/.claude`: what the last scan of the place read, replaced as a whole on every scan.
+ */
+export const indexedItems = pgTable(
+    'indexed_items',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        /** `repo` or `global`. */
+        location: text('location').notNull(),
+        /** The repository's id or the worker's. */
+        placeId: uuid('place_id').notNull(),
+        /** `agent` or `instruction`. */
+        kind: text('kind').notNull(),
+        /** The agent file's name (`reviewer`), or the instruction's (`CLAUDE.md`, `testing`). */
+        name: text('name').notNull(),
+        content: text('content').notNull(),
+        skipped: text('skipped'),
+        commit: text('commit'),
+        scannedAt: instant('scanned_at').notNull(),
+    },
+    (table) => [
+        primaryKey({
+            columns: [table.workspaceId, table.location, table.placeId, table.kind, table.name],
+        }),
+    ],
+);

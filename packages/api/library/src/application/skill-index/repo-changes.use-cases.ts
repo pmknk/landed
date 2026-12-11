@@ -8,6 +8,7 @@ import {
     type RepoWriteResult,
 } from '@landed/contracts';
 import { SkillNotFound } from '../../domain/library.errors';
+import type { IndexedItemStore } from '../../domain/ports/indexed-item-store';
 import type { RepoChangeStore } from '../../domain/ports/repo-change-store';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertMember } from '../access/library-access';
@@ -84,12 +85,19 @@ export class RepoChanges {
 
 /** What the library knows of every place besides Landed, for any member. */
 export class GetLibraryIndex {
-    constructor(private readonly deps: { changes: RepoChangeStore; workspaces: Workspaces }) {}
+    constructor(
+        private readonly deps: {
+            changes: RepoChangeStore;
+            items: IndexedItemStore;
+            workspaces: Workspaces;
+        },
+    ) {}
 
     async execute(input: { userId: string; workspaceId: string }): Promise<LibraryIndex> {
         await assertMember(this.deps.workspaces, input, () => new SkillNotFound());
         const changes = await this.deps.changes.list(input.workspaceId);
-        return { changes: dedupe(changes) };
+        const items = await this.deps.items.list(input.workspaceId);
+        return { changes: dedupe(changes), items };
     }
 }
 
