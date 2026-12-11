@@ -1,10 +1,14 @@
 import {
+    LIVE_SKILL_DATA,
+    LiveSkill,
     RepoScan,
     SkillExportResult,
     TestRunKind,
     TestRunState,
     type ExportSkillSpec,
+    type ReadSkillTarget,
 } from '@landed/contracts';
+import { useEffect, useRef } from 'react';
 import { useTestRun } from './useTestRun';
 
 /** Where a repository job runs: a workspace repository and a worker with a folder of it. */
@@ -79,5 +83,46 @@ export function useSkillExport(workspaceId: string) {
                 repositoryId: place.repositoryId,
                 export: spec,
             }),
+    };
+}
+
+/**
+ * Reads a Repo skill's folder from its main branch, or a Global skill's from its machine, on
+ * `workerId` (`readSkill`), once that worker is known; `start` reads it again.
+ */
+export function useLiveSkill(
+    workspaceId: string,
+    target: ReadSkillTarget | null,
+    workerId: string | null,
+) {
+    const test = useTestRun(workspaceId);
+    const parsed =
+        test.run?.state === TestRunState.enum.finished
+            ? LiveSkill.safeParse(test.run.data?.[LIVE_SKILL_DATA])
+            : null;
+    const skill = parsed?.success ? parsed.data : null;
+    const state = stateOf(test);
+    const start = () => {
+        if (target === null || workerId === null) return;
+        test.start({ kind: TestRunKind.enum.readSkill, workerId, projectId: null, target });
+    };
+    const started = useRef<string | null>(null);
+    const targetKey = target === null ? null : JSON.stringify(target);
+    useEffect(() => {
+        if (targetKey === null || workerId === null || started.current === targetKey) return;
+        started.current = targetKey;
+        start();
+        // Reads once per skill, as soon as a worker can.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [targetKey, workerId]);
+    return {
+        skill,
+        state:
+            state.kind === 'idle' &&
+            test.run?.state === TestRunState.enum.finished &&
+            skill === null
+                ? ({ kind: 'failed', error: null } as const)
+                : state,
+        start,
     };
 }

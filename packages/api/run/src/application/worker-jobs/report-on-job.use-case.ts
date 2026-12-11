@@ -1,5 +1,10 @@
 import {
     ChatFinish,
+    GLOBAL_SCAN_DATA,
+    GlobalScan,
+    REPO_SCAN_DATA,
+    RepoScan,
+    TestRunKind,
     CI_POLL_OUTPUT,
     JobFailInput,
     JobFinishInput,
@@ -15,6 +20,8 @@ import {
 import type { Job } from '../../domain/job/job.aggregate';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
+import type { SkillIndexSink } from '../../domain/ports/skill-index-sink';
+import type { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { JobOver } from '../../domain/run.errors';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 import { onChatOf } from '../chat/chat-jobs';
@@ -149,20 +156,52 @@ export class AskQuestion {
  * agent) or takes the Failed output (a library block).
  */
 export class FinishJob {
-    constructor(private readonly deps: Deps) {}
+    constructor(private readonly deps: Deps & { skillIndex?: SkillIndexSink }) {}
 
-    execute(input: {
+    async execute(input: {
         worker: CallingWorker;
         jobId: string;
         finish: JobFinishInput;
     }): Promise<JobFinishAnswer> {
         const finish = JobFinishInput.parse(input.finish);
+        const seen: { testRun: TestRun | null } = { testRun: null };
+        const answer = await this.finishInScope(input, finish, (testRun) => {
+            seen.testRun = testRun;
+        });
+        if (seen.testRun !== null) await this.recordScan(seen.testRun, finish);
+        return answer;
+    }
+
+    /** A finished skill scan goes to the skill index; a scan with no usable data changes nothing. */
+    private async recordScan(testRun: TestRun, finish: ReturnType<typeof JobFinishInput.parse>) {
+        const sink = this.deps.skillIndex;
+        if (sink === undefined) return;
+        const request = testRun.request;
+        if (request.kind === TestRunKind.enum.scanRepo) {
+            const scan = RepoScan.safeParse(finish.data[REPO_SCAN_DATA]);
+            if (scan.success) {
+                await sink.recordRepoScan(testRun.workspaceId, request.repositoryId, scan.data);
+            }
+        }
+        if (request.kind === TestRunKind.enum.scanGlobal) {
+            const scan = GlobalScan.safeParse(finish.data[GLOBAL_SCAN_DATA]);
+            if (scan.success) {
+                await sink.recordGlobalScan(testRun.workspaceId, request.workerId, scan.data);
+            }
+        }
+    }
+
+    private finishInScope(
+        input: { worker: CallingWorker; jobId: string },
+        finish: ReturnType<typeof JobFinishInput.parse>,
+        onTestRun: (testRun: TestRun) => void,
+    ): Promise<JobFinishAnswer> {
         return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
             if (job.over) throw new JobOver();
             const now = this.deps.clock.now();
             job.finish(now);
             await scope.jobs.save(job);
-            const tested = await onTestRunOf(scope, job, (testRun) =>
+            const tested = await onTestRunOf(scope, job, (testRun) => {
                 testRun.finish(
                     {
                         ...finishedWith(finish.output, finish.data),
@@ -170,8 +209,9 @@ export class FinishJob {
                         turns: finish.turns,
                     },
                     now,
-                ),
-            );
+                );
+                onTestRun(testRun);
+            });
             if (tested) return { accepted: true, unknownOutput: false, missingFields: [] };
             const answered = ChatFinish.safeParse(finish.data);
             const chatted = await onChatOf(scope, job, (message, conversation) => {

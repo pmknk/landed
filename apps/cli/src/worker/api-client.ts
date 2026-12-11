@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
     ChildRunStarted,
     ChildRunState,
@@ -171,6 +172,25 @@ export class WorkerApiClient {
         await this.post(`/worker-api/jobs/${jobId}/fail`, failure, signal);
     }
 
+    /** A binary file of a Landed skill, by its SHA-256, checked against it. */
+    async skillBlob(sha256: string, signal: AbortSignal): Promise<Uint8Array> {
+        const response = await this.request(
+            'GET',
+            `/worker-api/skill-blobs/${sha256}`,
+            undefined,
+            signal,
+        );
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const digest = createHash('sha256').update(bytes).digest('hex');
+        if (digest !== sha256) {
+            throw new WorkerApiError(
+                WorkerApiFailure.Refused,
+                `Landed sent a skill file that does not match its checksum (${sha256.slice(0, 12)}).`,
+            );
+        }
+        return bytes;
+    }
+
     private parse<T extends z.ZodType>(schema: T, body: unknown, what: string): z.output<T> {
         const parsed = schema.safeParse(body);
         if (!parsed.success) {
@@ -193,6 +213,26 @@ export class WorkerApiClient {
         body: unknown,
         signal: AbortSignal,
     ): Promise<unknown> {
+        const response = await this.request(method, path, body, signal);
+        const text = await response.text();
+        if (text === '') return undefined;
+        try {
+            return JSON.parse(text) as unknown;
+        } catch {
+            throw new WorkerApiError(
+                WorkerApiFailure.Refused,
+                `Landed answered ${path} with something that is not JSON.`,
+            );
+        }
+    }
+
+    /** Sends JSON (or nothing); a refusal or an unreachable Landed is thrown. */
+    private async request(
+        method: 'GET' | 'POST',
+        path: string,
+        body: unknown,
+        signal: AbortSignal,
+    ): Promise<Response> {
         const headers: Record<string, string> = {
             Authorization: `Bearer ${this.token}`,
             'User-Agent': this.userAgent,
@@ -237,15 +277,6 @@ export class WorkerApiClient {
                 `Landed refused ${path} (HTTP ${response.status}).`,
             );
         }
-        const text = await response.text();
-        if (text === '') return undefined;
-        try {
-            return JSON.parse(text) as unknown;
-        } catch {
-            throw new WorkerApiError(
-                WorkerApiFailure.Refused,
-                `Landed answered ${path} with something that is not JSON.`,
-            );
-        }
+        return response;
     }
 }

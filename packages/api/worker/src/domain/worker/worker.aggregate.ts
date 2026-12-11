@@ -20,6 +20,10 @@ interface WorkerState {
     readonly host: WorkerHost | null;
     /** The names of its secrets and whether `gh` is signed in, as it last told. */
     readonly abilities: WorkerAbilities;
+    /** Who added it; null for a worker added before this was kept. */
+    readonly createdBy: string | null;
+    /** Whether Landed indexes the machine's own Claude Code skills (`~/.claude/skills`). */
+    readonly showGlobalSkills: boolean;
 }
 
 /** The trimmed name; throws `InvalidWorkerName` unless it has 1 to 60 characters. */
@@ -53,7 +57,10 @@ export class Worker {
     readonly id: string;
     readonly workspaceId: string;
     readonly name: string;
+    /** Who added it; null for a worker added before this was kept. */
+    readonly createdBy: string | null;
     private _tokenHash: string;
+    private _showGlobalSkills: boolean;
     // Instants are kept as epoch milliseconds and handed out as fresh `Date`s.
     private readonly createdAtMs: number;
     private lastSeenAtMs: number | null;
@@ -64,6 +71,8 @@ export class Worker {
         this.id = state.id;
         this.workspaceId = state.workspaceId;
         this.name = state.name;
+        this.createdBy = state.createdBy;
+        this._showGlobalSkills = state.showGlobalSkills;
         this._tokenHash = state.tokenHash;
         this.createdAtMs = state.createdAt.getTime();
         this.lastSeenAtMs = state.lastSeenAt?.getTime() ?? null;
@@ -79,6 +88,8 @@ export class Worker {
         id: string;
         workspaceId: string;
         name: string;
+        /** The person who adds it. */
+        createdBy: string;
         tokens: WorkerTokens;
         clock: Clock;
     }): { worker: Worker; token: string } {
@@ -93,6 +104,8 @@ export class Worker {
             lastSeenAt: null,
             host: null,
             abilities: { secretNames: [], githubCli: false },
+            createdBy: props.createdBy,
+            showGlobalSkills: false,
         });
         return { worker, token };
     }
@@ -123,6 +136,16 @@ export class Worker {
     /** The names of its secrets (never a value) and whether `gh` is signed in. */
     get abilities(): WorkerAbilities {
         return abilitiesOf(this._abilities);
+    }
+
+    /** Whether Landed indexes the machine's own Claude Code skills; off until turned on. */
+    get showGlobalSkills(): boolean {
+        return this._showGlobalSkills;
+    }
+
+    /** Turns the index of the machine's own Claude Code skills on or off. */
+    setShowGlobalSkills(show: boolean): void {
+        this._showGlobalSkills = show;
     }
 
     statusAt(now: Date): WorkerStatus {

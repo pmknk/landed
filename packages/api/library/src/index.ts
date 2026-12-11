@@ -13,6 +13,14 @@ export { DeleteSkill } from './application/skills/delete-skill.use-case';
 export { GetSkill } from './application/skills/get-skill.query';
 export { ListSkills } from './application/skills/list-skills.query';
 export { UpdateSkill } from './application/skills/update-skill.use-case';
+export {
+    ForgetGlobalSkills,
+    GetSkillBlob,
+    GetSkillIndex,
+    RecordGlobalScan,
+    RecordRepoScan,
+    UploadSkillBlob,
+} from './application/skill-index/skill-index.use-cases';
 export { ListVersions } from './application/versions/list-versions.query';
 export { RestoreVersion } from './application/versions/restore-version.use-case';
 export { Agent } from './domain/agent/agent.aggregate';
@@ -30,11 +38,14 @@ export {
     SkillNotFound,
     UnknownBlock,
     UnknownSkill,
+    UnknownSkillBlob,
     VersionNotFound,
 } from './domain/library.errors';
 export type { AgentRepository } from './domain/ports/agent.repository';
 export type { BlockRepository } from './domain/ports/block.repository';
 export type { SkillRepository } from './domain/ports/skill.repository';
+export type { SkillBlobStore } from './domain/ports/skill-blob-store';
+export type { SkillIndexRepository } from './domain/ports/skill-index';
 export type { People } from './domain/ports/people';
 export type { VersionHistory } from './domain/ports/version-history';
 export type { Workspaces } from './domain/ports/workspaces';
@@ -43,12 +54,16 @@ export { WorkspaceRolesAcl } from './infrastructure/acl/workspace-roles.acl';
 export { DrizzleAgentRepository } from './infrastructure/db/drizzle-agent.repository';
 export { DrizzleBlockRepository } from './infrastructure/db/drizzle-block.repository';
 export { DrizzleSkillRepository } from './infrastructure/db/drizzle-skill.repository';
+export { DrizzleSkillBlobStore } from './infrastructure/db/drizzle-skill-blob-store';
+export { DrizzleSkillIndex } from './infrastructure/db/drizzle-skill-index';
 export { DrizzleVersionHistory } from './infrastructure/db/drizzle-version-history';
 export {
     AGENT_REPOSITORY,
     BLOCK_REPOSITORY,
     LIBRARY_PEOPLE,
     LIBRARY_WORKSPACES,
+    SKILL_BLOB_STORE,
+    SKILL_INDEX,
     SKILL_REPOSITORY,
     VERSION_HISTORY,
 } from './tokens';

@@ -57,11 +57,16 @@ export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): Tic
         walkSubPipelines();
     }
     const agents = library.agents.filter(({ id }) => agentIds.has(id));
-    const skillIds = new Set(agents.flatMap(({ skillIds }) => skillIds));
+    const skillIds = new Set(
+        agents.flatMap(({ skills }) =>
+            skills.flatMap((ref) => (ref.kind === 'landed' ? [ref.skillId] : [])),
+        ),
+    );
     return {
         agents,
         skills: library.skills.filter(({ id }) => skillIds.has(id)),
         blocks: library.blocks.filter(({ id }) => blockIds.has(id)),
+        repoKeys: { ...library.repoKeys },
     };
 }
 

@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
     CHECK_ANSWER_INPUT,
@@ -8,6 +8,8 @@ import {
     MAX_JOB_NOTES_LENGTH,
     milestoneRefsIn,
     MILESTONE_REF_PREFIX,
+    REPO_SKILLS_DIR,
+    SKILL_FILE_NAME,
     type AgentJobSpec,
     type Block,
     type JobMilestone,
@@ -23,6 +25,7 @@ import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
 import { missingSecretMessage, resolveServer, runMcpBlock } from '../mcp-block';
 import { runScriptBlock } from '../script-block';
+import { copySkillFolder, isFolder } from '../skill-folders';
 import { LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
@@ -49,6 +52,84 @@ const sleep = (ms: number, signal: AbortSignal) =>
         const timer = setTimeout(resolve, ms);
         signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
     });
+
+/**
+ * Copies the agent's Repo skills into the run's plugin from the ticket's worktree of their
+ * repository, and logs which skills the run has. A Repo skill whose repository the step does
+ * not work in is left out (a debug line); one the ticket's branch does not have is logged and
+ * left out. With `useRepositorySkills` on, `claude` loads every skill of the step's
+ * repositories itself, so none is copied twice.
+ */
+async function addRepoSkills(
+    context: JobContext,
+    spec: AgentJobSpec,
+    repos: readonly RepoWorktree[],
+    skillsDir: string,
+): Promise<void> {
+    const { reporter } = context;
+    const shown: {
+        name: string;
+        repositoryKey: string | null;
+        branch: string | null;
+        missing: boolean;
+    }[] = spec.skills.map((skill) => ({
+        name: skill.folderName,
+        repositoryKey: null,
+        branch: null,
+        missing: false,
+    }));
+    const repositorySkills = spec.agent.useRepositorySkills && repos.length > 0;
+    const landedFolders = new Set(spec.skills.map((skill) => skill.folderName));
+    for (const { repositoryKey, folder } of spec.repoSkills) {
+        const repo = repos.find((one) => one.repository.key === repositoryKey);
+        if (repo === undefined) {
+            reporter.debug(
+                `Skill ${folder} of ${repositoryKey} left out: the step does not use ${repositoryKey}`,
+            );
+            continue;
+        }
+        const from = join(repo.cwd, REPO_SKILLS_DIR, folder);
+        if (!(await isFolder(from)) || !(await isFile(join(from, SKILL_FILE_NAME)))) {
+            reporter.log(`Skill ${folder} not found in ${repositoryKey} at ${repo.branch}`);
+            shown.push({ name: folder, repositoryKey, branch: repo.branch, missing: true });
+            continue;
+        }
+        shown.push({ name: folder, repositoryKey, branch: repo.branch, missing: false });
+        if (repositorySkills) continue;
+        if (landedFolders.has(folder)) {
+            reporter.log(
+                `Skill ${folder} of ${repositoryKey} left out: a Landed skill of the agent has the same folder name`,
+            );
+            continue;
+        }
+        await copySkillFolder(from, join(skillsDir, folder));
+        landedFolders.add(folder);
+    }
+    if (shown.length > 0 || repositorySkills) {
+        const text = shown
+            .map(({ name, repositoryKey, branch, missing }) =>
+                repositoryKey === null
+                    ? `${name} (Landed)`
+                    : `${name} (${repositoryKey} @ ${branch ?? ''})${missing ? ' — not found' : ''}`,
+            )
+            .join(', ');
+        reporter.log(
+            `Skills: ${text || 'none'}${repositorySkills ? " — and every skill of the step's repositories" : ''}`,
+        );
+        reporter.event({
+            type: 'skills',
+            at: new Date().toISOString(),
+            skills: shown.slice(0, 100),
+            repositorySkills,
+        });
+    }
+}
+
+/** Whether a path is a regular file (following a link). */
+async function isFile(path: string): Promise<boolean> {
+    const info = await stat(path).catch(() => null);
+    return info?.isFile() ?? false;
+}
 
 /** The command line as the log shows it: the prompt and the schema by their size only. */
 function shownCommand(args: readonly string[], prompt: string): string {
@@ -438,7 +519,10 @@ export async function runAgentJob(
                 ...resolved,
             });
         }
-        const folder = await writeRunFolder(runPath, job.id, spec, tools, servers);
+        const folder = await writeRunFolder(runPath, job.id, spec, tools, servers, (sha256) =>
+            context.api.skillBlob(sha256, signal),
+        );
+        await addRepoSkills(context, spec, repos, join(folder.pluginDir, 'skills'));
         const jsonSchema = JSON.stringify(jobOutputJsonSchema(spec.outputs));
 
         /** One `claude` run of the job: a new session, or `resumeSessionId` resumed. */

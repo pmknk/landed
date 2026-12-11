@@ -50,6 +50,15 @@ export class JobReporter {
         }
     }
 
+    /**
+     * A debug line: printed on this worker's console only when `LANDED_DEBUG` is set, never
+     * sent to Landed.
+     */
+    debug(text: string): void {
+        if (!process.env['LANDED_DEBUG']) return;
+        console.log(`  [${this.label}] (debug) ${this.mask.mask(text)}`);
+    }
+
     /** Adds what happened inside the run (a milestone, a check), masked; sent with the lines. */
     event(event: RunEvent): void {
         const masked = RunEvent.safeParse(JSON.parse(this.mask.mask(JSON.stringify(event))));

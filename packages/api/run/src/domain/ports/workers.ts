@@ -7,6 +7,10 @@ export interface RunWorker {
     readonly secretNames: readonly string[];
     /** Whether `gh` is signed in on it. */
     readonly githubCli: boolean;
+    /** Whether its machine's own Claude Code skills are indexed (it opted in). */
+    readonly showGlobalSkills: boolean;
+    /** Who added it; null for a worker added before this was kept. */
+    readonly createdBy: string | null;
 }
 
 /** The workspace's workers, as the worker context answers for them. */

@@ -1,5 +1,5 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
-import type { Clock, IdGenerator } from '@landed/kernel';
+import type { Clock, EventBus, IdGenerator } from '@landed/kernel';
 import {
     AuthenticateWorker,
     CreateWorker,
@@ -12,6 +12,7 @@ import {
     ListWorkspaceWorkers,
     RecordHeartbeat,
     ReplaceWorkerToken,
+    UpdateWorker,
     WORKER_REPOSITORY,
     WORKER_TOKENS,
     WORKSPACES,
@@ -23,7 +24,7 @@ import {
 import { GetWorkspace, ListMembershipsOfUser } from '@landed/workspace';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middleware';
-import { CLOCK, DATABASE, IDS } from '../../common/tokens';
+import { CLOCK, DATABASE, EVENT_BUS, IDS } from '../../common/tokens';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { WorkerApiController } from './http/worker-api.controller';
 import { WorkerTokenGuard } from './http/worker-token.guard';
@@ -103,9 +104,23 @@ import { WorkersController } from './http/workers.controller';
         },
         {
             provide: GreetWorker,
-            inject: [WORKER_REPOSITORY, WORKSPACES, CLOCK],
-            useFactory: (workers: WorkerRepository, workspaces: Workspaces, clock: Clock) =>
-                new GreetWorker({ workers, workspaces, clock }),
+            inject: [WORKER_REPOSITORY, WORKSPACES, CLOCK, EVENT_BUS],
+            useFactory: (
+                workers: WorkerRepository,
+                workspaces: Workspaces,
+                clock: Clock,
+                events: EventBus,
+            ) => new GreetWorker({ workers, workspaces, clock, events }),
+        },
+        {
+            provide: UpdateWorker,
+            inject: [WORKER_REPOSITORY, WORKSPACES, CLOCK, EVENT_BUS],
+            useFactory: (
+                workers: WorkerRepository,
+                workspaces: Workspaces,
+                clock: Clock,
+                events: EventBus,
+            ) => new UpdateWorker({ workers, workspaces, clock, events }),
         },
         {
             provide: RecordHeartbeat,

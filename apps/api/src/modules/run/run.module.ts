@@ -1,7 +1,21 @@
-import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import {
+    Inject,
+    Logger,
+    Module,
+    type MiddlewareConsumer,
+    type NestModule,
+    type OnModuleInit,
+} from '@nestjs/common';
 import { GetCurrentSession } from '@landed/identity';
 import type { Clock, IdGenerator } from '@landed/kernel';
-import { ListAgents, ListBlocks, ListSkills } from '@landed/library';
+import {
+    ForgetGlobalSkills,
+    ListAgents,
+    ListBlocks,
+    ListSkills,
+    RecordGlobalScan,
+    RecordRepoScan,
+} from '@landed/library';
 import { GetPipeline, GetWaitHookSecret } from '@landed/pipeline';
 import {
     GetProject,
@@ -9,7 +23,12 @@ import {
     ListRepositories,
     ListWorkspaceRepositories,
 } from '@landed/project';
-import { ListWorkers, ListWorkspaceWorkers } from '@landed/worker';
+import {
+    ListWorkers,
+    ListWorkspaceWorkers,
+    WorkerGreeted,
+    WorkerSettingsChanged,
+} from '@landed/worker';
 import {
     ActOnInboxItem,
     ActOnTicket,
@@ -24,6 +43,10 @@ import {
     CreateTask,
     CancelTestRun,
     CreateTestRun,
+    RefreshSkillIndex,
+    RUN_SKILL_INDEX,
+    SkillIndexSinkAcl,
+    type SkillIndexSink,
     CreateTicket,
     DeleteDraft,
     EditDraft,
@@ -83,7 +106,8 @@ import {
 } from '@landed/run';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middleware';
-import { CLOCK, DATABASE, IDS } from '../../common/tokens';
+import type { InProcessEventBus } from '../../common/platform/in-process-event-bus';
+import { CLOCK, DATABASE, EVENT_BUS, IDS } from '../../common/tokens';
 import { IdentityModule } from '../identity/identity.module';
 import { LibraryModule } from '../library/library.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
@@ -99,6 +123,8 @@ import { WorkerChatController } from './http/worker-chat.controller';
 import { TicketsController } from './http/tickets.controller';
 import { WaitHooksController } from './http/wait-hooks.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
+import { SkillIndexController } from './http/skill-index.controller';
+import { WorkerSkillBlobsController } from './http/worker-skill-blobs.controller';
 import { WaitScheduler } from './wait-scheduler';
 import { LostJobSweeper } from './lost-job-sweeper';
 
@@ -128,8 +154,26 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         WorkerJobsController,
         WorkerChatController,
         ChildRunsController,
+        SkillIndexController,
+        WorkerSkillBlobsController,
     ],
     providers: [
+        {
+            provide: RUN_SKILL_INDEX,
+            inject: [RecordRepoScan, RecordGlobalScan],
+            useFactory: (repo: RecordRepoScan, global: RecordGlobalScan) =>
+                new SkillIndexSinkAcl(repo, global),
+        },
+        {
+            provide: RefreshSkillIndex,
+            inject: [RUN_PEOPLE, RUN_WORKERS, RUN_REPOSITORIES, CreateTestRun],
+            useFactory: (
+                people: People,
+                workers: Workers,
+                repositories: Repositories,
+                createTestRun: CreateTestRun,
+            ) => new RefreshSkillIndex({ people, workers, repositories, createTestRun }),
+        },
         {
             provide: RUN_TRANSACTION,
             inject: [DATABASE],
@@ -262,9 +306,13 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_LIBRARY,
-            inject: [ListAgents, ListSkills, ListBlocks],
-            useFactory: (agents: ListAgents, skills: ListSkills, blocks: ListBlocks) =>
-                new LibrarySourceAcl(agents, skills, blocks),
+            inject: [ListAgents, ListSkills, ListBlocks, ListWorkspaceRepositories],
+            useFactory: (
+                agents: ListAgents,
+                skills: ListSkills,
+                blocks: ListBlocks,
+                repositories: ListWorkspaceRepositories,
+            ) => new LibrarySourceAcl(agents, skills, blocks, repositories),
         },
         {
             provide: RUN_PEOPLE,
@@ -551,7 +599,18 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     workers,
                 }),
         },
-        ...[HeartbeatJob, ReportJobProgress, AskQuestion, FinishJob, FailJob, SweepLostJobs].map(
+        {
+            provide: FinishJob,
+            inject: [...ENGINE, JOB_REPOSITORY, RUN_SKILL_INDEX],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                jobs: JobRepository,
+                skillIndex: SkillIndexSink,
+            ) => new FinishJob({ ...engineOf(transaction, clock, ids), jobs, skillIndex }),
+        },
+        ...[HeartbeatJob, ReportJobProgress, AskQuestion, FailJob, SweepLostJobs].map(
             (UseCase) => ({
                 provide: UseCase,
                 inject: [...ENGINE, JOB_REPOSITORY],
@@ -601,7 +660,51 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         WaitScheduler,
     ],
 })
-export class RunModule implements NestModule {
+export class RunModule implements NestModule, OnModuleInit {
+    private readonly logger = new Logger(RunModule.name);
+
+    constructor(
+        @Inject(EVENT_BUS) private readonly events: InProcessEventBus,
+        private readonly refreshSkillIndex: RefreshSkillIndex,
+        private readonly forgetGlobalSkills: ForgetGlobalSkills,
+    ) {}
+
+    /**
+     * The skill index follows the workers: a worker's hello reads its repositories' and (when
+     * it opted in) its machine's skills again; turning "Show this machine's personal Claude
+     * skills" on reads them, off forgets them. A scan that cannot start is logged, never
+     * failing the hello or the save.
+     */
+    onModuleInit(): void {
+        this.events.subscribe(async (event) => {
+            try {
+                if (event instanceof WorkerGreeted) {
+                    await this.refreshSkillIndex.execute({
+                        userId: null,
+                        workspaceId: event.workspaceId,
+                        workerId: event.workerId,
+                    });
+                }
+                if (event instanceof WorkerSettingsChanged) {
+                    const { workspaceId, workerId } = event;
+                    if (event.showGlobalSkills) {
+                        await this.refreshSkillIndex.execute({
+                            userId: null,
+                            workspaceId,
+                            workerId,
+                        });
+                    } else {
+                        await this.forgetGlobalSkills.execute({ workspaceId, workerId });
+                    }
+                }
+            } catch (error) {
+                this.logger.warn(
+                    `Could not refresh the skill index: ${error instanceof Error ? error.message : String(error)}`,
+                );
+            }
+        });
+    }
+
     configure(consumer: MiddlewareConsumer): void {
         consumer
             .apply(JsonBodyOnlyMiddleware)
@@ -614,6 +717,7 @@ export class RunModule implements NestModule {
                 WorkerJobsController,
                 WorkerChatController,
                 ChildRunsController,
+                SkillIndexController,
             );
     }
 }

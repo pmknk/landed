@@ -1,10 +1,14 @@
 import { queryOptions, useMutation } from '@tanstack/react-query';
 import {
     isTestRunOver,
+    LIVE_SKILL_DATA,
+    LiveSkill,
     ProjectList,
     RepositoryList,
     TestRun,
+    TestRunState,
     type CreateTestRunInput,
+    type ReadSkillTarget,
 } from '@landed/contracts';
 import { useApiClient, type ApiClient } from '@landed/web-shell';
 
@@ -67,4 +71,36 @@ export function useCreateTestRun(workspaceId: string) {
         mutationFn: (input: CreateTestRunInput) =>
             api.post(testRunsPath(workspaceId), input, TestRun),
     });
+}
+
+/**
+ * Reads a Repo or Global skill's folder on a worker and waits for the answer (`readSkill`),
+ * reading the test run every second, for at most `timeoutMs`. Throws when it fails.
+ */
+export async function readSkillOnce(
+    api: ApiClient,
+    workspaceId: string,
+    target: ReadSkillTarget,
+    workerId: string,
+    timeoutMs = 120_000,
+): Promise<LiveSkill> {
+    const created = await api.post(
+        testRunsPath(workspaceId),
+        { kind: 'readSkill', workerId, projectId: null, target } satisfies CreateTestRunInput,
+        TestRun,
+    );
+    const until = Date.now() + timeoutMs;
+    for (;;) {
+        const run = await api.get(
+            `${testRunsPath(workspaceId)}/${encodeURIComponent(created.id)}`,
+            TestRun,
+        );
+        if (isTestRunOver(run.state)) {
+            const skill = LiveSkill.safeParse(run.data?.[LIVE_SKILL_DATA]);
+            if (run.state === TestRunState.enum.finished && skill.success) return skill.data;
+            throw new Error(run.error ?? 'The worker could not read the skill.');
+        }
+        if (Date.now() > until) throw new Error('The worker did not answer in time.');
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
 }

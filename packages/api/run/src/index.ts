@@ -9,6 +9,7 @@ export {
 } from './application/child-runs/child-runs.use-cases';
 export { CancelTestRun } from './application/test-runs/cancel-test-run.use-case';
 export { CreateTestRun } from './application/test-runs/create-test-run.use-case';
+export { RefreshSkillIndex } from './application/test-runs/refresh-skill-index.use-case';
 export { GetTestRun } from './application/test-runs/get-test-run.query';
 export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-help.use-cases';
 export { ChatUseCases } from './application/chat/chat.use-cases';
@@ -59,6 +60,7 @@ export {
     JobOver,
     PipelineNotReady,
     NotAllowedToUseRepository,
+    GlobalSkillsNotShown,
     RepositoryNotOnWorker,
     UnknownTicketRepository,
     TicketFinished,
@@ -74,6 +76,8 @@ export {
 export type { TestRunRepository } from './domain/ports/test-run.repository';
 export type { RunWorker, Workers } from './domain/ports/workers';
 export type { Repositories, RunRepository } from './domain/ports/repositories';
+export type { SkillIndexSink } from './domain/ports/skill-index-sink';
+export { SkillIndexSinkAcl } from './infrastructure/acl/skill-index-sink.acl';
 export { RepositoryDirectoryAcl } from './infrastructure/acl/repository-directory.acl';
 export { WorkerStatusAcl } from './infrastructure/acl/worker-status.acl';
 export { DrizzleTestRunRepository } from './infrastructure/db/drizzle-test-run.repository';
@@ -103,6 +107,7 @@ export {
     RUN_TRANSACTION,
     RUN_WAIT_HOOKS,
     RUN_REPOSITORIES,
+    RUN_SKILL_INDEX,
     RUN_WORKERS,
     TEST_RUN_REPOSITORY,
     TICKET_REPOSITORY,

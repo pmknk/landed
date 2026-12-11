@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import type { Agent, Skill } from '@landed/contracts';
+import type { Agent, SkillRef } from '@landed/contracts';
 import { Badge, Button } from '@landed/design-system';
 import { COMMON_NAMESPACE, LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
 import { BookOpen, Plus } from 'lucide-react';
 import { useId, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentIcon, agentQueries } from '../../../entities/agent';
-import { skillQueries } from '../../../entities/skill';
+import { useSkillCatalog, type CatalogSkill } from '../../../entities/skill';
 import { NewAgentDialog } from '../../../features/create-agent';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
@@ -43,9 +43,8 @@ export function AgentsPage({ workspaceId, stepCountOf }: AgentsPageProps) {
     const headingId = useId();
     const [creating, setCreating] = useState(false);
     const agents = useQuery(agentQueries.list(api, workspaceId));
-    const skills = useQuery(skillQueries.list(api, workspaceId));
+    const catalog = useSkillCatalog(workspaceId);
     const list = agents.data?.agents;
-    const skillsById = new Map((skills.data?.skills ?? []).map((skill) => [skill.id, skill]));
 
     let content;
     if (list) {
@@ -59,7 +58,7 @@ export function AgentsPage({ workspaceId, stepCountOf }: AgentsPageProps) {
                         <li key={agent.id} className="m-rise flex" style={stagger(index)}>
                             <AgentCard
                                 agent={agent}
-                                skillsById={skillsById}
+                                skillOf={catalog.byRef}
                                 steps={stepCountOf?.(agent.id)}
                             />
                         </li>
@@ -142,7 +141,8 @@ export function AgentsPage({ workspaceId, stepCountOf }: AgentsPageProps) {
 
 interface AgentCardProps {
     readonly agent: Agent;
-    readonly skillsById: ReadonlyMap<string, Skill>;
+    /** A listed skill, by its reference; undefined when it is gone. */
+    readonly skillOf: (ref: SkillRef) => CatalogSkill | undefined;
     /** How many pipeline steps run it; undefined while unknown. */
     readonly steps: number | undefined;
 }
@@ -151,11 +151,11 @@ interface AgentCardProps {
  * One agent: its tile, its name (the link to its editor, covering the card), model and access,
  * where it comes from, its description, its skills and how many steps use it.
  */
-function AgentCard({ agent, skillsById, steps }: AgentCardProps) {
+function AgentCard({ agent, skillOf, steps }: AgentCardProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const skillsId = useId();
-    const skills = agent.skillIds.flatMap((id) => {
-        const skill = skillsById.get(id);
+    const skills = agent.skills.flatMap((ref) => {
+        const skill = skillOf(ref);
         return skill ? [skill] : [];
     });
     return (
@@ -191,11 +191,16 @@ function AgentCard({ agent, skillsById, steps }: AgentCardProps) {
                 <ul aria-labelledby={skillsId} className="flex flex-wrap gap-1.5">
                     {skills.map((skill) => (
                         <li
-                            key={skill.id}
+                            key={skill.key}
                             className="inline-flex items-center gap-1.5 rounded-[6px] bg-muted-bg px-2 py-0.5 text-small text-text-2"
                         >
                             <BookOpen aria-hidden="true" className="size-3.5" strokeWidth={1.9} />
-                            {skill.name}
+                            {skill.location === 'repo'
+                                ? t('agents.repoSkill', {
+                                      name: skill.name,
+                                      repository: skill.repositoryKey,
+                                  })
+                                : skill.name}
                         </li>
                     ))}
                 </ul>

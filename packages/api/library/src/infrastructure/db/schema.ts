@@ -7,14 +7,18 @@ import type {
     McpOutput,
     ScriptOutput,
     SkillFile,
-    SkillSource,
+    SkillIndexFile,
+    SkillRef,
+    SkippedFile,
 } from '@landed/contracts';
 import {
     boolean,
+    customType,
     index,
     integer,
     jsonb,
     pgTable,
+    primaryKey,
     text,
     timestamp,
     uniqueIndex,
@@ -27,6 +31,8 @@ import {
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 const stringList = (name: string) => jsonb(name).$type<string[]>().notNull();
+/** Bytes, as Postgres's `bytea`. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
 /** A workspace's agents. */
 export const agents = pgTable(
@@ -47,7 +53,8 @@ export const agents = pgTable(
         sites: stringList('sites'),
         subAgents: boolean('sub_agents').notNull(),
         tools: stringList('tools'),
-        skillIds: stringList('skill_ids'),
+        /** Its skills: `{kind:'landed', skillId}` or `{kind:'repo', repositoryId, folder}`. */
+        skills: jsonb('skills').$type<SkillRef[]>().notNull().default([]),
         useRepositorySkills: boolean('use_repository_skills').notNull(),
         /** Null for no limit. */
         maxTurns: integer('max_turns'),
@@ -82,8 +89,6 @@ export const skills = pgTable(
         /** SKILL.md's body, without its frontmatter. */
         body: text('body').notNull(),
         files: jsonb('files').$type<SkillFile[]>().notNull(),
-        /** The repository folder a linked skill is read from; null for a workspace skill. */
-        source: jsonb('source').$type<SkillSource>(),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),
@@ -94,6 +99,66 @@ export const skills = pgTable(
             table.folderName,
         ),
     ],
+);
+
+/**
+ * The bytes of the binary files of a workspace's skills, by their SHA-256: a file's `blob`
+ * names them, so versions and copies share them.
+ */
+export const skillBlobs = pgTable(
+    'skill_blobs',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        sha256: text('sha256').notNull(),
+        size: integer('size').notNull(),
+        content: bytea('content').notNull(),
+        createdAt: instant('created_at').notNull(),
+    },
+    (table) => [primaryKey({ columns: [table.workspaceId, table.sha256] })],
+);
+
+/**
+ * The index of a workspace's Repo skills: each `.claude/skills/<folder>/` on a repository's
+ * main branch as its last scan read it. Metadata only: the files' content stays in the
+ * repository.
+ */
+export const repoSkills = pgTable(
+    'repo_skills',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        repositoryId: uuid('repository_id').notNull(),
+        folder: text('folder').notNull(),
+        name: text('name').notNull(),
+        description: text('description').notNull(),
+        /** `auto` or `explicit`. */
+        invocation: text('invocation').notNull(),
+        files: jsonb('files').$type<SkillIndexFile[]>().notNull(),
+        skipped: jsonb('skipped').$type<SkippedFile[]>().notNull().default([]),
+        /** The last commit on the main branch that changed the folder. */
+        commit: text('commit').notNull(),
+        scannedAt: instant('scanned_at').notNull(),
+    },
+    (table) => [primaryKey({ columns: [table.workspaceId, table.repositoryId, table.folder] })],
+);
+
+/**
+ * The index of a workspace's Global skills: each `~/.claude/skills/<folder>/` on a worker's
+ * machine that opted in, as its last scan read it. Metadata only.
+ */
+export const globalSkills = pgTable(
+    'global_skills',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        workerId: uuid('worker_id').notNull(),
+        folder: text('folder').notNull(),
+        name: text('name').notNull(),
+        description: text('description').notNull(),
+        invocation: text('invocation').notNull(),
+        files: jsonb('files').$type<SkillIndexFile[]>().notNull(),
+        skipped: jsonb('skipped').$type<SkippedFile[]>().notNull().default([]),
+        scannedAt: instant('scanned_at').notNull(),
+    },
+    (table) => [primaryKey({ columns: [table.workspaceId, table.workerId, table.folder] })],
 );
 
 /**

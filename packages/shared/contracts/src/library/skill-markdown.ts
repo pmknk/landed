@@ -1,4 +1,4 @@
-import { SKILL_FILE_NAME, type SkillSettings } from './skill.schema';
+import { SKILL_FILE_NAME, type SkillFile, type SkillSettings } from './skill.schema';
 
 // SKILL.md as Claude Code reads it: a YAML frontmatter (`name`, `description`, and
 // `disable-model-invocation: true` for a skill only steps that name use), then the Markdown
@@ -36,15 +36,71 @@ export function skillMarkdownOf(
     return `${head}\n${skill.body}\n`;
 }
 
+/** One file of a skill's folder as it is written: SKILL.md and the extra files. */
+export interface SkillFolderFile {
+    readonly path: string;
+    /** Text; empty for a binary file. */
+    readonly content: string;
+    readonly executable: boolean;
+    /** A binary file's bytes, by their SHA-256; null for text. */
+    readonly blob: SkillFile['blob'];
+}
+
 /** Every file of a skill's folder, SKILL.md first, by path inside the folder. */
 export function skillFolderFiles(
     skill: Pick<
         SkillSettings,
         'folderName' | 'name' | 'description' | 'invocation' | 'body' | 'files'
     >,
-): { path: string; content: string }[] {
+): SkillFolderFile[] {
     return [
-        { path: SKILL_FILE_NAME, content: skillMarkdownOf(skill) },
-        ...skill.files.map(({ path, content }) => ({ path, content })),
+        { path: SKILL_FILE_NAME, content: skillMarkdownOf(skill), executable: false, blob: null },
+        ...skill.files.map(({ path, content, executable, blob }) => ({
+            path,
+            content: blob === null ? content : '',
+            executable,
+            blob,
+        })),
     ];
+}
+
+/** SKILL.md as read: what its frontmatter says and its Markdown body. */
+export interface SkillMarkdown {
+    /** `name:`, when the frontmatter has it. */
+    readonly name?: string;
+    /** `description:`, when the frontmatter has it. */
+    readonly description?: string;
+    /** Whether `disable-model-invocation: true` is set: only steps that name it use it. */
+    readonly explicitOnly: boolean;
+    /** The Markdown after the frontmatter. */
+    readonly body: string;
+}
+
+const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+
+/** A YAML scalar as written: surrounding quotes dropped. */
+function scalar(raw: string): string {
+    const value = raw.trim();
+    const quoted = /^(["'])([\s\S]*)\1$/.exec(value);
+    return quoted ? (quoted[2] ?? '') : value;
+}
+
+/**
+ * Reads SKILL.md's frontmatter (`name`, `description`, `disable-model-invocation`) and body.
+ * Only the flat `key: value` lines Landed reads are parsed.
+ */
+export function parseSkillMarkdown(text: string): SkillMarkdown {
+    const match = FRONTMATTER.exec(text);
+    if (!match) return { explicitOnly: false, body: text };
+    const fields = new Map<string, string>();
+    for (const line of (match[1] ?? '').split(/\r?\n/)) {
+        const field = /^([A-Za-z][\w-]*):(.*)$/.exec(line);
+        if (field?.[1] !== undefined) fields.set(field[1].toLowerCase(), scalar(field[2] ?? ''));
+    }
+    return {
+        name: fields.get('name') || undefined,
+        description: fields.get('description') || undefined,
+        explicitOnly: fields.get('disable-model-invocation') === 'true',
+        body: text.slice(match[0].length).replace(/^\r?\n/, ''),
+    };
 }

@@ -11,6 +11,8 @@ export function summaryOf(worker: Worker, now: Date): WorkerSummary {
         host: worker.host,
         secretNames: worker.abilities.secretNames,
         githubCli: worker.abilities.githubCli,
+        showGlobalSkills: worker.showGlobalSkills,
+        createdBy: worker.createdBy,
         createdAt: worker.createdAt.toISOString(),
     };
 }

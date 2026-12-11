@@ -6,3 +6,5 @@ export const BLOCK_REPOSITORY = Symbol('library.BlockRepository');
 export const LIBRARY_WORKSPACES = Symbol('library.Workspaces');
 export const VERSION_HISTORY = Symbol('library.VersionHistory');
 export const LIBRARY_PEOPLE = Symbol('library.People');
+export const SKILL_BLOB_STORE = Symbol('library.SkillBlobStore');
+export const SKILL_INDEX = Symbol('library.SkillIndexRepository');

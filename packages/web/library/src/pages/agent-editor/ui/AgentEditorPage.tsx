@@ -71,7 +71,6 @@ export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPag
                 key={`${agent.data.id}:${loadCount}`}
                 workspaceId={workspaceId}
                 agent={agent.data}
-                skills={skills.data.skills}
                 blocks={blocks.data.blocks}
                 canEdit={canEdit}
                 usedIn={usedIn}

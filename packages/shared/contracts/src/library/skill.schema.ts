@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { RepositoryId } from '../project/repository.schema';
 
 // Skill contracts shared by the web app and the API. A skill is know-how an agent can pick up
 // when a task needs it, kept in Claude Code's format: a folder with SKILL.md and extra files.
@@ -17,10 +16,16 @@ export const MAX_SKILL_NAME_LENGTH = 64;
 export const MAX_SKILL_FOLDER_LENGTH = 64;
 /** The longest "when to use it", counted after trimming. */
 export const MAX_SKILL_DESCRIPTION_LENGTH = 1024;
-/** The longest SKILL.md body or extra file, in characters. */
-export const MAX_SKILL_TEXT_LENGTH = 100_000;
+/** The longest SKILL.md body or extra text file, in characters (about 1 MB). */
+export const MAX_SKILL_TEXT_LENGTH = 1_000_000;
 /** How many extra files a skill may have. */
-export const MAX_SKILL_FILES = 50;
+export const MAX_SKILL_FILES = 300;
+/** The largest binary file of a skill, in bytes. */
+export const MAX_SKILL_BINARY_BYTES = 5 * 1024 * 1024;
+/** What one skill may hold in all (SKILL.md, text and binary files), in bytes. */
+export const MAX_SKILL_TOTAL_BYTES = 20 * 1024 * 1024;
+/** The longest path of a file inside a skill folder. */
+export const MAX_SKILL_PATH_LENGTH = 300;
 
 export const SkillName = z.string().trim().min(1).max(MAX_SKILL_NAME_LENGTH);
 
@@ -38,26 +43,76 @@ export const SkillInvocation = z.enum(['auto', 'explicit']);
 export type SkillInvocation = z.infer<typeof SkillInvocation>;
 
 /**
- * An extra file's path inside the skill folder, e.g. `checklist.md` or `scripts/check.sh`:
- * relative, `/`-separated, no `.` or `..` segment, and never SKILL.md itself.
+ * An extra file's path inside the skill folder, e.g. `checklist.md`, `scripts/check.sh` or
+ * `reference/api/errors.md` (folders nest): relative, `/`-separated, no `.` or `..` segment,
+ * and never SKILL.md itself.
  */
 export const SkillFilePath = z
     .string()
     .trim()
     .min(1)
-    .max(200)
+    .max(MAX_SKILL_PATH_LENGTH)
     .regex(/^(?!\/)(?!.*\/\/)(?!.*\/$)[A-Za-z0-9._ /-]+$/)
     .refine((path) => path.split('/').every((part) => part !== '.' && part !== '..'))
     .refine((path) => path !== SKILL_FILE_NAME);
 
+/** A binary file's bytes, by their SHA-256 in hex: stored once per workspace. */
+export const SkillBlobSha = z.string().regex(/^[0-9a-f]{64}$/);
+export type SkillBlobSha = z.infer<typeof SkillBlobSha>;
+
+/** Where a binary file's bytes are (`POST …/skills/blobs` answers it) and how many there are. */
+export const SkillBlobRef = z.object({
+    sha256: SkillBlobSha,
+    size: z.number().int().min(0).max(MAX_SKILL_BINARY_BYTES),
+});
+export type SkillBlobRef = z.infer<typeof SkillBlobRef>;
+
+/**
+ * One extra file of the skill folder: a text file (`content`), or a binary one (`blob`, its
+ * bytes stored apart, `content` empty), and whether it is executable (a script the agent runs;
+ * kept as the file's mode in runs, exports and copies).
+ */
 export const SkillFile = z.object({
     path: SkillFilePath,
-    content: z.string().max(MAX_SKILL_TEXT_LENGTH),
+    content: z.string().max(MAX_SKILL_TEXT_LENGTH).default(''),
+    executable: z.boolean().default(false),
+    /** Set for a binary file: its bytes are not text. */
+    blob: SkillBlobRef.nullable().default(null),
 });
 export type SkillFile = z.infer<typeof SkillFile>;
 
-/** Everything a person sets on a skill. */
-export const SkillSettings = z.object({
+/** A text's size in bytes, as UTF-8 (a lone surrogate counts as the 3 bytes of U+FFFD). */
+export function utf8Bytes(text: string): number {
+    let bytes = 0;
+    for (const char of text) {
+        const code = char.codePointAt(0) ?? 0;
+        bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    }
+    return bytes;
+}
+
+/** A file's size in bytes: its blob's, or its text's as UTF-8. */
+export const skillFileBytes = (file: Pick<SkillFile, 'content' | 'blob'>): number =>
+    file.blob === null ? utf8Bytes(file.content) : file.blob.size;
+
+/** What a skill holds in all, in bytes: SKILL.md's body and every file. */
+export const skillTotalBytes = (skill: {
+    readonly body: string;
+    readonly files: readonly Pick<SkillFile, 'content' | 'blob'>[];
+}): number =>
+    utf8Bytes(skill.body) + skill.files.reduce((sum, file) => sum + skillFileBytes(file), 0);
+
+/** Paths where one is a file and another goes inside it as a folder (`a` and `a/b`). */
+export function conflictingSkillPaths(paths: readonly string[]): string[] {
+    const files = new Set(paths);
+    return paths.filter((path) => {
+        const parts = path.split('/');
+        return parts.slice(1).some((_, index) => files.has(parts.slice(0, index + 1).join('/')));
+    });
+}
+
+/** Everything a person sets on a skill, before the check of its total size. */
+export const SkillSettingsShape = z.object({
     name: SkillName,
     folderName: SkillFolderName,
     /** "When to use it": an agent reads it to decide when to use the skill. */
@@ -71,8 +126,28 @@ export const SkillSettings = z.object({
         .max(MAX_SKILL_FILES)
         .refine((files) => new Set(files.map(({ path }) => path)).size === files.length, {
             params: { reason: 'duplicatePath' },
+        })
+        .refine((files) => conflictingSkillPaths(files.map(({ path }) => path)).length === 0, {
+            params: { reason: 'pathConflict' },
         }),
 });
+
+/** Refuses a skill that holds more than `MAX_SKILL_TOTAL_BYTES` in all. */
+function checkSkillTotal(
+    skill: { readonly body: string; readonly files: readonly SkillFile[] },
+    ctx: z.RefinementCtx,
+): void {
+    if (skillTotalBytes(skill) > MAX_SKILL_TOTAL_BYTES) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['files'],
+            params: { reason: 'tooLarge', maximum: MAX_SKILL_TOTAL_BYTES },
+        });
+    }
+}
+
+/** Everything a person sets on a skill. */
+export const SkillSettings = SkillSettingsShape.superRefine(checkSkillTotal);
 export type SkillSettings = z.infer<typeof SkillSettings>;
 
 /** A Git commit's full or abbreviated id. */
@@ -91,23 +166,8 @@ export const RepositoryPath = z
     .refine((path) => path.split('/').every((part) => part !== '.' && part !== '..'))
     .refine((path) => path.split('/')[0] !== '.git');
 
-/**
- * Where a linked skill's source of truth is: a folder of a workspace repository (`path`, from
- * the repository's folder) at the commit last read from its main branch. A linked skill is
- * read-only in Landed; "Sync now" reads it again, "Unlink" makes it an ordinary copy.
- */
-export const SkillSource = z.object({
-    kind: z.literal('repository'),
-    repositoryId: RepositoryId,
-    path: RepositoryPath,
-    commit: CommitSha,
-});
-export type SkillSource = z.infer<typeof SkillSource>;
-
 /** One skill of a workspace. */
-export const Skill = SkillSettings.extend({
-    /** Null for a workspace skill; set for one linked to a repository. */
-    source: SkillSource.nullable().default(null),
+export const Skill = SkillSettingsShape.extend({
     id: SkillId,
     /** Starts at 1 and goes up by one on every save. */
     version: z.number().int().positive(),
@@ -120,22 +180,21 @@ export type Skill = z.infer<typeof Skill>;
 export const SkillList = z.object({ skills: z.array(Skill) });
 export type SkillList = z.infer<typeof SkillList>;
 
-/** `POST /api/workspaces/:workspaceId/skills`; `source` links it to a repository. */
-export const CreateSkillInput = SkillSettings.extend({
-    source: SkillSource.nullable().default(null),
+/** `POST /api/workspaces/:workspaceId/skills/blobs`: a binary file's bytes, in base64. */
+export const UploadSkillBlobInput = z.object({
+    data: z.base64().max(Math.ceil(MAX_SKILL_BINARY_BYTES / 3) * 4),
 });
+export type UploadSkillBlobInput = z.infer<typeof UploadSkillBlobInput>;
+
+/** `POST /api/workspaces/:workspaceId/skills`. */
+export const CreateSkillInput = SkillSettings;
 export type CreateSkillInput = z.infer<typeof CreateSkillInput>;
 
 /**
  * `PUT /api/workspaces/:workspaceId/skills/:skillId`: every setting, and the version the person
  * edited; a save on any other version is refused with `409`.
  */
-export const UpdateSkillInput = SkillSettings.extend({
+export const UpdateSkillInput = SkillSettingsShape.extend({
     version: z.number().int().positive(),
-    /**
-     * Left out: the skill stays linked (or not) as it is. Null unlinks it; a source links it,
-     * e.g. after "Sync now" (the new commit) or "Save to repository".
-     */
-    source: SkillSource.nullable().optional(),
-});
+}).superRefine(checkSkillTotal);
 export type UpdateSkillInput = z.infer<typeof UpdateSkillInput>;

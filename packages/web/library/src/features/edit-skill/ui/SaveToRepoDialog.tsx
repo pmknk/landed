@@ -4,7 +4,6 @@ import {
     REPO_SKILLS_DIR,
     SKILL_FILE_NAME,
     skillMarkdownOf,
-    UpdateSkillInput,
     type Skill,
     type SkillExportResult,
     type SkillSettings,
@@ -25,7 +24,7 @@ import {
 } from '@landed/design-system';
 import { useAnnounce } from '@landed/web-shell';
 import { ExternalLink } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import {
     RepoJobStatus,
@@ -39,7 +38,6 @@ import { folderChanges } from '../../../shared/lib/folder-changes';
 import { Code } from '../../../shared/ui/Code';
 import { NATIVE_CHOICE } from '../../../shared/ui/text-styles';
 import { TextDiff } from '../../../shared/ui/TextDiff';
-import { useUpdateSkill } from '../api/update-skill.mutation';
 import { FolderChangesList } from './FolderChangesList';
 
 export interface SaveToRepoDialogProps {
@@ -50,8 +48,6 @@ export interface SaveToRepoDialogProps {
     readonly dirty: boolean;
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => void;
-    /** The skill once linked to the folder it was saved to. */
-    readonly onLinked: (skill: Skill) => void;
 }
 
 /** The settings of a skill, without its id, version and dates. */
@@ -61,7 +57,7 @@ const settingsOf = (skill: Skill): SkillSettings => ({
     description: skill.description,
     invocation: skill.invocation,
     body: skill.body,
-    files: skill.files.map(({ path, content }) => ({ path, content })),
+    files: skill.files.map((file) => ({ ...file })),
 });
 
 /**
@@ -69,7 +65,8 @@ const settingsOf = (skill: Skill): SkillSettings => ({
  * `landed/skill-<folder>` in a throwaway worktree, then commits, pushes that branch or also
  * opens a pull request. First only reads the path on the main branch: when it has files, shows
  * what would change with Replace and Cancel. The result names the branch, commit and pull
- * request; "Link after saving" makes the skill follow the folder.
+ * request. Binary files are written with their bytes and executable files keep their mode. Once
+ * merged, the folder is a Repo skill of that repository; the Landed skill stays as it is.
  */
 export function SaveToRepoDialog({ open, onOpenChange, ...props }: SaveToRepoDialogProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -88,12 +85,10 @@ function SaveSteps({
     workspaceId,
     skill,
     dirty,
-    onLinked,
     close,
 }: Omit<SaveToRepoDialogProps, 'open' | 'onOpenChange'> & { readonly close: () => void }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const announce = useAnnounce();
-    const update = useUpdateSkill(workspaceId, skill.id);
     const dry = useSkillExport(workspaceId);
     const real = useSkillExport(workspaceId);
     const afterName = useId();
@@ -101,13 +96,9 @@ function SaveSteps({
     const [path, setPath] = useState(`${REPO_SKILLS_DIR}/${skill.folderName}`);
     const [after, setAfter] = useState<ExportAfter>(ExportAfter.enum.pr);
     const [draft, setDraft] = useState(true);
-    const [link, setLink] = useState(false);
     const [step, setStep] = useState<Step>('pick');
     const [pathError, setPathError] = useState<string | undefined>(undefined);
-    const [linkFailed, setLinkFailed] = useState(false);
-    const [linked, setLinked] = useState(false);
     const repository = useRepositoryName(workspaceId, place.repositoryId);
-    const linkedOnce = useRef(false);
 
     function specOf(dryRun: boolean): ExportSkillSpec | null {
         const parsed = ExportSkillSpec.safeParse({
@@ -150,27 +141,11 @@ function SaveSteps({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, dry.result]);
 
-    // Saved: link the skill to the folder, when asked, at the commit made.
+    // Saved.
     useEffect(() => {
         if (step !== 'saving' || real.result === null) return;
         setStep('done');
         announce(t('repoExport.saved'), { snackbar: 'ok' });
-        const commit = real.result.commit;
-        if (!link || linkedOnce.current || place.repositoryId === null || commit === null) return;
-        linkedOnce.current = true;
-        const input = UpdateSkillInput.safeParse({
-            ...settingsOf(skill),
-            version: skill.version,
-            source: { kind: 'repository', repositoryId: place.repositoryId, path, commit },
-        });
-        if (!input.success) return setLinkFailed(true);
-        update.mutate(input.data, {
-            onSuccess: (saved) => {
-                setLinked(true);
-                onLinked(saved);
-            },
-            onError: () => setLinkFailed(true),
-        });
         // Runs once, when the job's answer arrives.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, real.result]);
@@ -262,20 +237,6 @@ function SaveSteps({
                                 {t('repoExport.draft')}
                             </label>
                         )}
-                        <label className="flex cursor-pointer items-start gap-2.5">
-                            <input
-                                type="checkbox"
-                                checked={link}
-                                onChange={(event) => setLink(event.target.checked)}
-                                className={NATIVE_CHOICE}
-                            />
-                            <span className="flex flex-col">
-                                {t('repoExport.link')}
-                                <span className="text-small text-muted-foreground">
-                                    {t('repoExport.linkText')}
-                                </span>
-                            </span>
-                        </label>
                     </fieldset>
                 )}
                 {state !== null && (
@@ -290,13 +251,7 @@ function SaveSteps({
                     <ExistingFolder result={dry.result} skill={skill} path={path} />
                 )}
                 {step === 'done' && real.result !== null && (
-                    <ExportDone
-                        result={real.result}
-                        repository={repository}
-                        linked={linked}
-                        linkFailed={linkFailed}
-                        linking={update.isPending}
-                    />
+                    <ExportDone result={real.result} repository={repository} />
                 )}
             </DialogBody>
             <DialogFooter className="border-t border-line px-6 py-4">
@@ -379,19 +334,13 @@ function ExistingFolder({
     );
 }
 
-/** Branch, commit and pull request of a saved skill, and whether it is linked now. */
+/** Branch, commit and pull request of a saved skill. */
 function ExportDone({
     result,
     repository,
-    linked,
-    linkFailed,
-    linking,
 }: {
     readonly result: SkillExportResult;
     readonly repository: string | null;
-    readonly linked: boolean;
-    readonly linkFailed: boolean;
-    readonly linking: boolean;
 }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     return (
@@ -439,17 +388,7 @@ function ExportDone({
                     </>
                 )}
             </dl>
-            {linking && <p className="text-small text-text-2">{t('repoExport.linking')}</p>}
-            {linked && (
-                <Alert>
-                    <AlertDescription>{t('repoExport.linkedNote')}</AlertDescription>
-                </Alert>
-            )}
-            {linkFailed && (
-                <Alert variant="err">
-                    <AlertDescription>{t('repoExport.linkFailed')}</AlertDescription>
-                </Alert>
-            )}
+            <p className="text-small text-muted-foreground">{t('repoExport.repoSkillNote')}</p>
         </div>
     );
 }

@@ -1,24 +1,29 @@
 import { execFile } from 'node:child_process';
-import { rm } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix } from 'node:path';
 import { promisify } from 'node:util';
 import {
     exportBranchOf,
+    GLOBAL_SCAN_DATA,
+    GLOBAL_SKILLS_DIR,
+    LIVE_SKILL_DATA,
     MAX_SCAN_FILE_BYTES,
-    MAX_SCAN_SKILL_BYTES,
-    MAX_SKILL_FILES,
-    MAX_SKILL_TEXT_LENGTH,
     REPO_AGENTS_DIR,
     REPO_JOB_DONE_OUTPUT,
+    REPO_SCAN_DATA,
     REPO_SKILLS_DIR,
     SKILL_FILE_NAME,
-    SkillFilePath,
+    SkillDirName,
     type ExportSkillSpec,
+    type GlobalScan,
     type JobRepository,
+    type LiveSkill,
     type PushJobSpec,
     type RepoScan,
     type ScannedAgent,
     type ScannedFile,
+    type ScannedRepoSkill,
     type ScannedSkill,
     type ScanSkipReason,
     type SkillExportResult,
@@ -26,7 +31,16 @@ import {
     type WorkerJob,
 } from '@landed/contracts';
 import { childEnv } from '../shared/child-process';
-import { writeSkill } from './agent/run-folder';
+import {
+    collectSkill,
+    folderEntries,
+    isFolder,
+    scannedSkillOf,
+    textOf,
+    writeSkill,
+    type CollectedSkill,
+    type FolderEntry,
+} from './skill-folders';
 import { gitHubRepoOf } from './github';
 import type { JobContext, JobOutcome } from './job-context';
 import { prWayOf, prWithApi, prWithGh, pushBranch } from './push';
@@ -39,10 +53,13 @@ import {
     type RepoWorktree,
 } from './workspace';
 
-// A repository's skills and agents, read from and written to its main branch.
+// A repository's skills and agents, read from and written to its main branch, and the skills
+// of the worker's own machine.
 //
-// Scan (`scanRepo`): everything is read from the main branch as committed, never from the
-// folder's files, so uncommitted changes and other branches never leak in:
+// Scan (`scanRepo`) and live read (`readSkill` of a Repo skill): everything is read from the
+// main branch as committed, never from the folder's files, so uncommitted changes and other
+// branches never leak in. A scan keeps only metadata (SKILL.md's frontmatter, each file's
+// path, size, kind and mode); a live read returns the files' content:
 //   git rev-parse --show-toplevel / --show-prefix          the repository and the folder in it
 //   git rev-parse --verify --quiet <main>^{commit}          the commit that is read
 //   git ls-tree -r -z --long --full-tree <main> -- <dirs>   the files, their kinds and sizes
@@ -57,6 +74,10 @@ import {
 // then, if asked, `git push <remote> refs/heads/landed/skill-<folder>:…` (push.ts) and the
 // pull request with `gh` or GitHub's REST API (push.ts). The worktree is removed afterwards;
 // the branch is kept. A dry run only reads what the path has on the main branch.
+//
+// The machine's own skills (`scanGlobal`, `readSkill` of a Global skill): `~/.claude/skills/<folder>`
+// read from the file system, links inside a skill never followed. Only for a worker whose
+// person opted in on the Workers page; Landed's runs never use them.
 
 const exec = promisify(execFile);
 
@@ -76,18 +97,6 @@ async function gitBytes(cwd: string, spec: string): Promise<Buffer> {
                 ? error.stderr.toString('utf8').trim()
                 : '';
         throw new WorkspaceError(`git show failed in ${cwd}${stderr === '' ? '' : `: ${stderr}`}`);
-    }
-}
-
-const utf8 = new TextDecoder('utf-8', { fatal: true });
-
-/** The bytes as text; null for binary content (a NUL byte, or not UTF-8). */
-function textOf(bytes: Buffer): string | null {
-    if (bytes.includes(0)) return null;
-    try {
-        return utf8.decode(bytes);
-    } catch {
-        return null;
     }
 }
 
@@ -151,62 +160,61 @@ async function repoPlace(repository: JobRepository) {
     return { top, prefix, head, mainBranch };
 }
 
-/** Reads text files of the main branch under one folder, within a skill's limits. */
+/** A skill folder's entries on a commit, by path inside the folder, read with `git show`. */
+function treeFolderEntries(
+    top: string,
+    ref: string,
+    entries: readonly TreeEntry[],
+    base: string,
+): FolderEntry[] {
+    return entries.map((entry) => ({
+        path: entry.path.slice(base.length + 1),
+        size: entry.size,
+        isFile: entry.type === 'blob' && entry.mode !== '120000',
+        executable: entry.mode === '100755',
+        read: () => gitBytes(top, `${ref}:${entry.path}`),
+    }));
+}
+
+/**
+ * Reads text files of the main branch under one folder, within a skill's limits: what a dry
+ * run of "Save to repository" shows; binary files are listed as left out.
+ */
 async function readFiles(
     top: string,
     ref: string,
     entries: readonly TreeEntry[],
     base: string,
 ): Promise<{ files: ScannedFile[]; skipped: SkippedFile[] }> {
+    const collected = await collectSkill(treeFolderEntries(top, ref, entries, base), true);
     const files: ScannedFile[] = [];
-    const skipped: SkippedFile[] = [];
-    let total = 0;
-    // SKILL.md first, so a large folder never loses it to the total.
-    const ordered = [...entries].sort((a, b) => {
-        const first = (entry: TreeEntry) => entry.path === `${base}/${SKILL_FILE_NAME}`;
-        return first(a) ? -1 : first(b) ? 1 : a.path.localeCompare(b.path);
-    });
-    for (const entry of ordered) {
-        const path = entry.path.slice(base.length + 1);
-        // Hidden files (.DS_Store, .gitkeep) are left out silently, as a folder import does.
-        if (path.split('/').some((part) => part.startsWith('.'))) continue;
-        const skip = (reason: ScanSkipReason) => skipped.push({ path, reason });
-        if (entry.type !== 'blob' || entry.mode === '120000') {
-            skip('notAFile');
-            continue;
-        }
-        if (path !== SKILL_FILE_NAME && !SkillFilePath.safeParse(path).success) {
-            skip('badPath');
-            continue;
-        }
-        if (entry.size > MAX_SCAN_FILE_BYTES) {
-            skip('tooLarge');
-            continue;
-        }
-        if (total + entry.size > MAX_SCAN_SKILL_BYTES) {
-            skip('totalCap');
-            continue;
-        }
-        if (path !== SKILL_FILE_NAME && files.length > MAX_SKILL_FILES) {
-            skip('tooMany');
-            continue;
-        }
-        const text = textOf(await gitBytes(top, `${ref}:${entry.path}`));
-        if (text === null) {
-            skip('binary');
-            continue;
-        }
-        if (text.length > MAX_SKILL_TEXT_LENGTH) {
-            skip('tooLong');
-            continue;
-        }
-        total += entry.size;
-        files.push({ path, content: text });
+    const skipped: SkippedFile[] = [...collected.skipped];
+    for (const file of collected.files) {
+        const text = file.bytes === null ? null : textOf(file.bytes);
+        if (text === null) skipped.push({ path: file.path, reason: 'binary' });
+        else files.push({ path: file.path, content: text });
     }
     return { files, skipped };
 }
 
-/** `scanRepo`: the skills and agents on the repository's main branch. */
+/** The skill folders under `<prefix>.claude/skills/` on a commit, by folder name. */
+function skillFoldersOf(
+    entries: readonly TreeEntry[],
+    skillsDir: string,
+): Map<string, TreeEntry[]> {
+    const byFolder = new Map<string, TreeEntry[]>();
+    for (const entry of entries) {
+        if (!entry.path.startsWith(`${skillsDir}/`)) continue;
+        const rest = entry.path.slice(skillsDir.length + 1);
+        const slash = rest.indexOf('/');
+        if (slash <= 0) continue;
+        const folder = rest.slice(0, slash);
+        byFolder.set(folder, [...(byFolder.get(folder) ?? []), entry]);
+    }
+    return byFolder;
+}
+
+/** `scanRepo`: the index of the skills, and the agents, on the repository's main branch. */
 export async function runScanRepo(context: JobContext, job: WorkerJob): Promise<JobOutcome> {
     const repository = job.project?.repositories[0];
     if (repository === undefined) throw new Error('The job has no repository to read.');
@@ -220,29 +228,28 @@ export async function runScanRepo(context: JobContext, job: WorkerJob): Promise<
     const agentsDir = `${prefix}${REPO_AGENTS_DIR}`;
     const entries = await listTree(top, head, [skillsDir, agentsDir]);
 
-    const byFolder = new Map<string, TreeEntry[]>();
-    for (const entry of entries) {
-        if (!entry.path.startsWith(`${skillsDir}/`)) continue;
-        const rest = entry.path.slice(skillsDir.length + 1);
-        const slash = rest.indexOf('/');
-        if (slash <= 0) continue;
-        const folder = rest.slice(0, slash);
-        byFolder.set(folder, [...(byFolder.get(folder) ?? []), entry]);
-    }
-    const skills: ScannedSkill[] = [];
+    const skills: ScannedRepoSkill[] = [];
+    const byFolder = skillFoldersOf(entries, skillsDir);
     for (const [folder, folderEntries] of [...byFolder].sort(([a], [b]) => a.localeCompare(b))) {
         const base = `${skillsDir}/${folder}`;
         if (!folderEntries.some((entry) => entry.path === `${base}/${SKILL_FILE_NAME}`)) continue;
-        const read = await readFiles(top, head, folderEntries, base);
+        if (!SkillDirName.safeParse(folder).success) {
+            reporter.log(`Skill folder "${folder}" left out: Landed cannot keep its name`);
+            continue;
+        }
+        const collected = await collectSkill(
+            treeFolderEntries(top, head, folderEntries, base),
+            false,
+        );
+        const scanned = scannedSkillOf(folder, `${REPO_SKILLS_DIR}/${folder}`, collected);
+        if (scanned === undefined) {
+            reporter.log(`Skill ${folder}: no readable SKILL.md, left out`);
+            continue;
+        }
         const commit = await git(top, ['log', '-1', '--format=%H', head, '--', base]);
-        skills.push({
-            path: `${REPO_SKILLS_DIR}/${folder}`,
-            folder,
-            commit: commit || head,
-            ...read,
-        });
+        skills.push({ ...scanned, commit: commit || head });
         reporter.log(
-            `Skill ${folder}: ${read.files.length} files${read.skipped.length > 0 ? `, ${read.skipped.length} left out` : ''}`,
+            `Skill ${folder}: ${scanned.files.length} files${scanned.skipped.length > 0 ? `, ${scanned.skipped.length} left out (${skippedText(scanned.skipped)})` : ''}`,
         );
     }
 
@@ -280,7 +287,118 @@ export async function runScanRepo(context: JobContext, job: WorkerJob): Promise<
         skills,
         agents,
     };
-    return { kind: 'finish', finish: { output: REPO_JOB_DONE_OUTPUT, data: { scan } } };
+    return {
+        kind: 'finish',
+        finish: { output: REPO_JOB_DONE_OUTPUT, data: { [REPO_SCAN_DATA]: scan } },
+    };
+}
+
+/** `tooLarge: 2, binary: 1`, as the log says what a scan left out. */
+function skippedText(skipped: readonly SkippedFile[]): string {
+    const counts = new Map<string, number>();
+    for (const { reason } of skipped) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    return [...counts].map(([reason, count]) => `${reason}: ${count}`).join(', ');
+}
+
+/** The worker machine's own skills folder: `~/.claude/skills`. */
+const globalSkillsDir = (): string => join(homedir(), GLOBAL_SKILLS_DIR);
+
+/** `scanGlobal`: the index of the skill folders in `~/.claude/skills` on this machine. */
+export async function runScanGlobal(context: JobContext): Promise<JobOutcome> {
+    const { reporter } = context;
+    const root = globalSkillsDir();
+    reporter.status("Reading this machine's skills");
+    const skills: ScannedSkill[] = [];
+    if (await isFolder(root)) {
+        for (const folder of (await readdir(root)).sort()) {
+            if (folder.startsWith('.') || !SkillDirName.safeParse(folder).success) continue;
+            const dir = join(root, folder);
+            if (!(await isFolder(dir))) continue;
+            const collected = await collectSkill(await folderEntries(dir), false);
+            const scanned = scannedSkillOf(folder, `~/${GLOBAL_SKILLS_DIR}/${folder}`, collected);
+            if (scanned === undefined) continue;
+            skills.push(scanned);
+            reporter.log(
+                `Skill ${folder}: ${scanned.files.length} files${scanned.skipped.length > 0 ? `, ${scanned.skipped.length} left out (${skippedText(scanned.skipped)})` : ''}`,
+            );
+        }
+    } else {
+        reporter.log(`~/${GLOBAL_SKILLS_DIR} does not exist on this machine`);
+    }
+    reporter.log(`Found ${skills.length} skills in ~/${GLOBAL_SKILLS_DIR}`);
+    const scan: GlobalScan = { skills };
+    return {
+        kind: 'finish',
+        finish: { output: REPO_JOB_DONE_OUTPUT, data: { [GLOBAL_SCAN_DATA]: scan } },
+    };
+}
+
+/** A collected folder as a live read returns it: text as it is, binary files in base64. */
+function liveSkillOf(
+    folder: string,
+    collected: CollectedSkill,
+    at: { commit: string | null; branch: string | null },
+): LiveSkill {
+    return {
+        folder,
+        commit: at.commit,
+        branch: at.branch,
+        files: collected.files.map((file) => {
+            const bytes = file.bytes ?? new Uint8Array();
+            return {
+                path: file.path,
+                size: file.size,
+                executable: file.executable,
+                text: file.binary ? null : (textOf(bytes) ?? ''),
+                base64: file.binary ? Buffer.from(bytes).toString('base64') : null,
+            };
+        }),
+        skipped: collected.skipped,
+    };
+}
+
+/**
+ * `readSkill`: one Repo skill's folder as the main branch has it, or one Global skill's as this
+ * machine has it, with its files' content.
+ */
+export async function runReadSkill(context: JobContext, job: WorkerJob): Promise<JobOutcome> {
+    const target = job.testRun?.readSkill ?? null;
+    if (target === null) throw new Error('The job has no skill to read.');
+    const { reporter } = context;
+    const { folder } = target;
+    const finish = (skill: LiveSkill): JobOutcome => ({
+        kind: 'finish',
+        finish: { output: REPO_JOB_DONE_OUTPUT, data: { [LIVE_SKILL_DATA]: skill } },
+    });
+    if (target.location === 'global') {
+        const dir = join(globalSkillsDir(), folder);
+        reporter.status(`Reading ~/${GLOBAL_SKILLS_DIR}/${folder}`);
+        if (!(await isFolder(dir))) {
+            throw new WorkspaceError(
+                `~/${GLOBAL_SKILLS_DIR}/${folder} does not exist on this machine.`,
+            );
+        }
+        const collected = await collectSkill(await folderEntries(dir), true);
+        reporter.log(`Read ${collected.files.length} files of ~/${GLOBAL_SKILLS_DIR}/${folder}`);
+        return finish(liveSkillOf(folder, collected, { commit: null, branch: null }));
+    }
+    const repository = job.project?.repositories[0];
+    if (repository === undefined) throw new Error('The job has no repository to read.');
+    const { top, prefix, head, mainBranch } = await repoPlace(repository);
+    const base = `${prefix}${REPO_SKILLS_DIR}/${folder}`;
+    reporter.status(`Reading ${repository.key}/${REPO_SKILLS_DIR}/${folder} on ${mainBranch}`);
+    const entries = await listTree(top, head, [base]);
+    if (entries.length === 0) {
+        throw new WorkspaceError(
+            `${REPO_SKILLS_DIR}/${folder} is not on ${mainBranch} of ${repository.key} any more. Refresh the Skills page.`,
+        );
+    }
+    const collected = await collectSkill(treeFolderEntries(top, head, entries, base), true);
+    const commit = (await git(top, ['log', '-1', '--format=%H', head, '--', base])) || head;
+    reporter.log(
+        `Read ${collected.files.length} files of ${repository.key}/${REPO_SKILLS_DIR}/${folder} at ${mainBranch} (${commit.slice(0, 7)})`,
+    );
+    return finish(liveSkillOf(folder, collected, { commit, branch: mainBranch }));
 }
 
 /** `exportSkill`: the skill's folder committed on `landed/skill-<folder>`, maybe pushed. */
@@ -356,7 +474,12 @@ export async function runExportSkill(context: JobContext, job: WorkerJob): Promi
     try {
         const target = join(exportDir, fullPath);
         await rm(target, { recursive: true, force: true });
-        await writeSkill(dirname(target), { ...spec.skill, folderName: basename(target) }, 0o644);
+        await writeSkill(
+            dirname(target),
+            { ...spec.skill, folderName: basename(target) },
+            'repo',
+            (sha256) => context.api.skillBlob(sha256, context.signal),
+        );
         await git(exportDir, ['add', '-A', '--', fullPath]);
         const changed = !(await succeeds(exportDir, [
             'diff',

@@ -82,7 +82,28 @@ export function TestRunOutcome({ run, outputLabel, showData = true }: TestRunOut
                                 ? t('testRun.milestone', { label: event.label })
                                 : event.type === 'checkFailed'
                                   ? t('testRun.checkFailed', { message: event.message })
-                                  : event.type}
+                                  : event.type === 'skills'
+                                    ? `${t('testRun.skills', {
+                                          list:
+                                              event.skills
+                                                  .map(
+                                                      ({ name, repositoryKey, branch, missing }) =>
+                                                          repositoryKey === null
+                                                              ? t('testRun.skillLanded', { name })
+                                                              : t(
+                                                                    missing
+                                                                        ? 'testRun.skillMissing'
+                                                                        : 'testRun.skillRepo',
+                                                                    {
+                                                                        name,
+                                                                        repository: repositoryKey,
+                                                                        branch: branch ?? '',
+                                                                    },
+                                                                ),
+                                                  )
+                                                  .join(', ') || t('testRun.skillsNone'),
+                                      })}${event.repositorySkills ? ` ${t('testRun.repositorySkills')}` : ''}`
+                                    : event.type}
                         </li>
                     ))}
                 </ul>

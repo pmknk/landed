@@ -7,6 +7,7 @@ import {
     Milestone,
 } from '../library/agent.schema';
 import { Block, McpServer } from '../library/block.schema';
+import { ReadSkillTarget, SkillDirName } from '../library/skill-location.schema';
 import { Skill, SkillSettings } from '../library/skill.schema';
 import { PipelineOutput, PushRepositories, RunNodeId } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
@@ -39,6 +40,8 @@ import { JobWrite } from './write-spec.schema';
 //   POST /jobs/:jobId/child-runs  StartChildRunInput → 201 ChildRunStarted (a sub-pipeline tool)
 //   GET  /child-runs/:id          → 200 ChildRunState (polled until it is over)
 //   POST /child-runs/:id/stop     → 204 (its time limit passed)
+//   GET  /api/worker-api/skill-blobs/:sha256 → 200 the bytes of a binary file of a skill of
+//                                   the worker's workspace (a run's plugin, an export)
 //
 // A claim may name a child run (`ClaimJobInput`): it then gets only that run's jobs, which the
 // worker runs while the agent that called the sub-pipeline waits. Test runs (a block, an agent,
@@ -100,6 +103,8 @@ export const JobKind = z.enum([
     'scanRepo',
     'exportSkill',
     'chat',
+    'scanGlobal',
+    'readSkill',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -200,12 +205,25 @@ export type JobRule = z.infer<typeof JobRule>;
 export const JobCheck = z.object({ check: AgentCheck, block: Block.nullable() });
 export type JobCheck = z.infer<typeof JobCheck>;
 
+/** A Repo skill an agent lists: the repository by key and the skill's folder in it. */
+export const JobRepoSkill = z.object({
+    repositoryKey: z.string(),
+    folder: SkillDirName,
+});
+export type JobRepoSkill = z.infer<typeof JobRepoSkill>;
+
 /** The work of an agent block. */
 export const AgentJobSpec = z.object({
     /** The agent as the ticket started with it: model, access, instructions and limits. */
     agent: Agent,
-    /** Its skills, each a folder with SKILL.md (`body`) and its files. */
+    /** Its Landed skills, each a folder with SKILL.md (`body`) and its files. */
     skills: z.array(Skill),
+    /**
+     * Its Repo skills. The worker copies each one whose repository the step works in from that
+     * repository's worktree (the ticket's branch) into the run's plugin, unless the agent uses
+     * every repository skill anyway (`useRepositorySkills`).
+     */
+    repoSkills: z.array(JobRepoSkill).default([]),
     /** The blocks it may call as tools: its own, then the pipeline block's extra ones. */
     tools: z.array(JobTool),
     /** The block's task instructions, with every `@ref` filled in. */
@@ -307,6 +325,8 @@ export const JobTestRun = z.object({
     write: JobWrite.nullable().default(null),
     /** `exportSkill`: the skill, where it goes and what happens after the commit. */
     exportSkill: ExportSkillSpec.nullable().default(null),
+    /** `readSkill`: the skill folder to read (a Repo skill's repository is the job's). */
+    readSkill: ReadSkillTarget.nullable().default(null),
 });
 export type JobTestRun = z.infer<typeof JobTestRun>;
 

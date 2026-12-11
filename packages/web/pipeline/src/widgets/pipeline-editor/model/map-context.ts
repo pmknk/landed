@@ -3,6 +3,7 @@ import type {
     Block,
     NodeOutput,
     PipelineCatalog,
+    RunEvent,
     PipelineGraph,
     PipelineNode,
     StartTrigger,
@@ -61,6 +62,8 @@ export interface MapTrail {
     readonly outputs?: ReadonlyMap<string, string>;
     /** How many times it went back along each loop wire. */
     readonly loopCounts: ReadonlyMap<string, number>;
+    /** The skills each agent block's last run had, by block id. */
+    readonly skills?: ReadonlyMap<string, Extract<RunEvent, { type: 'skills' }>>;
     /** A click on a block: the ticket page scrolls to its runs. */
     readonly onNodeClick?: (nodeId: string) => void;
 }

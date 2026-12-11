@@ -1,4 +1,5 @@
-import { SkillInvocation } from '@landed/contracts';
+import { SkillFile, SkillInvocation } from '@landed/contracts';
+import { z } from 'zod';
 import { and, asc, eq } from 'drizzle-orm';
 import { ConcurrencyError, SkillFolderTaken } from '../../domain/library.errors';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
@@ -21,9 +22,9 @@ function toDomain(row: SkillRow): Skill {
             description: row.description,
             invocation: SkillInvocation.parse(row.invocation),
             body: row.body,
-            files: row.files,
+            // Files saved before folders, modes and binaries read with their defaults.
+            files: z.array(SkillFile).parse(row.files),
         },
-        source: row.source ?? null,
         version: row.version,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
@@ -40,7 +41,6 @@ function settingsRow(skill: Skill) {
         invocation: settings.invocation,
         body: settings.body,
         files: settings.files,
-        source: skill.source,
         version: skill.version,
         updatedAt: skill.updatedAt,
     };

@@ -140,7 +140,7 @@ export class ChatReadModel {
                 name: agent.name,
                 description: agent.description,
                 model: agent.model,
-                skillIds: agent.skillIds,
+                skills: agent.skills,
                 version: agent.version,
             })),
         };
@@ -151,11 +151,17 @@ export class ChatReadModel {
         const { agents, skills } = await this.deps.library.contentsOf(userId, workspaceId);
         const agent = agents.find(({ id }) => id === agentId);
         if (agent === undefined) return { error: `There is no agent ${agentId}.` };
+        const landedIds = new Set(
+            agent.skills.flatMap((ref) => (ref.kind === 'landed' ? [ref.skillId] : [])),
+        );
         return {
             agent,
             skills: skills
-                .filter(({ id }) => agent.skillIds.includes(id))
+                .filter(({ id }) => landedIds.has(id))
                 .map(({ id, name, description }) => ({ id, name, description })),
+            repoSkills: agent.skills.flatMap((ref) =>
+                ref.kind === 'repo' ? [{ folder: ref.folder, repositoryId: ref.repositoryId }] : [],
+            ),
         };
     }
 

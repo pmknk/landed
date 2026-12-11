@@ -35,7 +35,7 @@ export async function assertSkillsExist(
 }
 
 /**
- * Throws unless the agent's skills and blocks fit the workspace: `UnknownSkill` for a skill it
+ * Throws unless the agent's skills and blocks fit the workspace: `UnknownSkill` for a Landed skill it
  * does not have, `UnknownBlock` for a tool, a rule's block or a check's block it does not have,
  * and `InvalidAgentRule` for a rule input its block does not have or a custom check whose
  * block is not a script block. Milestones, rules and checks fit together already: the
@@ -46,7 +46,10 @@ export async function assertAgentFits(
     workspaceId: string,
     settings: AgentSettings,
 ): Promise<void> {
-    await assertSkillsExist(deps.skills, workspaceId, settings.skillIds, () => new UnknownSkill());
+    // A Repo skill is a folder of a repository's branch: it may come and go there, so only a
+    // Landed skill must exist.
+    const landed = settings.skills.flatMap((ref) => (ref.kind === 'landed' ? [ref.skillId] : []));
+    await assertSkillsExist(deps.skills, workspaceId, landed, () => new UnknownSkill());
     const blocks = new Map(
         (await deps.blocks.listByWorkspace(workspaceId)).map((block) => [block.id, block]),
     );

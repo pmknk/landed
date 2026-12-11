@@ -1,6 +1,28 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
-import { CreateWorker, DeleteWorker, ListWorkers, ReplaceWorkerToken } from '@landed/worker';
-import { CreateWorkerInput, type IssuedWorkerToken, type WorkerList } from '@landed/contracts';
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    HttpCode,
+    HttpStatus,
+    Param,
+    Patch,
+    Post,
+} from '@nestjs/common';
+import {
+    CreateWorker,
+    DeleteWorker,
+    ListWorkers,
+    ReplaceWorkerToken,
+    UpdateWorker,
+} from '@landed/worker';
+import {
+    CreateWorkerInput,
+    UpdateWorkerInput,
+    type IssuedWorkerToken,
+    type WorkerList,
+    type WorkerSummary,
+} from '@landed/contracts';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
@@ -15,6 +37,7 @@ export class WorkersController {
         private readonly createWorker: CreateWorker,
         private readonly replaceWorkerToken: ReplaceWorkerToken,
         private readonly deleteWorker: DeleteWorker,
+        private readonly updateWorker: UpdateWorker,
     ) {}
 
     /** The workspace's workers, newest first, each with its status as of now. */
@@ -46,6 +69,21 @@ export class WorkersController {
         @Param('workerId') workerId: string,
     ): Promise<IssuedWorkerToken> {
         return this.replaceWorkerToken.execute({ userId, workspaceId, workerId });
+    }
+
+    /**
+     * Changes the worker's settings (whether its machine's own skills are shown); only an
+     * Owner, an Admin or the person who added it (`403` `NotAllowedToEditWorker`).
+     */
+    @Patch(':workerId')
+    @HttpCode(HttpStatus.OK)
+    update(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('workerId') workerId: string,
+        @Body(new ZodValidationPipe(UpdateWorkerInput)) settings: UpdateWorkerInput,
+    ): Promise<WorkerSummary> {
+        return this.updateWorker.execute({ userId, workspaceId, workerId, settings });
     }
 
     /** Removes the worker; its token stops working at once. */

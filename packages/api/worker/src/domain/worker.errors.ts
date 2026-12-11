@@ -32,3 +32,14 @@ export class InvalidWorkerToken extends DomainError {
         super('The worker token is invalid or was replaced.');
     }
 }
+
+/** Only an Owner, an Admin or the person who added a worker may change its settings. */
+export class NotAllowedToEditWorker extends DomainError {
+    override readonly name = 'NotAllowedToEditWorker';
+
+    constructor() {
+        super(
+            'Only an Owner, an Admin or the person who added the worker may change its settings.',
+        );
+    }
+}

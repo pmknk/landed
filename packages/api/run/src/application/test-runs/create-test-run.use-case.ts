@@ -22,11 +22,13 @@ import type { Repositories } from '../../domain/ports/repositories';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import type { Workers } from '../../domain/ports/workers';
 import {
+    GlobalSkillsNotShown,
     NotAllowedToUseRepository,
     RepositoryNotOnWorker,
     TestRunNotFound,
     WorkerOffline,
 } from '../../domain/run.errors';
+import { agentSkillsOf } from '../engine/job-payload';
 import { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { memberOf } from '../access/run-access';
 import { testRunViewOf } from './test-run-view';
@@ -36,6 +38,19 @@ const TEST_TICKET_KEY = 'TEST';
 
 /** The branch an agent's test run works on, in a throwaway worktree. */
 export const testBranchOf = (testRunId: string): string => `landed/test-${testRunId.slice(0, 8)}`;
+
+/** The repository a repository job works in, by id: a scan, an export, a Repo skill's read. */
+function repositoryIdOf(request: CreateTestRunInput): string | null {
+    switch (request.kind) {
+        case TestRunKind.enum.scanRepo:
+        case TestRunKind.enum.exportSkill:
+            return request.repositoryId;
+        case TestRunKind.enum.readSkill:
+            return request.target.location === 'repo' ? request.target.repositoryId : null;
+        default:
+            return null;
+    }
+}
 
 /** The repositories a test needs, by key, the first one primary. */
 export function testRepoKeysOf(request: CreateTestRunInput, project: RunProject): string[] {
@@ -59,7 +74,10 @@ export function testRepoKeysOf(request: CreateTestRunInput, project: RunProject)
  * agent: those picked, or the project's defaults; a script, and a help that reads the code: the
  * project's primary one, read only for a help), and never on a ticket's branch. A worker that
  * is not online is refused with `WorkerOffline`; one without a folder of a repository the test
- * needs with `RepositoryNotOnWorker`.
+ * needs with `RepositoryNotOnWorker`. Reading skills (`scanRepo`, `scanGlobal`, `readSkill`)
+ * is for any member; saving one to a repository (`exportSkill`) only for an Owner or an Admin
+ * (`NotAllowedToUseRepository`). A machine's own skills are read only on a worker that opted
+ * in (`GlobalSkillsNotShown`).
  */
 export class CreateTestRun {
     constructor(
@@ -82,10 +100,10 @@ export class CreateTestRun {
     }): Promise<TestRunView> {
         const member = await memberOf(this.deps.people, input, () => new TestRunNotFound());
         const request = input.request;
-        const repoJob =
-            request.kind === TestRunKind.enum.scanRepo ||
-            request.kind === TestRunKind.enum.exportSkill;
-        if (repoJob && !(await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId))) {
+        if (
+            request.kind === TestRunKind.enum.exportSkill &&
+            !(await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId))
+        ) {
             throw new NotAllowedToUseRepository();
         }
         const online = await this.deps.workers.isOnline(
@@ -94,10 +112,40 @@ export class CreateTestRun {
             request.workerId,
         );
         if (!online) throw new WorkerOffline();
+        return this.queue({ workspaceId: input.workspaceId, createdBy: member.userId, request });
+    }
+
+    /**
+     * Queues the test run's job for its worker, with no member's check: for Landed's own scans
+     * (a refresh of the skill index, a worker's hello) and after `execute`'s checks.
+     */
+    async queue(input: {
+        workspaceId: string;
+        createdBy: string;
+        request: CreateTestRunInput;
+    }): Promise<TestRunView> {
+        const request = input.request;
+        if (
+            request.kind === TestRunKind.enum.scanGlobal ||
+            (request.kind === TestRunKind.enum.readSkill && request.target.location === 'global')
+        ) {
+            const worker = (await this.deps.workers.list(input.workspaceId)).find(
+                ({ id }) => id === request.workerId,
+            );
+            if (worker === undefined || !worker.showGlobalSkills) throw new GlobalSkillsNotShown();
+            const target = request.kind === TestRunKind.enum.readSkill ? request.target : null;
+            if (target?.location === 'global' && target.workerId !== worker.id) {
+                throw new GlobalSkillsNotShown();
+            }
+        }
         const project =
             request.projectId === null
                 ? null
-                : await this.deps.projects.get(input.userId, input.workspaceId, request.projectId);
+                : await this.deps.projects.get(
+                      input.createdBy,
+                      input.workspaceId,
+                      request.projectId,
+                  );
         const testRunId = this.deps.ids.next();
         const jobId = this.deps.ids.next();
         const now = this.deps.clock.now();
@@ -109,24 +157,30 @@ export class CreateTestRun {
                       request.workerId,
                       testRepoKeysOf(request, project),
                   );
-        const repoOfJob = repoJob
-            ? await this.repoById(input.workspaceId, request.workerId, request.repositoryId)
-            : null;
-        const payload = await this.payloadOf(input, request, {
-            testRunId,
-            jobId,
-            now,
-            project:
-                repoOfJob !== null
-                    ? { id: null, repositories: [repoOfJob] }
-                    : project === null || repositories.length === 0
-                      ? null
-                      : { id: project.id, repositories },
-        });
+        const repositoryId = repositoryIdOf(request);
+        const repoOfJob =
+            repositoryId === null
+                ? null
+                : await this.repoById(input.workspaceId, request.workerId, repositoryId);
+        const payload = await this.payloadOf(
+            { userId: input.createdBy, workspaceId: input.workspaceId },
+            request,
+            {
+                testRunId,
+                jobId,
+                now,
+                project:
+                    repoOfJob !== null
+                        ? { id: null, repositories: [repoOfJob] }
+                        : project === null || repositories.length === 0
+                          ? null
+                          : { id: project.id, repositories },
+            },
+        );
         const testRun = TestRun.queue({
             id: testRunId,
             workspaceId: input.workspaceId,
-            createdBy: member.userId,
+            createdBy: input.createdBy,
             kind: request.kind,
             workerId: request.workerId,
             projectId: request.projectId,
@@ -228,7 +282,9 @@ export class CreateTestRun {
             folder:
                 request.kind === TestRunKind.enum.pickFolder ||
                 request.kind === TestRunKind.enum.scanRepo ||
-                request.kind === TestRunKind.enum.exportSkill
+                request.kind === TestRunKind.enum.exportSkill ||
+                request.kind === TestRunKind.enum.scanGlobal ||
+                request.kind === TestRunKind.enum.readSkill
                     ? ('none' as const)
                     : at.project === null
                       ? ('temp' as const)
@@ -240,6 +296,7 @@ export class CreateTestRun {
             server: null,
             write: null,
             exportSkill: null,
+            readSkill: null,
         };
         switch (request.kind) {
             case TestRunKind.enum.block: {
@@ -282,9 +339,7 @@ export class CreateTestRun {
                             createdAt: stamp,
                             updatedAt: stamp,
                         },
-                        skills: contents.skills.filter(({ id }) =>
-                            request.agent.skillIds.includes(id),
-                        ),
+                        ...agentSkillsOf(request.agent, contents),
                         tools: tools.map((block, index) => ({
                             toolName: toolNames[index] ?? '',
                             block,
@@ -356,6 +411,22 @@ export class CreateTestRun {
                     inputs: {},
                     // The export's folder and branch: `landed/skill-<folder>`, not a test branch.
                     testRun: { ...testRun, exportSkill: request.export },
+                };
+            case TestRunKind.enum.scanGlobal:
+                return {
+                    ...common,
+                    kind: JobKind.enum.scanGlobal,
+                    node: { id: 'test', title: "Read this machine's skills" },
+                    inputs: {},
+                    testRun,
+                };
+            case TestRunKind.enum.readSkill:
+                return {
+                    ...common,
+                    kind: JobKind.enum.readSkill,
+                    node: { id: 'test', title: `Read the skill ${request.target.folder}` },
+                    inputs: {},
+                    testRun: { ...testRun, readSkill: request.target },
                 };
             case TestRunKind.enum.pickFolder:
                 return {

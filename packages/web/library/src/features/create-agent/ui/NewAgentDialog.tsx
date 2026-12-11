@@ -124,7 +124,7 @@ function NewAgentForm({
         if (start === Start.Import) return importFromRepository();
         const input: CreateAgentInput =
             start === Start.Copy
-                ? { ...AGENT_TEMPLATES[template], tools: [], skillIds: [], template }
+                ? { ...AGENT_TEMPLATES[template], tools: [], skills: [], template }
                 : { ...agentDefaults(), name: t('newAgent.blankName'), template: null };
         try {
             const agent = await create.mutateAsync(input);

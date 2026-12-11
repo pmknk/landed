@@ -6,6 +6,7 @@ import {
     FilesAccess,
     InternetAccess,
     Milestone,
+    SkillRef,
 } from '@landed/contracts';
 import { z } from 'zod';
 import { and, asc, eq } from 'drizzle-orm';
@@ -32,7 +33,7 @@ function toDomain(row: AgentRow): Agent {
             sites: row.sites,
             subAgents: row.subAgents,
             tools: row.tools,
-            skillIds: row.skillIds,
+            skills: z.array(SkillRef).parse(row.skills),
             useRepositorySkills: row.useRepositorySkills,
             maxTurns: row.maxTurns,
             maxSpendUsd: row.maxSpendCents === null ? null : row.maxSpendCents / 100,
@@ -63,7 +64,7 @@ function settingsRow(agent: Agent) {
         sites: settings.sites,
         subAgents: settings.subAgents,
         tools: settings.tools,
-        skillIds: settings.skillIds,
+        skills: settings.skills,
         useRepositorySkills: settings.useRepositorySkills,
         maxTurns: settings.maxTurns,
         maxSpendCents:

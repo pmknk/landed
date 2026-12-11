@@ -24,9 +24,10 @@ export class DeleteSkill {
         await assertEditor(this.deps.workspaces, input, () => new SkillNotFound());
         const skill = await skillOf(this.deps.skills, input);
         const agents = await this.deps.agents.listByWorkspace(input.workspaceId);
-        for (const agent of agents.filter((one) => one.usesSkill(skill.id))) {
+        const ref = { kind: 'landed', skillId: skill.id } as const;
+        for (const agent of agents.filter((one) => one.usesSkill(ref))) {
             const version = agent.version;
-            agent.dropSkill(skill.id, this.deps.clock);
+            agent.dropSkill(ref, this.deps.clock);
             await this.deps.agents.save(agent, version);
         }
         await this.deps.skills.delete(skill);

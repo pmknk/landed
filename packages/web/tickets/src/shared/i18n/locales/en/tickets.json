@@ -169,7 +169,13 @@
             "checkRetried": "Check failed (try {{count}}), sent back to the agent: {{message}}",
             "checkGaveUp": "Check failed (try {{count}}), no tries left: {{message}}",
             "resumed": "Continued the same session as its last run.",
-            "resumeFallback": "{{message}}"
+            "resumeFallback": "{{message}}",
+            "skills": "Skills: {{list}}",
+            "skillsNone": "none",
+            "skillLanded": "{{name}} (Landed)",
+            "skillRepo": "{{name}} ({{repository}} @ {{branch}})",
+            "skillMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",
+            "repositorySkills": "— and every skill of the step's repositories"
         },
         "flow": "Flow",
         "flowOutput": "→ {{output}}",

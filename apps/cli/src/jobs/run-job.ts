@@ -27,7 +27,7 @@ import {
 } from './mcp-block';
 import { runPickFolder } from './pick-folder';
 import { runPushJob } from './push';
-import { runExportSkill, runScanRepo } from './repo-skills';
+import { runExportSkill, runReadSkill, runScanGlobal, runScanRepo } from './repo-skills';
 import { runScriptBlock } from './script-block';
 import { runSkillPick } from './skill-pick';
 import { runWriteHelp } from './write-help';
@@ -252,6 +252,8 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'push') return runPushJob(context, job);
     if (job.kind === 'ciPoll') return runCiPollJob(context, job);
     if (job.kind === 'scanRepo') return runScanRepo(context, job);
+    if (job.kind === 'scanGlobal') return runScanGlobal(context);
+    if (job.kind === 'readSkill') return runReadSkill(context, job);
     if (job.kind === 'exportSkill') return runExportSkill(context, job);
     const block = job.block;
     if (block === null || block.kind !== job.kind) throw new Error('The job has no block to run.');

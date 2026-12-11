@@ -118,9 +118,7 @@ function SkillBodyCard({ workspaceId, suggestion, role, ...rest }: Of<'skillBody
             missing={query.isError}
             before={skill?.body ?? null}
             after={suggestion.newText}
-            readOnly={
-                !canEditLibrary(role) ? 'libraryRole' : skill?.source != null ? 'linkedSkill' : null
-            }
+            readOnly={canEditLibrary(role) ? null : 'libraryRole'}
             unchanged={skill !== undefined && skill.body === suggestion.newText}
             itemKeys={[
                 skillQueries.detail(api, workspaceId, suggestion.skillId).queryKey,
@@ -148,7 +146,9 @@ function AddSkillCard({ workspaceId, suggestion, role, ...rest }: Of<'addSkillTo
     const api = useApiClient();
     const query = useQuery(agentQueries.detail(api, workspaceId, suggestion.agentId));
     const agent = query.data;
-    const already = agent?.skillIds.includes(suggestion.skillId) ?? false;
+    const already =
+        agent?.skills.some((ref) => ref.kind === 'landed' && ref.skillId === suggestion.skillId) ??
+        false;
     return (
         <CardFrame
             {...rest}
@@ -176,7 +176,10 @@ function AddSkillCard({ workspaceId, suggestion, role, ...rest }: Of<'addSkillTo
                     ? null
                     : (client) =>
                           saveAgent(client, workspaceId, agent, {
-                              skillIds: [...agent.skillIds, suggestion.skillId],
+                              skills: [
+                                  ...agent.skills,
+                                  { kind: 'landed', skillId: suggestion.skillId },
+                              ],
                           })
             }
         />
@@ -311,7 +314,7 @@ async function saveAgent(
 class ChangedMeanwhile extends Error {}
 
 /** Why a person cannot apply a suggestion. */
-type ReadOnly = 'libraryRole' | 'projectRole' | 'linkedSkill' | 'notDraft' | 'tooLong';
+type ReadOnly = 'libraryRole' | 'projectRole' | 'notDraft' | 'tooLong';
 
 interface CardFrameProps {
     readonly workspaceId: string;

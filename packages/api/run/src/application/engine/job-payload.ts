@@ -8,6 +8,8 @@ import {
     JobKind,
     PipelineNodeKind,
     TICKET_FOLDER,
+    type Agent,
+    type AgentJobSpec,
     type AgentNode,
     type Block,
     type CreateJobEffect,
@@ -15,6 +17,7 @@ import {
     type JobCheck,
     type JobNeeds,
     type LibraryBlockNode,
+    type TicketLibrary,
     type WorkerJob,
 } from '@landed/contracts';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
@@ -188,7 +191,7 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
             node: { id: node.id, title: node.title },
             agent: {
                 agent,
-                skills: library.skills.filter(({ id }) => agent.skillIds.includes(id)),
+                ...agentSkillsOf(agent, library),
                 tools: tools.map((block, index) => ({
                     toolName: toolNames[index] ?? '',
                     block,
@@ -293,4 +296,26 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
         return { kind: 'job', payload, needs };
     }
     return missing;
+}
+
+/**
+ * An agent's skills for its job: its Landed skills as the library copy has them, and its Repo
+ * skills by repository key (the worker reads each from the ticket's branch, when the step works
+ * in that repository). A skill the copy no longer has is left out.
+ */
+export function agentSkillsOf(
+    agent: Pick<Agent, 'skills'>,
+    library: Pick<TicketLibrary, 'skills' | 'repoKeys'>,
+): Pick<AgentJobSpec, 'skills' | 'repoSkills'> {
+    const skills = agent.skills.flatMap((ref) => {
+        if (ref.kind !== 'landed') return [];
+        const skill = library.skills.find(({ id }) => id === ref.skillId);
+        return skill === undefined ? [] : [skill];
+    });
+    const repoSkills = agent.skills.flatMap((ref) => {
+        if (ref.kind !== 'repo') return [];
+        const repositoryKey = library.repoKeys[ref.repositoryId];
+        return repositoryKey === undefined ? [] : [{ repositoryKey, folder: ref.folder }];
+    });
+    return { skills, repoSkills };
 }

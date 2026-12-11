@@ -8,6 +8,7 @@ import {
     type NodeOutput,
     type PipelineCatalog,
     type PipelineNode,
+    type RunEvent,
     type TicketDetail,
 } from '@landed/contracts';
 import { Alert, AlertDescription, TooltipProvider } from '@landed/design-system';
@@ -255,6 +256,19 @@ function LoadedTicketMap({
     );
 }
 
+/** The skills each block's last run had, from its `skills` event. */
+function skillsOf(
+    runs: Iterable<TicketDetail['runs'][number]>,
+): Map<string, Extract<RunEvent, { type: 'skills' }>> {
+    const skills = new Map<string, Extract<RunEvent, { type: 'skills' }>>();
+    for (const run of runs) {
+        for (const event of run.events) {
+            if (event.type === 'skills') skills.set(run.nodeId, event);
+        }
+    }
+    return skills;
+}
+
 /** Where the ticket has been on its map, from its runs and its loops. */
 function trailOf(ticket: TicketDetail, onNodeClick: (nodeId: string) => void): MapTrail {
     const visited = new Set(ticket.runs.map(({ nodeId }) => nodeId));
@@ -282,6 +296,7 @@ function trailOf(ticket: TicketDetail, onNodeClick: (nodeId: string) => void): M
         taken,
         outputs,
         loopCounts: new Map(ticket.loops.map((loop) => [loop.edgeId, loop.count])),
+        skills: skillsOf(lastRun.values()),
         onNodeClick,
     };
 }

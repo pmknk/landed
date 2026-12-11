@@ -14,6 +14,7 @@ import { OutputData, RunEvent } from './ticket.schema';
 import { ExportSkillSpec } from './repo-skills.schema';
 import { WriteSpec } from './write-spec.schema';
 import { RepositoryId } from '../project/repository.schema';
+import { ReadSkillTarget } from '../library/skill-location.schema';
 
 // Test runs: a job that is not part of a ticket, started from the library on a worker the
 // person picks, which must be online. It runs in a new temporary folder or in a throwaway
@@ -61,6 +62,8 @@ export const TestRunKind = z.enum([
     'write',
     'scanRepo',
     'exportSkill',
+    'scanGlobal',
+    'readSkill',
 ]);
 export type TestRunKind = z.infer<typeof TestRunKind>;
 
@@ -147,6 +150,22 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         projectId: z.null().default(null),
         repositoryId: RepositoryId,
         export: ExportSkillSpec,
+    }),
+    z.object({
+        /** Indexes `~/.claude/skills` on the worker's machine; the worker must have opted in. */
+        kind: z.literal(TestRunKind.enum.scanGlobal),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+    }),
+    z.object({
+        /**
+         * Reads a Repo skill's folder from the main branch (the worker must have a folder of
+         * the repository) or a Global skill's on its own worker.
+         */
+        kind: z.literal(TestRunKind.enum.readSkill),
+        workerId: WorkerId,
+        projectId: z.null().default(null),
+        target: ReadSkillTarget,
     }),
 ]);
 export type CreateTestRunInput = z.infer<typeof CreateTestRunInput>;
@@ -250,7 +269,9 @@ export const TestRunErrorCode = z.enum([
     'WorkerOffline',
     /** A repository the test needs has no folder on the worker picked (422). */
     'RepositoryNotOnWorker',
-    /** Reading or saving skills in a repository is for an Owner or an Admin (403). */
+    /** Saving a skill to a repository is for an Owner or an Admin (403). */
     'NotAllowedToUseRepository',
+    /** A worker that does not show its machine's own skills was asked to read them (422). */
+    'GlobalSkillsNotShown',
 ]);
 export type TestRunErrorCode = z.infer<typeof TestRunErrorCode>;

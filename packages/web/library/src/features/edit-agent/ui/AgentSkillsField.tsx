@@ -1,80 +1,117 @@
-import type { Skill } from '@landed/contracts';
+import type { SkillRef } from '@landed/contracts';
 import {
     Button,
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuGroup,
     DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
 } from '@landed/design-system';
-import { Plus, X } from 'lucide-react';
-import { useRef } from 'react';
+import { Info, Plus, X } from 'lucide-react';
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SkillIcon } from '../../../entities/skill';
+import {
+    SkillIcon,
+    SkillLocationBadge,
+    skillRefKey,
+    useSkillCatalog,
+} from '../../../entities/skill';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 
 export interface AgentSkillsFieldProps {
-    /** The skills the agent lists, by id, in order. */
-    readonly skillIds: readonly string[];
-    /** The workspace's skills. */
-    readonly skills: readonly Skill[];
-    readonly onChange: (skillIds: string[]) => void;
+    readonly workspaceId: string;
+    /** The skills the agent lists, in order: Landed skills by id, Repo skills by folder. */
+    readonly refs: readonly SkillRef[];
+    readonly onChange: (refs: SkillRef[]) => void;
     readonly readOnly: boolean;
 }
 
 /**
- * The agent's skills: one row each (its book, name and "when to use it", "Workspace", and
- * remove), then "Add skill", a menu of the workspace's skills it does not list yet.
+ * The agent's skills: one row each (its book, name and "when to use it", its location badge —
+ * a Repo skill says it is only there when the step uses its repository — and remove), then
+ * "Add skill", a menu of the Landed and Repo skills it does not list yet. Global skills are
+ * shown in the menu but cannot be picked; a tooltip says why.
  */
-export function AgentSkillsField({ skillIds, skills, onChange, readOnly }: AgentSkillsFieldProps) {
+export function AgentSkillsField({ workspaceId, refs, onChange, readOnly }: AgentSkillsFieldProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const addRef = useRef<HTMLButtonElement>(null);
-    const byId = new Map(skills.map((skill) => [skill.id, skill]));
-    const listed = skillIds.flatMap((id) => {
-        const skill = byId.get(id);
-        return skill ? [skill] : [];
-    });
-    const addable = skills.filter((skill) => !skillIds.includes(skill.id));
+    const globalHintId = useId();
+    const catalog = useSkillCatalog(workspaceId);
+    const listedKeys = new Set(refs.map(skillRefKey));
+    const addableLanded = catalog.landed.filter((skill) => !listedKeys.has(skill.key));
+    const addableRepo = catalog.repo.filter((skill) => !listedKeys.has(skill.key));
+    const addable = addableLanded.length + addableRepo.length;
 
     return (
         <div className="flex flex-col gap-2.5">
-            {listed.length > 0 && (
+            {refs.length > 0 && (
                 <ul aria-label={t('agent.skills')} className="flex flex-col gap-2">
-                    {listed.map((skill) => (
-                        <li
-                            key={skill.id}
-                            className="flex items-center gap-3 rounded-box border border-line px-3.5 py-2.5"
-                        >
-                            <SkillIcon />
-                            <span className="flex min-w-0 flex-1 flex-col">
-                                <span className="font-semibold [overflow-wrap:anywhere]">
-                                    {skill.name}
-                                </span>
-                                {skill.description && (
-                                    <span className="truncate text-small text-muted-foreground">
-                                        {skill.description}
+                    {refs.map((ref) => {
+                        const skill = catalog.byRef(ref);
+                        const key = skillRefKey(ref);
+                        const name =
+                            skill?.name ??
+                            (ref.kind === 'repo' ? ref.folder : t('agent.skillGone'));
+                        return (
+                            <li
+                                key={key}
+                                className="flex items-center gap-3 rounded-box border border-line px-3.5 py-2.5"
+                            >
+                                <SkillIcon />
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="font-semibold [overflow-wrap:anywhere]">
+                                        {name}
                                     </span>
+                                    {skill?.location === 'repo' ? (
+                                        <span className="text-small text-info-text">
+                                            {t('agent.repoSkillHint', {
+                                                repository: skill.repositoryKey,
+                                            })}
+                                        </span>
+                                    ) : skill === undefined ? (
+                                        <span className="text-small text-warn-text">
+                                            {ref.kind === 'repo'
+                                                ? t('agent.repoSkillNotIndexed', {
+                                                      repository:
+                                                          catalog.repoKeyOf(ref.repositoryId) ?? '',
+                                                  })
+                                                : t('agent.skillGoneText')}
+                                        </span>
+                                    ) : (
+                                        skill.description && (
+                                            <span className="truncate text-small text-muted-foreground">
+                                                {skill.description}
+                                            </span>
+                                        )
+                                    )}
+                                </span>
+                                {skill && <SkillLocationBadge skill={skill} />}
+                                {!readOnly && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        aria-label={t('remove', { name })}
+                                        className="size-8 p-0 text-muted-foreground"
+                                        onClick={() => {
+                                            onChange(
+                                                refs.filter((one) => skillRefKey(one) !== key),
+                                            );
+                                            requestAnimationFrame(() => addRef.current?.focus());
+                                        }}
+                                    >
+                                        <X aria-hidden="true" />
+                                    </Button>
                                 )}
-                            </span>
-                            <span className="text-small text-muted-foreground">
-                                {t('agent.skillSource')}
-                            </span>
-                            {!readOnly && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    aria-label={t('remove', { name: skill.name })}
-                                    className="size-8 p-0 text-muted-foreground"
-                                    onClick={() => {
-                                        onChange(skillIds.filter((id) => id !== skill.id));
-                                        requestAnimationFrame(() => addRef.current?.focus());
-                                    }}
-                                >
-                                    <X aria-hidden="true" />
-                                </Button>
-                            )}
-                        </li>
-                    ))}
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
             {!readOnly && (
@@ -85,26 +122,107 @@ export function AgentSkillsField({ skillIds, skills, onChange, readOnly }: Agent
                                 ref={addRef}
                                 type="button"
                                 variant="secondary"
-                                disabled={addable.length === 0}
+                                disabled={addable === 0 && catalog.global.length === 0}
                             >
                                 <Plus aria-hidden="true" className="size-3.5!" />
                                 {t('agent.addSkill')}
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" className="min-w-64">
-                            {addable.map((skill) => (
-                                <DropdownMenuItem
-                                    key={skill.id}
-                                    onSelect={() => onChange([...skillIds, skill.id])}
-                                >
-                                    {skill.name}
-                                </DropdownMenuItem>
-                            ))}
+                        <DropdownMenuContent
+                            align="start"
+                            className="max-h-96 min-w-72 overflow-auto"
+                        >
+                            {addableLanded.length > 0 && (
+                                <DropdownMenuGroup>
+                                    <DropdownMenuLabel>{t('location.landed')}</DropdownMenuLabel>
+                                    {addableLanded.map((skill) => (
+                                        <DropdownMenuItem
+                                            key={skill.key}
+                                            onSelect={() => onChange([...refs, skill.ref])}
+                                        >
+                                            {skill.name}
+                                        </DropdownMenuItem>
+                                    ))}
+                                </DropdownMenuGroup>
+                            )}
+                            {addableRepo.length > 0 && (
+                                <>
+                                    {addableLanded.length > 0 && <DropdownMenuSeparator />}
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuLabel>
+                                            {t('skills.filterRepo')}
+                                        </DropdownMenuLabel>
+                                        {addableRepo.map((skill) => (
+                                            <DropdownMenuItem
+                                                key={skill.key}
+                                                onSelect={() => onChange([...refs, skill.ref])}
+                                            >
+                                                <span className="flex flex-col">
+                                                    <span>{skill.name}</span>
+                                                    <span className="text-caption text-muted-foreground">
+                                                        {t('agent.repoSkillHint', {
+                                                            repository: skill.repositoryKey,
+                                                        })}
+                                                    </span>
+                                                </span>
+                                            </DropdownMenuItem>
+                                        ))}
+                                    </DropdownMenuGroup>
+                                </>
+                            )}
+                            {catalog.global.length > 0 && (
+                                <>
+                                    {addable > 0 && <DropdownMenuSeparator />}
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuLabel>
+                                            {t('skills.filterGlobal')}
+                                        </DropdownMenuLabel>
+                                        {catalog.global.map((skill) => (
+                                            <DropdownMenuItem
+                                                key={skill.key}
+                                                disabled
+                                                aria-describedby={globalHintId}
+                                            >
+                                                <span className="flex flex-col">
+                                                    <span>{skill.name}</span>
+                                                    <span className="text-caption">
+                                                        {t('agent.globalNotAssignable', {
+                                                            worker: skill.workerName,
+                                                        })}
+                                                    </span>
+                                                </span>
+                                            </DropdownMenuItem>
+                                        ))}
+                                    </DropdownMenuGroup>
+                                </>
+                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    {addable.length === 0 && (
+                    {catalog.global.length > 0 && (
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <button
+                                        type="button"
+                                        aria-describedby={globalHintId}
+                                        className="inline-flex items-center gap-1 rounded-[4px] text-small text-muted-foreground underline decoration-dotted underline-offset-3 focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
+                                    >
+                                        <Info aria-hidden="true" className="size-3.5" />
+                                        {t('agent.whyNoGlobal')}
+                                    </button>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-72">
+                                    {t('agent.globalTooltip')}
+                                </TooltipContent>
+                            </Tooltip>
+                            <span id={globalHintId} className="sr-only">
+                                {t('agent.globalTooltip')}
+                            </span>
+                        </TooltipProvider>
+                    )}
+                    {addable === 0 && (
                         <span className="text-small text-muted-foreground">
-                            {skills.length === 0
+                            {catalog.landed.length + catalog.repo.length === 0
                                 ? t('agent.noSkillsYet')
                                 : t('agent.noSkillsToAdd')}
                         </span>

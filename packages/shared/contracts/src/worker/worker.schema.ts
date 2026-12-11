@@ -62,6 +62,14 @@ export const WorkerSummary = z.object({
     secretNames: z.array(z.string()).default([]),
     /** Whether `gh` is installed and signed in to GitHub on it. */
     githubCli: z.boolean().default(false),
+    /**
+     * Whether Landed shows this machine's personal Claude Code skills (`~/.claude/skills`) on
+     * the Skills page: off until an Owner, an Admin or the person who added the worker turns it
+     * on. Only their names, descriptions and file lists are indexed; files are read when opened.
+     */
+    showGlobalSkills: z.boolean().default(false),
+    /** Who added the worker; null for one added before this was kept. */
+    createdBy: z.uuid().nullable().default(null),
     createdAt: z.iso.datetime(),
 });
 export type WorkerSummary = z.infer<typeof WorkerSummary>;
@@ -69,6 +77,13 @@ export type WorkerSummary = z.infer<typeof WorkerSummary>;
 /** `GET /api/workspaces/:workspaceId/workers`, newest first. */
 export const WorkerList = z.object({ workers: z.array(WorkerSummary) });
 export type WorkerList = z.infer<typeof WorkerList>;
+
+/**
+ * `PATCH /api/workspaces/:workspaceId/workers/:workerId`: its settings. Only an Owner, an Admin
+ * or the person who added it may change them (`403` `NotAllowedToEditWorker`).
+ */
+export const UpdateWorkerInput = z.object({ showGlobalSkills: z.boolean() });
+export type UpdateWorkerInput = z.infer<typeof UpdateWorkerInput>;
 
 /** `POST /api/workspaces/:workspaceId/workers`. */
 export const CreateWorkerInput = z.object({ name: WorkerName });
@@ -138,5 +153,9 @@ export const WorkerHelloAnswer = z.object({
 export type WorkerHelloAnswer = z.infer<typeof WorkerHelloAnswer>;
 
 /** The codes the worker endpoints answer with besides the shared ones. */
-export const WorkerErrorCode = z.enum(['WorkerNotFound', 'InvalidWorkerToken']);
+export const WorkerErrorCode = z.enum([
+    'WorkerNotFound',
+    'InvalidWorkerToken',
+    'NotAllowedToEditWorker',
+]);
 export type WorkerErrorCode = z.infer<typeof WorkerErrorCode>;

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ItemVersion, LibraryItemKind } from '@landed/contracts';
+import { SkillFile, type ItemVersion, type LibraryItemKind } from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -25,6 +25,7 @@ import { versionQueries, versionsPath } from '../api/versions';
 import { LIBRARY_NAMESPACE } from '../i18n/library-messages';
 import { RailCard } from './RailCard';
 import { TextDiff } from './TextDiff';
+import { sizeInKb } from '../lib/skill-files';
 
 const CONFLICT = 409;
 
@@ -259,6 +260,90 @@ function canonical(value: unknown): unknown {
 }
 
 /** A setting's value as text, to compare and show: text as it is, the rest as JSON. */
+/** A skill's files from a version, read with the schema; none when they do not read. */
+function filesOf(value: unknown): SkillFile[] {
+    const parsed = SkillFile.array().safeParse(value ?? []);
+    return parsed.success ? parsed.data : [];
+}
+
+/**
+ * How a skill's files changed between versions, file by file: added, removed, changed (a text
+ * file's line diff, a binary file's sizes), and a file made executable or not.
+ */
+function FilesDiff({ before, after }: { readonly before: unknown; readonly after: unknown }) {
+    const { t } = useTranslation(LIBRARY_NAMESPACE);
+    const old = new Map(filesOf(before).map((file) => [file.path, file]));
+    const now = new Map(filesOf(after).map((file) => [file.path, file]));
+    const paths = [...new Set([...old.keys(), ...now.keys()])].sort((a, b) => a.localeCompare(b));
+    const size = (file: SkillFile) =>
+        sizeInKb(file.blob ? file.blob.size : new TextEncoder().encode(file.content).length);
+    return (
+        <ul className="flex flex-col gap-2">
+            {paths.map((path) => {
+                const was = old.get(path);
+                const is = now.get(path);
+                if (was === undefined && is !== undefined) {
+                    return (
+                        <li key={path} className="flex flex-col gap-1">
+                            <span className="flex flex-wrap items-center gap-2 font-mono text-mono-sm">
+                                <Badge variant="ok">{t('versions.fileAdded')}</Badge>
+                                {path}
+                            </span>
+                            {is.blob === null && is.content !== '' && (
+                                <TextDiff before="" after={is.content} />
+                            )}
+                        </li>
+                    );
+                }
+                if (is === undefined && was !== undefined) {
+                    return (
+                        <li
+                            key={path}
+                            className="flex flex-wrap items-center gap-2 font-mono text-mono-sm"
+                        >
+                            <Badge variant="err">{t('versions.fileRemoved')}</Badge>
+                            {path}
+                        </li>
+                    );
+                }
+                if (was === undefined || is === undefined) return null;
+                const binary = was.blob !== null || is.blob !== null;
+                const contentChanged = binary
+                    ? was.blob?.sha256 !== is.blob?.sha256
+                    : was.content !== is.content;
+                const modeChanged = was.executable !== is.executable;
+                if (!contentChanged && !modeChanged) return null;
+                return (
+                    <li key={path} className="flex flex-col gap-1">
+                        <span className="flex flex-wrap items-center gap-2 font-mono text-mono-sm">
+                            <Badge variant="warn">{t('versions.fileChanged')}</Badge>
+                            {path}
+                            {modeChanged && (
+                                <span className="font-sans text-small text-muted-foreground">
+                                    {is.executable
+                                        ? t('versions.madeExecutable')
+                                        : t('versions.madeNotExecutable')}
+                                </span>
+                            )}
+                        </span>
+                        {contentChanged &&
+                            (binary ? (
+                                <p className="text-small text-text-2">
+                                    {t('versions.binaryChanged', {
+                                        before: size(was),
+                                        after: size(is),
+                                    })}
+                                </p>
+                            ) : (
+                                <TextDiff before={was.content} after={is.content} />
+                            ))}
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
+
 function textOf(value: unknown): string {
     if (value === undefined || value === null) return '';
     if (typeof value === 'string') return value;
@@ -305,7 +390,9 @@ function VersionDiff({
                             <span className="text-small font-semibold text-text-2">
                                 {label(key)}
                             </span>
-                            {MARKDOWN_KEYS.has(key) ? (
+                            {key === 'files' ? (
+                                <FilesDiff before={before[key]} after={after[key]} />
+                            ) : MARKDOWN_KEYS.has(key) ? (
                                 <DiffOrPreview before={old} after={now} version={version} />
                             ) : (
                                 <TextDiff before={old} after={now} />

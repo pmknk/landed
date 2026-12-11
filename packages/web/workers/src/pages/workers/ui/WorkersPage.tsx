@@ -31,6 +31,7 @@ import {
 } from '../../../entities/worker';
 import { AddWorkerDialog } from '../../../features/add-worker';
 import { DeleteWorkerDialog } from '../../../features/delete-worker';
+import { GlobalSkillsToggle } from '../../../features/global-skills';
 import { ReplaceWorkerTokenDialogs } from '../../../features/replace-worker-token';
 import { WORKERS_NAMESPACE } from '../../../shared/i18n/workers-messages';
 
@@ -250,6 +251,7 @@ function WorkerCard({ workspaceId, worker, repositories }: WorkerCardProps) {
                 </DropdownMenuContent>
             </DropdownMenu>
             <WorkerAbilities worker={worker} repositories={repositories} />
+            <GlobalSkillsToggle workspaceId={workspaceId} worker={worker} />
             <ReplaceWorkerTokenDialogs
                 workspaceId={workspaceId}
                 worker={worker}

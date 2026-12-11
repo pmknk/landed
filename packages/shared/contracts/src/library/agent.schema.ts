@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BlockName } from './block-base';
+import { sameSkillRef, SkillRef } from './skill-location.schema';
 
 // Agent contracts shared by the web app and the API. An agent is a role a pipeline step runs:
 // its own instructions, model, access and skills. It runs later on a worker with `claude -p`;
@@ -284,9 +285,25 @@ export const AgentSettings = z.object({
     subAgents: z.boolean(),
     /** The workspace's blocks it may call as tools, by id. */
     tools: z.array(z.uuid()).max(MAX_AGENT_LIST_LENGTH),
-    /** The workspace's skills it can use, by id. */
-    skillIds: z.array(z.uuid()).max(MAX_AGENT_LIST_LENGTH),
-    /** Whether it also uses the skills in the project repository's `.claude/skills`. */
+    /**
+     * Its skills: Landed skills by id, and Repo skills by repository and folder, which a run
+     * gets only when its step works in that repository (read from the ticket's branch).
+     */
+    skills: z
+        .array(SkillRef)
+        .max(MAX_AGENT_LIST_LENGTH)
+        .refine(
+            (refs) =>
+                refs.every(
+                    (ref, index) => refs.findIndex((other) => sameSkillRef(ref, other)) === index,
+                ),
+            { params: { reason: 'duplicateSkill' } },
+        ),
+    /**
+     * Whether it also uses every skill in its step's repositories' `.claude/skills` (Claude
+     * Code loads them from the working folder and each `--add-dir`); off, it gets only the
+     * Repo skills it lists.
+     */
     useRepositorySkills: z.boolean(),
     /** The most turns one step run may take; null for no limit. */
     maxTurns: z.number().int().min(1).max(MAX_AGENT_TURNS).nullable(),
@@ -320,7 +337,7 @@ export function agentDefaults(): Omit<AgentSettings, 'name'> {
         sites: [],
         subAgents: false,
         tools: [],
-        skillIds: [],
+        skills: [],
         useRepositorySkills: true,
         maxTurns: DEFAULT_AGENT_TURNS,
         maxSpendUsd: DEFAULT_AGENT_SPEND_USD,
@@ -343,6 +360,22 @@ export const Agent = AgentSettings.extend({
     updatedAt: z.iso.datetime(),
 });
 export type Agent = z.infer<typeof Agent>;
+
+/**
+ * An agent as something stored before agents listed skill references reads it: its
+ * `skillIds` become Landed skill references. Tickets started before then keep such copies.
+ */
+export const StoredAgent = z.preprocess((value) => {
+    if (typeof value !== 'object' || value === null || 'skills' in value) return value;
+    const { skillIds, ...rest } = value as { skillIds?: unknown };
+    const ids = Array.isArray(skillIds) ? skillIds : [];
+    return {
+        ...rest,
+        skills: ids
+            .filter((id): id is string => typeof id === 'string')
+            .map((skillId) => ({ kind: 'landed', skillId })),
+    };
+}, Agent);
 
 /** `GET /api/workspaces/:workspaceId/agents`, by name. */
 export const AgentList = z.object({ agents: z.array(Agent) });

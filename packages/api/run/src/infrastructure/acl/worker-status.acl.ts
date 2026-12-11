@@ -30,6 +30,8 @@ export class WorkerStatusAcl implements Workers {
                 online: worker.status === 'online',
                 secretNames: [...worker.secretNames],
                 githubCli: worker.githubCli,
+                showGlobalSkills: worker.showGlobalSkills,
+                createdBy: worker.createdBy,
             }));
     }
 }

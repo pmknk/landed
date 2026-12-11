@@ -97,7 +97,6 @@
         "readOnly": {
             "libraryRole": "Only an Owner or an Admin can change the library.",
             "projectRole": "Only an Owner or an Admin can change a project.",
-            "linkedSkill": "This skill comes from a repository; change it there.",
             "notDraft": "Only a draft ticket's description can change.",
             "tooLong": "The note would make the project's description too long."
         },

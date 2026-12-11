@@ -43,6 +43,15 @@ export class SkillFolderTaken extends DomainError {
     }
 }
 
+/** A skill's binary file names bytes that were never uploaded to the workspace. */
+export class UnknownSkillBlob extends DomainError {
+    override readonly name = 'UnknownSkillBlob';
+
+    constructor() {
+        super("A skill file's bytes were never uploaded to the workspace.");
+    }
+}
+
 /** The agent lists a skill the workspace does not have. */
 export class UnknownSkill extends DomainError {
     override readonly name = 'UnknownSkill';

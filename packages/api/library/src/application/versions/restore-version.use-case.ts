@@ -82,8 +82,7 @@ export class RestoreVersion {
                     userId,
                     workspaceId,
                     skillId: itemId,
-                    // A restore brings back the settings; the link stays as it is now.
-                    skill: { ...skill.data, source: undefined },
+                    skill: skill.data,
                 });
             }
             case 'block': {

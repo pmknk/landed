@@ -124,5 +124,13 @@
         "noSecrets": "None",
         "githubCli": "· GitHub CLI signed in",
         "noGithubCli": "· No GitHub CLI"
+    },
+    "globalSkills": {
+        "label": "Show this machine's personal Claude skills in Landed",
+        "text": "Lists the skills in <code>~/.claude/skills</code> on the Skills page as Global skills: names and file sizes only, contents are read when someone opens one. They are never used in Landed runs.",
+        "notAllowed": "Only an Owner, an Admin or the person who added this worker can change it.",
+        "on": "{{name}}'s personal skills are shown in Landed",
+        "off": "{{name}}'s personal skills are hidden",
+        "failed": "Could not change the setting. Try again."
     }
 }

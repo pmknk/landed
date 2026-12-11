@@ -8,17 +8,21 @@ import type { Workspaces } from '../../domain/ports/workspaces';
 import { Skill } from '../../domain/skill/skill.aggregate';
 import { assertEditor } from '../access/library-access';
 import { recordVersion } from '../versions/record-version';
+import { assertBlobsExist } from './skill-blobs';
+import type { SkillBlobStore } from '../../domain/ports/skill-blob-store';
 import { viewOf } from './skill-view';
 
 /**
- * An Owner or an Admin adds a skill to the workspace, blank, imported from a folder or from a
- * repository (copied, or linked with its `source`). A folder
- * name another skill has is refused with `SkillFolderTaken` (by the repository).
+ * An Owner or an Admin adds a skill to the workspace, blank, imported from a folder or copied
+ * from a Repo or Global skill. A folder name another skill has is refused with
+ * `SkillFolderTaken` (by the repository); a binary file whose bytes were never uploaded with
+ * `UnknownSkillBlob`.
  */
 export class CreateSkill {
     constructor(
         private readonly deps: {
             skills: SkillRepository;
+            blobs: SkillBlobStore;
             workspaces: Workspaces;
             ids: IdGenerator;
             clock: Clock;
@@ -33,14 +37,13 @@ export class CreateSkill {
         skill: CreateSkillInput;
     }): Promise<SkillView> {
         await assertEditor(this.deps.workspaces, input, () => new SkillNotFound());
-        const { source, ...settings } = input.skill;
         const skill = Skill.create({
             id: this.deps.ids.next(),
             workspaceId: input.workspaceId,
-            settings,
-            source,
+            settings: input.skill,
             clock: this.deps.clock,
         });
+        await assertBlobsExist(this.deps.blobs, skill);
         await this.deps.skills.add(skill);
         const view = viewOf(skill);
         await recordVersion(this.deps, 'skill', input, view);

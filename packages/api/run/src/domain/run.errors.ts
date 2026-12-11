@@ -251,3 +251,12 @@ export class NotAllowedToChangeChatSettings extends DomainError {
         super('Only an Owner or an Admin may change the limits of Ask AI.');
     }
 }
+
+/** The worker did not opt in to show its machine's own Claude Code skills in Landed. */
+export class GlobalSkillsNotShown extends DomainError {
+    override readonly name = 'GlobalSkillsNotShown';
+
+    constructor() {
+        super("The worker does not show its machine's own skills in Landed.");
+    }
+}

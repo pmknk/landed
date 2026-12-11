@@ -38,6 +38,10 @@ export const workers = pgTable(
             .default(sql`'[]'::jsonb`),
         /** Whether `gh` was signed in to GitHub on it, as it last told. */
         githubCli: boolean('github_cli').notNull().default(false),
+        /** Who added it; null for a worker added before this was kept. */
+        createdBy: uuid('created_by'),
+        /** Whether Landed indexes this machine's `~/.claude/skills`; off until turned on. */
+        showGlobalSkills: boolean('show_global_skills').notNull().default(false),
     },
     (table) => [
         uniqueIndex('workers_token_hash_unique').on(table.tokenHash),

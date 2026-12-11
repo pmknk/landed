@@ -8,6 +8,7 @@ import type {
 } from '@landed/contracts';
 import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import {
+    BookOpen,
     Check,
     ChevronRight,
     Clock,
@@ -528,6 +529,8 @@ function EventIcon({ event }: { readonly event: RunEvent }) {
         case 'resumed':
         case 'resumeFallback':
             return <RotateCcw aria-hidden="true" className={`${className} text-info-text`} />;
+        case 'skills':
+            return <BookOpen aria-hidden="true" className={`${className} text-warn-text`} />;
     }
 }
 
@@ -553,6 +556,21 @@ function eventText(event: RunEvent, t: TFunction<typeof TICKETS_NAMESPACE>): str
             return t('run.event.resumed');
         case 'resumeFallback':
             return t('run.event.resumeFallback', { message: event.message });
+        case 'skills': {
+            const list = event.skills
+                .map(({ name, repositoryKey, branch, missing }) =>
+                    repositoryKey === null
+                        ? t('run.event.skillLanded', { name })
+                        : t(missing ? 'run.event.skillMissing' : 'run.event.skillRepo', {
+                              name,
+                              repository: repositoryKey,
+                              branch: branch ?? '',
+                          }),
+                )
+                .join(', ');
+            const text = t('run.event.skills', { list: list || t('run.event.skillsNone') });
+            return event.repositorySkills ? `${text} ${t('run.event.repositorySkills')}` : text;
+        }
     }
 }
 

@@ -32,6 +32,7 @@ export class CreateWorker {
             id: this.deps.ids.next(),
             workspaceId: input.workspaceId,
             name: input.name,
+            createdBy: input.userId,
             tokens: this.deps.tokens,
             clock: this.deps.clock,
         });

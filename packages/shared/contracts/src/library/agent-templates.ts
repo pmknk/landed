@@ -14,7 +14,7 @@ import {
 // own from then on; it keeps its template's key only to show "From Landed".
 
 /** What a copy starts with; it takes no skills, since a new workspace has none. */
-export type AgentTemplateSettings = Omit<AgentSettings, 'skillIds' | 'tools'>;
+export type AgentTemplateSettings = Omit<AgentSettings, 'skills' | 'tools'>;
 
 const COMMON: Pick<
     AgentTemplateSettings,

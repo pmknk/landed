@@ -9,8 +9,15 @@ export { DeleteWorker } from './application/workers/delete-worker.use-case';
 export { GetWorkerStatus } from './application/workers/get-worker-status.query';
 export { ListWorkers, ListWorkspaceWorkers } from './application/workers/list-workers.query';
 export { ReplaceWorkerToken } from './application/workers/replace-worker-token.use-case';
-export { InvalidWorkerName, InvalidWorkerToken, WorkerNotFound } from './domain/worker.errors';
+export { UpdateWorker } from './application/workers/update-worker.use-case';
+export {
+    InvalidWorkerName,
+    InvalidWorkerToken,
+    NotAllowedToEditWorker,
+    WorkerNotFound,
+} from './domain/worker.errors';
 export { Worker } from './domain/worker/worker.aggregate';
+export { WorkerGreeted, WorkerSettingsChanged } from './domain/worker/worker-events';
 export { workerStatusAt } from './domain/worker/worker-status';
 export type { WorkerRepository } from './domain/ports/worker.repository';
 export type { WorkerTokens } from './domain/ports/worker-tokens';

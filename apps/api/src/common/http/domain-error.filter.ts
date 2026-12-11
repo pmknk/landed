@@ -211,7 +211,7 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: TestRunErrorCode.enum.RepositoryNotOnWorker,
     },
-    // A Member asked to read or save skills in a repository.
+    // A Member asked to save a skill to a repository.
     NotAllowedToUseRepository: {
         status: HttpStatus.FORBIDDEN,
         code: TestRunErrorCode.enum.NotAllowedToUseRepository,
@@ -261,6 +261,21 @@ export const DOMAIN_ERROR_ANSWERS = {
     WorkerOffline: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: TestRunErrorCode.enum.WorkerOffline,
+    },
+    // A read of a machine's own skills on a worker that did not opt in.
+    GlobalSkillsNotShown: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TestRunErrorCode.enum.GlobalSkillsNotShown,
+    },
+    // Only an Owner, an Admin or the person who added a worker changes its settings.
+    NotAllowedToEditWorker: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkerErrorCode.enum.NotAllowedToEditWorker,
+    },
+    // A skill file whose bytes were never uploaded.
+    UnknownSkillBlob: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.UnknownSkillBlob,
     },
     // A Wait block's webhook token that no block has.
     WaitHookNotFound: {

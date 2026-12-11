@@ -13,7 +13,7 @@ import {
 } from '@landed/contracts';
 import { childEnv, runChild } from '../shared/child-process';
 import { ClaudeStream } from './agent/claude-stream';
-import { writeSkill } from './agent/run-folder';
+import { writeSkill, type SkillBlobSource } from './skill-folders';
 import type { JobContext, JobOutcome } from './job-context';
 
 // "Will an agent pick it?": each example task runs once with `claude -p` on a small model,
@@ -60,14 +60,18 @@ export function skillPickArgs(task: string, pluginDir: string): string[] {
 }
 
 /** Writes a plugin with only the skill. */
-async function writeSkillPlugin(folder: string, skill: SkillSettings): Promise<string> {
+async function writeSkillPlugin(
+    folder: string,
+    skill: SkillSettings,
+    blobs: SkillBlobSource,
+): Promise<string> {
     const pluginDir = join(folder, 'plugin');
     await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true, mode: 0o700 });
     await writeFile(
         join(pluginDir, '.claude-plugin', 'plugin.json'),
         `${JSON.stringify({ name: RUN_PLUGIN_NAME, version: '1.0.0', description: 'A skill under test.' }, null, 4)}\n`,
     );
-    await writeSkill(join(pluginDir, 'skills'), skill);
+    await writeSkill(join(pluginDir, 'skills'), skill, 'run', blobs);
     return pluginDir;
 }
 
@@ -80,7 +84,9 @@ export async function runSkillPick(context: JobContext, job: WorkerJob): Promise
     const picks: SkillPick[] = [];
     let costUsd = 0;
     try {
-        const pluginDir = await writeSkillPlugin(folder, skill);
+        const pluginDir = await writeSkillPlugin(folder, skill, (sha256) =>
+            context.api.skillBlob(sha256, signal),
+        );
         for (const [index, task] of test.tasks.entries()) {
             if (signal.aborted) break;
             reporter.status(`Task ${index + 1} of ${test.tasks.length}`);

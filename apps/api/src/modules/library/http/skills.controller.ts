@@ -9,7 +9,9 @@ import {
     ParseIntPipe,
     Post,
     Put,
+    Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
     CreateSkill,
     DeleteSkill,
@@ -18,6 +20,9 @@ import {
     UpdateSkill,
     ListVersions,
     RestoreVersion,
+    GetSkillBlob,
+    GetSkillIndex,
+    UploadSkillBlob,
 } from '@landed/library';
 import {
     CreateSkillInput,
@@ -25,7 +30,10 @@ import {
     type Skill,
     type SkillList,
     RestoreVersionInput,
+    UploadSkillBlobInput,
     type ItemVersionList,
+    type SkillBlobRef,
+    type SkillIndex,
 } from '@landed/contracts';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
@@ -45,7 +53,49 @@ export class SkillsController {
         private readonly deleteSkill: DeleteSkill,
         private readonly listVersions: ListVersions,
         private readonly restoreVersion: RestoreVersion,
+        private readonly getSkillIndex: GetSkillIndex,
+        private readonly uploadSkillBlob: UploadSkillBlob,
+        private readonly getSkillBlob: GetSkillBlob,
     ) {}
+
+    /** Every Repo and Global skill Landed knows of, from their last scans. */
+    @Get('index')
+    index(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+    ): Promise<SkillIndex> {
+        return this.getSkillIndex.execute({ userId, workspaceId });
+    }
+
+    /** Stores a binary file's bytes (base64 in the body); its SHA-256 and size answer. */
+    @Post('blobs')
+    @HttpCode(HttpStatus.CREATED)
+    upload(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Body(new ZodValidationPipe(UploadSkillBlobInput)) upload: UploadSkillBlobInput,
+    ): Promise<SkillBlobRef> {
+        return this.uploadSkillBlob.execute({ userId, workspaceId, upload });
+    }
+
+    /**
+     * A binary file's bytes, for any member: downloaded, never shown inline by the browser
+     * (an image preview reads them as a blob).
+     */
+    @Get('blobs/:sha256')
+    async blob(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('sha256') sha256: string,
+        @Res() res: Response,
+    ): Promise<void> {
+        const bytes = await this.getSkillBlob.execute({ userId, workspaceId, sha256 });
+        res.status(200)
+            .type('application/octet-stream')
+            .setHeader('Content-Disposition', 'attachment')
+            .setHeader('Cache-Control', 'private, max-age=31536000, immutable')
+            .send(Buffer.from(bytes));
+    }
 
     /** The workspace's skills, by name. */
     @Get()

@@ -18,7 +18,7 @@ import {
 } from '@landed/design-system';
 import { subPipelineBlockCount } from '@landed/web-library';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { CircleAlert, Maximize2 } from 'lucide-react';
+import { BookOpen, CircleAlert, Maximize2 } from 'lucide-react';
 import { memo, useId, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
@@ -499,6 +499,7 @@ function Card({
                 node.kind === PipelineNodeKind.enum.wait) && <BuiltInSummary node={node} />}
             {node.kind === PipelineNodeKind.enum.agent && <Calls node={node} />}
             {node.kind === PipelineNodeKind.enum.agent && <AgentSummary node={node} />}
+            {node.kind === PipelineNodeKind.enum.agent && <RunSkills nodeId={node.id} />}
             {node.kind === PipelineNodeKind.enum.block && block?.kind === 'subpipeline' && (
                 <FlowSummary node={node} />
             )}
@@ -641,6 +642,35 @@ function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' 
                 </Chip>
             ))}
             <Chip look="person">{t('map.askPerson')}</Chip>
+        </div>
+    );
+}
+
+/** On the ticket map: "Skills: release-notes (Landed), review (hortus @ landed/THR-12)". */
+function RunSkills({ nodeId }: { readonly nodeId: string }) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const event = useMap().trail?.skills?.get(nodeId);
+    if (event === undefined) return null;
+    const list = event.skills
+        .map(({ name, repositoryKey, branch, missing }) =>
+            repositoryKey === null
+                ? t('map.skillLanded', { name })
+                : t(missing ? 'map.skillMissing' : 'map.skillRepo', {
+                      name,
+                      repository: repositoryKey,
+                      branch: branch ?? '',
+                  }),
+        )
+        .join(', ');
+    const text = t('map.skills', { list: list || t('map.skillsNone') });
+    return (
+        <div className="flex items-start gap-1.5 border-t border-line px-3 py-2">
+            <BookOpen
+                aria-hidden="true"
+                className="mt-px size-3 flex-none text-warn-text"
+                strokeWidth={2}
+            />
+            <span className="min-w-0 text-[0.6875rem] leading-snug text-text-2">{text}</span>
         </div>
     );
 }

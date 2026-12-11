@@ -11,7 +11,19 @@ import {
     DeleteSkill,
     DrizzleAgentRepository,
     DrizzleBlockRepository,
+    DrizzleSkillBlobStore,
+    DrizzleSkillIndex,
     DrizzleSkillRepository,
+    ForgetGlobalSkills,
+    GetSkillBlob,
+    GetSkillIndex,
+    RecordGlobalScan,
+    RecordRepoScan,
+    SKILL_BLOB_STORE,
+    SKILL_INDEX,
+    UploadSkillBlob,
+    type SkillBlobStore,
+    type SkillIndexRepository,
     GetAgent,
     GetBlock,
     GetSkill,
@@ -72,6 +84,51 @@ import { SkillsController } from './http/skills.controller';
             provide: SKILL_REPOSITORY,
             inject: [DATABASE],
             useFactory: (db: NodePgDatabase) => new DrizzleSkillRepository(db),
+        },
+        {
+            provide: SKILL_BLOB_STORE,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleSkillBlobStore(db),
+        },
+        {
+            provide: SKILL_INDEX,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleSkillIndex(db),
+        },
+        {
+            provide: GetSkillIndex,
+            inject: [SKILL_INDEX, LIBRARY_WORKSPACES],
+            useFactory: (index: SkillIndexRepository, workspaces: Workspaces) =>
+                new GetSkillIndex({ index, workspaces }),
+        },
+        {
+            provide: RecordRepoScan,
+            inject: [SKILL_INDEX, CLOCK],
+            useFactory: (index: SkillIndexRepository, clock: Clock) =>
+                new RecordRepoScan({ index, clock }),
+        },
+        {
+            provide: RecordGlobalScan,
+            inject: [SKILL_INDEX, CLOCK],
+            useFactory: (index: SkillIndexRepository, clock: Clock) =>
+                new RecordGlobalScan({ index, clock }),
+        },
+        {
+            provide: ForgetGlobalSkills,
+            inject: [SKILL_INDEX],
+            useFactory: (index: SkillIndexRepository) => new ForgetGlobalSkills({ index }),
+        },
+        {
+            provide: UploadSkillBlob,
+            inject: [SKILL_BLOB_STORE, LIBRARY_WORKSPACES, CLOCK],
+            useFactory: (blobs: SkillBlobStore, workspaces: Workspaces, clock: Clock) =>
+                new UploadSkillBlob({ blobs, workspaces, clock }),
+        },
+        {
+            provide: GetSkillBlob,
+            inject: [SKILL_BLOB_STORE, LIBRARY_WORKSPACES],
+            useFactory: (blobs: SkillBlobStore, workspaces: Workspaces) =>
+                new GetSkillBlob({ blobs, workspaces }),
         },
         {
             provide: VERSION_HISTORY,
@@ -204,6 +261,7 @@ import { SkillsController } from './http/skills.controller';
             provide: CreateSkill,
             inject: [
                 SKILL_REPOSITORY,
+                SKILL_BLOB_STORE,
                 LIBRARY_WORKSPACES,
                 IDS,
                 CLOCK,
@@ -212,23 +270,32 @@ import { SkillsController } from './http/skills.controller';
             ],
             useFactory: (
                 skills: SkillRepository,
+                blobs: SkillBlobStore,
                 workspaces: Workspaces,
                 ids: IdGenerator,
                 clock: Clock,
                 history: VersionHistory,
                 people: People,
-            ) => new CreateSkill({ skills, workspaces, ids, clock, history, people }),
+            ) => new CreateSkill({ skills, blobs, workspaces, ids, clock, history, people }),
         },
         {
             provide: UpdateSkill,
-            inject: [SKILL_REPOSITORY, LIBRARY_WORKSPACES, CLOCK, VERSION_HISTORY, LIBRARY_PEOPLE],
+            inject: [
+                SKILL_REPOSITORY,
+                SKILL_BLOB_STORE,
+                LIBRARY_WORKSPACES,
+                CLOCK,
+                VERSION_HISTORY,
+                LIBRARY_PEOPLE,
+            ],
             useFactory: (
                 skills: SkillRepository,
+                blobs: SkillBlobStore,
                 workspaces: Workspaces,
                 clock: Clock,
                 history: VersionHistory,
                 people: People,
-            ) => new UpdateSkill({ skills, workspaces, clock, history, people }),
+            ) => new UpdateSkill({ skills, blobs, workspaces, clock, history, people }),
         },
         {
             provide: DeleteSkill,
@@ -303,7 +370,15 @@ import { SkillsController } from './http/skills.controller';
             ) => new DeleteBlock({ blocks, agents, workspaces, clock }),
         },
     ],
-    exports: [ListAgents, ListSkills, ListBlocks],
+    exports: [
+        ListAgents,
+        ListSkills,
+        ListBlocks,
+        RecordRepoScan,
+        RecordGlobalScan,
+        ForgetGlobalSkills,
+        GetSkillBlob,
+    ],
 })
 export class LibraryModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

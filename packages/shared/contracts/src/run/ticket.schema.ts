@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Agent } from '../library/agent.schema';
+import { StoredAgent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { PipelineGraph, PipelineNodeKind, RunNodeId, WaitMode } from '../pipeline/pipeline.schema';
@@ -123,6 +123,29 @@ const eventText = z.string().max(MAX_RUN_EVENT_TEXT_LENGTH);
  * a run that went on in the same session, or could not and started again with notes.
  */
 export const RunEvent = z.discriminatedUnion('type', [
+    z.object({
+        /**
+         * The skills a run had: each Landed skill, and each Repo skill copied from a
+         * repository's worktree (its branch), or not found there.
+         */
+        type: z.literal('skills'),
+        at: z.iso.datetime(),
+        skills: z
+            .array(
+                z.object({
+                    name: eventText,
+                    /** Null for a Landed skill. */
+                    repositoryKey: z.string().max(100).nullable(),
+                    /** The branch a Repo skill was read from. */
+                    branch: z.string().max(200).nullable(),
+                    /** A Repo skill its repository's branch does not have. */
+                    missing: z.boolean().default(false),
+                }),
+            )
+            .max(100),
+        /** Whether every skill of the step's repositories loads too (`useRepositorySkills`). */
+        repositorySkills: z.boolean().default(false),
+    }),
     z.object({
         type: z.literal('milestone'),
         at: z.iso.datetime(),
@@ -324,9 +347,14 @@ export type TicketRunState = z.infer<typeof TicketRunState>;
  * name the worker secrets they read; their values never reach Landed.
  */
 export const TicketLibrary = z.object({
-    agents: z.array(Agent),
+    agents: z.array(StoredAgent),
     skills: z.array(Skill),
     blocks: z.array(Block),
+    /**
+     * The workspace's repositories' keys by id, as the ticket started: a Repo skill names its
+     * repository by id, a job's repositories go by key.
+     */
+    repoKeys: z.record(z.string(), z.string()).default({}),
 });
 export type TicketLibrary = z.infer<typeof TicketLibrary>;
 

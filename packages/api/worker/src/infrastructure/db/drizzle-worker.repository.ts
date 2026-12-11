@@ -26,6 +26,8 @@ function toDomain(row: WorkerRow): Worker {
             secretNames: row.secretNames,
             githubCli: row.githubCli,
         }).data ?? { secretNames: [], githubCli: row.githubCli },
+        createdBy: row.createdBy,
+        showGlobalSkills: row.showGlobalSkills,
     });
 }
 
@@ -43,6 +45,8 @@ function toRow(worker: Worker): WorkerRow {
         version: host?.version ?? null,
         secretNames: worker.abilities.secretNames,
         githubCli: worker.abilities.githubCli,
+        createdBy: worker.createdBy,
+        showGlobalSkills: worker.showGlobalSkills,
     };
 }
 
@@ -76,6 +80,13 @@ export class DrizzleWorkerRepository implements WorkerRepository {
                 secretNames: row.secretNames,
                 githubCli: row.githubCli,
             })
+            .where(eq(workers.id, worker.id));
+    }
+
+    async saveSettings(worker: Worker): Promise<void> {
+        await this.db
+            .update(workers)
+            .set({ showGlobalSkills: worker.showGlobalSkills })
             .where(eq(workers.id, worker.id));
     }
 

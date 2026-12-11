@@ -1,5 +1,10 @@
 import type { Clock } from '@landed/kernel';
-import type { AgentSettings, AgentTemplate } from '@landed/contracts';
+import {
+    sameSkillRef,
+    type AgentSettings,
+    type AgentTemplate,
+    type SkillRef,
+} from '@landed/contracts';
 
 /** Everything an agent holds, as it is stored. */
 interface AgentState {
@@ -19,7 +24,7 @@ function copyOf(settings: AgentSettings): AgentSettings {
         commands: [...settings.commands],
         sites: [...settings.sites],
         tools: [...settings.tools],
-        skillIds: [...settings.skillIds],
+        skills: settings.skills.map((ref) => ({ ...ref })),
         milestones: settings.milestones.map((milestone) => ({
             ...milestone,
             fields: milestone.fields.map((field) => ({ ...field })),
@@ -44,7 +49,10 @@ function normalized(settings: AgentSettings): AgentSettings {
         commands: unique(settings.commands),
         sites: unique(settings.sites),
         tools: unique(settings.tools),
-        skillIds: unique(settings.skillIds),
+        skills: settings.skills.filter(
+            (ref, index) =>
+                settings.skills.findIndex((other) => sameSkillRef(ref, other)) === index,
+        ),
     };
 }
 
@@ -121,15 +129,18 @@ export class Agent {
     }
 
     /** Whether it lists the skill. */
-    usesSkill(skillId: string): boolean {
-        return this._settings.skillIds.includes(skillId);
+    usesSkill(ref: SkillRef): boolean {
+        return this._settings.skills.some((one) => sameSkillRef(one, ref));
     }
 
     /** The skill was deleted: the agent stops listing it, as the next version. */
-    dropSkill(skillId: string, clock: Clock): void {
-        if (!this.usesSkill(skillId)) return;
+    dropSkill(ref: SkillRef, clock: Clock): void {
+        if (!this.usesSkill(ref)) return;
         this.update(
-            { ...this._settings, skillIds: this._settings.skillIds.filter((id) => id !== skillId) },
+            {
+                ...this._settings,
+                skills: this._settings.skills.filter((one) => !sameSkillRef(one, ref)),
+            },
             clock,
         );
     }

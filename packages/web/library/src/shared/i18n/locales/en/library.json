@@ -31,7 +31,8 @@
         "empty": {
             "heading": "No agents yet",
             "text": "Copy a Landed agent, such as a Coder or a Reviewer, or start one from blank."
-        }
+        },
+        "repoSkill": "{{name}} ({{repository}})"
     },
     "newAgent": {
         "title": "New agent",
@@ -115,7 +116,6 @@
         "toolsChoice": "Tools are the agent's choice. What must always happen goes onto the pipeline map.",
         "skills": "Skills",
         "skillsText": "Know-how the agent can use. It picks a skill when the task matches the skill's description.",
-        "skillSource": "Workspace",
         "addSkill": "Add skill",
         "noSkillsToAdd": "Every skill of the workspace is added.",
         "noSkillsYet": "The workspace has no skills yet.",
@@ -150,17 +150,21 @@
         "rules": "Rules",
         "rulesText": "When the agent reports a milestone, run a block with inputs from the milestone and give the result to the agent, in the same session.",
         "check": "Check before it hands off",
-        "checkText": "Its answer must pass these before it goes on. A failed check goes back to the agent in the same session."
+        "checkText": "Its answer must pass these before it goes on. A failed check goes back to the agent in the same session.",
+        "repoSkillHint": "Available when the step uses {{repository}}",
+        "repoSkillNotIndexed": "Not in {{repository}}'s main branch any more. Runs log it as not found.",
+        "skillGone": "A deleted skill",
+        "skillGoneText": "This skill was deleted.",
+        "globalNotAssignable": "On {{worker}} — can't be assigned",
+        "whyNoGlobal": "Why no Global skills?",
+        "globalTooltip": "Global skills live in one machine's ~/.claude/skills. Landed never uses them in runs, so a step runs the same on every worker. Copy one to Landed to use it."
     },
     "skills": {
         "title": "Skills – Landed",
         "heading": "Skills",
-        "intro": "A skill is know-how an agent can pick up when a task needs it: your conventions, checklists and scripts. Add skills to agents, or to a single step.",
+        "intro": "A skill is know-how an agent can pick up when a task needs it: your conventions, checklists and scripts. Landed shows every skill where it lives — in Landed, in your repositories, or on a worker's machine — without copying it.",
         "import": "Import folder",
         "new": "New skill",
-        "source": "Source",
-        "sourceAll": "All",
-        "sourceWorkspace": "Workspace",
         "tableCaption": "Skills in {{workspace}}",
         "skill": "Skill",
         "files": "Files",
@@ -169,23 +173,26 @@
         "filesWithScripts_one": "{{files}} · {{count}} script",
         "filesWithScripts_other": "{{files}} · {{count}} scripts",
         "nobody": "No agent yet",
-        "note": "Skills in a repository's <code>.claude/skills</code> are used by agents that allow them, and change with the code. Skills in a worker owner's home folder are never used, so runs are the same on every worker.",
+        "note": "Landed skills are used by every run of an agent that lists them. A Repo skill (<code>.claude/skills</code> in a repository) is used only when the step works in that repository, read from the ticket's branch. Global skills (<code>~/.claude/skills</code> on a worker's machine) are shown for reference and never used in Landed runs.",
         "empty": {
             "heading": "No skills yet",
             "text": "Write one, or import a folder with SKILL.md, the same format as Claude Code."
         },
-        "sourceRepositories": "From repositories",
-        "noneHere": "No skills from here yet.",
-        "unknownRepository": "A repository",
-        "checkChanges": "Check for changes",
-        "checking": "Reading the repositories…",
-        "checkFailed": "Could not check the repositories. Try again.",
-        "changedCount_one": "{{count}} skill changed in its repository.",
-        "changedCount_other": "{{count}} skills changed in their repositories.",
-        "noChanges": "Linked skills match their repositories' main branch.",
-        "unread": "Could not read: {{repositories}} (no worker with a folder of it is online).",
-        "changedInRepo": "Changed in repo",
-        "goneFromRepo": "Gone from repo"
+        "noneHere": "No skills match.",
+        "location": "Location",
+        "filterAll": "All",
+        "filterLanded": "Landed",
+        "filterRepo": "Repositories",
+        "filterGlobal": "Global",
+        "search": "Search skills",
+        "select": "Select",
+        "pick": "Select {{name}}",
+        "refresh": "Refresh",
+        "refreshing": "Reading repositories and machines…",
+        "refreshed": "Up to date.",
+        "refreshedExcept": "Up to date, except {{places}}: no worker with them is online.",
+        "refreshFailed": "Could not refresh. Try again.",
+        "notAssignable": "Not used in runs"
     },
     "newSkill": {
         "title": "New skill",
@@ -196,7 +203,7 @@
         "draft": "Draft from your docs",
         "draftText": "Paste a link or text. Landed writes SKILL.md.",
         "repository": "From a repository",
-        "repositoryText": "Skills found in .claude/skills.",
+        "repositoryText": "Repo skills are listed already.",
         "blank": "Start blank",
         "blankText": "Write SKILL.md yourself.",
         "choose": "Choose a folder with SKILL.md",
@@ -204,7 +211,7 @@
         "reading": "Reading the folder…",
         "found": "SKILL.md found",
         "missing": "This folder has no SKILL.md at its top. Choose the skill's own folder.",
-        "unreadable": "Some files are not text and were left out: {{files}}.",
+        "unreadable": "Some files were left out: {{files}}.",
         "filesLabel": "Files in {{folder}}",
         "name": "Name",
         "whenToUse": "When to use it",
@@ -216,19 +223,21 @@
         "blankDescription": "",
         "created": "{{name}} created",
         "folderTaken": "Another skill already has the folder name {{folder}}. Rename the folder and choose it again.",
-        "invalid": "Landed couldn't import this folder: check that its names and SKILL.md fit the skill format."
+        "invalid": "Landed couldn't import this folder: check that its names and SKILL.md fit the skill format.",
+        "repositoryNote": "Skills in your repositories' .claude/skills are already on the Skills page with a Repo badge, read live from the repository. Open one and choose Copy to Landed, or select several and copy them at once.",
+        "showRepoSkills": "Show repository skills"
     },
     "file": {
         "instructions": "Instructions",
         "instructionsAbove": "Instructions above",
         "reference": "Reference",
         "script": "Script",
-        "size": "{{size}} KB"
+        "size": "{{size}} KB",
+        "binary": "Binary"
     },
     "skill": {
         "title": "{{name}} – Skills – Landed",
-        "eyebrow": "Skill · workspace",
-        "eyebrowLinked": "Skill · from a repository",
+        "eyebrow": "Skill · Landed",
         "version": "v{{version}}",
         "cancel": "Cancel",
         "save": "Save skill",
@@ -254,24 +263,21 @@
         "instructions": "Instructions",
         "instructionsText": "What the agent reads when it uses the skill. Markdown.",
         "files": "Files",
-        "filesText": "Extra files the agent can read or run. Scripts run on the worker with the step's access.",
+        "filesText": "Extra files the agent can read or run, in folders. Binary files up to 5 MB, 20 MB in all. Scripts run on the worker with the step's access.",
         "filesLabel": "Files in {{folder}}",
-        "addFile": "Add file",
-        "upload": "Upload",
-        "uploadLabel": "Upload text files",
-        "edit": "Edit {{path}}",
         "path": "Path",
-        "pathHint": "Inside the skill folder, e.g. checklist.md or scripts/check.sh.",
+        "pathHint": "Inside the skill folder, e.g. checklist.md or scripts/check.sh. Change it to rename or move the file.",
         "content": "Contents of {{path}}",
         "newFile": "notes.md",
-        "doneEditing": "Done",
         "usedBy": "Used by",
         "usedByEmpty": "No agent lists this skill yet. Add it in an agent's Skills.",
         "sameFormat": "Same format as Claude Code",
         "sameFormatText": "Landed saves a skill as a folder with <code>SKILL.md</code>, the format Claude Code reads from <code>.claude/skills</code>.",
         "deleteTitle": "Delete {{name}}?",
         "deleteText": "Agents that use it stop using it. This can't be undone.",
-        "deleted": "{{name}} deleted"
+        "deleted": "{{name}} deleted",
+        "missingLinks_one": "SKILL.md names {{count}} path the skill doesn't have:",
+        "missingLinks_other": "SKILL.md names {{count}} paths the skill doesn't have:"
     },
     "blocks": {
         "title": "Blocks – Landed",
@@ -782,7 +788,13 @@
             "script": "Script",
             "usableAsTool": "Agents may call it",
             "source": "Repository link"
-        }
+        },
+        "fileAdded": "Added",
+        "fileRemoved": "Removed",
+        "fileChanged": "Changed",
+        "binaryChanged": "Binary changed ({{before}} KB → {{after}} KB)",
+        "madeExecutable": "now executable",
+        "madeNotExecutable": "no longer executable"
     },
     "mcp": {
         "eyebrow": "Tool block · MCP server",
@@ -855,7 +867,13 @@
         "allRepositories": "The project's repositories",
         "repositoriesText": "The agent starts in the first one ticked and can read and edit the others. Each gets a throwaway worktree on its own landed/test-… branch.",
         "notOnWorker": "{{key}} (no folder on this worker)",
-        "noRepositories": "This project has no repositories; the agent works in a temporary folder."
+        "noRepositories": "This project has no repositories; the agent works in a temporary folder.",
+        "skills": "Skills: {{list}}",
+        "skillsNone": "none",
+        "skillLanded": "{{name}} (Landed)",
+        "skillRepo": "{{name}} ({{repository}} @ {{branch}})",
+        "skillMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",
+        "repositorySkills": "— and every skill of the step's repositories"
     },
     "skillPick": {
         "title": "Will an agent pick it?",
@@ -957,14 +975,6 @@
             "failed": "Could not start. Only Owners and Admins can use repositories here."
         }
     },
-    "repoLink": {
-        "from": "From <code>{{place}}</code> @ <code>{{commit}}</code>",
-        "readOnly": "Linked to a repository, so it is read-only here. Sync reads the main branch; Unlink to change it in Landed.",
-        "sync": "Sync now",
-        "unlink": "Unlink",
-        "unlinking": "Unlinking…",
-        "unlinked": "Skill unlinked. You can change it now."
-    },
     "repoSync": {
         "title": "Sync from the repository",
         "description": "Reads {{place}} on the main branch.",
@@ -1003,8 +1013,6 @@
             "prText": "Pushes <code>{{branch}}</code> and opens a pull request into the main branch."
         },
         "draft": "Open it as a draft",
-        "link": "Link after saving",
-        "linkText": "The skill becomes read-only here and follows the folder on the main branch.",
         "save": "Save to repository",
         "checking": "Checking the folder on the main branch…",
         "saving": "Saving…",
@@ -1019,9 +1027,7 @@
         "commit": "Commit",
         "pr": "Pull request",
         "prNumber": "#{{number}}",
-        "linking": "Linking the skill…",
-        "linkedNote": "Linked. Sync reads the main branch, so it shows these files once the branch is merged.",
-        "linkFailed": "Saved, but the skill could not be linked."
+        "repoSkillNote": "Once the branch is merged, the folder shows on the Skills page as a Repo skill of that repository. The Landed skill stays as it is."
     },
     "agentImport": {
         "scan": "Find agents",
@@ -1040,5 +1046,86 @@
         "imported_one": "Agent imported",
         "imported_other": "{{count}} agents imported",
         "partly": "Some agents were imported, then one failed. Check the list before trying again."
+    },
+    "tree": {
+        "label": "Files in {{folder}}",
+        "folder": "folder",
+        "binary": "binary file",
+        "exec": "exec",
+        "expand": "Expand {{folder}}",
+        "collapse": "Collapse {{folder}}",
+        "addFile": "New file",
+        "addFolder": "New folder",
+        "newFolder": "folder",
+        "uploadFiles": "Upload files",
+        "uploadFolder": "Upload folder",
+        "uploading": "Uploading…",
+        "addingTo": "Adding to {{folder}}",
+        "moveTo": "Move to folder…",
+        "executable": "Executable",
+        "isExecutable": "Executable",
+        "deleteFile": "Delete file",
+        "deleteFolder": "Delete folder and its files",
+        "folderText_one": "{{count}} file. Select a file to edit it, or add files here.",
+        "folderText_other": "{{count}} files. Select a file to edit it, or add files here.",
+        "replace": "Replace file",
+        "skipped": "Left out: {{files}}.",
+        "uploadFailed": "Could not upload the files. Try again.",
+        "tooLarge": "That file is too large for a skill.",
+        "highlighted": "{{path}}, highlighted",
+        "highlightedLabel": "Preview"
+    },
+    "skip": {
+        "tooLarge": "too large",
+        "totalCap": "past the skill's 20 MB",
+        "binary": "not text",
+        "tooLong": "too long",
+        "tooMany": "too many files",
+        "badPath": "name Landed can't keep",
+        "notAFile": "a link, not a file"
+    },
+    "preview": {
+        "binary": "Binary file · {{size}} KB",
+        "download": "Download",
+        "loadFailed": "Could not load this file.",
+        "imageAlt": "Preview of {{path}}",
+        "imageCaption": "Image preview"
+    },
+    "location": {
+        "landed": "Landed",
+        "repo": "Repo · {{repository}}",
+        "global": "Global · {{worker}}"
+    },
+    "live": {
+        "eyebrowRepo": "Skill · in a repository",
+        "eyebrowGlobal": "Skill · on a worker's machine",
+        "reading": "Reading the skill from the worker…",
+        "readAgain": "Read again",
+        "editInRepo": "Edit in repository — coming next",
+        "editInRepoSoon": "Editing a Repo skill through a branch and pull request is coming next.",
+        "repoText": "Read live from <code>{{place}}</code> on {{branch}} at <code>{{commit}}</code>. Runs read it from the ticket's branch.",
+        "globalText": "Read live from <code>{{place}}</code> on {{worker}}. Shown for reference only.",
+        "offline": "Worker offline — can't open.",
+        "offlineText": "No worker with this skill is online. The files Landed indexed are listed; their contents load once one is.",
+        "onlyIndexed": "Only the indexed file list is available.",
+        "notIndexed": "Landed has no index entry for this skill. Refresh the Skills page.",
+        "backToSkills": "Back to Skills",
+        "skipped": "Left out: {{files}}.",
+        "about": "About",
+        "scanned": "Indexed",
+        "repoRuns": "Agents that list it get it only when the step works in {{repository}}.",
+        "globalTitle": "Not used in runs",
+        "globalNote": "Global skills serve that machine's own Claude Code. Landed never uses them in runs and they can't be assigned to agents, so runs are the same on every worker."
+    },
+    "copyToLanded": {
+        "one": "Copy to Landed",
+        "bulk_one": "Copy {{count}} to Landed",
+        "bulk_other": "Copy {{count}} to Landed",
+        "copying": "Copying {{done}} of {{count}}…",
+        "copied_one": "Copied to Landed",
+        "copied_other": "{{count}} skills copied to Landed",
+        "offline": "A selected skill has no online worker to read it from.",
+        "invalid": "A skill could not be copied: check that its SKILL.md and file names fit the skill format.",
+        "failed": "Could not copy to Landed. Try again."
     }
 }

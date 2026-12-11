@@ -15,6 +15,9 @@ export interface WorkerRepository {
     /** Writes when the worker was last seen and the host it last told. */
     recordSeen(worker: Worker): Promise<void>;
 
+    /** Writes the worker's settings: whether its machine's own skills are indexed. */
+    saveSettings(worker: Worker): Promise<void>;
+
     /** Removes the worker; its token stops working. Removing a removed worker does nothing. */
     delete(worker: Worker): Promise<void>;
 

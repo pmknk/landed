@@ -7,6 +7,8 @@ import type { VersionHistory } from '../../domain/ports/version-history';
 import type { Workspaces } from '../../domain/ports/workspaces';
 import { assertEditor } from '../access/library-access';
 import { recordVersion } from '../versions/record-version';
+import { assertBlobsExist } from './skill-blobs';
+import type { SkillBlobStore } from '../../domain/ports/skill-blob-store';
 import { skillOf } from './skill-lookup';
 import { viewOf } from './skill-view';
 
@@ -18,6 +20,7 @@ export class UpdateSkill {
     constructor(
         private readonly deps: {
             skills: SkillRepository;
+            blobs: SkillBlobStore;
             workspaces: Workspaces;
             clock: Clock;
             history?: VersionHistory;
@@ -33,9 +36,10 @@ export class UpdateSkill {
     }): Promise<SkillView> {
         await assertEditor(this.deps.workspaces, input, () => new SkillNotFound());
         const skill = await skillOf(this.deps.skills, input);
-        const { version, source, ...settings } = input.skill;
+        const { version, ...settings } = input.skill;
         if (skill.version !== version) throw new ConcurrencyError();
-        skill.update(settings, this.deps.clock, source);
+        skill.update(settings, this.deps.clock);
+        await assertBlobsExist(this.deps.blobs, skill);
         await this.deps.skills.save(skill, version);
         const view = viewOf(skill);
         await recordVersion(this.deps, 'skill', input, view);

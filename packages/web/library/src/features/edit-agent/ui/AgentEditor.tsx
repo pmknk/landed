@@ -10,7 +10,6 @@ import {
     SiteHost,
     blockToolNames,
     type Block,
-    type Skill,
     Agent,
 } from '@landed/contracts';
 import {
@@ -75,8 +74,6 @@ export interface AgentEditorProps {
     readonly workspaceId: string;
     /** The agent as last loaded. */
     readonly agent: Agent;
-    /** The workspace's skills, to pick from. */
-    readonly skills: readonly Skill[];
     /** The workspace's blocks, to pick tools from. */
     readonly blocks: readonly Block[];
     /** Only an Owner or an Admin may change it; anyone else sees it read-only. */
@@ -102,7 +99,6 @@ export interface AgentEditorProps {
 export function AgentEditor({
     workspaceId,
     agent,
-    skills,
     blocks,
     canEdit,
     onCancel,
@@ -527,9 +523,9 @@ export function AgentEditor({
 
                 <EditorSection title={t('agent.skills')} text={t('agent.skillsText')}>
                     <AgentSkillsField
-                        skillIds={draft.skillIds}
-                        skills={skills}
-                        onChange={(skillIds) => change('skillIds', skillIds)}
+                        workspaceId={workspaceId}
+                        refs={draft.skills}
+                        onChange={(refs) => change('skills', refs)}
                         readOnly={readOnly}
                     />
                     <Checkbox

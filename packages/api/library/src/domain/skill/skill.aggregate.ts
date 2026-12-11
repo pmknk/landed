@@ -1,13 +1,11 @@
 import type { Clock } from '@landed/kernel';
-import type { SkillSettings, SkillSource } from '@landed/contracts';
+import type { SkillSettings } from '@landed/contracts';
 
 /** Everything a skill holds, as it is stored. */
 interface SkillState {
     readonly id: string;
     readonly workspaceId: string;
     readonly settings: SkillSettings;
-    /** The repository folder it is linked to; null for a workspace skill. */
-    readonly source: SkillSource | null;
     readonly version: number;
     readonly createdAt: Date;
     readonly updatedAt: Date;
@@ -15,19 +13,25 @@ interface SkillState {
 
 /** A deep copy, so no caller can change a skill's files behind its back. */
 function copyOf(settings: SkillSettings): SkillSettings {
-    return { ...settings, files: settings.files.map((file) => ({ ...file })) };
+    return {
+        ...settings,
+        files: settings.files.map((file) => ({
+            ...file,
+            blob: file.blob === null ? null : { ...file.blob },
+        })),
+    };
 }
 
 /**
  * Know-how an agent can pick up, in Claude Code's format: a folder (its folder name, unique in
- * the workspace) with SKILL.md (name, description and body) and extra files. Its settings are
+ * the workspace) with SKILL.md (name, description and body) and extra files, in folders of
+ * their own, text or binary (whose bytes are stored apart, by SHA-256), each maybe executable. Its settings are
  * checked by the contract's schema before they reach it. Every save makes a new version.
  */
 export class Skill {
     readonly id: string;
     readonly workspaceId: string;
     private _settings: SkillSettings;
-    private _source: SkillSource | null;
     private _version: number;
     private readonly createdAtMs: number;
     private updatedAtMs: number;
@@ -36,7 +40,6 @@ export class Skill {
         this.id = state.id;
         this.workspaceId = state.workspaceId;
         this._settings = copyOf(state.settings);
-        this._source = state.source === null ? null : { ...state.source };
         this._version = state.version;
         this.createdAtMs = state.createdAt.getTime();
         this.updatedAtMs = state.updatedAt.getTime();
@@ -47,7 +50,6 @@ export class Skill {
         id: string;
         workspaceId: string;
         settings: SkillSettings;
-        source?: SkillSource | null;
         clock: Clock;
     }): Skill {
         const now = props.clock.now();
@@ -55,7 +57,6 @@ export class Skill {
             id: props.id,
             workspaceId: props.workspaceId,
             settings: props.settings,
-            source: props.source ?? null,
             version: 1,
             createdAt: now,
             updatedAt: now,
@@ -69,11 +70,6 @@ export class Skill {
 
     get settings(): SkillSettings {
         return copyOf(this._settings);
-    }
-
-    /** The repository folder it is linked to; null for a workspace skill. */
-    get source(): SkillSource | null {
-        return this._source === null ? null : { ...this._source };
     }
 
     get folderName(): string {
@@ -92,13 +88,16 @@ export class Skill {
         return new Date(this.updatedAtMs);
     }
 
-    /**
-     * New settings, as the next version. `source` undefined keeps the link as it is; null
-     * unlinks it; a source links it (a sync's new commit, or a save to a repository).
-     */
-    update(settings: SkillSettings, clock: Clock, source?: SkillSource | null): void {
+    /** The binary files' bytes it names, by SHA-256, each once. */
+    get blobShas(): string[] {
+        return [
+            ...new Set(this._settings.files.flatMap(({ blob }) => (blob ? [blob.sha256] : []))),
+        ];
+    }
+
+    /** New settings, as the next version. */
+    update(settings: SkillSettings, clock: Clock): void {
         this._settings = copyOf(settings);
-        if (source !== undefined) this._source = source === null ? null : { ...source };
         this._version += 1;
         this.updatedAtMs = clock.now().getTime();
     }
