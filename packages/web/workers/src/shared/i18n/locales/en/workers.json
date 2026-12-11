@@ -214,5 +214,22 @@
             "continue": "Continue session"
         },
         "windowTitle": "{{label}} – Terminal – Landed"
+    },
+    "openOnMachine": {
+        "button": "Open on the machine",
+        "opening": "Opening",
+        "menu": "Open on {{worker}}",
+        "apps": {
+            "vscode": "VS Code",
+            "cursor": "Cursor",
+            "terminal": "Terminal"
+        },
+        "finder": "Finder",
+        "explorer": "File Explorer",
+        "fileManager": "File manager",
+        "itemIn": "{{app}}: {{folder}}",
+        "note": "Opens the app on this computer, not in the browser.",
+        "done": "Opened on {{worker}}",
+        "failed": "Could not open the folder on the machine."
     }
 }

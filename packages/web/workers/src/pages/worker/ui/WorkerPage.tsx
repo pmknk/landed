@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import type {
-    TerminalSession,
-    TerminalStart,
-    WorkerSummary,
-    WorkerTicketRun,
+import {
+    workerPlatformOf,
+    type TerminalSession,
+    type TerminalStart,
+    type WorkerSummary,
+    type WorkerTicketRun,
 } from '@landed/contracts';
 import { Badge, Button } from '@landed/design-system';
 import {
@@ -33,6 +34,7 @@ import {
     useOpenTerminal,
     type LocatedRepository,
 } from '../../../features/new-terminal';
+import { OpenOnMachineMenu } from '../../../features/open-on-machine';
 import { TerminalView } from '../../../features/terminal';
 import { WORKERS_NAMESPACE } from '../../../shared/i18n/workers-messages';
 import { WorkerCard } from '../../../widgets/worker-card';
@@ -145,7 +147,24 @@ export function WorkerPage({
                 worker={worker}
                 yours={worker.createdBy === currentUserId}
                 running={running.length}
-                action={canOpen ? popover() : null}
+                action={
+                    <>
+                        {located.length > 0 && (
+                            <OpenOnMachineMenu
+                                workspaceId={workspaceId}
+                                workerId={worker.id}
+                                workerName={worker.name}
+                                platform={workerPlatformOf(worker.host)}
+                                folders={located.map(({ key, folder }) => ({
+                                    path: folder,
+                                    label: `${key} · ${folder}`,
+                                }))}
+                                disabled={worker.status !== 'online'}
+                            />
+                        )}
+                        {canOpen && popover()}
+                    </>
+                }
             />
             <WorkerTabs workerId={worker.id} terminalCount={sessions.length} />
             {tab === WorkerTab.Overview ? (

@@ -61,7 +61,7 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   ticket runs/waits or has a job that is not over) queues a `removeWorktree` test run on the
   worker that holds the folder: the worker derives the folder from the ticket's branch (never a
   path from Landed), checks it is inside `<landed home>/tickets`, runs `git worktree remove
-  --force` + `git worktree prune` for each worktree and removes the folder; the branch stays
+--force` + `git worktree prune` for each worktree and removes the folder; the branch stays
   (local and remote) and "Start again" checks it out again. `FinishJob` then sets
   `ticket_worktrees.removed_at`. Clean-up: the API's `WorktreeCleanUp` (hourly, first a minute
   after start) asks the online worker of each folder whose ticket is done or stopped and
@@ -254,7 +254,7 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   string; env = the worker's own without `LANDED_TOKEN` etc. via `childEnv`) in a folder it
   checks on the real path to be inside the home folder, `<landed home>` or a repository folder
   the API sends for this worker (`TerminalTarget`: `repository` folder, `ticket` → `<landed
-  home>/tickets/<KEY>/<repoKey>` or the ticket folder, `home`). Starts: `claude`, the login shell
+home>/tickets/<KEY>/<repoKey>` or the ticket folder, `home`). Starts: `claude`, the login shell
   (`-l`), or `claude --resume <id>` when `~/.claude/projects/*/<id>.jsonl` exists (plain `claude`
   otherwise; `--resume` alone opens Claude's picker). The worker keeps the last 200 KB of output
   per session and replays it on attach; a session nobody watches for 30 min is killed, all are
@@ -262,7 +262,9 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   "Agents on this machine" comes from `GET …/workers/:id/ticket-runs` (run context: tickets
   pinned to the worker, their primary repo and latest agent `session_id`). npm 11 may ask to
   approve `node-pty`'s install script (`npm install-scripts approve node-pty`). Dev: the Vite
-  proxy passes WebSockets (`ws: true`) and follows `LANDED_API_PORT`/`LANDED_WEB_PORT`.
+  proxy passes WebSockets (`ws: true`) and follows `LANDED_API_PORT`/`LANDED_WEB_PORT`. The
+  worker page's "Open on the machine" opens one of the worker's repository folders in an app
+  with an `openFolder` test run (`POST …/test-runs`).
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
   `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.
