@@ -40,7 +40,7 @@ import {
     MilestonesField,
     RulesField,
 } from '@landed/web-library';
-import { Plus, UserRound, X } from 'lucide-react';
+import { CircleAlert, Plus, UserRound, X } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK } from '../../../shared/config/node-look';
@@ -51,10 +51,14 @@ import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
 import { PushSettings } from './PushSettings';
 import { NodeReposField, RunInField, type MapRepository } from './RepositoryFields';
+import type { InspectorField, InspectorProblem } from '../model/problem-fields';
+import { FieldProblem } from './FieldProblem';
 import { WaitSettings, type WaitChange, type WaitHookPlace } from './WaitSettings';
 
 export interface InspectorProps {
     readonly node: PipelineNode;
+    /** The block's problems, each shown by its field (or at the top when it has none here). */
+    readonly problems?: readonly InspectorProblem[];
     readonly graph: PipelineGraph;
     readonly agents: readonly Agent[];
     readonly blocks: readonly Block[];
@@ -117,6 +121,16 @@ export function Inspector(props: InspectorProps) {
         node.kind === PipelineNodeKind.enum.block
             ? blocks.find(({ id }) => id === node.blockId)
             : undefined;
+    const outputsShown =
+        node.kind !== PipelineNodeKind.enum.done && node.kind !== PipelineNodeKind.enum.output;
+    const inline = new Set<InspectorField>([
+        ...('title' in node ? (['title'] as const) : []),
+        ...(node.kind === PipelineNodeKind.enum.agent
+            ? (['agent', 'instructions', 'inputs'] as const)
+            : []),
+        ...(outputsShown ? (['outputs'] as const) : []),
+    ]);
+    const elsewhere = (props.problems ?? []).filter(({ field }) => !inline.has(field));
     const look = NODE_LOOK[lookOf(node, block?.kind)];
     const Icon = look.icon;
     const isFlow =
@@ -161,8 +175,22 @@ export function Inspector(props: InspectorProps) {
                 </Button>
             </div>
 
+            {elsewhere.length > 0 && (
+                <div
+                    role="alert"
+                    className="flex flex-col gap-1 rounded-box border border-err-line bg-err-bg px-3 py-2 text-small text-err-text"
+                >
+                    {elsewhere.map((problem, index) => (
+                        <p key={index} className="flex items-start gap-1.5">
+                            <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                            {problem.message}
+                        </p>
+                    ))}
+                </div>
+            )}
+
             {'title' in node && (
-                <Field label={t('inspector.title')}>
+                <Field label={t('inspector.title')} error={errorOf(props.problems, 'title')}>
                     <Input
                         inputSize="sm"
                         value={node.title}
@@ -364,6 +392,7 @@ export function Inspector(props: InspectorProps) {
                         onLoopMax={props.onLoopMax}
                         onReturnMode={props.onReturnMode}
                         onOutputs={props.onOutputs}
+                        problems={(props.problems ?? []).filter(({ field }) => field === 'outputs')}
                     />
                 )}
             {node.kind === PipelineNodeKind.enum.agent && (
@@ -421,12 +450,15 @@ function AgentSettings({
     onChange,
     repositories,
     writeHelp,
+    problems,
 }: InspectorProps & { readonly node: AgentNode }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const agentId = useId();
     const change = (update: (agent: AgentNode) => AgentNode) =>
         onChange((one) => (one.kind === PipelineNodeKind.enum.agent ? update(one) : one));
     const agent = agents.find(({ id }) => id === node.agentId);
+    const agentError = errorOf(problems, 'agent');
+    const agentErrorId = useId();
     return (
         <>
             <div className="grid gap-1.5">
@@ -440,7 +472,11 @@ function AgentSettings({
                         id={agentId}
                         inputSize="sm"
                         // Red only for an agent that is gone; an empty pick is shown on the map.
-                        aria-invalid={node.agentId !== null && agent === undefined}
+                        aria-invalid={
+                            (node.agentId !== null && agent === undefined) ||
+                            agentError !== undefined
+                        }
+                        aria-describedby={agentError ? agentErrorId : undefined}
                     >
                         <SelectValue placeholder={t('map.pickAgent')} />
                     </SelectTrigger>
@@ -455,6 +491,7 @@ function AgentSettings({
                         ))}
                     </SelectContent>
                 </Select>
+                {agentError && <FieldProblem id={agentErrorId} message={agentError} />}
             </div>
             {agents.length === 0 && (
                 <p className="text-small text-muted-foreground">
@@ -467,6 +504,7 @@ function AgentSettings({
             <Field
                 label={t('inspector.instructions')}
                 description={t('inspector.refsText')}
+                error={errorOf(problems, 'instructions')}
                 labelAction={
                     writeHelp && (
                         <HelpMeWrite
@@ -519,6 +557,7 @@ function AgentSettings({
             <AgentInputs
                 node={node}
                 graph={graph}
+                error={errorOf(problems, 'inputs')}
                 outputsOf={outputsOf}
                 readOnly={readOnly}
                 onChange={change}
@@ -620,12 +659,14 @@ function AgentRules({
 function AgentInputs({
     node,
     graph,
+    error,
     outputsOf,
     readOnly,
     onChange,
 }: {
     readonly node: AgentNode;
     readonly graph: PipelineGraph;
+    readonly error?: string;
     readonly outputsOf: (node: PipelineNode) => NodeOutput[];
     readonly readOnly: boolean;
     readonly onChange: (update: (agent: AgentNode) => AgentNode) => void;
@@ -648,6 +689,7 @@ function AgentInputs({
             <h3 id={headingId} className="text-[0.8125rem] font-semibold">
                 {t('inspector.inputs')}
             </h3>
+            {error && <FieldProblem message={error} />}
             {node.inputs.length > 0 && (
                 <ul className="flex flex-wrap gap-1.5">
                     {node.inputs.map((ref) => (
@@ -1121,4 +1163,15 @@ function toolSecondsOf(block: Block): number {
         case 'subpipeline':
             return block.toolTimeoutSeconds;
     }
+}
+
+/** The messages of the problems at `field`, one after another; undefined when it has none. */
+function errorOf(
+    problems: readonly InspectorProblem[] | undefined,
+    field: InspectorField,
+): string | undefined {
+    const messages = (problems ?? [])
+        .filter((one) => one.field === field)
+        .map((one) => one.message);
+    return messages.length > 0 ? messages.join(' ') : undefined;
 }

@@ -23,7 +23,9 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { fieldNameOf, keyOf, uniqueKey } from '../model/editor-state';
+import type { InspectorProblem } from '../model/problem-fields';
 import { useNodeLabel } from '../model/useNodeLabel';
+import { FieldProblem } from './FieldProblem';
 
 /** The "goes to" value for an output no wire leaves: the ticket stops there. */
 const STOPS = '__stops';
@@ -44,6 +46,8 @@ export interface OutputsSectionProps {
     readonly onWire: (output: string, target: string | null) => void;
     readonly onLoopMax: (edgeId: string, maxLoops: number | null) => void;
     readonly onReturnMode: (edgeId: string, mode: ReturnMode) => void;
+    /** Problems with the outputs: those with an output outline its card and show in it. */
+    readonly problems?: readonly InspectorProblem[];
     /** Set for an agent or a person block, whose outputs are its own to edit. */
     readonly onOutputs?: (
         outputs: readonly PipelineOutput[],
@@ -66,6 +70,7 @@ export function OutputsSection({
     onLoopMax,
     onReturnMode,
     onOutputs,
+    problems = [],
 }: OutputsSectionProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const headingId = useId();
@@ -92,10 +97,19 @@ export function OutputsSection({
             {node.kind === PipelineNodeKind.enum.block && (
                 <p className="text-small text-muted-foreground">{t('inspector.blockOutputs')}</p>
             )}
+            {problems
+                .filter(
+                    ({ output }) =>
+                        output === undefined || !outputs.some(({ key }) => key === output),
+                )
+                .map((problem, index) => (
+                    <FieldProblem key={index} message={problem.message} />
+                ))}
             <ul className="flex flex-col gap-2">
                 {outputs.map((output, position) => {
                     const index = own?.findIndex(({ key }) => key === output.key) ?? -1;
                     const mine = own?.[index];
+                    const outputProblems = problems.filter(({ output: key }) => key === output.key);
                     const goesTo = (
                         <GoesTo
                             node={node}
@@ -109,7 +123,9 @@ export function OutputsSection({
                         <li
                             // An own output's key follows its label as it is typed.
                             key={editable ? position : output.key}
-                            className="overflow-hidden rounded-box border border-line bg-background"
+                            className={`overflow-hidden rounded-box border bg-background ${
+                                outputProblems.length > 0 ? 'border-err' : 'border-line'
+                            }`}
                         >
                             {editable && mine ? (
                                 <OwnOutput
@@ -132,6 +148,13 @@ export function OutputsSection({
                                 onLoopMax={onLoopMax}
                                 onReturnMode={onReturnMode}
                             />
+                            {outputProblems.length > 0 && (
+                                <div className="flex flex-col gap-1 border-t border-err-line bg-err-bg px-3 py-2">
+                                    {outputProblems.map((problem, at) => (
+                                        <FieldProblem key={at} message={problem.message} />
+                                    ))}
+                                </div>
+                            )}
                         </li>
                     );
                 })}

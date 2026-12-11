@@ -100,6 +100,7 @@ import {
     type MapFlowNode,
     withEdgeIds,
 } from '../model/editor-state';
+import { fieldOfProblem, type InspectorProblem } from '../model/problem-fields';
 import { MapContext, mapFlowsOf, type MapContextValue } from '../model/map-context';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { sidePanelMax, useElementWidth, useSidePanelWidth } from '../model/side-panel-width';
@@ -239,6 +240,10 @@ type EditorProblem =
           /** Which setting, as a readable path ("outputs › 2 › label"), and the schema's reason. */
           readonly field?: string;
           readonly reason?: string;
+          /** Where in the graph the schema refused it, for the inspector to show it by its field. */
+          readonly path?: readonly PropertyKey[];
+          /** For a wire's setting: the output it leaves. */
+          readonly output?: string;
       };
 
 const SaveFailure = { None: 'none', Conflict: 'conflict', Failed: 'failed' } as const;
@@ -689,6 +694,18 @@ export function MapEditor({
         [state, outputsOf, loops, open, openWidth],
     );
     const selected = graph.nodes.find(({ id }) => id === state.selectedId);
+    const selectedProblems = useMemo(
+        (): InspectorProblem[] =>
+            selected === undefined
+                ? []
+                : problems
+                      .filter(({ nodeId }) => nodeId === selected.id)
+                      .map((problem) => ({
+                          ...fieldOfProblem(problem, selected),
+                          message: describe(problem),
+                      })),
+        [selected, problems, describe],
+    );
 
     /** Where a new block goes: near the middle of what the map shows, on a spot no card covers. */
     const placeNew = (): PipelinePosition => {
@@ -918,6 +935,7 @@ export function MapEditor({
                                 <Inspector
                                     key={selected.id}
                                     node={selected}
+                                    problems={selectedProblems}
                                     graph={graph}
                                     agents={agents}
                                     blocks={blocks}
@@ -1060,6 +1078,10 @@ function schemaProblems(graph: PipelineGraph): EditorProblem[] {
                 nodeId,
                 ...(field ? { field } : {}),
                 reason: issue.message,
+                path: issue.path,
+                ...(list === 'edges' && typeof index === 'number' && graph.edges[index]
+                    ? { output: graph.edges[index].sourceOutput }
+                    : {}),
             },
         ];
     });
