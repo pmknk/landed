@@ -104,7 +104,7 @@ function AnswerMessage({
     return (
         <div className="grid min-w-0 gap-2">
             <h3 className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-muted-foreground">
-                <Sparkles aria-hidden="true" className="size-3.5 text-accent" />
+                <Sparkles aria-hidden="true" className="size-3.5 text-link" />
                 {t('message.claude')}
             </h3>
             {message.newSession && (

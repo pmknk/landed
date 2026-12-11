@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, Spinner } from '@landed/design-system';
 import { useAnnounce, useApiClient } from '@landed/web-shell';
 import { MessageSquare, Trash2 } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatQueries, formatCost } from '../../../entities/chat';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
@@ -19,7 +20,9 @@ export function ChatHistory({ workspaceId, currentId, onOpen, onDeleted }: ChatH
     const { t, i18n } = useTranslation(ASSISTANT_NAMESPACE);
     const api = useApiClient();
     const announce = useAnnounce();
-    const query = useQuery(chatQueries.list(api, workspaceId));
+    const headingId = useId();
+    // Costs change as answers finish: read the list again each time it is shown.
+    const query = useQuery({ ...chatQueries.list(api, workspaceId), refetchOnMount: 'always' });
     const remove = useDeleteConversation(workspaceId);
     const dates = new Intl.DateTimeFormat(i18n.language, {
         dateStyle: 'medium',
@@ -43,11 +46,8 @@ export function ChatHistory({ workspaceId, currentId, onOpen, onDeleted }: ChatH
     }
     const conversations = query.data.conversations;
     return (
-        <section
-            aria-labelledby="ask-ai-history"
-            className="min-h-0 flex-1 overflow-y-auto px-2 py-3"
-        >
-            <h3 id="ask-ai-history" className="px-2 pb-2 text-label text-muted-foreground">
+        <section aria-labelledby={headingId} className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+            <h3 id={headingId} className="sr-only">
                 {t('history.title')}
             </h3>
             {conversations.length === 0 ? (

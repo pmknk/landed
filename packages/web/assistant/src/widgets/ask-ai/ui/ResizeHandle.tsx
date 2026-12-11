@@ -77,8 +77,8 @@ export function ResizeHandle({ side, size, onResize }: ResizeHandleProps) {
                 aria-hidden="true"
                 className={
                     horizontal
-                        ? 'absolute inset-y-0 start-1/2 w-0.5 -translate-x-1/2 bg-transparent transition-colors group-hover:bg-accent group-focus-visible:bg-ring'
-                        : 'absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-transparent transition-colors group-hover:bg-accent group-focus-visible:bg-ring'
+                        ? 'absolute inset-y-0 start-1/2 w-0.5 -translate-x-1/2 bg-transparent transition-colors group-hover:bg-line-3 group-focus-visible:bg-ring'
+                        : 'absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-transparent transition-colors group-hover:bg-line-3 group-focus-visible:bg-ring'
                 }
             />
         </div>

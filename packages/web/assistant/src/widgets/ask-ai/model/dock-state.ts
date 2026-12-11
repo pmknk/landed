@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
 /** The side the panel docks at: the right by default, the bottom on request. */
@@ -7,7 +7,7 @@ export type DockSide = 'right' | 'bottom';
 /** The panel's size on each side, in CSS px: what a person starts with and its bounds. */
 export const DOCK_SIZE = {
     right: { initial: 440, min: 320, max: 900 },
-    bottom: { initial: 340, min: 220, max: 800 },
+    bottom: { initial: 420, min: 300, max: 800 },
 } as const;
 
 /** How far one arrow key moves the panel's edge, in CSS px. */
@@ -82,4 +82,25 @@ export function useDockState(workspaceId: string) {
     );
 
     return { state, change };
+}
+
+/**
+ * The narrowest page the frame keeps beside a panel docked at the right: the pages' layouts
+ * follow the window's width, so below it the panel floats over the page instead of squeezing
+ * it.
+ */
+export const MIN_PAGE_BESIDE_DOCK = 1200;
+
+const subscribeToResize = (listener: () => void): (() => void) => {
+    window.addEventListener('resize', listener);
+    return () => window.removeEventListener('resize', listener);
+};
+
+/** The window's width in CSS px, following resizes. */
+export function useWindowWidth(): number {
+    return useSyncExternalStore(
+        subscribeToResize,
+        () => window.innerWidth,
+        () => Number.POSITIVE_INFINITY,
+    );
 }

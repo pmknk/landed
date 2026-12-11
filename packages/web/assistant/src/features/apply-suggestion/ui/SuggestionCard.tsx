@@ -415,7 +415,9 @@ function CardFrame({
             ) : missing ? (
                 <p className="text-err-text">{t('suggestion.missing')}</p>
             ) : (
-                before !== null && after !== null && <Diff before={before} after={after} />
+                !applied &&
+                before !== null &&
+                after !== null && <Diff before={before} after={after} />
             )}
             {!applied && !loading && !missing && (
                 <footer className="flex flex-wrap items-center justify-end gap-2">

@@ -202,7 +202,7 @@ export function AskAiPanel({
         >
             <ResizeHandle side={side} size={size} onResize={onResize} />
             <header className="flex min-h-12 items-center gap-1 border-b border-line px-3">
-                <Sparkles aria-hidden="true" className="size-4 shrink-0 text-accent" />
+                <Sparkles aria-hidden="true" className="size-4 shrink-0 text-link" />
                 <h2 id={titleId} className="min-w-0 flex-1 truncate text-h4">
                     {view === 'history'
                         ? t('panel.historyTitle')
@@ -251,7 +251,7 @@ export function AskAiPanel({
                 />
             ) : messages.length === 0 ? (
                 <div className="grid min-h-0 flex-1 content-center justify-items-center gap-2 overflow-y-auto px-6 py-6 text-center">
-                    <Sparkles aria-hidden="true" className="size-6 text-accent" />
+                    <Sparkles aria-hidden="true" className="size-6 text-link" />
                     <p className="text-body font-medium">{t('panel.emptyTitle')}</p>
                     <p className="max-w-80 text-small text-muted-foreground">
                         {t('panel.emptyHint')}
@@ -318,7 +318,7 @@ export function AskAiPanel({
                             setFailure(null);
                         }}
                         onKeyDown={onInputKeyDown}
-                        className="max-h-48 min-h-16 w-full resize-none rounded-ctl border border-field-border bg-input px-3 py-2 text-body outline-none placeholder:text-muted-foreground focus-visible:shadow-focus-control"
+                        className="max-h-48 min-h-16 w-full resize-none rounded-ctl border border-control bg-background px-3 py-2 text-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-indicator focus-visible:shadow-focus-control"
                     />
                     <p id={`${inputId}-hint`} className="sr-only">
                         {t('panel.inputHint')}
