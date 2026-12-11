@@ -188,7 +188,6 @@ export function SkillEditor({
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    {headerActions}
                     <Button type="button" variant="secondary" onClick={onCancel}>
                         {t('skill.cancel')}
                     </Button>
@@ -201,6 +200,7 @@ export function SkillEditor({
                             {t('skill.save')}
                         </Button>
                     )}
+                    {headerActions}
                 </div>
             </header>
 

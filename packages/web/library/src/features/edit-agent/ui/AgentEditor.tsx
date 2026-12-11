@@ -207,7 +207,6 @@ export function AgentEditor({
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    {headerActions}
                     <Button type="button" variant="secondary" onClick={onCancel}>
                         {t('agent.cancel')}
                     </Button>
@@ -220,6 +219,7 @@ export function AgentEditor({
                             {t('agent.save')}
                         </Button>
                     )}
+                    {headerActions}
                 </div>
             </header>
 

@@ -16,11 +16,12 @@ import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import { blockQueries } from '../../../entities/block';
 import { skillQueries } from '../../../entities/skill';
-import { DeleteAgentButton } from '../../../features/delete-agent';
+import { useDeleteAgentAction } from '../../../features/delete-agent';
 import { AgentEditor } from '../../../features/edit-agent';
-import { TransferFileButtons, useFileIo, useLandedFiles } from '../../../features/transfer-item';
+import { useFileIo, useLandedFiles, useTransferFileActions } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
+import { ItemActionsMenu } from '../../../shared/ui/ItemActionsMenu';
 
 const NOT_FOUND = 404;
 
@@ -67,6 +68,17 @@ export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPag
     const back = () => void navigate({ to: WorkspacePath.Agents });
     const io = useFileIo(workspaceId, 'agent', useLandedFiles(workspaceId, 'agent'));
     const copy = io.copies?.find((one) => one.key === `landed:${agentId}`);
+    const transfer = useTransferFileActions({
+        workspaceId,
+        io,
+        copy: io.ready ? copy : undefined,
+        canMove: false,
+    });
+    const removal = useDeleteAgentAction({
+        workspaceId,
+        agent: agent.data ?? { id: agentId, name: '' },
+        onDeleted: back,
+    });
 
     if (agent.data && skills.data && blocks.data) {
         return (
@@ -84,17 +96,9 @@ export function AgentEditorPage({ workspaceId, agentId, usedIn }: AgentEditorPag
                 headerActions={
                     canEdit && (
                         <>
-                            <DeleteAgentButton
-                                workspaceId={workspaceId}
-                                agent={agent.data}
-                                onDeleted={back}
-                            />
-                            <TransferFileButtons
-                                workspaceId={workspaceId}
-                                io={io}
-                                copy={io.ready ? copy : undefined}
-                                canMove={false}
-                            />
+                            <ItemActionsMenu actions={[...transfer.actions, removal.action]} />
+                            {transfer.dialog}
+                            {removal.dialog}
                         </>
                     )
                 }

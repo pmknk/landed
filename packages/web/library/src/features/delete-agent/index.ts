@@ -1,1 +1,1 @@
-export { DeleteAgentButton, type DeleteAgentButtonProps } from './ui/DeleteAgentButton';
+export { useDeleteAgentAction, type DeleteAgentActionProps } from './ui/useDeleteAgentAction';

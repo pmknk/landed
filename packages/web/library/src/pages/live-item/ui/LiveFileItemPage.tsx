@@ -32,18 +32,19 @@ import {
 } from '../../../entities/skill';
 import { useRepoWorkerPicker } from '../../../entities/test-run';
 import { RepoFileEditor } from '../../../features/edit-repo-file';
-import { RemoveFromRepoButton } from '../../../features/remove-from-repo';
+import { useRemoveFromRepoAction } from '../../../features/remove-from-repo';
 import {
-    TransferFileButtons,
     readItemOnce,
     useFileIo,
     useLandedFiles,
+    useTransferFileActions,
 } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { ChangeBadge } from '../../../shared/ui/ChangeBadge';
 import { ChangeCard } from '../../../shared/ui/ChangeCard';
 import { Code } from '../../../shared/ui/Code';
+import { ItemActionsMenu, type ItemAction } from '../../../shared/ui/ItemActionsMenu';
 import { LocationBadge } from '../../../shared/ui/LocationBadge';
 import { RailCard } from '../../../shared/ui/RailCard';
 
@@ -195,6 +196,53 @@ export function LiveFileItemPage({ workspaceId, target }: LiveFileItemPageProps)
         );
     }
 
+    const showEdit = target.location === 'repo' && canEdit && pending?.op !== 'remove';
+    const removal = useRemoveFromRepoAction({
+        workspaceId,
+        repositoryId: target.location === 'repo' ? target.repositoryId : '',
+        repositoryKey: placeName,
+        item,
+        workerId,
+        onRemoved: afterWrite,
+    });
+    const transfer = useTransferFileActions({
+        workspaceId,
+        io,
+        copy: io.ready ? copy : undefined,
+        canMove: pending?.op !== 'remove',
+    });
+    const readAgain: ItemAction = {
+        key: 'read-again',
+        label: t('live.readAgain'),
+        icon: <RefreshCw aria-hidden="true" />,
+        disabled: workerId === null,
+        loading: reading,
+        loadingLabel: t('liveFile.reading'),
+        onSelect: () => {
+            void live.refetch();
+            refresh.mutate(
+                target.location === 'repo'
+                    ? { repositoryId: target.repositoryId }
+                    : { workerId: target.workerId },
+                {
+                    onSuccess: () =>
+                        setTimeout(
+                            () =>
+                                void queryClient.invalidateQueries({
+                                    queryKey: LIBRARY_INDEX_ROOT,
+                                }),
+                            4_000,
+                        ),
+                },
+            );
+        },
+    };
+    const actions: ItemAction[] = [
+        readAgain,
+        ...(canEdit ? transfer.actions : []),
+        ...(showEdit ? [removal.action] : []),
+    ];
+
     if (editing && target.location === 'repo' && live.data?.text != null) {
         return (
             <RepoFileEditor
@@ -236,63 +284,20 @@ export function LiveFileItemPage({ workspaceId, target }: LiveFileItemPageProps)
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={workerId === null}
-                        loading={reading}
-                        loadingLabel={t('liveFile.reading')}
-                        onClick={() => {
-                            void live.refetch();
-                            refresh.mutate(
-                                target.location === 'repo'
-                                    ? { repositoryId: target.repositoryId }
-                                    : { workerId: target.workerId },
-                                {
-                                    onSuccess: () =>
-                                        setTimeout(
-                                            () =>
-                                                void queryClient.invalidateQueries({
-                                                    queryKey: LIBRARY_INDEX_ROOT,
-                                                }),
-                                            4_000,
-                                        ),
-                                },
-                            );
-                        }}
-                    >
-                        <RefreshCw aria-hidden="true" className="size-3.5!" />
-                        {t('live.readAgain')}
-                    </Button>
-                    {target.location === 'repo' && canEdit && pending?.op !== 'remove' && (
-                        <>
-                            <RemoveFromRepoButton
-                                workspaceId={workspaceId}
-                                repositoryId={target.repositoryId}
-                                repositoryKey={placeName}
-                                item={item}
-                                workerId={workerId}
-                                onRemoved={afterWrite}
-                            />
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={live.data?.text == null}
-                                onClick={() => setEditing(true)}
-                            >
-                                <Pencil aria-hidden="true" className="size-3.5!" />
-                                {t('live.edit')}
-                            </Button>
-                        </>
+                    {showEdit && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={live.data?.text == null}
+                            onClick={() => setEditing(true)}
+                        >
+                            <Pencil aria-hidden="true" className="size-3.5!" />
+                            {t('live.edit')}
+                        </Button>
                     )}
-                    {canEdit && (
-                        <TransferFileButtons
-                            workspaceId={workspaceId}
-                            io={io}
-                            copy={io.ready ? copy : undefined}
-                            canMove={pending?.op !== 'remove'}
-                        />
-                    )}
+                    <ItemActionsMenu actions={actions} />
+                    {transfer.dialog}
+                    {removal.dialog}
                 </div>
             </header>
 

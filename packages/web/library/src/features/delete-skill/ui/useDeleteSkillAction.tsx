@@ -7,59 +7,63 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
-    Button,
 } from '@landed/design-system';
 import { useAnnounce } from '@landed/web-shell';
 import { Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
-import { useDeleteAgent } from '../api/delete-agent.mutation';
+import type { ItemAction } from '../../../shared/ui/ItemActionsMenu';
+import { useDeleteSkill } from '../api/delete-skill.mutation';
 
-export interface DeleteAgentButtonProps {
+export interface DeleteSkillActionProps {
     readonly workspaceId: string;
-    readonly agent: { readonly id: string; readonly name: string };
+    readonly skill: { readonly id: string; readonly name: string };
     /** Once it is gone, e.g. to go back to the list. */
     readonly onDeleted: () => void;
 }
 
 /**
- * "Delete agent" and its confirmation. Deleting keeps the dialog open until the API answers;
- * then a snackbar says so. A failure says so in a snackbar.
+ * "Delete skill" as a menu action, and its confirmation dialog (render it beside the menu).
+ * Deleting keeps the dialog open until the API answers; then a snackbar says so. A failure says
+ * so in a snackbar.
  */
-export function DeleteAgentButton({ workspaceId, agent, onDeleted }: DeleteAgentButtonProps) {
+export function useDeleteSkillAction({ workspaceId, skill, onDeleted }: DeleteSkillActionProps): {
+    readonly action: ItemAction;
+    readonly dialog: ReactNode;
+} {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const announce = useAnnounce();
-    const remove = useDeleteAgent(workspaceId);
+    const remove = useDeleteSkill(workspaceId);
     const [open, setOpen] = useState(false);
 
     async function confirm(): Promise<void> {
         if (remove.isPending) return;
         try {
-            await remove.mutateAsync(agent.id);
+            await remove.mutateAsync(skill.id);
             setOpen(false);
-            announce(t('agent.deleted', { name: agent.name }), { snackbar: 'ok' });
+            announce(t('skill.deleted', { name: skill.name }), { snackbar: 'ok' });
             onDeleted();
         } catch {
             announce(t('failed'), { snackbar: 'err' });
         }
     }
 
-    return (
+    const action: ItemAction = {
+        key: 'delete',
+        label: t('skill.delete'),
+        icon: <Trash2 aria-hidden="true" />,
+        onSelect: () => setOpen(true),
+        destructive: true,
+    };
+    const dialog = (
         <AlertDialog open={open} onOpenChange={setOpen}>
-            <AlertDialogTrigger asChild>
-                <Button type="button" variant="ghost" className="text-err-text">
-                    <Trash2 aria-hidden="true" className="size-3.5!" />
-                    {t('agent.delete')}
-                </Button>
-            </AlertDialogTrigger>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
-                        {t('agent.deleteTitle', { name: agent.name })}
+                        {t('skill.deleteTitle', { name: skill.name })}
                     </AlertDialogTitle>
-                    <AlertDialogDescription>{t('agent.deleteText')}</AlertDialogDescription>
+                    <AlertDialogDescription>{t('skill.deleteText')}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
@@ -71,10 +75,11 @@ export function DeleteAgentButton({ workspaceId, agent, onDeleted }: DeleteAgent
                             void confirm();
                         }}
                     >
-                        {t('agent.delete')}
+                        {t('skill.delete')}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
     );
+    return { action, dialog };
 }

@@ -35,8 +35,8 @@ import {
 } from '../../../entities/skill';
 import { RepoJobStatus, useLiveSkill, useRepoWorkerPicker } from '../../../entities/test-run';
 import { RepoSkillEditor } from '../../../features/edit-skill';
-import { RemoveFromRepoButton } from '../../../features/remove-from-repo';
-import { TransferButtons } from '../../../features/transfer-item';
+import { useRemoveFromRepoAction } from '../../../features/remove-from-repo';
+import { useTransferActions } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { rawFolderOfLive } from '../../../shared/lib/item-files';
 import { bytesOf } from '../../../shared/lib/skill-files';
@@ -44,6 +44,7 @@ import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { ChangeBadge } from '../../../shared/ui/ChangeBadge';
 import { ChangeCard } from '../../../shared/ui/ChangeCard';
 import { Code } from '../../../shared/ui/Code';
+import { ItemActionsMenu, type ItemAction } from '../../../shared/ui/ItemActionsMenu';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { BinaryFileView, TextFileView } from '../../../shared/ui/SkillFilePreview';
 import { SkillFileTree, type TreeSelection } from '../../../shared/ui/SkillFileTree';
@@ -206,6 +207,52 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
         );
     }
 
+    const showEdit = target.location === 'repo' && canEdit && pending?.op !== 'remove';
+    const removal = useRemoveFromRepoAction({
+        workspaceId,
+        repositoryId: target.location === 'repo' ? target.repositoryId : '',
+        repositoryKey,
+        item,
+        workerId: repoWorker,
+        onRemoved: afterWrite,
+    });
+    const transfer = useTransferActions({
+        workspaceId,
+        skill: entry,
+        canMove: pending?.op !== 'remove',
+    });
+    const readAgain: ItemAction = {
+        key: 'read-again',
+        label: t('live.readAgain'),
+        icon: <RefreshCw aria-hidden="true" />,
+        disabled: workerId === null,
+        loading: reading,
+        loadingLabel: t('live.reading'),
+        onSelect: () => {
+            live.start();
+            refresh.mutate(
+                target.location === 'repo'
+                    ? { repositoryId: target.repositoryId }
+                    : { workerId: target.workerId },
+                {
+                    onSuccess: () =>
+                        setTimeout(
+                            () =>
+                                void queryClient.invalidateQueries({
+                                    queryKey: LIBRARY_INDEX_ROOT,
+                                }),
+                            4_000,
+                        ),
+                },
+            );
+        },
+    };
+    const actions: ItemAction[] = [
+        readAgain,
+        ...(canEdit ? transfer.actions : []),
+        ...(showEdit ? [removal.action] : []),
+    ];
+
     if (editing !== null && target.location === 'repo') {
         const repository = repositories.data?.repositories.find(
             ({ id }) => id === target.repositoryId,
@@ -249,64 +296,22 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={workerId === null}
-                        loading={reading}
-                        loadingLabel={t('live.reading')}
-                        onClick={() => {
-                            live.start();
-                            refresh.mutate(
-                                target.location === 'repo'
-                                    ? { repositoryId: target.repositoryId }
-                                    : { workerId: target.workerId },
-                                {
-                                    onSuccess: () =>
-                                        setTimeout(
-                                            () =>
-                                                void queryClient.invalidateQueries({
-                                                    queryKey: LIBRARY_INDEX_ROOT,
-                                                }),
-                                            4_000,
-                                        ),
-                                },
-                            );
-                        }}
-                    >
-                        <RefreshCw aria-hidden="true" className="size-3.5!" />
-                        {t('live.readAgain')}
-                    </Button>
-                    {target.location === 'repo' && canEdit && pending?.op !== 'remove' && (
-                        <>
-                            <RemoveFromRepoButton
-                                workspaceId={workspaceId}
-                                repositoryId={target.repositoryId}
-                                repositoryKey={repositoryKey}
-                                item={item}
-                                workerId={repoWorker}
-                                onRemoved={afterWrite}
-                            />
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={skill === null}
-                                loading={opening}
-                                loadingLabel={t('repoEdit.opening')}
-                                onClick={() => void startEditing()}
-                            >
-                                <Pencil aria-hidden="true" className="size-3.5!" />
-                                {t('live.edit')}
-                            </Button>
-                        </>
+                    {showEdit && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={skill === null}
+                            loading={opening}
+                            loadingLabel={t('repoEdit.opening')}
+                            onClick={() => void startEditing()}
+                        >
+                            <Pencil aria-hidden="true" className="size-3.5!" />
+                            {t('live.edit')}
+                        </Button>
                     )}
-                    {canEdit && (
-                        <TransferButtons
-                            workspaceId={workspaceId}
-                            skill={entry}
-                            canMove={pending?.op !== 'remove'}
-                        />
-                    )}
+                    <ItemActionsMenu actions={actions} />
+                    {transfer.dialog}
+                    {removal.dialog}
                 </div>
             </header>
 

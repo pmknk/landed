@@ -15,11 +15,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import { landedCatalogSkill, skillQueries } from '../../../entities/skill';
-import { DeleteSkillButton } from '../../../features/delete-skill';
+import { useDeleteSkillAction } from '../../../features/delete-skill';
 import { SkillEditor } from '../../../features/edit-skill';
-import { TransferButtons } from '../../../features/transfer-item';
+import { useTransferActions } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
+import { ItemActionsMenu } from '../../../shared/ui/ItemActionsMenu';
 
 const NOT_FOUND = 404;
 
@@ -61,6 +62,15 @@ export function SkillEditorPage({ workspaceId, skillId }: SkillEditorPageProps) 
             : undefined,
     );
     const back = () => void navigate({ to: WorkspacePath.Skills });
+    const transfer = useTransferActions({
+        workspaceId,
+        skill: skill.data ? landedCatalogSkill(skill.data) : undefined,
+    });
+    const removal = useDeleteSkillAction({
+        workspaceId,
+        skill: skill.data ?? { id: skillId, name: '' },
+        onDeleted: back,
+    });
 
     if (skill.data && agents.data) {
         return (
@@ -77,15 +87,9 @@ export function SkillEditorPage({ workspaceId, skillId }: SkillEditorPageProps) 
                 headerActions={
                     canEdit && (
                         <>
-                            <DeleteSkillButton
-                                workspaceId={workspaceId}
-                                skill={skill.data}
-                                onDeleted={back}
-                            />
-                            <TransferButtons
-                                workspaceId={workspaceId}
-                                skill={landedCatalogSkill(skill.data)}
-                            />
+                            <ItemActionsMenu actions={[...transfer.actions, removal.action]} />
+                            {transfer.dialog}
+                            {removal.dialog}
                         </>
                     )
                 }

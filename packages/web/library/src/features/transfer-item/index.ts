@@ -19,7 +19,7 @@ export {
     type ItemPlace,
 } from './model/item-place';
 export { useAfterTransfer } from './model/useAfterTransfer';
-export { TransferButtons, type TransferButtonsProps } from './ui/TransferButtons';
+export { useTransferActions, type TransferActionsProps } from './ui/useTransferActions';
 export { FileDiffList, type FileDiffListProps } from './ui/FileDiffList';
 export {
     TransferSkillDialog,
@@ -45,4 +45,4 @@ export {
     type TransferFileDialogProps,
 } from './ui/TransferFileDialog';
 export { useLandedFiles } from './api/landed-files';
-export { TransferFileButtons, type TransferFileButtonsProps } from './ui/TransferFileButtons';
+export { useTransferFileActions, type TransferFileActionsProps } from './ui/useTransferFileActions';

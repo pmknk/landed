@@ -17,7 +17,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
     Button,
     Field,
     Input,
@@ -43,9 +42,10 @@ import {
     instructionPath,
     instructionQueries,
 } from '../../../entities/instruction';
-import { TransferFileButtons, useFileIo, useLandedFiles } from '../../../features/transfer-item';
+import { useFileIo, useLandedFiles, useTransferFileActions } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
+import { ItemActionsMenu } from '../../../shared/ui/ItemActionsMenu';
 import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
@@ -169,6 +169,13 @@ function InstructionEditor({
     const io = useFileIo(workspaceId, 'instruction', useLandedFiles(workspaceId, 'instruction'));
     const copy = io.copies?.find((one) => one.key === `landed:${current.id}`);
     const dirty = draftName !== current.name || body !== current.body;
+    const transfer = useTransferFileActions({
+        workspaceId,
+        io,
+        copy: io.ready && !dirty ? copy : undefined,
+        canMove: false,
+    });
+    const [deleteOpen, setDeleteOpen] = useState(false);
     const usedBy = agents.filter((agent) =>
         agent.instructionRefs.some(
             (ref) => ref.kind === 'landed' && ref.instructionId === current.id,
@@ -252,15 +259,35 @@ function InstructionEditor({
                     </h1>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" variant="secondary" onClick={onCancel}>
+                        {t('cancel')}
+                    </Button>
+                    {canEdit && (
+                        <Button
+                            type="submit"
+                            disabled={!dirty}
+                            loading={save.isPending}
+                            loadingLabel={t('instruction.saving')}
+                        >
+                            {t('instruction.save')}
+                        </Button>
+                    )}
                     {canEdit && (
                         <>
-                            <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                    <Button type="button" variant="ghost" className="text-err-text">
-                                        <Trash2 aria-hidden="true" className="size-3.5!" />
-                                        {t('instruction.delete')}
-                                    </Button>
-                                </AlertDialogTrigger>
+                            <ItemActionsMenu
+                                actions={[
+                                    ...transfer.actions,
+                                    {
+                                        key: 'delete',
+                                        label: t('instruction.delete'),
+                                        icon: <Trash2 aria-hidden="true" />,
+                                        onSelect: () => setDeleteOpen(true),
+                                        destructive: true,
+                                    },
+                                ]}
+                            />
+                            {transfer.dialog}
+                            <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
                                 <AlertDialogContent>
                                     <AlertDialogHeader>
                                         <AlertDialogTitle>
@@ -297,26 +324,7 @@ function InstructionEditor({
                                     </AlertDialogFooter>
                                 </AlertDialogContent>
                             </AlertDialog>
-                            <TransferFileButtons
-                                workspaceId={workspaceId}
-                                io={io}
-                                copy={io.ready && !dirty ? copy : undefined}
-                                canMove={false}
-                            />
                         </>
-                    )}
-                    <Button type="button" variant="secondary" onClick={onCancel}>
-                        {t('cancel')}
-                    </Button>
-                    {canEdit && (
-                        <Button
-                            type="submit"
-                            disabled={!dirty}
-                            loading={save.isPending}
-                            loadingLabel={t('instruction.saving')}
-                        >
-                            {t('instruction.save')}
-                        </Button>
                     )}
                 </div>
             </header>

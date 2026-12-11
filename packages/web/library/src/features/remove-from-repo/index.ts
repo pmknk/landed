@@ -1,1 +1,4 @@
-export { RemoveFromRepoButton, type RemoveFromRepoButtonProps } from './ui/RemoveFromRepoButton';
+export {
+    useRemoveFromRepoAction,
+    type RemoveFromRepoActionProps,
+} from './ui/useRemoveFromRepoAction';

@@ -10,18 +10,17 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
-    Button,
 } from '@landed/design-system';
 import { useApiClient } from '@landed/web-shell';
 import { Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { writeRepoItem } from '../../../entities/test-run';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { Code } from '../../../shared/ui/Code';
+import type { ItemAction } from '../../../shared/ui/ItemActionsMenu';
 
-export interface RemoveFromRepoButtonProps {
+export interface RemoveFromRepoActionProps {
     readonly workspaceId: string;
     readonly repositoryId: string;
     readonly repositoryKey: string;
@@ -32,18 +31,19 @@ export interface RemoveFromRepoButtonProps {
 }
 
 /**
- * "Delete…" for an item in a repository and its confirmation, which names the path and the
- * branch: a pull request that removes it (the main branch keeps it until that is merged). The
- * dialog stays open while the worker works and says why when it fails.
+ * "Delete…" for an item in a repository as a menu action, and its confirmation dialog (render it
+ * beside the menu), which names the path and the branch: a pull request that removes it (the
+ * main branch keeps it until that is merged). The dialog stays open while the worker works and
+ * says why when it fails.
  */
-export function RemoveFromRepoButton({
+export function useRemoveFromRepoAction({
     workspaceId,
     repositoryId,
     repositoryKey,
     item,
     workerId,
     onRemoved,
-}: RemoveFromRepoButtonProps) {
+}: RemoveFromRepoActionProps): { readonly action: ItemAction; readonly dialog: ReactNode } {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const api = useApiClient();
     const [open, setOpen] = useState(false);
@@ -80,7 +80,15 @@ export function RemoveFromRepoButton({
         }
     }
 
-    return (
+    const action: ItemAction = {
+        key: 'delete',
+        label: t('removeFromRepo.open'),
+        icon: <Trash2 aria-hidden="true" />,
+        onSelect: () => setOpen(true),
+        disabled: workerId === null,
+        destructive: true,
+    };
+    const dialog = (
         <AlertDialog
             open={open}
             onOpenChange={(next) => {
@@ -88,17 +96,6 @@ export function RemoveFromRepoButton({
                 if (!next) setError(null);
             }}
         >
-            <AlertDialogTrigger asChild>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    className="text-err-text"
-                    disabled={workerId === null}
-                >
-                    <Trash2 aria-hidden="true" className="size-3.5!" />
-                    {t('removeFromRepo.open')}
-                </Button>
-            </AlertDialogTrigger>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
@@ -136,4 +133,5 @@ export function RemoveFromRepoButton({
             </AlertDialogContent>
         </AlertDialog>
     );
+    return { action, dialog };
 }

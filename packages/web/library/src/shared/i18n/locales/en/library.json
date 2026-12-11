@@ -4,6 +4,7 @@
     "soon": "Soon",
     "close": "Close",
     "cancel": "Cancel",
+    "moreActions": "More actions",
     "remove": "Remove {{name}}",
     "model": {
         "opus": "Opus",

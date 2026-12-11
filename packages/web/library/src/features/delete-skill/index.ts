@@ -1,1 +1,1 @@
-export { DeleteSkillButton, type DeleteSkillButtonProps } from './ui/DeleteSkillButton';
+export { useDeleteSkillAction, type DeleteSkillActionProps } from './ui/useDeleteSkillAction';

@@ -37,6 +37,8 @@ export const buttonVariants = cva(
                 sm: 'min-h-8 px-2.5 py-1',
                 md: 'min-h-8 px-3 py-1.5',
                 lg: 'min-h-10 px-4 py-2 text-body font-semibold [&_svg]:size-5',
+                /** Square, as tall as `md`, holding only an icon; it needs an `aria-label`. */
+                icon: 'min-h-8 min-w-8 px-2 py-1.5 [&_svg]:my-0.5',
             },
         },
         compoundVariants: [{ variant: 'link', className: 'min-h-6 px-0 py-0' }],

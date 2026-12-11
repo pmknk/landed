@@ -75,6 +75,8 @@ export interface DropdownMenuItemProps extends ComponentProps<typeof DropdownMen
     readonly loading?: boolean;
     /** Screen-reader text added to the name while loading (ADR 0007); "Loading" by default. */
     readonly loadingLabel?: string;
+    /** `destructive` draws the item in `err-text` with an `err-bg` highlight, e.g. Delete. */
+    readonly variant?: 'default' | 'destructive';
 }
 
 /** One action or link of the menu (`asChild` for a link). */
@@ -82,6 +84,7 @@ export function DropdownMenuItem({
     className,
     loading = false,
     loadingLabel = 'Loading',
+    variant = 'default',
     onSelect,
     children,
     ...props
@@ -89,7 +92,12 @@ export function DropdownMenuItem({
     return (
         <DropdownMenuPrimitive.Item
             data-slot="dropdown-menu-item"
-            className={cn(ITEM, className)}
+            data-variant={variant}
+            className={cn(
+                ITEM,
+                variant === 'destructive' && 'text-err-text data-highlighted:bg-err-bg',
+                className,
+            )}
             {...props}
             aria-busy={loading || props['aria-busy']}
             aria-disabled={loading || props['aria-disabled']}
