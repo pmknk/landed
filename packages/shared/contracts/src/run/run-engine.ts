@@ -78,6 +78,10 @@ import {
 // call names the ticket (`hookReceived`); a timer finishes Done at its time. CI and webhook
 // waits finish Timed out at their deadline.
 //
+// A ticket with a max spend (`budgetUsd`) is checked before each new job: once its runs cost
+// that much, it is stuck there (`ticketBudget`) until a person raises it, goes on once, or
+// stops it.
+//
 // A flow (a sub-pipeline) on the map runs inline, within the ticket: its blocks join the map as
 // `<flow>/<block>` (`runGraphOf`), its run starts, then its Input node hands on the flow's
 // inputs and its blocks run as any other, their `@refs` read inside it. Its run finishes with
@@ -152,6 +156,13 @@ export interface EngineContext {
         /** Its id, `WEB-12`: what `@Ticket.key` reads. */
         readonly key?: string;
     };
+    /**
+     * The ticket's max spend in US dollars; null or absent for none. Before each new job the
+     * engine adds up what its runs cost (as reported, so a job still running counts once it
+     * reports), and a ticket that spent it is stuck there (`ticketBudget`). A running job is
+     * never stopped by it.
+     */
+    readonly budgetUsd?: number | null;
 }
 
 /** Something that happened to a ticket. */
@@ -214,6 +225,12 @@ export type EngineEvent =
           readonly by: string;
       }
     | { readonly type: 'stop'; readonly by: string }
+    /**
+     * A person moves on a ticket stuck on its max spend: its next job starts, after the max
+     * spend was raised (checked again: still spent, it is stuck again), or `once`, whatever it
+     * spent (checked again after that job).
+     */
+    | { readonly type: 'budgetContinue'; readonly by: string; readonly once: boolean }
     /**
      * The time a waiting Wait block asked to be looked at came (`wait.wakeAt`): it times out,
      * polls CI again, or notes that the worker is offline (`workerOnline`).
@@ -307,6 +324,8 @@ export function reasonOf(code: TicketReasonCode, fields: Partial<TicketReason> =
         max: null,
         message: null,
         by: null,
+        spentUsd: null,
+        budgetUsd: null,
         ...fields,
     };
 }
@@ -362,6 +381,8 @@ class Engine {
     private readonly nodes: ReadonlyMap<string, PipelineNode>;
     private readonly loopIds: ReadonlySet<string>;
     private steps = 0;
+    /** The next job starts whatever the ticket spent: a person said "Continue once". */
+    private budgetWaived = false;
 
     private readonly graph: PipelineGraph;
 
@@ -528,6 +549,16 @@ class Engine {
             }
             case 'continue':
                 return this.continueAlong(event);
+            case 'budgetContinue': {
+                const node = this.stuckNode();
+                if (node === null || this.state.reason?.code !== TicketReasonCode.enum.ticketBudget)
+                    return false;
+                this.effects.push({ type: 'closeInbox' });
+                this.state.reason = null;
+                this.budgetWaived = event.once;
+                this.enter(node);
+                return true;
+            }
             case 'wake':
                 return this.wake(event.workerOnline);
             case 'hookReceived':
@@ -609,7 +640,9 @@ class Engine {
 
     private continueAlong(event: Extract<EngineEvent, { type: 'continue' }>): boolean {
         const node = this.stuckNode();
-        if (node === null) return false;
+        // A ticket stuck on its max spend has not run the block: it has no output to pick.
+        if (node === null || this.state.reason?.code === TicketReasonCode.enum.ticketBudget)
+            return false;
         const output = nodeOutputs(node, this.context.catalog).find(
             ({ key }) => key === event.output,
         );
@@ -720,6 +753,40 @@ class Engine {
         this.state.reason = reason;
         this.setStatus(TicketStatus.enum.stopped, null);
         this.effects.push({ type: 'closeInbox' }, { type: 'cancelJobs' });
+    }
+
+    /** What the ticket's runs cost so far, as reported, in US dollars. */
+    private spentUsd(): number {
+        const total = this.state.runs.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0);
+        return Math.round(total * 10_000) / 10_000;
+    }
+
+    /**
+     * Before a new job of `node`: when the ticket spent its max spend, it is stuck there
+     * (`ticketBudget`), with no run of the block, and true; false otherwise. "Continue once"
+     * waives the check for this one job.
+     */
+    private stuckOnBudget(node: PipelineNode): boolean {
+        if (this.budgetWaived) {
+            this.budgetWaived = false;
+            return false;
+        }
+        const budget = this.context.budgetUsd ?? null;
+        if (budget === null) return false;
+        const spent = this.spentUsd();
+        if (spent < budget) return false;
+        this.state.currentNodeId = node.id;
+        this.stick(
+            null,
+            reasonOf(TicketReasonCode.enum.ticketBudget, {
+                nodeId: node.id,
+                nodeTitle: runTitleOf(node),
+                spentUsd: Math.round(spent * 100) / 100,
+                budgetUsd: budget,
+            }),
+            null,
+        );
+        return true;
     }
 
     /** Starts a new run of the block. */
@@ -853,6 +920,7 @@ class Engine {
                 return;
             }
             case PipelineNodeKind.enum.agent: {
+                if (this.stuckOnBudget(node)) return;
                 const back = via !== undefined && this.loopIds.has(via.id);
                 const last = this.lastRunOf(node.id);
                 const run = this.newRun(node, NodeRunStatus.enum.queued);
@@ -882,6 +950,7 @@ class Engine {
                     this.enterSub(node, sub);
                     return;
                 }
+                if (this.stuckOnBudget(node)) return;
                 const run = this.newRun(node, NodeRunStatus.enum.queued);
                 this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
                 this.effects.push({
@@ -954,6 +1023,7 @@ class Engine {
                 return;
             }
             case PipelineNodeKind.enum.push: {
+                if (this.stuckOnBudget(node)) return;
                 const run = this.newRun(node, NodeRunStatus.enum.queued);
                 this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
                 this.effects.push({

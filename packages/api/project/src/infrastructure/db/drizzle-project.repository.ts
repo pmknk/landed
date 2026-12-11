@@ -32,6 +32,8 @@ function toDomain(row: ProjectRow): Project {
             ticketTypes: TicketTypeList.safeParse(row.ticketTypes).data ?? [
                 ...DEFAULT_TICKET_TYPES,
             ],
+            maxSpendPerTicketUsd:
+                row.maxSpendPerTicketCents === null ? null : row.maxSpendPerTicketCents / 100,
         },
         version: row.version,
         createdAt: row.createdAt,
@@ -41,7 +43,14 @@ function toDomain(row: ProjectRow): Project {
 
 /** The columns a project's save writes: everything but its id, workspace and birth. */
 function settingsRow(project: Project) {
-    return { ...project.settings, version: project.version, updatedAt: project.updatedAt };
+    const { maxSpendPerTicketUsd, ...settings } = project.settings;
+    return {
+        ...settings,
+        maxSpendPerTicketCents:
+            maxSpendPerTicketUsd === null ? null : Math.round(maxSpendPerTicketUsd * 100),
+        version: project.version,
+        updatedAt: project.updatedAt,
+    };
 }
 
 /** Whether Postgres refused the write for the workspace's unique keys. */

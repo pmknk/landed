@@ -7,10 +7,22 @@ import {
 } from '@landed/contracts';
 import type { z } from 'zod';
 
-/** An agent's settings as the editor holds them: the limits as typed, so any text can be typed. */
-export interface AgentDraft extends Omit<AgentSettings, 'maxTurns' | 'maxSpendUsd'> {
-    readonly maxTurns: string;
-    readonly maxSpendUsd: string;
+/** The limits of an agent, by their settings' names. */
+export type LimitKey = 'maxTurns' | 'maxSpendUsd' | 'maxMinutes';
+
+/**
+ * An agent's settings as the editor holds them: the limits as typed, so any text can be typed,
+ * and null for "No limit".
+ */
+export interface AgentDraft extends Omit<AgentSettings, LimitKey> {
+    readonly maxTurns: string | null;
+    readonly maxSpendUsd: string | null;
+    readonly maxMinutes: string | null;
+}
+
+/** A limit as the editor shows it typed, from its value. */
+export function limitText(key: LimitKey, value: number): string {
+    return key === 'maxSpendUsd' ? value.toFixed(2) : String(value);
 }
 
 /** The draft an agent's editor starts from. */
@@ -28,8 +40,10 @@ export function draftOf(agent: Agent): AgentDraft {
         tools: [...agent.tools],
         skillIds: [...agent.skillIds],
         useRepositorySkills: agent.useRepositorySkills,
-        maxTurns: String(agent.maxTurns),
-        maxSpendUsd: agent.maxSpendUsd.toFixed(2),
+        maxTurns: agent.maxTurns === null ? null : limitText('maxTurns', agent.maxTurns),
+        maxSpendUsd:
+            agent.maxSpendUsd === null ? null : limitText('maxSpendUsd', agent.maxSpendUsd),
+        maxMinutes: agent.maxMinutes === null ? null : limitText('maxMinutes', agent.maxMinutes),
         milestones: agent.milestones,
         rules: agent.rules,
         checks: agent.checks,
@@ -40,6 +54,10 @@ export function draftOf(agent: Agent): AgentDraft {
 /** A typed number, or NaN for anything that is not one (the schema refuses it). */
 const numberOf = (typed: string): number => (typed.trim() === '' ? Number.NaN : Number(typed));
 
+/** A typed limit as a number (NaN when it is not one), or null for "No limit". */
+const limitOf = (typed: string | null): number | null =>
+    typed === null ? null : numberOf(typed.replace(/^\$/, ''));
+
 /** The save the draft makes, checked by the schema the API checks it with. */
 export function updateOf(
     draft: AgentDraft,
@@ -47,8 +65,9 @@ export function updateOf(
 ): z.ZodSafeParseResult<UpdateAgentInput> {
     return UpdateAgentInput.safeParse({
         ...draft,
-        maxTurns: numberOf(draft.maxTurns),
-        maxSpendUsd: numberOf(draft.maxSpendUsd.replace(/^\$/, '')),
+        maxTurns: limitOf(draft.maxTurns),
+        maxSpendUsd: limitOf(draft.maxSpendUsd),
+        maxMinutes: limitOf(draft.maxMinutes),
         version,
     });
 }
@@ -56,11 +75,14 @@ export function updateOf(
 /** The settings the command preview shows: limits that are not numbers yet keep the defaults. */
 export function previewOf(draft: AgentDraft): AgentCommandSettings {
     const defaults = agentDefaults();
-    const turns = numberOf(draft.maxTurns);
-    const spend = numberOf(draft.maxSpendUsd.replace(/^\$/, ''));
+    const shown = (key: LimitKey): number | null => {
+        const value = limitOf(draft[key]);
+        return value === null || Number.isFinite(value) ? value : defaults[key];
+    };
     return {
         ...draft,
-        maxTurns: Number.isFinite(turns) ? turns : defaults.maxTurns,
-        maxSpendUsd: Number.isFinite(spend) ? spend : defaults.maxSpendUsd,
+        maxTurns: shown('maxTurns'),
+        maxSpendUsd: shown('maxSpendUsd'),
+        maxMinutes: shown('maxMinutes'),
     };
 }

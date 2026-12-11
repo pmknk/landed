@@ -1,6 +1,7 @@
 import {
     InboxItemType,
     StuckAction,
+    TicketReasonCode,
     type ActOnInboxItemInput,
     type InboxItem as InboxItemView,
 } from '@landed/contracts';
@@ -21,8 +22,10 @@ import { inboxViewOf } from './inbox-view';
 /**
  * Any member decides on a stuck ticket from the Inbox: run its block again, continue along one
  * of the block's outputs (a wire back is then followed whatever its max), or stop the ticket.
- * An output the block does not have is refused with `InvalidAnswer`; an item that is not open
- * with `InboxItemClosed`. Who decided is kept.
+ * A ticket stuck on its max spend may also have it raised (by an amount) and go on, or go on
+ * for one more job. An output the block does not have, or a max-spend action on any other
+ * stuck ticket, is refused with `InvalidAnswer`; an item that is not open with
+ * `InboxItemClosed`. Who decided is kept.
  */
 export class ActOnInboxItem {
     constructor(
@@ -70,14 +73,42 @@ export class ActOnInboxItem {
                 if (ignored) throw new InboxItemClosed();
                 return inboxViewOf(item);
             }
-            item.resolve(member, { action: act.action, output: null, data: null, text: null }, now);
+            const onBudget =
+                act.action === StuckAction.enum.raiseBudget ||
+                act.action === StuckAction.enum.continueOnce;
+            if (onBudget && item.content.reason?.code !== TicketReasonCode.enum.ticketBudget) {
+                throw new InvalidAnswer();
+            }
+            if (act.action === StuckAction.enum.raiseBudget) {
+                ticket.raiseBudget(act.amountUsd, now);
+                await scope.tickets.save(ticket);
+            }
+            item.resolve(
+                member,
+                {
+                    action: act.action,
+                    output: null,
+                    data: null,
+                    text:
+                        act.action === StuckAction.enum.raiseBudget
+                            ? `+${act.amountUsd.toFixed(2)} USD`
+                            : null,
+                },
+                now,
+            );
             await scope.inbox.save(item);
             const { ignored } = await advance(
                 scope,
                 ticket,
                 act.action === StuckAction.enum.retry
                     ? { type: 'retry', by: member.name }
-                    : { type: 'stop', by: member.name },
+                    : onBudget
+                      ? {
+                            type: 'budgetContinue',
+                            by: member.name,
+                            once: act.action === StuckAction.enum.continueOnce,
+                        }
+                      : { type: 'stop', by: member.name },
                 this.deps,
             );
             if (ignored) throw new InboxItemClosed();

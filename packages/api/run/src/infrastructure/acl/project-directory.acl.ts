@@ -32,6 +32,7 @@ export class ProjectDirectoryAcl implements Projects {
                 return key === undefined ? [] : [key];
             }),
             ticketTypes: project.ticketTypes.map(({ name }) => name),
+            maxSpendPerTicketUsd: project.maxSpendPerTicketUsd,
         };
     }
 }

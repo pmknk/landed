@@ -248,8 +248,14 @@ function NewTaskForm({
                 <p className="text-small text-muted-foreground">
                     {agent
                         ? t('newTask.limits', {
-                              turns: agent.maxTurns,
-                              cost: agent.maxSpendUsd.toFixed(2),
+                              turns:
+                                  agent.maxTurns === null
+                                      ? t('newTask.noLimit')
+                                      : String(agent.maxTurns),
+                              cost:
+                                  agent.maxSpendUsd === null
+                                      ? t('newTask.noLimit')
+                                      : `$${agent.maxSpendUsd.toFixed(2)}`,
                           })
                         : ''}
                 </p>

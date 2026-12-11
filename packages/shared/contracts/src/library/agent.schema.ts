@@ -61,6 +61,12 @@ export type SiteHost = z.infer<typeof SiteHost>;
 export const MAX_AGENT_TURNS = 500;
 /** The highest `maxSpendUsd`. */
 export const MAX_AGENT_SPEND_USD = 1000;
+/** The highest `maxMinutes`: a day. */
+export const MAX_AGENT_MINUTES = 1440;
+/** A new agent's limits: turns, spend and minutes. */
+export const DEFAULT_AGENT_TURNS = 40;
+export const DEFAULT_AGENT_SPEND_USD = 3;
+export const DEFAULT_AGENT_MINUTES = 120;
 
 /** How many milestones, rules or checks an agent (or an agent block) may have, each. */
 export const MAX_AGENT_RULE_LIST_LENGTH = 20;
@@ -282,10 +288,15 @@ export const AgentSettings = z.object({
     skillIds: z.array(z.uuid()).max(MAX_AGENT_LIST_LENGTH),
     /** Whether it also uses the skills in the project repository's `.claude/skills`. */
     useRepositorySkills: z.boolean(),
-    /** The most turns one step run may take. */
-    maxTurns: z.number().int().min(1).max(MAX_AGENT_TURNS),
-    /** The most one step run may spend, in US dollars, to the cent. */
-    maxSpendUsd: z.number().min(0.01).max(MAX_AGENT_SPEND_USD).multipleOf(0.01),
+    /** The most turns one step run may take; null for no limit. */
+    maxTurns: z.number().int().min(1).max(MAX_AGENT_TURNS).nullable(),
+    /** The most one step run may spend, in US dollars, to the cent; null for no limit. */
+    maxSpendUsd: z.number().min(0.01).max(MAX_AGENT_SPEND_USD).multipleOf(0.01).nullable(),
+    /**
+     * The most minutes one step run may work, not counting the time it waits for a person's
+     * answer; the worker stops it then. Null for no limit, which agents saved before it had.
+     */
+    maxMinutes: z.number().int().min(1).max(MAX_AGENT_MINUTES).nullable().default(null),
     /** What it reports while it works; every pipeline block of it has them. */
     milestones: z.array(Milestone).max(MAX_AGENT_RULE_LIST_LENGTH).default([]),
     /** What happens when it reports a milestone, in every pipeline. */
@@ -311,8 +322,9 @@ export function agentDefaults(): Omit<AgentSettings, 'name'> {
         tools: [],
         skillIds: [],
         useRepositorySkills: true,
-        maxTurns: 40,
-        maxSpendUsd: 3,
+        maxTurns: DEFAULT_AGENT_TURNS,
+        maxSpendUsd: DEFAULT_AGENT_SPEND_USD,
+        maxMinutes: DEFAULT_AGENT_MINUTES,
         milestones: [],
         rules: [],
         checks: [],

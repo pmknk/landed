@@ -1,5 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { AgentSettings, MAX_TEST_TASK_LENGTH, type Repository } from '@landed/contracts';
+import {
+    AgentSettings,
+    MAX_TEST_TASK_LENGTH,
+    testRunLimitsOf,
+    type Repository,
+} from '@landed/contracts';
 import { Alert, AlertDescription, Button, Checkbox } from '@landed/design-system';
 import { useApiClient } from '@landed/web-shell';
 import { Play } from 'lucide-react';
@@ -44,6 +49,10 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
     const test = useTestRun(workspaceId);
     const parsed = AgentSettings.safeParse(agent);
     const ready = parsed.success && place.workerId !== null && task.trim() !== '';
+    // "No limit" on turns or spend runs a test with the safety cap, which the note says.
+    const limits = parsed.success ? testRunLimitsOf(parsed.data) : null;
+    const capped =
+        parsed.success && (parsed.data.maxTurns === null || parsed.data.maxSpendUsd === null);
 
     return (
         <RailCard title={t('testRun.agentTitle')}>
@@ -81,9 +90,14 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
                 onChange={(event) => setTask(event.target.value)}
             />
             <p id={costId} className="text-small text-muted-foreground">
-                {t('testRun.costNotice', {
-                    cost: parsed.success ? parsed.data.maxSpendUsd.toFixed(2) : '—',
-                })}
+                {limits === null
+                    ? t('testRun.costNotice', { cost: '—' })
+                    : capped
+                      ? t('testRun.costNoticeCap', {
+                            turns: limits.maxTurns,
+                            cost: (limits.maxSpendUsd ?? 0).toFixed(2),
+                        })
+                      : t('testRun.costNotice', { cost: (limits.maxSpendUsd ?? 0).toFixed(2) })}
             </p>
             <Button
                 type="button"

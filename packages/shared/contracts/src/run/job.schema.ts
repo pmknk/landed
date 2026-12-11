@@ -211,9 +211,14 @@ export const AgentJobSpec = z.object({
     outputs: z.array(PipelineOutput),
     /** Its notes from its last run on this ticket, when the block reads them. */
     lastRunNotes: z.string().nullable(),
+    /**
+     * The limits the run goes by, each null for no limit: `claude`'s turns and spend, and the
+     * minutes the worker lets it work, not counting the time it waits for a person's answer.
+     */
     limits: z.object({
-        maxTurns: z.number().int().positive(),
-        maxSpendUsd: z.number().positive(),
+        maxTurns: z.number().int().positive().nullable(),
+        maxSpendUsd: z.number().positive().nullable(),
+        maxMinutes: z.number().positive().nullable().default(null),
     }),
     /** Its milestones: the agent's, then the block's own. */
     milestones: z.array(JobMilestone).default([]),

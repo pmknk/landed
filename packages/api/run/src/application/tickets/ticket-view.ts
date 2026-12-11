@@ -160,8 +160,8 @@ export function detailOf(
                 count: run.loops[edge.id] ?? 0,
                 max: edge.maxLoops ?? 0,
             })),
-        costUsd:
-            Math.round(run.runs.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0) * 100) / 100,
+        costUsd: ticket.spentUsd,
+        budgetUsd: ticket.budgetUsd,
         openInboxItemIds: openItems.map(({ id }) => id),
         earlierRuns: [...ticket.earlierRuns],
     };

@@ -69,6 +69,15 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   is done at its time; a webhook wait is moved on by a signed call to
   `POST /api/hooks/wait/<token>` (`X-Landed-Signature: sha256=<HMAC of the body>`, secret in
   pipeline's `wait_hooks`). CI and webhook waits time out.
+- Limits: an agent's `maxTurns` / `maxSpendUsd` (null = no limit: `claudeCommandArgs` omits
+  the flag) and `maxMinutes` (null = none; the worker's `MaxTimeClock` stops the `claude`
+  process group and fails the job "Stopped after N minutes (Max time)"; the clock pauses while
+  `ask_person` waits). A test run puts a safety cap (40 turns / $2) in place of "no limit"
+  (`testRunLimitsOf`); write-help and skill pick tests keep their own fixed limits. A project's
+  optional `maxSpendPerTicketUsd` is copied to a ticket (or task) when it starts
+  (`tickets.budget_cents`); the engine checks it before each new job (never during one) and
+  sticks the ticket with `ticketBudget`; the Inbox raises it (`raiseBudget`), goes on once
+  (`continueOnce`) or stops.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
   `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.

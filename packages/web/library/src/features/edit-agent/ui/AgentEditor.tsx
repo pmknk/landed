@@ -1,6 +1,9 @@
 import {
     AgentModel,
     CommandPattern,
+    DEFAULT_AGENT_MINUTES,
+    DEFAULT_AGENT_SPEND_USD,
+    DEFAULT_AGENT_TURNS,
     FilesAccess,
     InternetAccess,
     LibraryErrorCode,
@@ -35,10 +38,11 @@ import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { NATIVE_CHOICE } from '../../../shared/ui/text-styles';
 import { AgentTestPanel } from '../../../entities/test-run';
 import { useUpdateAgent } from '../api/update-agent.mutation';
-import { draftOf, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
+import { draftOf, limitText, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
 import { AgentCommandPreview } from './AgentCommandPreview';
 import { AgentSkillsField } from './AgentSkillsField';
 import { AgentToolsField } from './AgentToolsField';
+import { LimitField } from './LimitField';
 import { HelpMeWrite } from '../../../entities/write-help';
 
 const FORBIDDEN = 403;
@@ -580,36 +584,45 @@ export function AgentEditor({
                 </EditorSection>
 
                 <EditorSection title={t('agent.limits')} text={t('agent.limitsText')}>
-                    <div className="flex flex-wrap gap-4">
-                        <Field
+                    <div className="flex flex-wrap gap-x-6 gap-y-4">
+                        <LimitField
                             label={t('agent.maxTurns')}
+                            value={draft.maxTurns}
+                            fallback={limitText('maxTurns', DEFAULT_AGENT_TURNS)}
                             error={errors['maxTurns']}
-                            className="w-32"
-                        >
-                            <Input
-                                inputMode="numeric"
-                                value={draft.maxTurns}
-                                readOnly={readOnly}
-                                autoComplete="off"
-                                onChange={(event) => change('maxTurns', event.target.value)}
-                            />
-                        </Field>
-                        <Field
-                            label={t('agent.maxSpend')}
-                            error={errors['maxSpendUsd']}
+                            readOnly={readOnly}
+                            inputMode="numeric"
                             className="w-36"
-                        >
-                            <Input
-                                inputMode="decimal"
-                                value={`$${draft.maxSpendUsd.replace(/^\$/, '')}`}
-                                readOnly={readOnly}
-                                autoComplete="off"
-                                onChange={(event) =>
-                                    change('maxSpendUsd', event.target.value.replace(/^\$/, ''))
-                                }
-                            />
-                        </Field>
+                            onChange={(value) => change('maxTurns', value)}
+                        />
+                        <LimitField
+                            label={t('agent.maxSpend')}
+                            value={draft.maxSpendUsd}
+                            fallback={limitText('maxSpendUsd', DEFAULT_AGENT_SPEND_USD)}
+                            error={errors['maxSpendUsd']}
+                            readOnly={readOnly}
+                            inputMode="decimal"
+                            dollars
+                            className="w-36"
+                            onChange={(value) => change('maxSpendUsd', value)}
+                        />
+                        <LimitField
+                            label={t('agent.maxMinutes')}
+                            value={draft.maxMinutes}
+                            fallback={limitText('maxMinutes', DEFAULT_AGENT_MINUTES)}
+                            error={errors['maxMinutes']}
+                            readOnly={readOnly}
+                            inputMode="numeric"
+                            className="w-36"
+                            onChange={(value) => change('maxMinutes', value)}
+                        />
                     </div>
+                    <p className="text-small text-muted-foreground">{t('agent.maxMinutesText')}</p>
+                    {(draft.maxTurns === null || draft.maxSpendUsd === null) && (
+                        <Alert variant="warn">
+                            <AlertDescription>{t('agent.noLimitWarning')}</AlertDescription>
+                        </Alert>
+                    )}
                 </EditorSection>
             </div>
 

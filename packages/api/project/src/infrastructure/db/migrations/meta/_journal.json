@@ -43,6 +43,13 @@
             "when": 1796917475847,
             "tag": "0005_drop-project-worker",
             "breakpoints": true
+        },
+        {
+            "idx": 6,
+            "version": "7",
+            "when": 1796979179899,
+            "tag": "0006_ticket-budget",
+            "breakpoints": true
         }
     ]
 }

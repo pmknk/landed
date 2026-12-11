@@ -79,6 +79,8 @@ export const TicketReasonCode = z.enum([
     'noBlocks',
     /** A Wait block could not wait: nothing was pushed, or CI could not be read. */
     'waitFailed',
+    /** The ticket spent its max spend: it waits before its next job for a person to decide. */
+    'ticketBudget',
 ]);
 export type TicketReasonCode = z.infer<typeof TicketReasonCode>;
 
@@ -97,6 +99,9 @@ export const TicketReason = z.object({
     message: z.string().nullable(),
     /** `stoppedByPerson`: who stopped it. */
     by: z.string().nullable(),
+    /** `ticketBudget`: what the ticket spent, and its max spend, in US dollars. */
+    spentUsd: z.number().min(0).nullable().default(null),
+    budgetUsd: z.number().min(0).nullable().default(null),
 });
 export type TicketReason = z.infer<typeof TicketReason>;
 
@@ -598,6 +603,8 @@ export const TicketDetail = TicketSummary.extend({
     loops: z.array(TicketLoop),
     /** What its agents cost so far, in US dollars. */
     costUsd: z.number().min(0),
+    /** Its max spend, in US dollars, checked between jobs; null when it has none. */
+    budgetUsd: z.number().min(0).nullable().default(null),
     /** Its Inbox items that wait on a person, oldest first. */
     openInboxItemIds: z.array(z.uuid()),
     /** Its earlier runs through the pipeline, oldest first, when it was started again. */

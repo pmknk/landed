@@ -67,6 +67,8 @@ export const tickets = pgTable(
         graph: jsonb('graph').notNull(),
         library: jsonb('library').notNull(),
         run: jsonb('run').notNull(),
+        /** Its max spend in US cents, checked before each new job; null for none. */
+        budgetCents: integer('budget_cents'),
         /** Its earlier runs, when it was started again: each one's state, oldest first. */
         earlierRuns: jsonb('earlier_runs')
             .notNull()

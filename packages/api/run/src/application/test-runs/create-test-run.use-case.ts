@@ -2,6 +2,7 @@ import type { Clock, IdGenerator } from '@landed/kernel';
 import {
     blockToolNames,
     milestoneToolName,
+    testRunLimitsOf,
     JobKind,
     TEST_RUN_DONE_OUTPUT,
     TestRunKind,
@@ -296,10 +297,8 @@ export class CreateTestRun {
                             },
                         ],
                         lastRunNotes: null,
-                        limits: {
-                            maxTurns: request.agent.maxTurns,
-                            maxSpendUsd: request.agent.maxSpendUsd,
-                        },
+                        // "No limit" on turns or spend is a safety cap in a test run.
+                        limits: testRunLimitsOf(request.agent),
                         milestones: request.agent.milestones.map((milestone) => ({
                             toolName: milestoneToolName(milestone.key),
                             milestone,

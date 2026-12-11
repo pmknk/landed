@@ -101,6 +101,15 @@ export const TicketTypeList = z
         });
     });
 
+/** The highest max spend per ticket, in US dollars. */
+export const MAX_TICKET_BUDGET_USD = 100_000;
+
+/**
+ * The most one ticket may spend, in US dollars, to the cent: checked between its jobs, never
+ * during one.
+ */
+export const TicketBudgetUsd = z.number().min(0.01).max(MAX_TICKET_BUDGET_USD).multipleOf(0.01);
+
 /** Everything a person sets on a project. */
 export const ProjectSettings = z.object({
     name: ProjectName,
@@ -110,6 +119,12 @@ export const ProjectSettings = z.object({
     description: z.string().trim().max(MAX_PROJECT_DESCRIPTION_LENGTH),
     /** The kinds of ticket it has; a ticket may be one of them. */
     ticketTypes: TicketTypeList.default(() => DEFAULT_TICKET_TYPES.map((type) => ({ ...type }))),
+    /**
+     * "Max spend per ticket": what one of its tickets (or tasks) may spend before it waits for
+     * a person, in US dollars; null (the default) for no cap. A running job is never stopped
+     * by it: it is checked between jobs.
+     */
+    maxSpendPerTicketUsd: TicketBudgetUsd.nullable().default(null),
 });
 export type ProjectSettings = z.infer<typeof ProjectSettings>;
 

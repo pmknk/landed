@@ -8,6 +8,7 @@ import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { dataOf, missingFieldsOf, OutputFields } from '../../../shared/ui/OutputFields';
 import { CHOICE_CARD } from '../../../shared/ui/text-styles';
 import { useActOnInboxItem } from '../api/act.mutation';
+import { ResolveBudget } from './ResolveBudget';
 
 export interface ResolveStuckProps {
     readonly workspaceId: string;
@@ -21,9 +22,15 @@ type Choice = 'retry' | 'continue';
 
 /**
  * "What now?" for a stuck ticket: one more try at its block, or continue along one of the
- * block's outputs (with that output's fields, past any loop limit); or stop the ticket.
+ * block's outputs (with that output's fields, past any loop limit); or stop the ticket. A
+ * ticket that reached its max spend gets its own choices (`ResolveBudget`).
  */
-export function ResolveStuck({ workspaceId, item, onResolved }: ResolveStuckProps) {
+export function ResolveStuck(props: ResolveStuckProps) {
+    if (props.item.reason?.code === 'ticketBudget') return <ResolveBudget {...props} />;
+    return <ResolveRun {...props} />;
+}
+
+function ResolveRun({ workspaceId, item, onResolved }: ResolveStuckProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     const announce = useAnnounce();
     const legendId = useId();

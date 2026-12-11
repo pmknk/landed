@@ -113,13 +113,13 @@
         "createdBy": "Created by {{name}}",
         "started": "started {{when}}",
         "tookTotal": "took {{duration}}",
-        "cost": "{{cost}} so far",
+        "spent": "Spent {{spent}}",
+        "spentOf": "Spent {{spent}} of {{budget}}",
         "timeline": "Timeline",
         "about": "About this ticket",
         "description": "Ticket",
         "notFound": "This project has no ticket with this number.",
         "backToTickets": "Back to the tickets",
-        "costTotal": "cost {{cost}}",
         "created": "created {{when}}",
         "runNumber": "run {{number}}",
         "timelineRun": "Run {{number}}",
@@ -210,7 +210,8 @@
         "stoppedByPerson": "Stopped by {{by}}.",
         "stoppedByNobody": "Stopped.",
         "noBlocks": "The pipeline has no blocks after When.",
-        "waitFailed": "{{node}} stopped waiting: {{message}}"
+        "waitFailed": "{{node}} stopped waiting: {{message}}",
+        "ticketBudget": "This ticket spent {{spent}} of its {{budget}} limit."
     },
     "question": {
         "agentAsks": "{{agent}} asks",
@@ -247,6 +248,23 @@
         "closed": "Someone already decided, or the ticket moved on.",
         "failed": "That did not work. Try again."
     },
+    "budget": {
+        "whatNow": "What now?",
+        "raise": "Raise the limit and continue",
+        "raiseHint": "The new limit is {{budget}}. {{node}} starts next.",
+        "raiseBy": "Raise by",
+        "raiseQuick": "Quick amounts",
+        "plusHalf": "+50% ({{amount}})",
+        "plusAll": "+100% ({{amount}})",
+        "amount": "Amount (USD)",
+        "amountInvalid": "Type an amount of at least $0.01, in whole cents.",
+        "raiseSubmit": "Raise by {{amount}} and continue",
+        "continueOnce": "Continue once",
+        "continueOnceHint": "Runs {{node}} without changing the limit; the ticket stops here again after it.",
+        "raiseBudgetDone": "{{key}} has a new limit and continues.",
+        "continueOnceDone": "{{key}} continues once.",
+        "stopDone": "{{key}} is stopped."
+    },
     "inbox": {
         "answer": "The answer",
         "heading": "Inbox",
@@ -271,7 +289,8 @@
             "stoppedByPerson": "Stopped",
             "taskReview": "Task result",
             "noBlocks": "Stopped",
-            "waitFailed": "Wait failed"
+            "waitFailed": "Wait failed",
+            "ticketBudget": "Spend limit"
         },
         "title": {
             "page": "Inbox",
@@ -285,7 +304,8 @@
             "unwiredOutput": "{{node}} has no wire for its output",
             "stoppedByPerson": "{{node}} was stopped",
             "taskReview": "Check the task’s result",
-            "noBlocks": "The pipeline has no blocks after When"
+            "noBlocks": "The pipeline has no blocks after When",
+            "ticketBudget": "The ticket reached its spend limit before {{node}}"
         },
         "atBlock": "at {{node}}",
         "resolvedBy": "{{name}} answered this.",
@@ -323,7 +343,8 @@
         "whenUnsureText": "It stops and asks. Your answer goes back to it.",
         "beforeFinish": "Before it finishes",
         "beforeFinishText": "You check the result and can send it back with a comment.",
-        "limits": "Limits from the agent: {{turns}} turns, ${{cost}}",
+        "limits": "Limits from the agent: turns {{turns}}, spend {{cost}}",
+        "noLimit": "no limit",
         "start": "Start task",
         "starting": "Starting…",
         "started": "{{key}} started.",

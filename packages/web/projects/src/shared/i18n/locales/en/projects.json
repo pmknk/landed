@@ -104,9 +104,20 @@
         "deleteText": "The project is removed for everyone in the workspace. Its repositories are not touched.",
         "deleted": "{{name}} deleted",
         "repositories": "Repositories",
-        "repositoriesText": "The repositories its tickets work in by default; the first is the primary one. Steps can pick others. None is fine for work without code."
+        "repositoriesText": "The repositories its tickets work in by default; the first is the primary one. Steps can pick others. None is fine for work without code.",
+        "spending": "Spending",
+        "spendingText": "What one ticket may spend on agents, tasks from the Inbox included.",
+        "ticketBudget": "Max spend per ticket",
+        "ticketBudgetHelp": "When a ticket has spent this much, it waits in the Inbox before its next job, where you can raise its limit, continue once or stop it. It is checked between jobs: a job that is running is never stopped. Applies to tickets started after you save.",
+        "ticketBudgetAmount": "Amount (USD)"
     },
     "errors": {
+        "maxSpendPerTicketUsd": {
+            "too_small": "At least $0.01.",
+            "too_big": "At most $100,000.",
+            "not_multiple_of": "Use whole cents.",
+            "invalid_type": "Type an amount in dollars."
+        },
         "name": {
             "too_small": "Enter a name.",
             "too_big": "Enter a name of at most 60 characters."

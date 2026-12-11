@@ -26,6 +26,7 @@ import { runScriptBlock } from '../script-block';
 import { LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
+import { MaxTimeClock } from './max-time';
 import { agentToolNamesOf, writeRunFolder } from './run-folder';
 import { ToolsEndpoint, type AskPersonInput, type ToolAnswer } from './tools-endpoint';
 
@@ -33,6 +34,8 @@ import { ToolsEndpoint, type AskPersonInput, type ToolAnswer } from './tools-end
 // in the ticket's branch folder with no shell, streams what it does to the job's log, checks
 // its answer before it hands off (sending a failed check back to the same session with
 // `--resume`, up to its tries), and finishes with the output it picked, or fails with why.
+// Its max time is kept here: the clock stops while it waits for a person's answer, and when it
+// runs out the `claude` process group is stopped and the job fails.
 
 /** A prompt longer than this goes on stdin: one argument may hold at most 128 KiB. */
 const MAX_PROMPT_ARGUMENT_BYTES = 100_000;
@@ -100,9 +103,13 @@ function checkAnswer(spec: AgentJobSpec, answer: unknown): Answer | { error: str
 function failureOf(spec: AgentJobSpec, result: ClaudeResult): string {
     switch (result.subtype) {
         case 'error_max_turns':
-            return `The agent reached its limit of ${spec.limits.maxTurns} turns before it finished.`;
+            return spec.limits.maxTurns === null
+                ? 'The agent reached its turn limit before it finished.'
+                : `The agent reached its limit of ${spec.limits.maxTurns} turns before it finished.`;
         case 'error_max_budget_usd':
-            return `The agent reached its spend limit of $${spec.limits.maxSpendUsd.toFixed(2)} before it finished.`;
+            return spec.limits.maxSpendUsd === null
+                ? 'The agent reached its spend limit before it finished.'
+                : `The agent reached its spend limit of $${spec.limits.maxSpendUsd.toFixed(2)} before it finished.`;
         case 'error_max_structured_output_retries':
             return "The agent could not give an answer that matches the block's outputs.";
         default: {
@@ -149,6 +156,10 @@ export async function runAgentJob(
     const runPath = join(home?.worktree ?? workspace.cwd, LANDED_FOLDER, `run-${job.id}`);
     const now = () => new Date().toISOString();
     let stream = newStream(context);
+    /** Its max time; while it waits for a person the clock stops. */
+    const clock = new MaxTimeClock(spec.limits.maxMinutes);
+    /** Aborted when the job is stopped or its max time runs out. */
+    const runSignal = AbortSignal.any([signal, clock.signal]);
     /** The milestones the agent reported in this job, across its runs. */
     const reached = new Set<string>();
 
@@ -163,7 +174,7 @@ export async function runAgentJob(
         const blockContext = {
             cwd,
             env: workspaceEnv(workspace),
-            signal,
+            signal: runSignal,
             secrets: context.secrets,
             log: (line: string) => reporter.log(`  [${label}] ${line}`),
             status: (line: string) => reporter.status(`${label} · ${line}`),
@@ -201,7 +212,7 @@ export async function runAgentJob(
         );
         reporter.log(`  [${name}] child run ${started.id}, up to ${started.timeoutSeconds} s`);
         const deadline = Date.now() + started.timeoutSeconds * 1000;
-        while (!signal.aborted) {
+        while (!runSignal.aborted) {
             const child = await context.api.claimJob(signal, started.id).catch(() => null);
             if (child !== null) {
                 await context.runChildJob(child);
@@ -222,7 +233,7 @@ export async function runAgentJob(
                     `The sub-pipeline did not finish within ${started.timeoutSeconds} s.`,
                 );
             }
-            await sleep(CHILD_RUN_POLL_MS, signal);
+            await sleep(CHILD_RUN_POLL_MS, runSignal);
         }
         await context.api.stopChildRun(started.id, AbortSignal.timeout(10_000)).catch(() => null);
         return failedResult('The job was stopped.');
@@ -306,6 +317,16 @@ export async function runAgentJob(
     };
 
     const askPerson = async (input: AskPersonInput): Promise<string> => {
+        // The time it waits for the answer does not count toward its max time.
+        clock.pause();
+        try {
+            return await askAndWait(input);
+        } finally {
+            clock.resume();
+        }
+    };
+
+    const askAndWait = async (input: AskPersonInput): Promise<string> => {
         reporter.log(`? Asks a person: ${input.question}`);
         reporter.status('Waiting for a person to answer');
         await reporter.flush();
@@ -425,7 +446,7 @@ export async function runAgentJob(
             stream = newStream(context);
             const onStdin = Buffer.byteLength(prompt) > MAX_PROMPT_ARGUMENT_BYTES;
             const args = claudeCommandArgs(
-                spec.agent,
+                { ...spec.agent, ...spec.limits },
                 onStdin ? null : prompt,
                 agentToolNamesOf(spec),
                 {
@@ -453,7 +474,7 @@ export async function runAgentJob(
                     CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0',
                     CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
                 }),
-                signal,
+                signal: runSignal,
                 stdin: onStdin ? prompt : '',
                 onStdoutLine: (line) => stream.line(line),
                 onStderrLine: (line) => {
@@ -473,9 +494,29 @@ export async function runAgentJob(
         const where = { repos, cwd };
         let prompt = resuming ? resumePrompt(job, spec, where) : agentPrompt(job, spec, where);
         let failedTries = 0;
+        clock.start();
+        if (clock.maxMinutes !== null) {
+            reporter.log(`Max time: ${clock.maxMinutes} min, not counting waits for a person`);
+        }
 
         for (;;) {
             const run = await runClaude(prompt, sessionId);
+            if (clock.expired) {
+                const result = run.result;
+                if (result !== null) {
+                    costUsd = (costUsd ?? 0) + (result.costUsd ?? 0);
+                    turns = (turns ?? 0) + (result.turns ?? 0);
+                }
+                reporter.log(`✗ ${clock.message}`);
+                return {
+                    kind: 'fail',
+                    failure: {
+                        error: clock.message,
+                        sessionId: result?.sessionId ?? stream.sessionId ?? sessionId,
+                        ...spent(),
+                    },
+                };
+            }
             if (run.exit.startError !== null) {
                 return {
                     kind: 'fail',
@@ -574,6 +615,7 @@ export async function runAgentJob(
             prompt = checkRetryPrompt(failures, spec.checkTries - failedTries);
         }
     } finally {
+        clock.stop();
         await endpoint.close();
         await rm(runPath, { recursive: true, force: true });
     }

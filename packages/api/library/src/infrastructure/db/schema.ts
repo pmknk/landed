@@ -49,9 +49,12 @@ export const agents = pgTable(
         tools: stringList('tools'),
         skillIds: stringList('skill_ids'),
         useRepositorySkills: boolean('use_repository_skills').notNull(),
-        maxTurns: integer('max_turns').notNull(),
-        /** The spend limit in US cents. */
-        maxSpendCents: integer('max_spend_cents').notNull(),
+        /** Null for no limit. */
+        maxTurns: integer('max_turns'),
+        /** The spend limit in US cents; null for no limit. */
+        maxSpendCents: integer('max_spend_cents'),
+        /** The time limit in minutes, kept by the worker; null for no limit. */
+        maxMinutes: integer('max_minutes'),
         milestones: jsonb('milestones').$type<Milestone[]>().notNull().default([]),
         rules: jsonb('rules').$type<AgentRule[]>().notNull().default([]),
         checks: jsonb('checks').$type<AgentCheck[]>().notNull().default([]),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PipelineNodeKind } from '../pipeline/pipeline.schema';
-import { ProjectId } from '../project/project.schema';
+import { ProjectId, TicketBudgetUsd } from '../project/project.schema';
 import {
     OutputData,
     TicketId,
@@ -42,14 +42,18 @@ export const QuestionSuggestion = z.object({
 });
 export type QuestionSuggestion = z.infer<typeof QuestionSuggestion>;
 
-/** What a stuck ticket's Inbox item lets a person do. */
-export const StuckAction = z.enum(['retry', 'continue', 'stop']);
+/**
+ * What a stuck ticket's Inbox item lets a person do. A ticket stuck on its max spend
+ * (`ticketBudget`) is moved on by raising its max spend and going on (`raiseBudget`), or by
+ * going on for one more job (`continueOnce`), or stopped.
+ */
+export const StuckAction = z.enum(['retry', 'continue', 'stop', 'raiseBudget', 'continueOnce']);
 export type StuckAction = z.infer<typeof StuckAction>;
 
 /** How an item was answered or decided. */
 export const InboxResolution = z.object({
     /** `answer` for a question; a `StuckAction` for a stuck ticket. */
-    action: z.enum(['answer', 'retry', 'continue', 'stop']),
+    action: z.enum(['answer', 'retry', 'continue', 'stop', 'raiseBudget', 'continueOnce']),
     output: z.string().nullable(),
     data: OutputData.nullable(),
     text: z.string().nullable(),
@@ -130,7 +134,8 @@ export type AnswerInboxItemInput = z.infer<typeof AnswerInboxItemInput>;
 
 /**
  * `POST /api/workspaces/:workspaceId/inbox/:itemId/act`: what to do with a stuck ticket — run
- * its block again, continue along one of its outputs (with that output's fields), or stop it.
+ * its block again, continue along one of its outputs (with that output's fields), or stop it;
+ * one stuck on its max spend: raise it and go on, or go on for one more job.
  */
 export const ActOnInboxItemInput = z.discriminatedUnion('action', [
     z.object({ action: z.literal(StuckAction.enum.retry) }),
@@ -140,6 +145,10 @@ export const ActOnInboxItemInput = z.discriminatedUnion('action', [
         data: z.record(z.string().max(40), z.string().max(MAX_INBOX_ANSWER_LENGTH)),
     }),
     z.object({ action: z.literal(StuckAction.enum.stop) }),
+    /** Raises the ticket's max spend by `amountUsd` and goes on. */
+    z.object({ action: z.literal(StuckAction.enum.raiseBudget), amountUsd: TicketBudgetUsd }),
+    /** Goes on for one more job; the max spend is checked again after it. */
+    z.object({ action: z.literal(StuckAction.enum.continueOnce) }),
 ]);
 export type ActOnInboxItemInput = z.infer<typeof ActOnInboxItemInput>;
 

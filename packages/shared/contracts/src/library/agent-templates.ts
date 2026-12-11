@@ -1,4 +1,7 @@
 import {
+    DEFAULT_AGENT_MINUTES,
+    DEFAULT_AGENT_SPEND_USD,
+    DEFAULT_AGENT_TURNS,
     DEFAULT_CHECK_TRIES,
     AgentModel,
     AgentTemplate,
@@ -21,6 +24,7 @@ const COMMON: Pick<
     | 'useRepositorySkills'
     | 'maxTurns'
     | 'maxSpendUsd'
+    | 'maxMinutes'
     | 'milestones'
     | 'rules'
     | 'checks'
@@ -30,8 +34,9 @@ const COMMON: Pick<
     internet: InternetAccess.enum.off,
     subAgents: false,
     useRepositorySkills: true,
-    maxTurns: 40,
-    maxSpendUsd: 3,
+    maxTurns: DEFAULT_AGENT_TURNS,
+    maxSpendUsd: DEFAULT_AGENT_SPEND_USD,
+    maxMinutes: DEFAULT_AGENT_MINUTES,
     milestones: [],
     rules: [],
     checks: [],

@@ -7,6 +7,8 @@ export interface RunProject {
     readonly defaultRepos: readonly string[];
     /** The kinds of ticket it has, by name. */
     readonly ticketTypes: readonly string[];
+    /** "Max spend per ticket" in US dollars, which its tickets start with; null for none. */
+    readonly maxSpendPerTicketUsd: number | null;
 }
 
 /** The projects, as the project context answers for them. */

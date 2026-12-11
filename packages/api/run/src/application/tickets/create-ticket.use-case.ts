@@ -149,6 +149,7 @@ export async function snapshotFor(
         pipelineVersion: pipeline.version,
         graph,
         library: libraryUsedBy(graph, contents),
+        budgetUsd: project.maxSpendPerTicketUsd,
     };
 }
 

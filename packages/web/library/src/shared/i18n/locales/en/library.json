@@ -125,6 +125,12 @@
         "limitsText": "Per step run.",
         "maxTurns": "Max turns",
         "maxSpend": "Max spend",
+        "maxMinutes": "Max time (min)",
+        "maxMinutesText": "The worker stops a run that works longer than its max time. Time spent waiting for a person's answer doesn't count.",
+        "noLimit": "No limit",
+        "noLimitFor": "No limit: {{limit}}",
+        "noLimitValue": "No limit",
+        "noLimitWarning": "The agent can work and spend as much as it wants until it finishes.",
         "usedIn": "Used in",
         "usedInEmpty": "No pipeline step uses this agent yet.",
         "howItRuns": "How the worker runs it",
@@ -554,6 +560,11 @@
             "not_multiple_of": "Use whole cents.",
             "invalid_type": "Type an amount in dollars."
         },
+        "maxMinutes": {
+            "too_small": "At least 1 minute.",
+            "too_big": "At most 1,440 minutes (a day).",
+            "invalid_type": "Type a whole number of minutes."
+        },
         "files": {
             "invalid_format": "Use a relative path with letters, digits, dots, hyphens and slashes.",
             "custom": "Each path once, and never SKILL.md.",
@@ -755,6 +766,7 @@
             "useRepositorySkills": "Repository skills",
             "maxTurns": "Max turns",
             "maxSpendUsd": "Max spend (USD)",
+            "maxMinutes": "Max time (min)",
             "milestones": "Milestones",
             "rules": "Rules",
             "checks": "Checks",
@@ -816,6 +828,7 @@
         "task": "Task",
         "taskPlaceholder": "What the agent should do in this test.",
         "costNotice": "Uses the worker's Claude Code; costs up to ${{cost}}.",
+        "costNoticeCap": "Uses the worker's Claude Code. The agent has no limit, so a test run stops at a safety cap: {{turns}} turns or ${{cost}}.",
         "done": "Done",
         "duration": "{{ms}} ms",
         "cost": "${{cost}}",

@@ -21,7 +21,27 @@ export type AgentCommandSettings = Pick<
     | 'subAgents'
     | 'maxTurns'
     | 'maxSpendUsd'
+    | 'maxMinutes'
 >;
+
+/** The limits a run goes by; null for no limit. */
+export type AgentLimits = Pick<AgentSettings, 'maxTurns' | 'maxSpendUsd' | 'maxMinutes'>;
+
+/** A test run's turns and spend when the agent has no limit on them: a safety cap. */
+export const TEST_RUN_SAFETY_TURNS = 40;
+export const TEST_RUN_SAFETY_SPEND_USD = 2;
+
+/**
+ * The limits of an agent's test run: the agent's own, with the safety cap in place of "no
+ * limit" on turns or spend; its max time as it is.
+ */
+export function testRunLimitsOf(agent: AgentLimits): AgentLimits {
+    return {
+        maxTurns: agent.maxTurns ?? TEST_RUN_SAFETY_TURNS,
+        maxSpendUsd: agent.maxSpendUsd ?? TEST_RUN_SAFETY_SPEND_USD,
+        maxMinutes: agent.maxMinutes,
+    };
+}
 
 /** The MCP server, on the worker, that serves blocks to agents as tools. */
 export const TOOLS_SERVER = 'landed';
@@ -157,8 +177,8 @@ export interface ClaudeRunFiles {
  * The arguments of `claude` for one job of this agent, in order, with no shell in between:
  * print mode with the prompt (null when it goes on stdin), the agent from the run plugin, the
  * model, `--permission-mode dontAsk` (anything not allowed is refused, never asked), the MCP
- * config of the tools server and no other MCP server, the allowed tools, the limits, the
- * answer's JSON Schema, streamed JSON output and the other repositories' worktrees
+ * config of the tools server and no other MCP server, the allowed tools, the limits (a limit
+ * that is null, "no limit", has no flag; max time is kept by the worker), the answer's JSON Schema, streamed JSON output and the other repositories' worktrees
  * (`--add-dir`). `toolNames` are the agent's block tools,
  * from `blockToolNames`.
  */
@@ -184,10 +204,8 @@ export function claudeCommandArgs(
         '--strict-mcp-config',
         '--allowedTools',
         allowedToolsOf(agent, toolNames).join(','),
-        '--max-turns',
-        String(agent.maxTurns),
-        '--max-budget-usd',
-        budgetOf(agent.maxSpendUsd),
+        ...(agent.maxTurns === null ? [] : ['--max-turns', String(agent.maxTurns)]),
+        ...(agent.maxSpendUsd === null ? [] : ['--max-budget-usd', budgetOf(agent.maxSpendUsd)]),
         '--json-schema',
         files.jsonSchema,
         '--output-format',
@@ -204,7 +222,8 @@ const shown = (arg: string): string => (/^[\w./:@=+-]+$/.test(arg) ? arg : `"${a
 /**
  * The command line a worker runs for one job of this agent, as it is shown: one flag and its
  * value per line, each but the last ending in ` \`, with the run folder's files as
- * `.landed/run-<job>/…` and the answer's schema as `<outputs>`.
+ * `.landed/run-<job>/…` and the answer's schema as `<outputs>`; then, with a max time, a
+ * comment that the worker stops it after that many minutes.
  */
 export function claudeCommandLines(
     agent: AgentCommandSettings,
@@ -223,7 +242,10 @@ export function claudeCommandLines(
         else if (isFlag) lines.push(arg);
         else lines[lines.length - 1] += ` ${shown(arg)}`;
     }
-    return lines.map((line, index) =>
+    const shownLines = lines.map((line, index) =>
         index === 0 ? `${line} \\` : index === lines.length - 1 ? `  ${line}` : `  ${line} \\`,
     );
+    return agent.maxMinutes === null
+        ? shownLines
+        : [...shownLines, `# stopped after ${agent.maxMinutes} min by the worker`];
 }

@@ -44,7 +44,7 @@ export function TicketActions({ workspaceId, ticket }: TicketActionsProps) {
 
     return (
         <div className="flex flex-wrap items-center gap-2">
-            {ticket.status === 'stuck' && (
+            {ticket.status === 'stuck' && ticket.reason?.code !== 'ticketBudget' && (
                 <Button
                     type="button"
                     variant="secondary"

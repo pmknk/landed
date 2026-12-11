@@ -195,7 +195,11 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
                 task: effect.task ?? node.instructions,
                 outputs: node.outputs,
                 lastRunNotes: effect.lastRunNotes,
-                limits: { maxTurns: agent.maxTurns, maxSpendUsd: agent.maxSpendUsd },
+                limits: {
+                    maxTurns: agent.maxTurns,
+                    maxSpendUsd: agent.maxSpendUsd,
+                    maxMinutes: agent.maxMinutes,
+                },
                 milestones: all.milestones.map((milestone) => ({
                     toolName: milestoneToolName(milestone.key),
                     milestone,

@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "max_spend_per_ticket_cents" integer;

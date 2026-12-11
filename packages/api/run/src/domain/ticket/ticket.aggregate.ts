@@ -47,6 +47,8 @@ export interface TicketSnapshot {
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
     readonly library: TicketLibrary;
+    /** The project's max spend per ticket, in US dollars; null for none. */
+    readonly budgetUsd: number | null;
 }
 
 /** What a person writes on a ticket. */
@@ -92,6 +94,11 @@ export interface TicketState {
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
     readonly library: TicketLibrary;
+    /**
+     * Its max spend in US dollars, checked before each new job: the project's when it started,
+     * raised by a person from the Inbox; null for none.
+     */
+    readonly budgetUsd: number | null;
     readonly run: TicketRunState;
     /** Its earlier runs through the pipeline, oldest first, when it was started again. */
     readonly earlierRuns: readonly TicketEarlierRun[];
@@ -170,6 +177,7 @@ export class Ticket {
             | 'pipelineVersion'
             | 'graph'
             | 'library'
+            | 'budgetUsd'
         >,
     ): Ticket {
         return new Ticket({
@@ -179,6 +187,7 @@ export class Ticket {
             pipelineVersion: 0,
             graph: { nodes: [], edges: [] },
             library: { agents: [], skills: [], blocks: [] },
+            budgetUsd: null,
             run: draftRunState(),
             earlierRuns: [],
             version: 0,
@@ -269,6 +278,14 @@ export class Ticket {
     get run(): TicketRunState {
         return this.props.run;
     }
+    get budgetUsd(): number | null {
+        return this.props.budgetUsd;
+    }
+    /** What its current run's blocks cost so far, as reported, in US dollars. */
+    get spentUsd(): number {
+        const total = this.props.run.runs.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0);
+        return Math.round(total * 100) / 100;
+    }
     get version(): number {
         return this.props.version;
     }
@@ -357,6 +374,7 @@ export class Ticket {
                 repos: this.props.repos,
                 key: this.key,
             },
+            budgetUsd: this.props.budgetUsd,
         });
         if (result.ignored) return { effects: [], ignored: true };
         this.touch(result.state, context.now);
@@ -405,6 +423,17 @@ export class Ticket {
             updatedAt: now,
             startedAt: now,
             finishedAt: null,
+        };
+    }
+
+    /** Raises its max spend by `amountUsd`, from what it is (from 0 when it has none). */
+    raiseBudget(amountUsd: number, now: Date): void {
+        const raised = Math.round(((this.props.budgetUsd ?? 0) + amountUsd) * 100) / 100;
+        this.props = {
+            ...this.props,
+            budgetUsd: raised,
+            version: this.props.version + 1,
+            updatedAt: now,
         };
     }
 

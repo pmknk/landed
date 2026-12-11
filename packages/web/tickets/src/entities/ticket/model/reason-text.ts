@@ -14,6 +14,8 @@ export function reasonText(t: TFunction, reason: TicketReason): string {
         max: reason.max ?? 0,
         message: reason.message ?? '',
         by: reason.by ?? '',
+        spent: `$${(reason.spentUsd ?? 0).toFixed(2)}`,
+        budget: `$${(reason.budgetUsd ?? 0).toFixed(2)}`,
     };
     if (reason.code === 'stoppedByPerson' && reason.by === null) {
         return t('reason.stoppedByNobody');

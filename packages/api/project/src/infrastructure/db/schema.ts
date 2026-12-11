@@ -29,6 +29,8 @@ export const projects = pgTable(
             .default(
                 sql`'[{"name":"Feature","color":"blue"},{"name":"Bug","color":"red"},{"name":"Chore","color":"gray"}]'::jsonb`,
             ),
+        /** "Max spend per ticket" in US cents; null (the default) for no cap. */
+        maxSpendPerTicketCents: integer('max_spend_per_ticket_cents'),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),

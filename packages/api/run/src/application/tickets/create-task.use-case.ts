@@ -81,6 +81,8 @@ export class CreateTask {
                 pipelineVersion: 0,
                 graph,
                 library,
+                // A task follows its project's max spend per ticket.
+                budgetUsd: project.maxSpendPerTicketUsd,
                 createdAt: this.deps.clock.now(),
             });
             await scope.tickets.add(ticket);

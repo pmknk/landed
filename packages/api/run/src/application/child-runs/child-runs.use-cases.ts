@@ -85,6 +85,8 @@ export class StartChildRun {
                 defaultRepos: parent?.defaultRepos ?? reposOfPayload,
                 repos: parent?.repos ?? reposOfPayload,
                 pipelineVersion: 0,
+                // What it spends counts on its parent's job, which is checked as one.
+                budgetUsd: null,
                 graph,
                 library: libraryUsedBy(graph, {
                     ...library,

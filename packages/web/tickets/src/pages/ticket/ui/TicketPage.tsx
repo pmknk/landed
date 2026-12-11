@@ -174,11 +174,16 @@ function TicketView({
                                       ),
                                   })
                                 : null,
-                            ticket.costUsd > 0
-                                ? t(ticket.finishedAt ? 'ticket.costTotal' : 'ticket.cost', {
-                                      cost: usd(ticket.costUsd, i18n.language),
+                            ticket.budgetUsd !== null
+                                ? t('ticket.spentOf', {
+                                      spent: usd(ticket.costUsd, i18n.language),
+                                      budget: usd(ticket.budgetUsd, i18n.language),
                                   })
-                                : null,
+                                : ticket.costUsd > 0
+                                  ? t('ticket.spent', {
+                                        spent: usd(ticket.costUsd, i18n.language),
+                                    })
+                                  : null,
                         ]
                             .filter((part) => part !== null)
                             .join(' · ')}

@@ -24,6 +24,7 @@ import { RepositoryPicker } from '../../../entities/repository';
 import { PROJECTS_NAMESPACE } from '../../../shared/i18n/projects-messages';
 import { apiFieldError, fieldErrorOf, useProjectForm } from '../../../shared/lib/project-form';
 import { useUpdateProject } from '../api/update-project.mutation';
+import { TicketBudgetField } from './TicketBudgetField';
 
 const CONFLICT = 409;
 /** The colour select's value for a type without a colour. */
@@ -46,7 +47,8 @@ export interface ProjectSettingsFormProps {
 /**
  * The project's settings in three sections, "General" (name, key, description), "Repositories"
  * (its default repositories, picked from the workspace's or made here; the first is primary;
- * none is fine) and "Ticket types" (each with an optional colour), saved together as the next
+ * none is fine), "Spending" (an optional max spend per ticket) and "Ticket types" (each with an
+ * optional colour), saved together as the next
  * version. A save after someone else's asks to reload; a key another project has, or a deleted
  * repository, is marked on its field.
  */
@@ -67,6 +69,7 @@ export function ProjectSettingsForm({
         repositoryIds: [...project.repositoryIds],
         description: project.description,
         ticketTypes: project.ticketTypes.map((type) => ({ ...type })),
+        maxSpendPerTicketUsd: project.maxSpendPerTicketUsd,
     });
     const types = useFieldArray({ control: form.control, name: 'ticketTypes' });
     const { errors } = form.formState;
@@ -195,6 +198,28 @@ export function ProjectSettingsForm({
                                 {fieldErrorOf(errors, 'repositoryIds')}
                             </p>
                         )}
+                    </SettingsSectionBody>
+                </SettingsSection>
+                <SettingsSection
+                    title={t('settings.spending')}
+                    description={t('settings.spendingText')}
+                >
+                    <SettingsSectionBody>
+                        <Controller
+                            control={form.control}
+                            name="maxSpendPerTicketUsd"
+                            render={({ field }) => (
+                                <TicketBudgetField
+                                    value={field.value}
+                                    error={fieldErrorOf(errors, 'maxSpendPerTicketUsd')}
+                                    disabled={!canEdit}
+                                    onChange={(value) => {
+                                        clear();
+                                        field.onChange(value);
+                                    }}
+                                />
+                            )}
+                        />
                     </SettingsSectionBody>
                 </SettingsSection>
                 <SettingsSection
