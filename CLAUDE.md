@@ -71,8 +71,8 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   the branch lacks logs "Skill <folder> not found in <repo> at <branch>" and the run goes on; a
   repo the step doesn't use is skipped (debug line, `LANDED_DEBUG`). A `skills` run event lists
   what the run had; the timeline shows "Skills: x (Landed), y (hortus @ landed/THR-12)". Agent
-  test runs follow the same rules. Repo skills are read-only in Landed ("Copy to Landed", one
-  or in bulk, makes a Landed skill; editing a Repo skill through a branch/PR is coming next).
+  test runs follow the same rules. "Copy to Landed" (one or in bulk) makes a Landed skill from
+  Repo/Global ones; a Repo skill is edited through a branch and pull request (below).
   Repository jobs (`scanRepo`, `exportSkill`) are test runs; `exportSkill` is for an Owner or
   Admin only (`NotAllowedToUseRepository`, 403): it writes a skill (bytes and exec bits kept)
   in a throwaway worktree `<landed home>/exports/<id>/` on `landed/skill-<folder>` (fails if
@@ -82,6 +82,43 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   the path has on main. Agent files import as copies (`shared/lib/scanned-agent.ts` maps
   `tools` onto access settings). Linked skills are gone: migration `library/0006` turned each
   into its Repo skill's index row and the agents' references, and deleted the synced copy.
+- Repo edits (`apps/cli/src/jobs/repo-write.ts`, contracts `item-location.schema.ts`): a Repo
+  skill, agent or instruction file is changed (put or remove) only on Landed's own branch
+  `landed/<kind>-<name>` (`changeBranchOf`) in a throwaway worktree
+  `<landed home>/item-writes/<id>`, started from that branch when the remote has it and main
+  lacks it, else from main; `git add` of that path only, push of that branch only, NEVER
+  forced; then an existing PR is reused or `gh pr create` (REST API with the worker secret
+  without `gh`). Every path is checked (`..`, absolute paths and symlinks escaping the item
+  folder are refused). `writeRepo` / `prStatus` are test runs (Owner or Admin); each change is
+  a `repo_changes` row whose state (pushed / open / merged / closed) `prStatus` refreshes, so a
+  page shows "Changes in PR #N" and the list "Pending in PR #N" (a new item exists only on its
+  branch until merged). New skill / New instruction can save "in repository X" this way.
+- Copy to… / Move to… / Merge (`features/transfer-item`): any skill, agent or instruction to
+  Landed, a repository (PR as above) or Global (`writeGlobal`, `jobs/global-write.ts`: atomic —
+  written to `~/.claude/.landed-tmp-<job>` then renamed, never through a link under
+  `~/.claude`, only after a confirm dialog naming the worker and path). A conflict shows a
+  per-file diff, then overwrite / rename to `-2` / cancel. Moving a Landed skill that agents
+  use offers to repoint them to the new place or keep the Landed copy; Landed agents and
+  instructions are copy-only. Duplicates (same folder or file name, case aside; `CLAUDE.md`
+  and Landed `claude` match) get a badge, a filter and a merge view (`/skills/merge/$folder`,
+  `/agents/merge/$name`, `/instructions/merge/$name`): every copy read live, a per-file choice,
+  a target, optional removal of the other copies.
+- Agents and instruction files outside Landed are indexed like skills: `scanRepo` reads
+  `.claude/agents/*.md`, the root `CLAUDE.md` and `.claude/rules/**/*.md`; `scanGlobal` reads
+  `~/.claude/agents/*.md` and `~/.claude/CLAUDE.md`; rows in `indexed_items` (text kept, 256 KB
+  per file); a `readItem` test run reads one live. The Agents page shows Landed / Repo / Global
+  cards; copying an agent file into Landed maps name, description, model, tools and skills and
+  reports (and keeps as a comment) what it could not map (`model/agent-file.ts`).
+- Instructions (`/instructions`, `instructions` table, migration `library/0010`): a Landed
+  instruction is a name + Markdown body with versions; Repo ones are a repository's root
+  `CLAUDE.md` and `.claude/rules/*.md`; Global is `~/.claude/CLAUDE.md` (never used in runs).
+  Agents attach `instructionRefs` (`{kind:'landed', instructionId}` or
+  `{kind:'repo', repositoryId, name}`). In runs Landed instructions are appended to the agent
+  file (`## Instructions: <name>`, `run-folder.ts`); repo files are NOT injected — Claude Code
+  loads `CLAUDE.md`/rules itself from the cwd (the primary repo's worktree) and from `--add-dir`
+  repos (`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`) — `run-agent.ts` `logInstructions`
+  only checks the ticket worktree has them when the step uses that repo. An `instructions` run
+  event and the log line "Instructions: x (Landed), y (hortus @ landed/THR-12)" list them.
 - Markdown: `Markdown` / `MarkdownEditor` in the design system (react-markdown + GFM, raw HTML
   skipped, only http(s)/mailto links, images shown as links, lowlight highlighting loaded
   lazily); `TranslatedMarkdownEditor` / `TranslatedMarkdown` in the shell. Dialogs size to
