@@ -98,6 +98,7 @@ export async function runSkillPick(context: JobContext, job: WorkerJob): Promise
                 toolUse: (name, input) => {
                     if (name === SKILL_TOOL && callsSkill(input, skill.folderName)) picked = true;
                 },
+                message: (message) => context.usage.message(message),
             });
             const exit = await runChild('claude', skillPickArgs(task, pluginDir), {
                 cwd: context.workspace.cwd,

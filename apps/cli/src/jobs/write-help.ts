@@ -193,6 +193,7 @@ export async function runWriteHelp(context: JobContext, job: WorkerJob): Promise
             },
         };
     }
+    context.usage.message(result);
     const costUsd = typeof result['total_cost_usd'] === 'number' ? result['total_cost_usd'] : null;
     const turns = typeof result['num_turns'] === 'number' ? result['num_turns'] : null;
     const answer = result['structured_output'];

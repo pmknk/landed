@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+    bigint,
     boolean,
     doublePrecision,
     index,
@@ -128,6 +129,11 @@ export const jobs = pgTable(
         question: jsonb('question'),
         answer: jsonb('answer'),
         sessionId: text('session_id'),
+        /**
+         * Jobs that run `claude`, while they run: the tokens, turns, model and cost of finished
+         * runs so far, as the worker last reported (`JobLiveUsage`); null before any.
+         */
+        liveUsage: jsonb('live_usage'),
         createdAt: instant('created_at').notNull(),
         claimedAt: instant('claimed_at'),
         heartbeatAt: instant('heartbeat_at'),
@@ -254,3 +260,50 @@ export const chatSettings = pgTable('chat_settings', {
     maxBudgetUsd: doublePrecision('max_budget_usd').notNull(),
     updatedAt: instant('updated_at').notNull(),
 });
+
+/**
+ * Usage: one record per job that ran `claude`, written when the job finished or failed. It is
+ * a copy of what the job was for (workspace, project, ticket, step and agent, kind, worker,
+ * person) and what Claude Code reported (model, the four token counts, cost, turns), so the
+ * Usage page reads one table. Tokens are null for records from before they were reported (the
+ * backfill of 0009): unknown, not zero. `models` keeps each model's share (`ClaudeModelUsage[]`).
+ */
+export const usageRecords = pgTable(
+    'usage_records',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        /** The job; one record per job. */
+        jobId: uuid('job_id').notNull(),
+        /** `ticketRun`, `testRun`, `askAi`, `helpWrite` or `other` (`UsageKind`). */
+        kind: text('kind').notNull(),
+        projectId: uuid('project_id'),
+        /** A ticket run's ticket (a child run's top ticket); null otherwise. */
+        ticketId: uuid('ticket_id'),
+        /** The pipeline block's title, for a ticket run. */
+        step: text('step'),
+        agentName: text('agent_name'),
+        workerId: uuid('worker_id'),
+        /** Who started it: the ticket's creator, the tester, the person asking. */
+        personId: uuid('person_id'),
+        personName: text('person_name'),
+        /** The model most of it went to, as Claude Code names it (or the alias asked for). */
+        model: text('model'),
+        inputTokens: bigint('input_tokens', { mode: 'number' }),
+        outputTokens: bigint('output_tokens', { mode: 'number' }),
+        cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }),
+        cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }),
+        models: jsonb('models')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        costUsd: doublePrecision('cost_usd'),
+        turns: integer('turns'),
+        startedAt: instant('started_at').notNull(),
+        finishedAt: instant('finished_at').notNull(),
+    },
+    (table) => [
+        uniqueIndex('usage_records_job_unique').on(table.jobId),
+        index('usage_records_workspace_finished_index').on(table.workspaceId, table.finishedAt),
+        index('usage_records_ticket_index').on(table.ticketId),
+    ],
+);

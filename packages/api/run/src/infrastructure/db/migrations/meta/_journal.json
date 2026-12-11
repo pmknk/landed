@@ -64,6 +64,13 @@
             "when": 1796981970116,
             "tag": "0008_ask-ai-chat",
             "breakpoints": true
+        },
+        {
+            "idx": 9,
+            "version": "7",
+            "when": 1796986372430,
+            "tag": "0009_usage",
+            "breakpoints": true
         }
     ]
 }

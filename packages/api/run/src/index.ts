@@ -2,6 +2,9 @@ export { AnswerInboxItem } from './application/inbox/answer-inbox-item.use-case'
 export { ActOnInboxItem } from './application/inbox/act-on-inbox-item.use-case';
 export { GetInboxItem } from './application/inbox/get-inbox-item.query';
 export { ListInbox } from './application/inbox/list-inbox.query';
+export { UsageQueries } from './application/usage/usage.queries';
+export type { UsageReads, UsageRepository } from './domain/ports/usage.repository';
+export { DrizzleUsageRepository } from './infrastructure/db/drizzle-usage.repository';
 export {
     GetChildRun,
     StartChildRun,
@@ -71,6 +74,7 @@ export {
     TicketNotFound,
     TicketNotStuck,
     TestRunNotFound,
+    UsageNotFound,
     UnknownTaskAgent,
     WorkerOffline,
 } from './domain/run.errors';
@@ -113,4 +117,5 @@ export {
     TEST_RUN_REPOSITORY,
     TICKET_REPOSITORY,
     CHAT_REPOSITORY,
+    USAGE_READS,
 } from './tokens';

@@ -6,6 +6,7 @@ import { DrizzleInboxRepository } from './drizzle-inbox.repository';
 import { DrizzleJobRepository } from './drizzle-job.repository';
 import { DrizzleTestRunRepository } from './drizzle-test-run.repository';
 import { DrizzleTicketRepository } from './drizzle-ticket.repository';
+import { DrizzleUsageRepository } from './drizzle-usage.repository';
 
 /**
  * One Postgres transaction per run, holding a transaction-scoped advisory lock on its key, so
@@ -25,6 +26,7 @@ export class DrizzleRunTransaction implements RunTransaction {
                 inbox: new DrizzleInboxRepository(tx),
                 testRuns: new DrizzleTestRunRepository(tx),
                 chats: new DrizzleChatRepository(tx),
+                usage: new DrizzleUsageRepository(tx),
             });
         });
     }

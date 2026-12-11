@@ -31,6 +31,7 @@ import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 import { onChatOf } from '../chat/chat-jobs';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { finishedWith, onTestRunOf } from '../test-runs/test-run-jobs';
+import { recordUsage } from '../usage/record-usage';
 import { jobOfWorker, jobStateOf, type CallingWorker } from './worker-job-access';
 
 type Deps = EngineDeps & { transaction: RunTransaction; jobs: JobRepository };
@@ -101,6 +102,7 @@ export class ReportJobProgress {
         const progress = JobProgressInput.parse(input.progress);
         return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
             job.report(progress.lines, progress.statusLine, this.deps.clock.now());
+            job.reportUsage(progress.usage);
             await scope.jobs.save(job);
             await onTestRunOf(scope, job, (testRun) => testRun.addEvents(progress.events));
             await onChatOf(scope, job, (message) =>
@@ -253,6 +255,7 @@ export class FinishJob {
             const now = this.deps.clock.now();
             job.finish(now);
             await scope.jobs.save(job);
+            await recordUsage(scope, job, ticket, finish, now);
             const tested = await onTestRunOf(scope, job, (testRun) => {
                 testRun.finish(
                     {
@@ -328,6 +331,7 @@ export class FailJob {
             const now = this.deps.clock.now();
             job.fail(now);
             await scope.jobs.save(job);
+            await recordUsage(scope, job, ticket, failure, now);
             await onTestRunOf(scope, job, (testRun) =>
                 testRun.fail(
                     { error: failure.error, costUsd: failure.costUsd, turns: failure.turns },

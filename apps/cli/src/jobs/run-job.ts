@@ -20,6 +20,7 @@ import type { BlockRunContext } from './block-result';
 import { runHttpBlock } from './http-block';
 import type { JobContext, JobOutcome } from './job-context';
 import { JobReporter } from './job-reporter';
+import { ClaudeUsageMeter } from './claude-usage';
 import {
     connectServer,
     listServerTools,
@@ -120,6 +121,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
 
     const reporter = new JobReporter(api, job.id, mask, job.ticket.key);
     reporter.start();
+    const usage = new ClaudeUsageMeter((live) => reporter.usage(live));
     if (job.testRun?.folder !== 'none' && job.kind !== 'chat') {
         reporter.status(
             job.testRun === null ? 'Preparing the ticket branch' : 'Preparing the test',
@@ -167,6 +169,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
             retry: (call) => retried(call, stop.signal),
             runChildJob: (child) => runJob(child, { ...options, workerStop: stop.signal }),
             mask: (text) => mask.mask(text),
+            usage,
         };
         outcome = await runWork(job, context);
     } catch (error) {
@@ -211,6 +214,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
         if (outcome.kind === 'finish') {
             const finish: JobFinishInput = {
                 ...outcome.finish,
+                usage: usage.total(),
                 data: maskedData(outcome.finish.data ?? {}, mask),
                 notes: outcome.finish.notes == null ? null : mask.mask(outcome.finish.notes),
             };
@@ -231,7 +235,11 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
             reporter.status('Failed');
             await reporter.stop();
             await retried(() =>
-                api.failJob(job.id, { ...outcome.failure, error }, AbortSignal.timeout(30_000)),
+                api.failJob(
+                    job.id,
+                    { ...outcome.failure, error, usage: usage.total() },
+                    AbortSignal.timeout(30_000),
+                ),
             );
             console.error(`✗ ${title}: ${error}`);
         }

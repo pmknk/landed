@@ -1,5 +1,6 @@
 import {
     RunEvent,
+    type JobLiveUsage,
     MAX_JOB_LOG_LINE_LENGTH,
     MAX_JOB_LOG_LINES_PER_REPORT,
     MAX_JOB_STATUS_LINE_LENGTH,
@@ -23,6 +24,8 @@ export class JobReporter {
     private events: RunEvent[] = [];
     private statusLine: string | null = null;
     private statusChanged = false;
+    private liveUsage: JobLiveUsage | null = null;
+    private usageChanged = false;
     private sending: Promise<void> | null = null;
     private timer: NodeJS.Timeout | null = null;
     private over = false;
@@ -77,6 +80,12 @@ export class JobReporter {
         this.statusChanged = true;
     }
 
+    /** Sets the job's usage so far (tokens, turns, model), sent with the next report. */
+    usage(usage: JobLiveUsage): void {
+        this.liveUsage = usage;
+        this.usageChanged = true;
+    }
+
     /** Sends what is buffered; one send at a time. */
     flush(): Promise<void> {
         if (this.sending !== null) return this.sending;
@@ -91,19 +100,27 @@ export class JobReporter {
         if (this.timer !== null) clearInterval(this.timer);
         this.timer = null;
         await this.flush();
-        if (this.lines.length > 0 || this.events.length > 0 || this.statusChanged) {
+        if (this.pending()) {
             await this.flush();
         }
     }
 
+    private pending(): boolean {
+        return (
+            this.lines.length > 0 ||
+            this.events.length > 0 ||
+            this.statusChanged ||
+            this.usageChanged
+        );
+    }
+
     private async send(): Promise<void> {
-        while (
-            !this.over &&
-            (this.lines.length > 0 || this.events.length > 0 || this.statusChanged)
-        ) {
+        while (!this.over && this.pending()) {
             const batch = this.lines.slice(0, MAX_JOB_LOG_LINES_PER_REPORT);
             const events = this.events.slice(0, MAX_EVENTS_PER_REPORT);
             const statusChanged = this.statusChanged;
+            const usage = this.usageChanged ? this.liveUsage : null;
+            this.usageChanged = false;
             try {
                 await this.api.jobProgress(
                     this.jobId,
@@ -111,6 +128,7 @@ export class JobReporter {
                         lines: batch,
                         events,
                         ...(statusChanged ? { statusLine: this.statusLine } : {}),
+                        ...(usage !== null ? { usage } : {}),
                     },
                     AbortSignal.timeout(30_000),
                 );
@@ -119,6 +137,8 @@ export class JobReporter {
                     this.over = true;
                     this.lines = [];
                     this.events = [];
+                } else if (usage !== null && !this.usageChanged) {
+                    this.usageChanged = true;
                 }
                 return;
             }

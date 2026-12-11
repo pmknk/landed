@@ -767,5 +767,6 @@ function newStream(context: JobContext): ClaudeStream {
     return new ClaudeStream({
         log: (line) => context.reporter.log(line),
         status: (line) => context.reporter.status(line),
+        message: (message) => context.usage.message(message),
     });
 }

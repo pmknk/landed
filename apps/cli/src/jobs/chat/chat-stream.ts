@@ -30,6 +30,8 @@ export interface ChatStreamEvents {
     /** Each tool Claude calls, by its name. */
     readonly onTool: (name: string) => void;
     readonly log: (line: string) => void;
+    /** Told of every message of the run, parsed (its usage is counted from them). */
+    readonly message?: (message: Record<string, unknown>) => void;
 }
 
 export class ChatStream {
@@ -64,6 +66,7 @@ export class ChatStream {
             return;
         }
         if (!isRecord(message)) return;
+        this.events.message?.(message);
         const sessionId = str(message['session_id']);
         if (sessionId) this.sessionIdSeen = sessionId;
         switch (message['type']) {

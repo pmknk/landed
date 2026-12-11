@@ -1,4 +1,11 @@
-import { JobAnswer, JobNeeds, JobState, QuestionSuggestion, WorkerJob } from '@landed/contracts';
+import {
+    JobAnswer,
+    JobLiveUsage,
+    JobNeeds,
+    JobState,
+    QuestionSuggestion,
+    WorkerJob,
+} from '@landed/contracts';
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Job, type JobQuestion } from '../../domain/job/job.aggregate';
@@ -14,6 +21,13 @@ const StoredQuestion = z.object({
     suggestions: z.array(QuestionSuggestion),
     askedAt: z.iso.datetime(),
 });
+
+/** The usage a running job last reported; a row that does not read as one counts as none. */
+function liveUsageOf(stored: unknown): JobLiveUsage | null {
+    if (stored === null) return null;
+    const parsed = JobLiveUsage.safeParse(stored);
+    return parsed.success ? parsed.data : null;
+}
 
 function toDomain(row: JobRow): Job {
     const question: JobQuestion | null =
@@ -32,6 +46,7 @@ function toDomain(row: JobRow): Job {
         question,
         answer: row.answer === null ? null : JobAnswer.parse(row.answer),
         sessionId: row.sessionId,
+        liveUsage: liveUsageOf(row.liveUsage),
         createdAt: row.createdAt,
         claimedAt: row.claimedAt,
         heartbeatAt: row.heartbeatAt,
@@ -58,6 +73,7 @@ export class DrizzleJobRepository implements JobRepository {
             question: job.question,
             answer: job.answer,
             sessionId: job.sessionId,
+            liveUsage: job.liveUsage,
             createdAt: job.createdAt,
             claimedAt: job.claimedAt,
             heartbeatAt: job.heartbeatAt,
@@ -77,6 +93,7 @@ export class DrizzleJobRepository implements JobRepository {
                 question: job.question,
                 answer: job.answer,
                 sessionId: job.sessionId,
+                liveUsage: job.liveUsage,
                 claimedAt: job.claimedAt,
                 heartbeatAt: job.heartbeatAt,
                 finishedAt: job.finishedAt,

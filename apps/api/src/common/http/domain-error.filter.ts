@@ -95,6 +95,11 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.NOT_FOUND,
         code: WorkspaceErrorCode.enum.WorkspaceNotFound,
     },
+    // The usage of a workspace the caller is not a member of reads as no workspace.
+    UsageNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: WorkspaceErrorCode.enum.WorkspaceNotFound,
+    },
     // A Member asked to rename the workspace: only an Owner or an Admin may.
     NotAllowedToRenameWorkspace: {
         status: HttpStatus.FORBIDDEN,

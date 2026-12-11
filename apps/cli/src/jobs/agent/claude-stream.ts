@@ -30,6 +30,8 @@ export interface StreamEvents {
     readonly status: (line: string) => void;
     /** Told of every tool the agent calls, with its input. */
     readonly toolUse?: (name: string, input: unknown) => void;
+    /** Told of every message of the run, parsed (its usage is counted from them). */
+    readonly message?: (message: Record<string, unknown>) => void;
 }
 
 /** The longest summary of a tool's input in the log. */
@@ -120,6 +122,7 @@ export class ClaudeStream {
             return;
         }
         if (!isRecord(message)) return;
+        this.events.message?.(message);
         const sessionId = text(message['session_id']);
         if (sessionId) this.sessionIdSeen = sessionId;
         switch (message['type']) {

@@ -28,6 +28,7 @@ export * from './run/write-spec.schema';
 export * from './run/repo-skills.schema';
 export * from './run/write-help.schema';
 export * from './run/chat.schema';
+export * from './run/usage.schema';
 export * from './run/credential-mask';
 export * from './run/ad-hoc-graphs';
 export * from './run/json-path';

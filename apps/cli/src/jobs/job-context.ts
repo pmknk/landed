@@ -1,5 +1,6 @@
 import type { JobFailInput, JobFinishInput, WorkerJob } from '@landed/contracts';
 import type { WorkerApiClient } from '../worker/api-client';
+import type { ClaudeUsageMeter } from './claude-usage';
 import type { JobReporter } from './job-reporter';
 import type { Workspace } from './workspace';
 
@@ -25,4 +26,9 @@ export interface JobContext {
     readonly runChildJob: (child: WorkerJob) => Promise<void>;
     /** Logs a value with every secret masked, as it is reported. */
     readonly mask: (text: string) => string;
+    /**
+     * Counts what the job's `claude` runs use: every message a run prints goes to it. Its
+     * usage so far goes out with the job's progress, its total with the job's end.
+     */
+    readonly usage: ClaudeUsageMeter;
 }

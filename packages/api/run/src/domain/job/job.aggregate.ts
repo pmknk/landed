@@ -5,6 +5,7 @@ import {
     MAX_JOB_LOG_LINE_LENGTH,
     MAX_JOB_STATUS_LINE_LENGTH,
     type JobAnswer,
+    type JobLiveUsage,
     type JobNeeds,
     type QuestionSuggestion,
     type WorkerJob,
@@ -40,6 +41,8 @@ export interface JobProps {
     readonly question: JobQuestion | null;
     readonly answer: JobAnswer | null;
     readonly sessionId: string | null;
+    /** Jobs that run `claude`: their tokens, turns and model so far, as last reported. */
+    readonly liveUsage: JobLiveUsage | null;
     readonly createdAt: Date;
     readonly claimedAt: Date | null;
     readonly heartbeatAt: Date | null;
@@ -82,6 +85,7 @@ export class Job {
             question: null,
             answer: null,
             sessionId: null,
+            liveUsage: null,
             createdAt: props.now,
             claimedAt: null,
             heartbeatAt: null,
@@ -132,6 +136,9 @@ export class Job {
     }
     get sessionId(): string | null {
         return this.props.sessionId;
+    }
+    get liveUsage(): JobLiveUsage | null {
+        return this.props.liveUsage;
     }
     get createdAt(): Date {
         return this.props.createdAt;
@@ -197,6 +204,13 @@ export class Job {
                   ? null
                   : statusLine.replace(/\s+/g, ' ').trim().slice(0, MAX_JOB_STATUS_LINE_LENGTH);
         this.props = { ...this.props, log, statusLine: status };
+    }
+
+    /** The worker reported the job's usage so far; it replaces the last. */
+    reportUsage(usage: JobLiveUsage | undefined): void {
+        if (usage === undefined) return;
+        this.assertNotOver();
+        this.props = { ...this.props, liveUsage: usage };
     }
 
     /** The agent asked a person: it waits for the answer. */

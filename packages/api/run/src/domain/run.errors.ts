@@ -260,3 +260,12 @@ export class GlobalSkillsNotShown extends DomainError {
         super("The worker does not show its machine's own skills in Landed.");
     }
 }
+
+/** Usage of a workspace the caller is not a member of (or that does not exist). */
+export class UsageNotFound extends DomainError {
+    override readonly name = 'UsageNotFound';
+
+    constructor() {
+        super('There is no such workspace.');
+    }
+}

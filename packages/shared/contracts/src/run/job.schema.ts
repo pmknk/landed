@@ -32,6 +32,7 @@ import {
 import { ChatJobSpec, ChatProgress } from './chat.schema';
 import { ExportSkillSpec } from './repo-skills.schema';
 import { JobWrite } from './write-spec.schema';
+import { ClaudeUsage, JobLiveUsage } from './usage.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
 // and reports on it. Every route is under `/api/worker-api/jobs` and takes the worker's token
@@ -473,6 +474,8 @@ export const JobProgressInput = z.object({
     events: z.array(RunEvent).max(100).default([]),
     /** `chat` jobs: the answer's text so far and its suggestions, which replace the last. */
     chat: ChatProgress.optional(),
+    /** Jobs that run `claude`: the tokens, turns and model so far (replaces the last). */
+    usage: JobLiveUsage.optional(),
 });
 export type JobProgressInput = z.input<typeof JobProgressInput>;
 
@@ -505,6 +508,8 @@ export const JobFinishInput = z.object({
     notes: z.string().max(MAX_JOB_NOTES_LENGTH).nullable().default(null),
     /** Agents and scripts: each repository's changes after the job. */
     repoChanges: z.array(RepoChange).max(20).default([]),
+    /** Jobs that run `claude`: the tokens of all its runs, from Claude Code's results. */
+    usage: ClaudeUsage.nullable().default(null),
 });
 export type JobFinishInput = z.input<typeof JobFinishInput>;
 
@@ -531,6 +536,8 @@ export const JobFailInput = z.object({
     invalidOutput: z.boolean().default(false),
     /** Agents and scripts: each repository's changes after the job. */
     repoChanges: z.array(RepoChange).max(20).default([]),
+    /** Jobs that run `claude`: the tokens of all its runs, as far as they went. */
+    usage: ClaudeUsage.nullable().default(null),
 });
 export type JobFailInput = z.input<typeof JobFailInput>;
 

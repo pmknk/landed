@@ -301,6 +301,7 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
                     changed();
                 },
                 log: (line) => reporter.log(line),
+                message: (message) => context.usage.message(message),
             });
             const args = chatArgs(chat, { mcpConfig: config.mcpConfig, addDirs }, resumeSessionId);
             reporter.log(shownCommand(args));

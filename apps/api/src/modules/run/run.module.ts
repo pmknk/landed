@@ -34,6 +34,10 @@ import {
 import {
     ActOnInboxItem,
     ActOnTicket,
+    DrizzleUsageRepository,
+    USAGE_READS,
+    UsageQueries,
+    type UsageReads,
     CHAT_REPOSITORY,
     ChatReadModel,
     ChatUseCases,
@@ -118,6 +122,7 @@ import { WorkerModule } from '../worker/worker.module';
 import { ChildRunsController } from './http/child-runs.controller';
 import { InboxController } from './http/inbox.controller';
 import { TasksController } from './http/tasks.controller';
+import { UsageController } from './http/usage.controller';
 import { TestRunsController } from './http/test-runs.controller';
 import { WriteHelpController } from './http/write-help.controller';
 import { ChatController } from './http/chat.controller';
@@ -158,8 +163,25 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         ChildRunsController,
         SkillIndexController,
         WorkerSkillBlobsController,
+        UsageController,
     ],
     providers: [
+        {
+            provide: USAGE_READS,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleUsageRepository(db),
+        },
+        {
+            provide: UsageQueries,
+            inject: [USAGE_READS, RUN_PEOPLE, RUN_WORKERS, RUN_PROJECTS, CLOCK],
+            useFactory: (
+                reads: UsageReads,
+                people: People,
+                workers: Workers,
+                projects: Projects,
+                clock: Clock,
+            ) => new UsageQueries({ reads, people, workers, projects, clock }),
+        },
         {
             provide: RUN_SKILL_INDEX,
             inject: [RecordRepoScan, RecordGlobalScan, RepoChanges],
