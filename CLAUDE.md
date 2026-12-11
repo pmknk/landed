@@ -20,8 +20,8 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   jobs) runs one `claude -p` with no tools, or read-only Read/Grep/Glob in the primary
   repository's folder) until SIGINT/SIGTERM. `landed secret set|list|unset` keeps the
   worker's secrets in `~/.config/landed/secrets.json`; `landed mcp-tools` is the MCP server
-  `claude` starts for an agent's block tools and `ask_person`. Run it from a checkout with
-  `npm run landed -- worker …`.
+  `claude` starts for an agent's block tools and `ask_person` (`--mode chat`: the read-only
+  Ask AI tools). Run it from a checkout with `npm run landed -- worker …`.
 - Projects and repositories: a project is a process (name, ticket prefix, pipeline, ticket
   types) with an optional ordered list of default repositories (`repository_ids`, the first
   primary; none is fine for work without code). Repositories are workspace resources
@@ -78,6 +78,32 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   (`tickets.budget_cents`); the engine checks it before each new job (never during one) and
   sticks the ticket with `ticketBudget`; the Inbox raises it (`raiseBudget`), goes on once
   (`continueOnce`) or stops.
+- **Ask AI** (contracts `run/chat.schema.ts`, `packages/api/run/src/{domain,application}/chat`,
+  `packages/web/assistant`): a floating button in the workspace frame opens a docked panel
+  (the shell's `AppLayout` `dock` slot). Domain pages register `{kind,id,title}` with the
+  shell's `useProvidePageContext`; the panel attaches it as a removable chip. Conversations and
+  messages (`chat_conversations`, `chat_messages`) are private to their person (another
+  person's read as 404); limits per message (`chat_settings`: max turns, max USD; Owner/Admin
+  in Settings › Ask AI). Each message is one `chat` job addressed to the picked worker
+  (`apps/cli/src/jobs/chat/run-chat.ts`): `claude -p`, with `--resume <sessionId>` after the
+  first message (a failed resume starts a new session with a summary of earlier messages and
+  logs it), the model (sonnet or opus), permission mode `dontAsk`, an MCP config in a temp
+  folder with `--strict-mcp-config`, built-in tools none (or Read, Grep and Glob when "Let
+  Claude look at the code" is on: cwd is the project's primary repository folder on that
+  worker, others via `--add-dir`; otherwise `<landed home>/chats/<conversationId>/`),
+  `--allowedTools` only the Landed tools, the max turns and budget, and stream-json output
+  with partial messages. Text deltas go back as job progress (`chat` in `JobProgressInput`);
+  the panel polls every 700 ms. Never `bypassPermissions`. The tools come from
+  `landed mcp-tools --mode chat` (the per-job local endpoint, so the worker token never
+  reaches `claude`): read-only `list_agents`, `get_agent`, `list_skills`, `get_skill`,
+  `list_blocks`, `get_block`, `list_flows`, `get_flow`, `list_projects`, `get_pipeline`,
+  `list_tickets`, `get_ticket` (timeline and log tails), `list_inbox`, which call
+  `GET /api/worker-api/jobs/:jobId/chat/<what>` (only while that job is a running chat job, as
+  the conversation's person sees the workspace; no secret values or tokens; log tails pass
+  `maskCredentials`), and `suggest_change`, which only records a typed suggestion
+  (`agentInstructions`, `skillBody`, `addSkillToAgent`, `ticketDescription`, `pipelineNote`).
+  The panel shows each as a card; Apply uses the item's normal editing API on the shown
+  version (409: "changed meanwhile, reload") and is offered only to who may edit it.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
   `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.
