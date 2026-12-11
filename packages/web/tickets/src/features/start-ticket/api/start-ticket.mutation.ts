@@ -25,3 +25,25 @@ export function useStartTicket(workspaceId: string, projectId: string, number: n
         },
     });
 }
+
+/**
+ * `POST …/tickets/:number/run`: runs one of the project's pipelines on a draft or a finished
+ * ticket, from When, on the same branch and worktrees; `409` `TicketNotFinished` while it runs,
+ * `422` `UnknownPipeline` or `PipelineNotReady`. Tickets and the Inbox are read again.
+ */
+export function useRunPipeline(workspaceId: string, projectId: string, number: number) {
+    const api = useApiClient();
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (pipelineId: string) =>
+            api.post(
+                `${ticketPath(workspaceId, projectId, number)}/run`,
+                { pipelineId },
+                TicketDetail,
+            ),
+        onSettled: () => {
+            void queryClient.invalidateQueries({ queryKey: TICKET_QUERY_ROOT });
+            void queryClient.invalidateQueries({ queryKey: INBOX_QUERY_ROOT });
+        },
+    });
+}

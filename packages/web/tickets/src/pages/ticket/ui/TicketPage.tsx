@@ -1,13 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import {
-    isTicketFinished,
-    type NodeRunView,
-    type Project,
-    type TicketDetail,
-    type TicketEarlierRun,
-} from '@landed/contracts';
+import { isTicketFinished, type Project, type TicketDetail } from '@landed/contracts';
 import { Alert, AlertDescription, Button } from '@landed/design-system';
 import { projectQueries } from '@landed/web-projects';
 import {
@@ -29,6 +23,7 @@ import { TicketActions } from '../../../features/act-on-ticket';
 import { NewTicketDialog } from '../../../features/create-ticket';
 import {
     DeleteDraftButton,
+    RunPipelineButton,
     StartAgainButton,
     StartTicketButton,
 } from '../../../features/start-ticket';
@@ -36,6 +31,7 @@ import { TicketTimeline } from '../../../widgets/ticket-timeline';
 import { TicketWorktreeCard } from '../../../widgets/ticket-worktree';
 import { TicketMoreActions } from './TicketMoreActions';
 import { TicketRepositories } from './TicketRepositories';
+import { TicketRuns } from './TicketRuns';
 import { WorkerWaitNotice } from './WorkerWaitNotice';
 import { projectTicketsPath } from '../../../shared/config/ticket-paths';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
@@ -62,9 +58,10 @@ export interface TicketPageProps {
 /**
  * `/projects/$projectId/tickets/$ticketNumber`: the ticket's key and title, its type and labels,
  * who created it, when it started and what it cost, its status with "Retry" and "Stop ticket"
- * (a draft: "Edit", "Delete" and "Start"; a ticket that is done or stopped: "Start again"),
+ * (a draft: "Edit", "Delete", "Run pipeline" and "Start"; a ticket that is done or stopped:
+ * "Run pipeline" and "Start again"),
  * why it is stuck or stopped, then its pipeline with the block it is at, its timeline
- * (answering what it waits on in place), the runs before "Start again" as "Run 1", "Run 2"…,
+ * (answering what it waits on in place), its runs newest first, each of one pipeline,
  * and beside it its details, its repositories and description. Read again every few seconds until it is done
  * or stopped.
  */
@@ -203,7 +200,11 @@ function TicketView({
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                    <TicketStatusBadge status={ticket.status} waitingOn={ticket.waitingOn} />
+                    <TicketStatusBadge
+                        status={ticket.status}
+                        waitingOn={ticket.waitingOn}
+                        pipelineName={ticket.pipelineName}
+                    />
                     {draft ? (
                         <>
                             <Button
@@ -222,6 +223,7 @@ function TicketView({
                                     void navigate({ to: projectTicketsPath(ticket.projectId) })
                                 }
                             />
+                            <RunPipelineButton workspaceId={workspaceId} ticket={ticket} />
                             <StartTicketButton
                                 workspaceId={workspaceId}
                                 projectId={ticket.projectId}
@@ -230,7 +232,10 @@ function TicketView({
                             />
                         </>
                     ) : isTicketFinished(ticket.status) && ticket.kind === 'pipeline' ? (
-                        <StartAgainButton workspaceId={workspaceId} ticket={ticket} />
+                        <>
+                            <RunPipelineButton workspaceId={workspaceId} ticket={ticket} />
+                            <StartAgainButton workspaceId={workspaceId} ticket={ticket} />
+                        </>
                     ) : (
                         <TicketActions workspaceId={workspaceId} ticket={ticket} />
                     )}
@@ -270,6 +275,7 @@ function TicketView({
                     {renderMap({ ticket, onNodeClick })}
                 </section>
             )}
+            {ticket.kind === 'pipeline' && <TicketRuns workspaceId={workspaceId} ticket={ticket} />}
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
                 <section aria-labelledby="ticket-timeline" className="flex min-w-0 flex-col gap-3">
                     <h2 id="ticket-timeline" className={again ? 'text-h3' : 'sr-only'}>
@@ -282,14 +288,6 @@ function TicketView({
                             <TicketTimeline workspaceId={workspaceId} ticket={ticket} />
                         </div>
                     )}
-                    {[...ticket.earlierRuns].reverse().map((run) => (
-                        <EarlierRun
-                            key={run.number}
-                            workspaceId={workspaceId}
-                            ticket={ticket}
-                            run={run}
-                        />
-                    ))}
                 </section>
                 <aside className="flex flex-col gap-4" aria-label={t('ticket.about')}>
                     <Details workspaceId={workspaceId} ticket={ticket} />
@@ -306,48 +304,6 @@ function TicketView({
                 </aside>
             </div>
         </div>
-    );
-}
-
-/** A run before "Start again": "Run 1 · Done · pipeline v3", opened to its timeline. */
-function EarlierRun({
-    workspaceId,
-    ticket,
-    run,
-}: {
-    readonly workspaceId: string;
-    readonly ticket: TicketDetail;
-    readonly run: TicketEarlierRun;
-}) {
-    const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
-    const now = useNow();
-    const runs: NodeRunView[] = run.runs.map((one) => ({ ...one, statusLine: null, logTail: [] }));
-    return (
-        <details className="group rounded-card border border-line bg-background">
-            <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-card px-4 py-3 focus-visible:outline-2 focus-visible:outline-primary">
-                <span className="font-semibold">
-                    {t('ticket.earlierRun', { number: run.number })}
-                </span>
-                <TicketStatusBadge status={run.status} waitingOn={null} />
-                <span className="text-small text-muted-foreground">
-                    {[
-                        t('ticket.earlierRunStarted', {
-                            when: relativeTime(run.startedAt, now, i18n.language),
-                        }),
-                        t('details.version', { version: run.pipelineVersion }),
-                    ].join(' · ')}
-                </span>
-            </summary>
-            <div className="flex flex-col gap-3 border-t border-line px-4 py-3.5">
-                {run.reason && <p className="text-text-2">{reasonText(t, run.reason)}</p>}
-                <TicketTimeline
-                    workspaceId={workspaceId}
-                    ticket={ticket}
-                    runs={runs}
-                    label={t('ticket.earlierRun', { number: run.number })}
-                />
-            </div>
-        </details>
     );
 }
 

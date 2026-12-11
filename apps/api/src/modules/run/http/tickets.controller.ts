@@ -23,6 +23,7 @@ import {
 } from '@landed/run';
 import {
     CreateTicketInput,
+    RunTicketPipelineInput,
     TicketListQuery,
     UpdateTicketInput,
     type TicketDetail,
@@ -183,6 +184,30 @@ export class TicketsController {
             projectId,
             number,
             mode: StartMode.Again,
+        });
+    }
+
+    /**
+     * Runs one of the project's pipelines on a draft or a finished ticket, from its Start, on
+     * the same branch and worktrees, keeping the run before; `409` `TicketNotFinished` while it
+     * runs, `422` `UnknownPipeline` for a pipeline the project does not have.
+     */
+    @Post(':number/run')
+    @HttpCode(HttpStatus.OK)
+    runPipeline(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+        @Body(new ZodValidationPipe(RunTicketPipelineInput)) body: RunTicketPipelineInput,
+    ): Promise<TicketDetail> {
+        return this.startTicket.execute({
+            userId,
+            workspaceId,
+            projectId,
+            number,
+            mode: StartMode.Pipeline,
+            pipelineId: body.pipelineId,
         });
     }
 }

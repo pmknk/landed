@@ -66,6 +66,7 @@ function toDomain(row: TicketRow): Ticket {
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         startedAt: row.startedAt,
+        runStartedBy: row.runStartedBy,
         finishedAt: row.finishedAt,
     });
 }
@@ -93,6 +94,7 @@ function changedRow(ticket: Ticket) {
         version: ticket.version,
         updatedAt: ticket.updatedAt,
         startedAt: ticket.startedAt,
+        runStartedBy: ticket.runStartedBy,
         finishedAt: ticket.finishedAt,
         wakeAt: ticket.wakeAt,
         waitHook: ticket.waitHook,

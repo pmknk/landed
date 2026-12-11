@@ -44,7 +44,10 @@ export function StartAgainButton({ workspaceId, ticket }: StartAgainButtonProps)
                     <AlertDialogHeader>
                         <AlertDialogTitle>{t('again.title', { key: ticket.key })}</AlertDialogTitle>
                         <AlertDialogDescription>
-                            {t('again.text', { run: ticket.runNumber + 1 })}
+                            {t('again.text', {
+                                run: ticket.runNumber + 1,
+                                pipeline: ticket.pipelineName ?? '',
+                            })}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

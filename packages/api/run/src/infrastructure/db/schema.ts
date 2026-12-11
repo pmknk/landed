@@ -89,6 +89,8 @@ export const tickets = pgTable(
         updatedAt: instant('updated_at').notNull(),
         /** When its current run started; null for a draft (and for rows from before drafts). */
         startedAt: instant('started_at'),
+        /** Who started its current run (a person's name); null for a draft. */
+        runStartedBy: text('run_started_by'),
         finishedAt: instant('finished_at'),
         /**
          * While it waits at a Wait block: when Landed looks at it next (a CI poll, or the time

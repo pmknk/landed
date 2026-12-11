@@ -166,5 +166,7 @@ export function detailOf(
         budgetUsd: ticket.budgetUsd,
         openInboxItemIds: openItems.map(({ id }) => id),
         earlierRuns: [...ticket.earlierRuns],
+        runStartedAt: ticket.startedAt?.toISOString() ?? null,
+        runStartedBy: ticket.runStartedBy,
     };
 }

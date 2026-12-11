@@ -486,6 +486,15 @@ export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
 export const UpdateTicketInput = z.object(ticketFields);
 export type UpdateTicketInput = z.infer<typeof UpdateTicketInput>;
 
+/**
+ * `POST …/tickets/:number/run`: runs one of the project's pipelines on a draft, or on a ticket
+ * that is done or stopped, from its Start, on the same branch and worktrees; the run before is
+ * kept as an earlier run. `409` `TicketNotFinished` while it runs, `422` `UnknownPipeline` for a
+ * pipeline the project does not have.
+ */
+export const RunTicketPipelineInput = z.object({ pipelineId: z.uuid() });
+export type RunTicketPipelineInput = z.infer<typeof RunTicketPipelineInput>;
+
 /** The id people see: the project's key and the ticket's number, `WEB-12`. */
 export const ticketKeyOf = (projectKey: string, number: number): string =>
     `${projectKey}-${number}`;
@@ -599,7 +608,10 @@ export const TicketFlow = z.object({
 });
 export type TicketFlow = z.infer<typeof TicketFlow>;
 
-/** An earlier run of the ticket through its pipeline, kept when it was started again. */
+/**
+ * An earlier run of the ticket, kept when it was started again or another pipeline was run on
+ * it: each run is of one pipeline, on the same branch and worktrees.
+ */
 export const TicketEarlierRun = z.object({
     /** 1 for its first run, then 2… */
     number: z.number().int().positive(),
@@ -609,6 +621,13 @@ export const TicketEarlierRun = z.object({
     startedAt: z.iso.datetime(),
     finishedAt: z.iso.datetime().nullable(),
     runs: z.array(NodeRunRecord),
+    /** The project's pipeline it ran and its name then; null for runs from before. */
+    pipelineId: z.uuid().nullable().default(null),
+    pipelineName: z.string().nullable().default(null),
+    /** Who started it; null for runs from before. */
+    startedBy: z.string().nullable().default(null),
+    /** The branches it pushed, with their pull requests. */
+    pullRequests: z.array(PushedBranch).default([]),
 });
 export type TicketEarlierRun = z.infer<typeof TicketEarlierRun>;
 
@@ -673,6 +692,9 @@ export const TicketDetail = TicketSummary.extend({
     openInboxItemIds: z.array(z.uuid()),
     /** Its earlier runs through the pipeline, oldest first, when it was started again. */
     earlierRuns: z.array(TicketEarlierRun).default([]),
+    /** When its current run started and who started it; null for a draft. */
+    runStartedAt: z.iso.datetime().nullable().default(null),
+    runStartedBy: z.string().nullable().default(null),
 });
 export type TicketDetail = z.infer<typeof TicketDetail>;
 
@@ -692,7 +714,7 @@ export const TicketErrorCode = z.enum([
     'TicketFinished',
     /** An edit, a delete or a start of a ticket that is not a draft (409). */
     'TicketNotDraft',
-    /** "Start again" of a ticket that is not done or stopped (409). */
+    /** "Start again" or "Run pipeline" of a ticket that is running (409). */
     'TicketNotFinished',
     /** A type the project does not have (422). */
     'UnknownTicketType',

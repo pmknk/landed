@@ -15,15 +15,21 @@ const VARIANT: Record<TicketStatus, NonNullable<BadgeProps['variant']>> = {
 export interface TicketStatusBadgeProps {
     readonly status: TicketStatus;
     readonly waitingOn: TicketWaitingOn | null;
+    /** The pipeline it runs, said after its status ("Running · Bug fix"); not for a draft. */
+    readonly pipelineName?: string | null;
 }
 
 /** Where a ticket is, as a word on a pill: Running, Waits for a person, Stuck, Done… */
-export function TicketStatusBadge({ status, waitingOn }: TicketStatusBadgeProps) {
+export function TicketStatusBadge({ status, waitingOn, pipelineName }: TicketStatusBadgeProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
-    const word =
+    const state =
         status === 'waiting' && waitingOn !== null
             ? t(`status.waiting_${waitingOn}`)
             : t(`status.${status}`);
+    const word =
+        pipelineName && status !== 'draft'
+            ? t('status.withPipeline', { status: state, pipeline: pipelineName })
+            : state;
     return (
         <Badge
             variant={VARIANT[status]}

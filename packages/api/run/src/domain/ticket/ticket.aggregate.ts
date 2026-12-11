@@ -116,6 +116,8 @@ export interface TicketState {
     readonly updatedAt: Date;
     /** When its current run started; null for a draft. */
     readonly startedAt: Date | null;
+    /** Who started its current run (a person's name); null for a draft. */
+    readonly runStartedBy: string | null;
     readonly finishedAt: Date | null;
 }
 
@@ -154,6 +156,7 @@ export class Ticket {
             | 'labels'
             | 'pipelineId'
             | 'pipelineName'
+            | 'runStartedBy'
         > &
             Partial<Pick<TicketState, 'type' | 'labels' | 'pipelineId' | 'pipelineName'>>,
     ): Ticket {
@@ -168,6 +171,7 @@ export class Ticket {
             version: 0,
             updatedAt: props.createdAt,
             startedAt: props.createdAt,
+            runStartedBy: props.createdByName,
             finishedAt: null,
         });
     }
@@ -191,6 +195,7 @@ export class Ticket {
             | 'graph'
             | 'library'
             | 'budgetUsd'
+            | 'runStartedBy'
         >,
     ): Ticket {
         return new Ticket({
@@ -206,6 +211,7 @@ export class Ticket {
             version: 0,
             updatedAt: props.createdAt,
             startedAt: null,
+            runStartedBy: null,
             finishedAt: null,
         });
     }
@@ -250,6 +256,9 @@ export class Ticket {
     }
     get earlierRuns(): readonly TicketEarlierRun[] {
         return this.props.earlierRuns;
+    }
+    get runStartedBy(): string | null {
+        return this.props.runStartedBy;
     }
     get startedAt(): Date | null {
         return this.props.startedAt === null ? null : new Date(this.props.startedAt.getTime());
@@ -417,7 +426,7 @@ export class Ticket {
      * is now: it copies what it runs with, and its run starts over (`advance` it with `start`).
      * A finished run is kept as an earlier run.
      */
-    begin(snapshot: TicketSnapshot, now: Date): void {
+    begin(snapshot: TicketSnapshot, now: Date, startedBy: string): void {
         const earlier: TicketEarlierRun[] = this.isDraft
             ? []
             : [
@@ -429,6 +438,10 @@ export class Ticket {
                       startedAt: (this.props.startedAt ?? this.props.createdAt).toISOString(),
                       finishedAt: this.props.finishedAt?.toISOString() ?? null,
                       runs: this.props.run.runs,
+                      pipelineId: this.props.pipelineId,
+                      pipelineName: this.props.pipelineName,
+                      startedBy: this.props.runStartedBy,
+                      pullRequests: this.props.run.pullRequests,
                   },
               ];
         this.props = {
@@ -441,6 +454,7 @@ export class Ticket {
             version: this.props.version + 1,
             updatedAt: now,
             startedAt: now,
+            runStartedBy: startedBy,
             finishedAt: null,
         };
     }

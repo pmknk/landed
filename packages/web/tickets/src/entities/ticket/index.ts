@@ -9,3 +9,4 @@ export { ticketWorktreePath, ticketWorktreeQueries } from './api/worktree.querie
 export { reasonText } from './model/reason-text';
 export { TicketStatusBadge, type TicketStatusBadgeProps } from './ui/TicketStatusBadge';
 export { TicketTags, type TicketTagsProps } from './ui/TicketTags';
+export { mainPathOf, type TitledNode } from './model/pipeline-path';

@@ -6,13 +6,13 @@ import {
     type PipelineNode,
 } from '@landed/contracts';
 
+/** A block with a title: every kind but Start and Done. */
+export type TitledNode = Extract<PipelineNode, { title: string }>;
+
 /**
  * The blocks a ticket passes on the pipeline's main way: from Start, along each block's first
  * output that does not fail or go back, without Start and Done.
  */
-/** A block with a title: every kind but Start and Done. */
-export type TitledNode = Extract<PipelineNode, { title: string }>;
-
 export function mainPathOf(graph: PipelineGraph): TitledNode[] {
     const loops = loopEdgeIds(graph);
     const byId = new Map(graph.nodes.map((node) => [node.id, node]));

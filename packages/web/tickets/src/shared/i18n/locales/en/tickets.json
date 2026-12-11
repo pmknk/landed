@@ -11,7 +11,8 @@
         "stopped": "Stopped",
         "waiting_ci": "Waits for CI",
         "waiting_webhook": "Waits for a webhook",
-        "waiting_timer": "Waits for a timer"
+        "waiting_timer": "Waits for a timer",
+        "withPipeline": "{{status}} · {{pipeline}}"
     },
     "kind": {
         "start": "When · Ticket created",
@@ -402,7 +403,7 @@
     "again": {
         "button": "Start again",
         "title": "Start {{key}} again?",
-        "text": "It runs again from When as run {{run}}, on the project's pipeline as it is now, on the same branch. The runs so far stay on this page.",
+        "text": "It runs {{pipeline}} again from When as run {{run}}, as the pipeline is now, on the same branch. The runs so far stay on this page.",
         "confirm": "Start again",
         "started": "{{key}} started again, run {{run}}."
     },
@@ -477,5 +478,41 @@
             "busy": "The ticket is running; remove its folder once it is not.",
             "offline": "The worker is offline; remove the folder once it is back."
         }
+    },
+    "runPipeline": {
+        "button": "Run pipeline",
+        "menuLabel": "Pipelines of this project",
+        "current": "Current",
+        "title": "Run {{pipeline}} on {{key}}?",
+        "text": "It runs from When as run {{run}}, on the same branch {{branch}} and the same worktrees. The runs so far stay on this page.",
+        "textDraft": "It starts from When with {{pipeline}} instead of the pipeline it was created with.",
+        "confirm": "Run {{pipeline}}",
+        "started": "{{key}} runs {{pipeline}}, run {{run}}.",
+        "loading": "Loading pipelines…",
+        "refused": {
+            "PipelineNotReady": "That pipeline is not saved or has problems. Fix it on the Pipelines page, then run it.",
+            "UnknownPipeline": "The project no longer has that pipeline.",
+            "TicketNotFinished": "The ticket is running. Stop it first, or wait until it finishes."
+        }
+    },
+    "runs": {
+        "heading": "Runs",
+        "run": "Run {{number}}",
+        "unknownPipeline": "Pipeline",
+        "startedBy": "started {{when}} by {{name}}",
+        "started": "started {{when}}",
+        "took": "took {{duration}}",
+        "runningFor": "running for {{duration}}",
+        "pathLabel": "Steps of run {{number}}",
+        "stepDone": "{{title}}: done",
+        "stepFailed": "{{title}}: failed",
+        "stepCurrent": "{{title}}: current",
+        "stepNotReached": "{{title}}: not reached",
+        "noSteps": "No steps ran.",
+        "pullRequest": "Pull request {{label}}",
+        "pushed": "Pushed {{branch}}",
+        "stoppedBy": "Stopped by {{name}}",
+        "showTimeline": "Timeline of run {{number}}",
+        "currentTimeline": "Its timeline is above."
     }
 }
