@@ -35,8 +35,8 @@ export interface WorkerNavigationOptions {
  * "Workers", for the workspace navigation (ADR 0017): the person's own workers, each with its
  * online dot (hollow and grey with "offline" while it is away) and, opened, Overview, Terminal
  * (only when the worker was started with `--allow-terminal`; it is theirs, so they may open
- * it), Pages and its pages; "All workers" with how many the workspace has; and "+" which opens
- * the add-worker dialog. Undefined until the workers are read.
+ * it), Pages and its pages; and "+" which opens the add-worker dialog. All the workspace's workers
+ * are under Workers in the Workspace group. Undefined until the workers are read.
  */
 export function useWorkerNavigation({
     workspaceId,
@@ -91,7 +91,6 @@ export function useWorkerNavigation({
                     subItems,
                 };
             }),
-            footer: { label: t('nav.all'), to: WorkspacePath.Workers, count: workers.length },
         };
     }, [currentUserId, pagesCountOf, pagesOf, pagesPath, t, workers, workspaceId]);
 }

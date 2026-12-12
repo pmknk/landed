@@ -239,7 +239,6 @@
         "overview": "Overview",
         "terminal": "Terminal",
         "pages": "Pages",
-        "offline": "offline",
-        "all": "All workers"
+        "offline": "offline"
     }
 }

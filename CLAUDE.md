@@ -378,7 +378,7 @@ home>/tickets/<KEY>/<repoKey>` or the ticket folder, `home`). Starts: `claude`, 
   Library, the "Workspace" group (Projects, Repositories, Workers, Usage, Settings) and the
   domains' sections: web-workers' `useWorkerNavigation` ("Workers": the person's own workers
   with an online dot, Overview / Terminal when started with `--allow-terminal` / Pages and their
-  pages, "All workers" footer, "+" opens the add-worker dialog), "Your projects" and "Workspace
+  pages, "+" opens the add-worker dialog), "Your projects" and "Workspace
   pages" (`hideWhenEmpty`). Folded groups are kept in `localStorage` `landed.navigation.folded`,
   opened items in `landed.navigation.expanded` (`<section>:<item>`).
 - **Pages** (`packages/web/pages`, `@landed/web-pages`; API in the worker context, migration
