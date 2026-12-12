@@ -231,5 +231,14 @@
         "note": "Opens the app on this computer, not in the browser.",
         "done": "Opened on {{worker}}",
         "failed": "Could not open the folder on the machine."
+    },
+    "nav": {
+        "heading": "Workers",
+        "add": "Set up a worker",
+        "overview": "Overview",
+        "terminal": "Terminal",
+        "pages": "Pages",
+        "offline": "offline",
+        "all": "All workers"
     }
 }

@@ -48,6 +48,7 @@ export { WORKSPACE_PAGES, WorkspacePath } from './shared/config/workspace-pages'
 export { navigationCurrent, type NavigationCurrentOptions } from './shared/ui/navigation-current';
 export {
     NAVIGATION_TILE_CLASS,
+    NavigationItemStatus,
     NavigationTileTone,
     type NavigationItem,
     type NavigationSection,

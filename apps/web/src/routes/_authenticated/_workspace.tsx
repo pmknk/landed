@@ -1,10 +1,17 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
 import { useAskAiDock, useChatsBadge } from '@landed/web-assistant';
-import { sessionQueries, SignOutButton, SignOutButtonVariant } from '@landed/web-auth';
+import {
+    sessionQueries,
+    SignOutButton,
+    SignOutButtonVariant,
+    useCurrentSession,
+} from '@landed/web-auth';
 import { OnboardingPath, shownWorkspace } from '@landed/web-onboarding';
-import { useProjectNavigation } from '@landed/web-projects';
-import { PageContextProvider } from '@landed/web-shell';
+import { useQuery } from '@tanstack/react-query';
+import { projectQueries, repositoryQueries, useProjectNavigation } from '@landed/web-projects';
+import { PageContextProvider, useApiClient, type NavigationSection } from '@landed/web-shell';
 import { useInboxBadge } from '@landed/web-tickets';
+import { useWorkerNavigation, workerQueries } from '@landed/web-workers';
 import { WorkspaceFrame } from '@landed/web-workspace';
 
 /**
@@ -33,15 +40,22 @@ export const Route = createFileRoute('/_authenticated/_workspace')({
 
 function WorkspaceLayout() {
     const { workspace } = Route.useRouteContext();
-    const projects = useProjectNavigation(workspace.workspace.id);
-    const inbox = useInboxBadge(workspace.workspace.id);
-    const chats = useChatsBadge(workspace.workspace.id);
-    const askAi = useAskAiDock(workspace.workspace.id, workspace.role);
+    const workspaceId = workspace.workspace.id;
+    const { data: session } = useCurrentSession();
+    const projects = useProjectNavigation(workspaceId);
+    const workers = useWorkerNavigation({ workspaceId, currentUserId: session.user.id });
+    const menuCounts = useMenuCounts(workspaceId);
+    const inbox = useInboxBadge(workspaceId);
+    const chats = useChatsBadge(workspaceId);
+    const askAi = useAskAiDock(workspaceId, workspace.role);
     return (
         <PageContextProvider>
             <WorkspaceFrame
                 accountActions={<SignOutButton variant={SignOutButtonVariant.MenuItem} />}
-                navigationSections={projects ? [projects] : undefined}
+                navigationSections={[workers, projects].filter(
+                    (section): section is NavigationSection => section !== undefined,
+                )}
+                menuCounts={menuCounts}
                 pageBadges={{
                     ...(inbox ? { '/inbox': inbox } : {}),
                     ...(chats ? { '/chats': chats } : {}),
@@ -52,4 +66,18 @@ function WorkspaceLayout() {
             </WorkspaceFrame>
         </PageContextProvider>
     );
+}
+
+/** How many projects, repositories and workers there are, for the workspace menu. */
+function useMenuCounts(workspaceId: string) {
+    const api = useApiClient();
+    const projects = useQuery(projectQueries.list(api, workspaceId)).data?.projects.length;
+    const repositories = useQuery(repositoryQueries.list(api, workspaceId)).data?.repositories
+        .length;
+    const workers = useQuery(workerQueries.list(api, workspaceId)).data?.workers.length;
+    return {
+        ...(projects === undefined ? {} : { '/projects': projects }),
+        ...(repositories === undefined ? {} : { '/repositories': repositories }),
+        ...(workers === undefined ? {} : { '/workers': workers }),
+    } as const;
 }

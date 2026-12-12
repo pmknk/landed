@@ -60,11 +60,14 @@
         "pagesOf": "Pages of {{name}}",
         "resize": "Resize the navigation",
         "groups": {
-            "library": "Library",
-            "setup": "Workspace"
+            "library": "Library"
         },
         "fold": "Fold {{name}}",
-        "unfold": "Unfold {{name}}"
+        "unfold": "Unfold {{name}}",
+        "allProjects": "All projects",
+        "allWorkers": "All workers",
+        "workspaces": "Workspaces",
+        "workspaceMenu": "{{name}}: workspace menu"
     },
     "commandPalette": {
         "title": "Search or jump to",

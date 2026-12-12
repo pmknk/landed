@@ -20,6 +20,8 @@ export interface WorkspaceFrameProps {
     readonly navigationSections?: readonly NavigationSection[];
     /** Other domains' counts after workspace pages' names, e.g. the Inbox's open items. */
     readonly pageBadges?: AppLayoutProps['pageBadges'];
+    /** Other domains' counts in the workspace menu, e.g. how many projects there are. */
+    readonly menuCounts?: AppLayoutProps['menuCounts'];
     /** Another domain's docked panel, e.g. web-assistant's "Ask AI" (ADR 0017). */
     readonly dock?: AppLayoutDock;
     /** The page, drawn in the frame's `main`. */
@@ -37,6 +39,7 @@ export function WorkspaceFrame({
     breadcrumb,
     navigationSections,
     pageBadges,
+    menuCounts,
     dock,
     children,
 }: WorkspaceFrameProps) {
@@ -54,6 +57,7 @@ export function WorkspaceFrame({
             breadcrumb={breadcrumb}
             navigationSections={navigationSections}
             pageBadges={pageBadges}
+            menuCounts={menuCounts}
             dock={dock}
         >
             {children}

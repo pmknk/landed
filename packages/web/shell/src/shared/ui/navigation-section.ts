@@ -9,7 +9,16 @@ export interface NavigationSubItem {
     readonly to: string;
     /** A small icon before the label. */
     readonly icon?: LucideIcon;
+    /** A muted count at the end of the row, e.g. a worker's pages; 0 is not shown. */
+    readonly count?: number;
 }
+
+/**
+ * A worker's state as a dot before an item's label: green while online; hollow, with the label
+ * greyed, while offline.
+ */
+export const NavigationItemStatus = { Online: 'online', Offline: 'offline' } as const;
+export type NavigationItemStatus = (typeof NavigationItemStatus)[keyof typeof NavigationItemStatus];
 
 /** One item of a navigation section, e.g. a project, with the pages below it. */
 export interface NavigationItem {
@@ -20,6 +29,12 @@ export interface NavigationItem {
     readonly to: string;
     /** One or two characters on a coloured tile before the label, e.g. a project's initial. */
     readonly tile?: { readonly text: string; readonly tone: NavigationTileTone };
+    /** An icon before the label, for an item with no tile, e.g. a page pinned to the workspace. */
+    readonly icon?: LucideIcon;
+    /** A dot before the label instead of a tile, e.g. a worker's online state. */
+    readonly status?: NavigationItemStatus;
+    /** Muted text at the end of the row, e.g. "offline". */
+    readonly note?: string;
     /**
      * Something about the item that needs a person, e.g. "Needs a worker": a warning dot after
      * the label, and the link's description.
@@ -49,4 +64,8 @@ export interface NavigationSection {
     /** A control at the end of the heading's row, e.g. an icon button that adds an item. */
     readonly action?: ReactNode;
     readonly items: readonly NavigationItem[];
+    /** A muted link after the items, e.g. "All workers" with how many there are. */
+    readonly footer?: { readonly label: string; readonly to: string; readonly count?: number };
+    /** Hides the whole section while it has no item, e.g. "Workspace pages". */
+    readonly hideWhenEmpty?: boolean;
 }
