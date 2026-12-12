@@ -3,6 +3,7 @@ import {
     BaseEdge,
     EdgeLabelRenderer,
     getSmoothStepPath,
+    Position,
     useReactFlow,
     type Edge,
     type EdgeProps,
@@ -91,12 +92,12 @@ export function MapEdge({
         offset: loop ? 26 : 14,
     };
     const bend = data?.bend ?? null;
-    // The wire's usual middle, then the middle where it was dragged to.
-    const [, usualX, usualY] = getSmoothStepPath(shape);
+    // The wire's usual route, or one through the point its middle was dragged to.
+    const usual = getSmoothStepPath(shape);
     const [path, labelX, labelY] =
-        bend === null
-            ? getSmoothStepPath(shape)
-            : getSmoothStepPath({ ...shape, centerX: usualX + bend.x, centerY: usualY + bend.y });
+        bend === null || (bend.x === 0 && bend.y === 0)
+            ? usual
+            : bentPath(shape, usual[1] + bend.x, usual[2] + bend.y);
     const movable = !readOnly && onBendWire !== undefined && trail === undefined;
     const showGrip = movable && (hovered || selected === true);
     const badge = loop ? (
@@ -141,7 +142,8 @@ export function MapEdge({
                         style={{
                             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
                         }}
-                        className="absolute"
+                        // Above the wires of a selected block, which React Flow raises to 1000.
+                        className="absolute z-[1001]"
                         onPointerEnter={() => hover(true)}
                         onPointerLeave={() => hover(false)}
                     >
@@ -162,6 +164,30 @@ export function MapEdge({
             )}
         </g>
     );
+}
+
+type StepShape = Parameters<typeof getSmoothStepPath>[0];
+
+/**
+ * A step route that passes through (x, y): from the source to that point, then on to the
+ * target, going through it up or down the way the wire travels (a step path's own centre
+ * moves only one of its segments, or none on a wire that enters a block's side).
+ */
+function bentPath(shape: StepShape, x: number, y: number): [string, number, number] {
+    const up = shape.targetY < shape.sourceY;
+    const [first] = getSmoothStepPath({
+        ...shape,
+        targetX: x,
+        targetY: y,
+        targetPosition: up ? Position.Bottom : Position.Top,
+    });
+    const [second] = getSmoothStepPath({
+        ...shape,
+        sourceX: x,
+        sourceY: y,
+        sourcePosition: up ? Position.Top : Position.Bottom,
+    });
+    return [`${first}${second.replace(/^M/, 'L')}`, x, y];
 }
 
 /** How far an arrow key moves a wire's middle; with Shift, four times as far. */
@@ -189,10 +215,13 @@ function WireGrip({
     const drag = useRef<{ x: number; y: number; from: PipelinePosition; zoom: number } | null>(
         null,
     );
+    // Whether the last press moved the wire: then its click doesn't also open the block.
+    const moved = useRef(false);
     const down = (event: PointerEvent<HTMLButtonElement>) => {
         if (event.button !== 0) return;
         event.stopPropagation();
         event.currentTarget.setPointerCapture(event.pointerId);
+        moved.current = false;
         drag.current = {
             x: event.clientX,
             y: event.clientY,
@@ -203,6 +232,9 @@ function WireGrip({
     const move = (event: PointerEvent<HTMLButtonElement>) => {
         const start = drag.current;
         if (start === null) return;
+        if (Math.abs(event.clientX - start.x) + Math.abs(event.clientY - start.y) > 2) {
+            moved.current = true;
+        }
         onBend({
             x: Math.round(start.from.x + (event.clientX - start.x) / start.zoom),
             y: Math.round(start.from.y + (event.clientY - start.y) / start.zoom),
@@ -241,6 +273,9 @@ function WireGrip({
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={up}
+            onClick={(event) => {
+                if (moved.current) event.stopPropagation();
+            }}
             onDoubleClick={(event) => {
                 event.stopPropagation();
                 onBend(null);
