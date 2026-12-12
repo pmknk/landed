@@ -6,7 +6,9 @@ import {
     MAX_JOB_LOG_LINES_PER_REPORT,
     MAX_JOB_STATUS_LINE_LENGTH,
 } from '@landed/contracts';
+import type { RunLogEntry } from '@landed/contracts';
 import type { SecretMask } from '../shared/secret-mask';
+import type { RunLogRecorder } from './run-log-recorder';
 import { WorkerApiError, WorkerApiFailure, type WorkerApiClient } from '../worker/api-client';
 
 /** How often buffered log lines are sent, in milliseconds. */
@@ -37,10 +39,28 @@ export class JobReporter {
         private readonly jobId: string,
         private readonly mask: SecretMask,
         private readonly label: string,
+        /** A ticket job's run log (the Run tab); null for jobs that keep none. */
+        private readonly runLog: RunLogRecorder | null = null,
     ) {}
 
     start(): void {
         this.timer = setInterval(() => void this.flush(), FLUSH_EVERY_MS);
+        this.runLog?.start();
+    }
+
+    /** Adds an entry to the job's run log (masked there); nothing for a job without one. */
+    record(entry: RunLogEntry): void {
+        this.runLog?.record(entry);
+    }
+
+    /** Tells the run log what the job started with: its inputs, secrets by name, the prompt. */
+    recordContext(context: Parameters<RunLogRecorder['recordContext']>[0]): void {
+        this.runLog?.recordContext(context);
+    }
+
+    /** Adds a note to the run log: a plain line, a warning or an error. */
+    note(level: 'info' | 'warn' | 'error', text: string): void {
+        this.runLog?.record({ kind: 'note', at: new Date().toISOString(), level, text });
     }
 
     /** Adds log lines (a text may hold several), masked and cut to the longest kept. */
@@ -68,6 +88,7 @@ export class JobReporter {
     event(event: RunEvent): void {
         const masked = RunEvent.safeParse(JSON.parse(this.mask.mask(JSON.stringify(event))));
         if (masked.success) this.events.push(masked.data);
+        this.runLog?.record({ kind: 'event', at: event.at, event });
     }
 
     /** Sets the status line the ticket page shows. */
@@ -106,6 +127,7 @@ export class JobReporter {
     async stop(): Promise<void> {
         if (this.timer !== null) clearInterval(this.timer);
         this.timer = null;
+        await this.runLog?.stop();
         await this.flush();
         if (this.pending()) {
             await this.flush();

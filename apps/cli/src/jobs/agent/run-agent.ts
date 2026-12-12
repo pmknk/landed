@@ -24,7 +24,7 @@ import {
     type WorkerJob,
 } from '@landed/contracts';
 import { childEnv, runChild } from '../../shared/child-process';
-import type { BlockResult } from '../block-result';
+import type { BlockResult, ScriptRun } from '../block-result';
 import { failedResult } from '../block-result';
 import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
@@ -338,6 +338,7 @@ export async function runAgentJob(
             log: (line: string) => reporter.log(`  [${label}] ${line}`),
             status: (line: string) => reporter.status(`${label} · ${line}`),
             onExitCode,
+            onScript: (run: ScriptRun) => reporter.record({ kind: 'script', ...run }),
         };
         switch (block.kind) {
             case 'http':
@@ -671,6 +672,14 @@ export async function runAgentJob(
                 },
             );
             reporter.log(shownCommand(args, prompt));
+            reporter.record({
+                kind: 'start',
+                at: now(),
+                agentName: spec.agent.name,
+                model: spec.agent.model,
+                session: resumeSessionId === null ? 'new' : 'resumed',
+                sessionId: resumeSessionId,
+            });
             reporter.status(
                 resumeSessionId ? `Resuming ${spec.agent.name}` : `Starting ${spec.agent.name}`,
             );
@@ -708,6 +717,15 @@ export async function runAgentJob(
         let prompt = resuming
             ? resumePrompt(job, spec, where, memoryContext)
             : agentPrompt(job, spec, where, memoryContext);
+        const recordPrompt = (given: string) =>
+            reporter.recordContext({
+                inputs: job.inputs,
+                secrets: job.needs.secrets,
+                prompt: given,
+                agentName: spec.agent.name,
+                model: spec.agent.model,
+            });
+        recordPrompt(prompt);
         let failedTries = 0;
         clock.start();
         if (clock.maxMinutes !== null) {
@@ -762,6 +780,7 @@ export async function runAgentJob(
                     reporter.event({ type: 'resumeFallback', at: now(), message });
                     sessionId = null;
                     prompt = agentPrompt(job, spec, where, memoryContext);
+                    recordPrompt(prompt);
                     continue;
                 }
                 reporter.event({ type: 'resumed', at: now() });
@@ -778,6 +797,21 @@ export async function runAgentJob(
                 };
             }
             sessionId = result.sessionId ?? sessionId;
+            const picked = checkAnswer(spec, result.structuredOutput);
+            reporter.record({
+                kind: 'result',
+                at: now(),
+                ok: !result.isError && result.subtype === 'success' && !('error' in picked),
+                output: 'error' in picked ? null : picked.output,
+                costUsd: result.costUsd,
+                turns: result.turns,
+                message:
+                    result.isError || result.subtype !== 'success'
+                        ? failureOf(spec, result)
+                        : 'error' in picked
+                          ? picked.error
+                          : null,
+            });
             reporter.log(
                 `Run over: ${result.subtype}, ${result.turns ?? '?'} turns, $${(result.costUsd ?? 0).toFixed(2)}`,
             );
@@ -787,7 +821,7 @@ export async function runAgentJob(
                     failure: { error: failureOf(spec, result), sessionId, ...spent() },
                 };
             }
-            const answer = checkAnswer(spec, result.structuredOutput);
+            const answer = picked;
             const failures = 'error' in answer ? [answer.error] : await failedChecks(answer);
             if (failures.length === 0 && !('error' in answer)) {
                 const label =
@@ -865,5 +899,6 @@ function newStream(context: JobContext): ClaudeStream {
         log: (line) => context.reporter.log(line),
         status: (line) => context.reporter.status(line),
         message: (message) => context.usage.message(message),
+        entry: (entry) => context.reporter.record(entry),
     });
 }

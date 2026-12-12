@@ -3,6 +3,7 @@ import { runWriteGlobal } from './global-write';
 import { runOpenFolder, runRemoveWorktree } from './ticket-folder';
 import { homedir } from 'node:os';
 import {
+    FAILED_OUTPUT_KEY,
     isJobOver,
     JOB_HEARTBEAT_SECONDS,
     JOB_POLL_SECONDS,
@@ -21,6 +22,7 @@ import type { BlockRunContext } from './block-result';
 import { runHttpBlock } from './http-block';
 import type { JobContext, JobOutcome } from './job-context';
 import { JobReporter } from './job-reporter';
+import { RunLogRecorder } from './run-log-recorder';
 import { ClaudeUsageMeter } from './claude-usage';
 import {
     connectServer,
@@ -120,7 +122,10 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
     const onWorkerStop = () => stop.abort();
     options.workerStop.addEventListener('abort', onWorkerStop, { once: true });
 
-    const reporter = new JobReporter(api, job.id, mask, job.ticket.key);
+    const runLog = RunLogRecorder.recordsFor(job) ? new RunLogRecorder(api, job.id, mask) : null;
+    const reporter = new JobReporter(api, job.id, mask, job.ticket.key, runLog);
+    // What every ticket job starts with; an agent adds its prompt once it is written.
+    reporter.recordContext({ inputs: job.inputs, secrets: job.needs.secrets, prompt: null });
     reporter.start();
     const usage = new ClaudeUsageMeter((live) => reporter.usage(live));
     if (job.testRun?.folder !== 'none' && job.kind !== 'chat') {
@@ -204,6 +209,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
 
     if (cancelled) {
         reporter.log('Stopped: Landed stopped this job.');
+        reporter.note('warn', 'Stopped: Landed stopped this job.');
         await reporter.stop();
         console.log(`■ ${title}: stopped by Landed`);
         return;
@@ -234,6 +240,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
         } else {
             const error = mask.mask(outcome.failure.error).slice(0, MAX_JOB_ERROR_LENGTH);
             reporter.log(`✗ ${error}`);
+            reporter.note('error', error);
             reporter.status('Failed');
             await reporter.stop();
             await retried(() =>
@@ -291,6 +298,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
         secrets: context.secrets,
         log: (line) => context.reporter.log(line),
         status: (line) => context.reporter.status(line),
+        onScript: (run) => context.reporter.record({ kind: 'script', ...run }),
     };
     const result =
         block.kind === 'http'
@@ -301,6 +309,15 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
                 ? await runScriptBlock(block, job.inputs, blockContext)
                 : null;
     if (result === null) throw new Error('A sub-pipeline does not run as one job.');
+    context.reporter.record({
+        kind: 'result',
+        at: new Date().toISOString(),
+        ok: result.output !== FAILED_OUTPUT_KEY,
+        output: result.output,
+        costUsd: null,
+        turns: null,
+        message: null,
+    });
     return { kind: 'finish', finish: { output: result.output, data: result.data } };
 }
 

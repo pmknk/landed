@@ -3,12 +3,14 @@ import { access, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import {
+    MAX_RUN_LOG_TEXT_LENGTH,
     scriptInputVariable,
     type OutputData,
     type ScriptBlock,
     type ScriptOutput,
 } from '@landed/contracts';
 import { childEnv, runChild } from '../shared/child-process';
+import { tailOf } from './run-log-recorder';
 import { failedResult, inputText, type BlockResult, type BlockRunContext } from './block-result';
 
 // Runs a script block in one of the ticket's repositories (or the ticket's folder): its inputs
@@ -122,17 +124,55 @@ export async function runScriptBlock(
             LANDED_OUTPUT: outputFile,
         });
         const timeout = block.script.timeoutSeconds;
+        const shown =
+            block.script.language === 'repo-file'
+                ? block.script.path
+                : `${block.script.language} script`;
         context.status(`Running ${block.name}`);
-        context.log(
-            `$ ${block.script.language === 'repo-file' ? block.script.path : `${block.script.language} script`} (time limit ${timeout} s)`,
-        );
+        context.log(`$ ${shown} (time limit ${timeout} s)`);
+        // The run log keeps the tail of each stream and how many lines it had.
+        const kept = { stdout: [] as string[], stderr: [] as string[] };
+        const counts = { stdout: 0, stderr: 0 };
+        const keep = (stream: 'stdout' | 'stderr', line: string) => {
+            counts[stream] += 1;
+            kept[stream].push(line);
+            if (kept[stream].length > 2_000) kept[stream].splice(0, kept[stream].length - 2_000);
+        };
+        const startedAt = Date.now();
         const exit = await runChild(command.command, command.args, {
             cwd: context.cwd,
             env,
             signal: context.signal,
             timeoutMs: timeout * 1000,
-            onStdoutLine: context.log,
-            onStderrLine: context.log,
+            onStdoutLine: (line) => {
+                keep('stdout', line);
+                context.log(line);
+            },
+            onStderrLine: (line) => {
+                keep('stderr', line);
+                context.log(line);
+            },
+        });
+        const stdout = tailOf(kept.stdout, MAX_RUN_LOG_TEXT_LENGTH / 2);
+        const stderr = tailOf(kept.stderr, MAX_RUN_LOG_TEXT_LENGTH / 2);
+        context.onScript?.({
+            at: new Date(startedAt).toISOString(),
+            name: block.name,
+            command: shown,
+            exitCode:
+                exit.startError === null && !exit.stopped && !exit.timedOut
+                    ? (exit.code ?? 128)
+                    : null,
+            durationMs: Date.now() - startedAt,
+            stdout: stdout.text,
+            stderr: stderr.text,
+            truncated:
+                stdout.truncated ||
+                stderr.truncated ||
+                counts.stdout > kept.stdout.length ||
+                counts.stderr > kept.stderr.length,
+            stdoutLines: counts.stdout,
+            stderrLines: counts.stderr,
         });
         if (exit.startError !== null) {
             return failedResult(

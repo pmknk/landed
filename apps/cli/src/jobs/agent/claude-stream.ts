@@ -1,4 +1,4 @@
-import { STRUCTURED_OUTPUT_TOOL } from '@landed/contracts';
+import { STRUCTURED_OUTPUT_TOOL, utf8Length, type RunLogEntry } from '@landed/contracts';
 
 // Reads `claude -p --output-format stream-json --verbose`: one JSON message per line. The
 // worker logs what the agent says and each tool it uses, keeps the session id, and reads the
@@ -32,10 +32,17 @@ export interface StreamEvents {
     readonly toolUse?: (name: string, input: unknown) => void;
     /** Told of every message of the run, parsed (its usage is counted from them). */
     readonly message?: (message: Record<string, unknown>) => void;
+    /**
+     * Told of each entry of the run log: what the agent wrote, each tool it called (but the
+     * structured answer) and what came back, whole (the run log masks and cuts it).
+     */
+    readonly entry?: (entry: RunLogEntry) => void;
 }
 
 /** The longest summary of a tool's input in the log. */
 const MAX_SUMMARY = 300;
+
+const nowIso = () => new Date().toISOString();
 
 const cut = (value: string, length = MAX_SUMMARY): string =>
     value.length > length ? `${value.slice(0, length - 1)}…` : value;
@@ -168,6 +175,7 @@ export class ClaudeStream {
             if (block['type'] === 'text') {
                 const said = text(block['text'])?.trim();
                 if (said) {
+                    this.events.entry?.({ kind: 'message', at: nowIso(), text: said });
                     this.events.log(said);
                     this.events.status(
                         `Turn ${this.turns} · ${cut(said.split('\n')[0] ?? '', 120)}`,
@@ -183,6 +191,14 @@ export class ClaudeStream {
                     continue;
                 }
                 const summary = toolSummary(name, block['input']);
+                this.events.entry?.({
+                    kind: 'toolCall',
+                    at: nowIso(),
+                    callId: text(block['id']) ?? '',
+                    tool: name,
+                    summary: summary.slice(name.length).trim(),
+                    input: JSON.stringify(block['input'] ?? {}),
+                });
                 this.events.log(`→ ${summary}`);
                 this.events.status(`Turn ${this.turns} · ${summary}`);
             }
@@ -195,6 +211,18 @@ export class ClaudeStream {
         for (const block of content) {
             if (!isRecord(block) || block['type'] !== 'tool_result') continue;
             const id = text(block['tool_use_id']);
+            if (id && !this.hiddenCalls.has(id)) {
+                const whole = resultText(block['content']);
+                this.events.entry?.({
+                    kind: 'toolResult',
+                    at: nowIso(),
+                    callId: id,
+                    text: whole,
+                    isError: block['is_error'] === true,
+                    truncated: false,
+                    bytes: utf8Length(whole),
+                });
+            }
             if (id && this.hiddenCalls.has(id)) {
                 if (block['is_error'] === true)
                     this.events.log(
@@ -220,6 +248,12 @@ export class ClaudeStream {
             : [];
         for (const denial of denials) {
             if (!isRecord(denial)) continue;
+            this.events.entry?.({
+                kind: 'note',
+                at: nowIso(),
+                level: 'warn',
+                text: `Not allowed: ${toolSummary(text(denial['tool_name']) ?? 'tool', denial['tool_input'])}`,
+            });
             this.events.log(
                 `! Not allowed: ${toolSummary(text(denial['tool_name']) ?? 'tool', denial['tool_input'])}`,
             );

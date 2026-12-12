@@ -17,6 +17,7 @@ import {
     type JobMemorySaveInput,
     type JobProgressInput,
     type JobQuestionInput,
+    type RunLogReport,
     type StartChildRunInput,
     type WorkerHeartbeat,
     type WorkerHello,
@@ -213,6 +214,11 @@ export class WorkerApiClient {
         signal: AbortSignal,
     ): Promise<void> {
         await this.post(`/worker-api/jobs/${jobId}/progress`, progress, signal);
+    }
+
+    /** Entries of the job's run log (masked), and once what the job started with. */
+    async jobRunLog(jobId: string, report: RunLogReport, signal: AbortSignal): Promise<void> {
+        await this.post(`/worker-api/jobs/${jobId}/run-log`, report, signal);
     }
 
     /** The agent asks a person; the answer arrives later on the job's state. */

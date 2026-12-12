@@ -31,6 +31,22 @@ export interface BlockRunContext {
     readonly secrets: Readonly<Record<string, string>>;
     /** Scripts: told the exit code once the script exits. */
     readonly onExitCode?: (code: number) => void;
+    /** Scripts: told how the script ran (its command, exit code, output's tail) once it ended. */
+    readonly onScript?: (run: ScriptRun) => void;
+}
+
+/** How a script ran, for the job's run log (a `script` entry without its `kind`). */
+export interface ScriptRun {
+    readonly at: string;
+    readonly name: string;
+    readonly command: string;
+    readonly exitCode: number | null;
+    readonly durationMs: number;
+    readonly stdout: string;
+    readonly stderr: string;
+    readonly truncated: boolean;
+    readonly stdoutLines: number;
+    readonly stderrLines: number;
 }
 
 /** An input's value as text: a string as it is, anything else as JSON. */
