@@ -1,6 +1,6 @@
 import type { TicketDetail } from '@landed/contracts';
 import { Spinner } from '@landed/design-system';
-import { Check, CircleSlash, ListTree, Repeat, UserRound, X, Zap } from 'lucide-react';
+import { Check, CircleSlash, GitFork, ListTree, Repeat, UserRound, X, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, usd } from '../../../shared/lib/time';
@@ -160,6 +160,16 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                                         {sub}
                                     </span>
                                 )}
+                                {step.choices !== undefined && (
+                                    <span
+                                        className="text-[0.75rem] text-muted-foreground"
+                                        title={t('runTab.steps.oneOfHint')}
+                                    >
+                                        {t('runTab.steps.thenOneOf', {
+                                            list: step.choices.join(' · '),
+                                        })}
+                                    </span>
+                                )}
                             </span>
                             {run !== null && run.costUsd !== null && run.costUsd > 0 && (
                                 <span className="text-[0.75rem] text-muted-foreground tabular-nums">
@@ -168,6 +178,23 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                             )}
                         </>
                     );
+                    if (step.choices !== undefined && step.title === '') {
+                        return (
+                            <li
+                                key={step.key}
+                                className="flex items-start gap-2.5 px-2.5 py-2"
+                                title={t('runTab.steps.oneOfHint')}
+                            >
+                                <GitFork
+                                    aria-hidden="true"
+                                    className="mt-0.5 size-5 flex-none p-0.5 text-muted-foreground"
+                                />
+                                <span className="text-small text-muted-foreground">
+                                    {t('runTab.steps.oneOf', { list: step.choices.join(' · ') })}
+                                </span>
+                            </li>
+                        );
+                    }
                     return (
                         <li key={step.key}>
                             {upcoming ? (

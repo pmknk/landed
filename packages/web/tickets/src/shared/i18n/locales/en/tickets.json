@@ -653,7 +653,10 @@
             "notStarted": "not started",
             "waits": "waits for a person",
             "tryOf_one": "try {{count}} of {{max}}",
-            "tryOf_other": "try {{count}} of {{max}}"
+            "tryOf_other": "try {{count}} of {{max}}",
+            "oneOf": "Then one of: {{list}}",
+            "thenOneOf": "then one of: {{list}}",
+            "oneOfHint": "Which one depends on the output the block finishes with."
         },
         "log": {
             "label": "Log",
