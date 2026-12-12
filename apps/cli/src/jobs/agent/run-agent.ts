@@ -616,9 +616,9 @@ export async function runAgentJob(
         );
         for (const repo of repos) {
             if (await commitPending(repo.worktree, CHECKPOINT_COMMIT_MESSAGE)) {
-                reporter.log(
-                    `${repo.repository.key}: committed the work so far on ${repo.branch} — "${CHECKPOINT_COMMIT_MESSAGE}"`,
-                );
+                const line = `${repo.repository.key}: committed the work so far on ${repo.branch} — "${CHECKPOINT_COMMIT_MESSAGE}"`;
+                reporter.log(line);
+                reporter.note('info', line);
             }
         }
         const answer = await context.retry(() =>
@@ -626,8 +626,13 @@ export async function runAgentJob(
         );
         if (answer.error !== null) {
             reporter.log(`✗ No sub-tickets: ${answer.error}`);
+            reporter.note('warn', `No sub-tickets: ${answer.error}`);
             return { text: answer.error, isError: true };
         }
+        reporter.note(
+            'info',
+            `Made ${answer.tickets.length} sub-ticket${answer.tickets.length === 1 ? '' : 's'}, running in parallel: ${answer.tickets.map(({ key, title }) => `${key} ${title}`).join(' · ')}`,
+        );
         for (const made of answer.tickets) {
             reporter.log(
                 `  ${made.key} ${made.title} · ${made.agentName ?? made.pipelineName ?? ''} · ${made.branch}${made.budgetUsd === null ? '' : ` · max $${made.budgetUsd.toFixed(2)}`}`,

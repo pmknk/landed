@@ -217,6 +217,34 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   Read/Grep/Glob/Edit/Write/Bash (read only — Read/Grep/Glob — without `tools`, logged as "No
   tools listed in <file>: read only (Read, Grep, Glob)") + Skill, block tools, milestones,
   `ask_person`, memory tools and StructuredOutput; the rest is logged as left out.
+- **Parallel work / sub-tickets** (contracts `run/sub-tickets.schema.ts`, engine
+  `run-engine.ts` `lookAtSubTickets`/`merged`/`mergeAgain`, API `application/sub-tickets/
+create-sub-tickets.use-case.ts`, `POST /api/worker-api/jobs/:jobId/sub-tickets`, worker
+  `jobs/merge-sub-tickets.ts`, `jobs/commit.ts`; run migration 0017): an agent block with
+  `maySplit` ("May split into sub-tickets" in the Inspector, off by default) gets the Landed
+  tool `create_sub_tickets` (`AgentJobSpec.split`; not offered on a child run or a ticket at
+  depth `MAX_SUB_TICKET_DEPTH` = 2). Items `{title, description, pipeline (name, default the
+  project's default) | agent (name: a single-agent task), repositories?, memoryIds?,
+  budgetUsd?}`, at most 10 per call and 20 per ticket; a refusal is a tool error text, nothing
+  made. Before the call the worker commits the ticket's worktrees ("Landed: checkpoint before
+  sub-tickets"); the API makes each a sub-ticket (`parentTicketId`, `origin` = parent run, block
+  id/title and `branchFrom` = the parent's branch; columns `created_by_run_id`,
+  `created_by_node_id`, `created_by_node_title`, `branch_from`), pinned to the parent's worker,
+  with its max spend as asked or `(parent budget − parent spend − sub-tickets' spend) / n`, and
+  starts it. Its new branch starts from `branchFrom` when that branch is in the repository
+  folder (else fresh main, logged). Sub-tickets' spend counts toward the parent's max spend
+  (`EngineContext.subTicketSpentUsd`). A Wait block with mode `subTickets` (optional
+  `subTicketsFrom`: one splitting block) holds no job: the `WaitScheduler` wakes it every
+  `SUB_TICKETS_LOOK_SECONDS` with the sub-tickets' state; any stopped/stuck → "Some failed";
+  all done → a `mergeSubTickets` job on the parent's worker commits each sub-ticket's leftover
+  changes in its worktree and runs `git merge --no-ff` of each branch into the parent's, in
+  creation order (merged ones skipped), then "All done". A conflict aborts that merge and
+  sticks the ticket (`mergeConflict`: sub-ticket, repo, files); the Inbox/Run tab offers retry
+  merge, skip that sub-ticket (`skipSubTicket`) or stop. `pipelineWarnings` flags a splitting
+  block with no Wait on sub-tickets after it (non-blocking). The Run tab and the ticket map
+  list a Wait's sub-tickets with live status; the sub-ticket table says "Created by <block>".
+  Merging needs the sub-tickets' branches in the same repository folder: they run on the
+  parent's worker (any of its processes).
 - **Person comments**: the Inbox answer to a person block has an optional "Comment for the next
   step" (`AnswerInboxItemInput.text`). `personAnswered` carries it as `note`; the run's data
   always gets the built-in fields `note` (empty when none) and `answeredBy`

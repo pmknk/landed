@@ -28,13 +28,16 @@ export async function runMergeSubTicketsJob(
         finish: { output, data: { merged: result.merged, conflict: result.conflict } },
     });
     const merged: string[] = [];
+    // Each line goes to the job's log and, as a note, to the Run tab's log.
+    const say = (text: string, level: 'info' | 'warn' | 'error' = 'info') => {
+        reporter.log(text);
+        reporter.note(level, text);
+    };
     reporter.status('Merging sub-tickets');
     for (const repo of workspace.repos) {
         const message = `${job.ticket.key}: work before merging sub-tickets`;
         if (await commitPending(repo.worktree, message)) {
-            reporter.log(
-                `${repo.repository.key}: committed the uncommitted changes — "${message}"`,
-            );
+            say(`${repo.repository.key}: committed the uncommitted changes — "${message}"`);
         }
     }
     for (const sub of spec.subTickets) {
@@ -55,12 +58,12 @@ export async function runMergeSubTicketsJob(
             }
             const theirs = await worktreeOfBranch(folder, sub.branch);
             if (theirs !== null && (await commitPending(theirs, `${sub.key}: ${sub.title}`))) {
-                reporter.log(`${key}: committed what ${sub.key} left uncommitted on ${sub.branch}`);
+                say(`${key}: committed what ${sub.key} left uncommitted on ${sub.branch}`);
             }
             if (
                 await succeeds(repo.worktree, ['merge-base', '--is-ancestor', sub.branch, 'HEAD'])
             ) {
-                reporter.log(`${key}: ${sub.branch} (${sub.key}) is merged already`);
+                say(`${key}: ${sub.branch} (${sub.key}) is merged already`);
                 continue;
             }
             try {
@@ -82,8 +85,9 @@ export async function runMergeSubTicketsJob(
                 const files = conflicted.split('\n').filter((file) => file !== '');
                 await git(repo.worktree, ['merge', '--abort']).catch(() => undefined);
                 if (files.length === 0) throw error;
-                reporter.log(
+                say(
                     `✗ ${key}: merging ${sub.branch} (${sub.key}) into ${repo.branch} conflicts in ${files.join(', ')}; the merge was aborted`,
+                    'error',
                 );
                 return finish(MERGE_OUTPUT_CONFLICT, {
                     merged,
@@ -91,13 +95,11 @@ export async function runMergeSubTicketsJob(
                 });
             }
             const head = await git(repo.worktree, ['rev-parse', '--short', 'HEAD']);
-            reporter.log(
-                `✓ ${key}: merged ${sub.branch} (${sub.key}) into ${repo.branch} at ${head}`,
-            );
+            say(`✓ ${key}: merged ${sub.branch} (${sub.key}) into ${repo.branch} at ${head}`);
         }
         merged.push(sub.key);
     }
-    reporter.log(
+    say(
         `Merged ${merged.length} sub-ticket${merged.length === 1 ? '' : 's'}: ${merged.join(', ')}`,
     );
     return finish(MERGE_OUTPUT_MERGED, { merged, conflict: null });

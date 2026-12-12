@@ -1,6 +1,16 @@
 import type { TicketDetail } from '@landed/contracts';
 import { Spinner } from '@landed/design-system';
-import { Check, CircleSlash, GitFork, ListTree, Repeat, UserRound, X, Zap } from 'lucide-react';
+import {
+    Check,
+    CircleSlash,
+    GitFork,
+    Hourglass,
+    ListTree,
+    Repeat,
+    UserRound,
+    X,
+    Zap,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, usd } from '../../../shared/lib/time';
@@ -48,7 +58,11 @@ export function StepMark({
                 aria-hidden="true"
                 className={`grid ${size} flex-none place-items-center rounded-full bg-warn-bg text-warn-text`}
             >
-                <UserRound className={icon} />
+                {step.run?.wait != null ? (
+                    <Hourglass className={icon} />
+                ) : (
+                    <UserRound className={icon} />
+                )}
             </span>
         );
     }
@@ -131,7 +145,9 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                         run === null || step.kind === 'start' || step.kind === 'done'
                             ? null
                             : run.status === 'waiting'
-                              ? t('runTab.steps.waits')
+                              ? run.wait !== null
+                                  ? t(`run.waitingOn.${run.wait.mode}`)
+                                  : t('runTab.steps.waits')
                               : durationBetween(run.startedAt, run.finishedAt, now, i18n.language),
                     ]
                         .filter(Boolean)
