@@ -80,6 +80,7 @@
         "max_one": "max {{count}}",
         "max_other": "max {{count}}",
         "maxMissing": "max ?",
+        "moveWire": "Drag to move the wire (arrow keys work too). Double-click or Home puts it back.",
         "yes": "Yes",
         "no": "No",
         "failed": "Failed",

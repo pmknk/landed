@@ -39,7 +39,7 @@ export function wiresOf(
                 target: edge.target,
                 sourceHandle: edge.sourceOutput,
                 targetHandle: loop || upward ? side : 'in',
-                data: { tone: output.tone, loop, maxLoops: edge.maxLoops },
+                data: { tone: output.tone, loop, maxLoops: edge.maxLoops, bend: edge.bend ?? null },
                 markerEnd: {
                     type: MarkerType.ArrowClosed,
                     color: WIRE_COLOR[output.tone],

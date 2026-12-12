@@ -106,6 +106,8 @@ import {
     setOutputs,
     updateNode,
     wireOutput,
+    reconnectWire,
+    setWireBend,
     type EditorState,
     type MapFlowNode,
     withEdgeIds,
@@ -720,6 +722,11 @@ export function MapEditor({
         [open, openWidth, graph, state.flow],
     );
 
+    const bendWire = useCallback(
+        (edgeId: string, bend: PipelinePosition | null) =>
+            change((current) => setWireBend(current, edgeId, bend)),
+        [change],
+    );
     const mapContext = useMemo<MapContextValue>(
         () => ({
             graph,
@@ -735,12 +742,13 @@ export function MapEditor({
             flowOf,
             onAddRule: addRule,
             subOutputLabels: outputLabels,
-            ...(readOnly ? {} : { onStartTrigger: setStartTrigger }),
+            ...(readOnly ? {} : { onStartTrigger: setStartTrigger, onBendWire: bendWire }),
             ...(ai === null ? {} : { changeMarks: ai.result.marks }),
         }),
         [
             ai,
             setStartTrigger,
+            bendWire,
             outputLabels,
             graph,
             catalog,
@@ -1017,6 +1025,11 @@ export function MapEditor({
                                     onConnect={(source, output, target) =>
                                         change((current) =>
                                             wireOutput(current, source, output, target),
+                                        )
+                                    }
+                                    onReconnect={(edgeId, source, output, target) =>
+                                        change((current) =>
+                                            reconnectWire(current, edgeId, source, output, target),
                                         )
                                     }
                                     isValidConnection={(source, target) => {

@@ -236,6 +236,62 @@ export function setLoopMax(
     };
 }
 
+/** Where a wire's middle was dragged to (an offset from its usual place); null resets it. */
+export function setWireBend(
+    state: EditorState,
+    edgeId: string,
+    bend: PipelinePosition | null,
+): EditorState {
+    return {
+        ...state,
+        graph: {
+            ...state.graph,
+            edges: state.graph.edges.map((edge) => {
+                if (edge.id !== edgeId) return edge;
+                if (bend !== null) return { ...edge, bend };
+                const next = { ...edge };
+                delete next.bend;
+                return next;
+            }),
+        },
+        dirty: true,
+    };
+}
+
+/**
+ * Moves an end of a wire: the output it starts from and the block it goes to. The wire keeps
+ * its "max" and how it returns when it still goes back; its drawn bend starts over.
+ */
+export function reconnectWire(
+    state: EditorState,
+    edgeId: string,
+    source: string,
+    output: string,
+    target: string,
+): EditorState {
+    const old = state.graph.edges.find(({ id }) => id === edgeId);
+    if (old === undefined) return state;
+    if (old.source === source && old.sourceOutput === output && old.target === target) return state;
+    const cleared = wireOutput(state, old.source, old.sourceOutput, null);
+    const wired = wireOutput(cleared, source, output, target);
+    const id = edgeIdOf(source, output);
+    return {
+        ...wired,
+        graph: {
+            ...wired.graph,
+            edges: wired.graph.edges.map((edge) =>
+                edge.id === id
+                    ? {
+                          ...edge,
+                          returnMode: old.returnMode,
+                          maxLoops: edge.maxLoops === null ? null : (old.maxLoops ?? edge.maxLoops),
+                      }
+                    : edge,
+            ),
+        },
+    };
+}
+
 /** How a wire that goes back to an agent block runs it again. */
 export function setReturnMode(
     state: EditorState,

@@ -7,6 +7,7 @@ import type {
     RunEvent,
     PipelineGraph,
     PipelineNode,
+    PipelinePosition,
     StartTrigger,
 } from '@landed/contracts';
 import { createContext, useContext } from 'react';
@@ -45,6 +46,8 @@ export interface MapContextValue {
     readonly subOutputLabels?: ReadonlyMap<string, string>;
     /** A trigger picked on the entry point ("When"); without it, the trigger is only shown. */
     readonly onStartTrigger?: (trigger: StartTrigger) => void;
+    /** A wire's middle dragged (an offset from its usual place), or reset with null. */
+    readonly onBendWire?: (edgeId: string, bend: PipelinePosition | null) => void;
     /** A ticket's way through the map, on the ticket page. */
     readonly trail?: MapTrail;
     /** Blocks and wires an Ask AI change added or changed, not saved yet, by id. */

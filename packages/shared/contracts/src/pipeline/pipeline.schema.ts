@@ -525,6 +525,11 @@ export const PipelineEdge = z.object({
     maxLoops: z.number().int().min(0).max(MAX_PIPELINE_LOOPS).nullable(),
     /** A wire that goes back to an agent block: how it runs the agent again. */
     returnMode: ReturnMode.default('fresh'),
+    /**
+     * Where the wire's middle was dragged to: an offset from where the map would draw it. Only
+     * the drawing; absent or null draws the wire its usual way.
+     */
+    bend: PipelinePosition.nullable().optional(),
 });
 export type PipelineEdge = z.infer<typeof PipelineEdge>;
 

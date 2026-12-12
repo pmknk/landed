@@ -34,6 +34,8 @@ export interface MapCanvasProps {
     /** A wire drawn from an output's port to a block. */
     readonly onConnect: (source: string, output: string, target: string) => void;
     readonly isValidConnection: (source: string, target: string) => boolean;
+    /** A wire's end dragged to another output or block. */
+    readonly onReconnect?: (edgeId: string, source: string, output: string, target: string) => void;
     readonly onSelect: (nodeId: string | null) => void;
     /** A hint on the canvas, under the blocks (e.g. on a map with only its entry point). */
     readonly hint?: string | null;
@@ -41,7 +43,8 @@ export interface MapCanvasProps {
 
 /**
  * The map: blocks on a dotted background, dragged to move, wired by dragging from an output's
- * port to a block; a click on a wire opens its source block. The zoom controls (− 100% + Fit)
+ * port to a block; a click on a wire opens its source block. A wire's ends drag to another
+ * output or block, and its middle drags to move its route. The zoom controls (− 100% + Fit)
  * sit bottom left and the legend bottom right, as in the design.
  */
 export function MapCanvas({
@@ -51,6 +54,7 @@ export function MapCanvas({
     onNodesChange,
     onConnect,
     isValidConnection,
+    onReconnect,
     onSelect,
     hint = null,
 }: MapCanvasProps) {
@@ -70,6 +74,18 @@ export function MapCanvas({
                 }
             }}
             isValidConnection={valid}
+            edgesReconnectable={!readOnly && onReconnect !== undefined}
+            reconnectRadius={12}
+            onReconnect={(old, connection: Connection) => {
+                if (connection.sourceHandle && onReconnect) {
+                    onReconnect(
+                        old.id,
+                        connection.source,
+                        connection.sourceHandle,
+                        connection.target,
+                    );
+                }
+            }}
             onEdgeClick={(_, edge) => onSelect(edge.source)}
             onPaneClick={() => onSelect(null)}
             nodesDraggable={!readOnly}
