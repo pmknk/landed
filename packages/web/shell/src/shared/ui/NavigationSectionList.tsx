@@ -234,6 +234,22 @@ function NavigationTreeItem({
                             {item.note}
                         </span>
                     )}
+                    {item.activity && (
+                        <span
+                            title={item.activity}
+                            className="relative inline-flex size-2 shrink-0"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className="absolute inset-0 rounded-full bg-primary opacity-60 motion-safe:animate-ping"
+                            />
+                            <span
+                                aria-hidden="true"
+                                className="relative size-2 rounded-full bg-primary"
+                            />
+                            <span className="sr-only">, {item.activity}</span>
+                        </span>
+                    )}
                     {item.attention && (
                         <>
                             <span

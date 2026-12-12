@@ -10,5 +10,10 @@ export {
     type TicketPrefill,
 } from './features/create-ticket';
 export { inboxQueries, useInboxBadge, useOpenInboxCount } from './entities/inbox';
-export { TicketStatusBadge, ticketQueries, type TicketStatusBadgeProps } from './entities/ticket';
+export {
+    TicketStatusBadge,
+    ticketQueries,
+    useRunningTickets,
+    type TicketStatusBadgeProps,
+} from './entities/ticket';
 export { TICKETS_NAMESPACE, ticketsMessages } from './shared/i18n/tickets-messages';

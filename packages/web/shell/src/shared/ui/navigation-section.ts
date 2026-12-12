@@ -40,6 +40,11 @@ export interface NavigationItem {
      * the label, and the link's description.
      */
     readonly attention?: string;
+    /**
+     * Something going on in the item now, e.g. "2 tickets running": a pulsing dot after the
+     * label, and these words for screen readers.
+     */
+    readonly activity?: string;
     /** The pages below it, shown while the item is expanded; the first is usually `to`. */
     readonly subItems?: readonly NavigationSubItem[];
 }

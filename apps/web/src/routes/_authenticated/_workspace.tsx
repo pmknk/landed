@@ -10,7 +10,7 @@ import { OnboardingPath, shownWorkspace } from '@landed/web-onboarding';
 import { usePageNavigation } from '@landed/web-pages';
 import { useProjectNavigation } from '@landed/web-projects';
 import { PageContextProvider, type NavigationSection } from '@landed/web-shell';
-import { useInboxBadge } from '@landed/web-tickets';
+import { useInboxBadge, useRunningTickets } from '@landed/web-tickets';
 import { useWorkerNavigation } from '@landed/web-workers';
 import { WorkspaceFrame } from '@landed/web-workspace';
 
@@ -43,7 +43,18 @@ function WorkspaceLayout() {
     const workspaceId = workspace.workspace.id;
     const { data: session } = useCurrentSession();
     const pages = usePageNavigation(workspaceId);
-    const projects = useProjectNavigation(workspaceId, pages.projectPages);
+    const projectSection = useProjectNavigation(workspaceId, pages.projectPages);
+    const running = useRunningTickets(workspaceId, projectSection?.items.map(({ id }) => id) ?? []);
+    const projects =
+        projectSection === undefined
+            ? undefined
+            : {
+                  ...projectSection,
+                  items: projectSection.items.map((item) => {
+                      const activity = running.get(item.id);
+                      return activity === undefined ? item : { ...item, activity };
+                  }),
+              };
     const workers = useWorkerNavigation({
         workspaceId,
         currentUserId: session.user.id,

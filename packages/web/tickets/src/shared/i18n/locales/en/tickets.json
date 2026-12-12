@@ -833,5 +833,9 @@
         "stepLooped": "Why did {{step}} need {{count}} tries on {{key}} and how do we fix it?",
         "step": "What happened in {{step}} on {{key}}, and could it go better?",
         "sent": "Asked Ask AI about {{key}}"
+    },
+    "nav": {
+        "running_one": "{{count}} ticket running",
+        "running_other": "{{count}} tickets running"
     }
 }
