@@ -280,6 +280,33 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   answer's suggestions when they use each other's refs, shows "N of M applied", disables a
   step whose dependency is not applied ("Needs … from step N"), and swaps refs for what was
   made (a Landed agent id in `agentRef`, a skill ref in an agent's skills).
+- **Chats** (contracts `run/agent-chat.schema.ts`, `packages/api/run/src/application/chat/
+agent-chat.use-cases.ts`, `apps/api/src/modules/run/http/agent-chat.controller.ts`,
+  `apps/cli/src/jobs/chat/run-agent-chat.ts`, web-assistant `pages/{chats,new-chat,agent-chat}`,
+  `entities/agent-chat`, `features/save-chat-memory`; routes `/chats`, `/chats/new`,
+  `/chats/$chatId`): a chat with an agent without a pipeline. Stored like Ask AI: a
+  `chat_conversations` row with `kind` `agent` and the chat in `agent_chat` jsonb (agent, project,
+  worker, pins, spend limit, session, cost, status, ticket), messages in `chat_messages` (with
+  `steps` and `question`); `tickets.chat_id` links a ticket (run migration 0014). Private to the
+  person. The default agent is "General" (`GENERAL_CHAT_AGENT` in contracts, stored with
+  `agent.id` null); others come from the library, and "New agent…" opens the QuickAgentDialog
+  (a route slot). The person picks the worker in New chat (offline ones disabled; preselected: an
+  online worker with the project's repositories, else the first online one); every message is
+  one `chat` job on that worker. If it is offline the chat says so and offers "Switch worker"
+  (only workers with the project's repositories); the new worker starts without the session and
+  gets the conversation text as context (`freshSession`). The agent runs as in a pipeline step
+  (plugin, skills, block tools, memory, `ask_person`), `--resume` between messages,
+  `--permission-mode dontAsk`, never `bypassPermissions`. Code is read-only; an agent that may
+  edit works in a scratch clone `<landed home>/chats/<id>/<repo>` with no remote (no branch, push
+  or PR). `ask_person` shows a question card in the chat, never the Inbox; "Waiting for you"
+  chats count in the nav badge. Cost is the sum of the chat's runs; the spend limit stops the
+  chat. Usage records are kind `askAi`. Endpoints under `/api/workspaces/:ws/agent-chats`: list,
+  create, `GET|PATCH|DELETE /:chatId`, `POST /:chatId/{messages,answer,stop,memories}`. Save as
+  memory saves approved for an Owner/Admin or when the project's `agentMemories` is
+  `saveDirectly`, else a draft (409 `ChatMemoryNameTaken`). Turn into ticket opens the tickets
+  NewTicketDialog with a `prefill` (title, Question/Answer description, pinned and read
+  memories) and "Attach this chat" (`CreateTicketInput.chatId`); `TicketDetail.chat` links back
+  and the chat shows "Ticket KEY-n". The web app polls (detail while answering, list 3 s/30 s).
 - **Usage** (contracts `run/usage.schema.ts`, `packages/api/run/src/{domain,application}/usage`,
   `packages/web/usage`, `/usage` in the web app): what Claude spent on the workers. The worker
   meters every `claude` invocation of a job (`apps/cli/src/jobs/claude-usage.ts`): it sums
