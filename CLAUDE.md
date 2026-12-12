@@ -208,8 +208,9 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   "web/.claude/agents/x.md is not in branch landed/WEB-142", and maps it as
   `contracts/library/repo-agent.ts` documents: body = instructions (the task stays in the
   prompt), model if it names opus/sonnet/haiku else the default, tools = file's tools ∩
-  Read/Grep/Glob/Edit/Write/Bash (all six without `tools`) + Skill, block tools, milestones,
-  `ask_person` and StructuredOutput; the rest is logged as left out.
+  Read/Grep/Glob/Edit/Write/Bash (read only — Read/Grep/Glob — without `tools`, logged as "No
+  tools listed in <file>: read only (Read, Grep, Glob)") + Skill, block tools, milestones,
+  `ask_person`, memory tools and StructuredOutput; the rest is logged as left out.
 - The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
   `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
   sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer

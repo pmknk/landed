@@ -13,13 +13,19 @@ import { ASK_PERSON_TOOL } from './claude-command';
 //   prompt, as for a Landed agent.
 // - `tools`: only Claude Code's file and shell tools are honoured, and only those the file
 //   lists: `REPO_AGENT_SAFE_TOOLS` ∩ the file's list (`Bash(git diff *)` keeps its pattern).
-//   A file without `tools` (Claude Code would give it every tool) gets the whole safe set.
+//   A file without `tools` (Claude Code would give it every tool) runs read only:
+//   `REPO_AGENT_READ_ONLY_TOOLS` (Read, Grep, Glob), and the log says "No tools listed in
+//   <file>: read only (Read, Grep, Glob)"; it edits or runs commands only when it lists them.
 //   Other tools the file names (WebFetch, Task, MCP tools…) are left out and logged. Every run
-//   also has `Skill`, the block's tools and milestones, "Ask a person" and `StructuredOutput`
-//   (added to the agent's own `tools` list by `agentToolsOf`) — as a Landed agent does.
+//   also has `Skill`, the block's tools and milestones, "Ask a person", the memory tools and
+//   `StructuredOutput` (added to the agent's own `tools` list by `agentToolsOf`) — as a Landed
+//   agent does, whether or not the file lists tools.
 
 /** The built-in tools a repository agent may be given, when its file lists them. */
 export const REPO_AGENT_SAFE_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash'] as const;
+
+/** The built-in tools a repository agent whose file lists no tools gets: read only. */
+export const REPO_AGENT_READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'] as const;
 
 /** A repository agent's file as read: its frontmatter fields and its body. */
 export interface RepoAgentFile {
@@ -85,7 +91,7 @@ export function repoAgentModelOf(value: string | undefined): AgentModel | null {
 
 /**
  * The tools a repository agent's run allows (`--allowedTools`), in order: the safe built-in
- * tools its file lists (all of them when it lists none), `Skill`, the block's tools and
+ * tools its file lists (`REPO_AGENT_READ_ONLY_TOOLS` when it lists none), `Skill`, the block's tools and
  * milestones (`toolNames`) and "Ask a person"; and the tools of its file that were left out.
  */
 export function repoAgentAllowedTools(
@@ -93,7 +99,7 @@ export function repoAgentAllowedTools(
     toolNames: readonly string[],
 ): { readonly allowed: string[]; readonly leftOut: string[] } {
     const safe = new Set<string>(REPO_AGENT_SAFE_TOOLS);
-    const listed = fileTools ?? REPO_AGENT_SAFE_TOOLS;
+    const listed = fileTools ?? REPO_AGENT_READ_ONLY_TOOLS;
     const builtIn = listed.filter((tool) => safe.has(tool.replace(/\(.*\)$/, '').trim()));
     const leftOut = listed.filter((tool) => !builtIn.includes(tool) && tool !== 'Skill');
     return {

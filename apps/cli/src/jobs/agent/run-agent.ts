@@ -306,6 +306,7 @@ export async function runAgentJob(
         if ('error' in loaded) return { kind: 'fail', failure: { error: loaded.error } };
         spec = loaded.spec;
         allowedTools = loaded.allowedTools;
+        loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
     const home: RepoWorktree | undefined = repos[0];

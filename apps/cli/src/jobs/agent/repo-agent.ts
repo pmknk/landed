@@ -7,6 +7,7 @@ import {
     repoAgentAllowedTools,
     repoAgentModelOf,
     repoPathOf,
+    REPO_AGENT_READ_ONLY_TOOLS,
     type AgentJobSpec,
 } from '@landed/contracts';
 import type { RepoWorktree } from '../workspace';
@@ -25,6 +26,8 @@ export interface LoadedRepoAgent {
     readonly allowedTools: readonly string[];
     /** What the log says it ran. */
     readonly summary: string;
+    /** Lines the log shows before it: what the file left to Landed's defaults. */
+    readonly notes: readonly string[];
 }
 
 /** Whether `path` is `root` or inside it. */
@@ -81,8 +84,13 @@ export async function loadRepoAgent(
     const summary = [
         `Repository agent: ${name} (${shown} @ ${repo.branch})`,
         `model ${agent.model}${model === null ? ` (the file says ${file.model ?? 'none'}: default)` : ''}`,
-        `tools ${builtIn.join(', ') || 'none'}${file.tools === null ? ' (the file lists none: the safe set)' : ''}`,
+        `tools ${builtIn.join(', ') || 'none'}`,
         ...(tools.leftOut.length > 0 ? [`left out: ${tools.leftOut.join(', ')}`] : []),
     ].join(' · ');
-    return { spec: { ...spec, agent }, allowedTools: tools.allowed, summary };
+    // A file without `tools` runs read only (Claude Code would give it every tool).
+    const notes =
+        file.tools === null
+            ? [`No tools listed in ${shown}: read only (${REPO_AGENT_READ_ONLY_TOOLS.join(', ')})`]
+            : [];
+    return { spec: { ...spec, agent }, allowedTools: tools.allowed, summary, notes };
 }

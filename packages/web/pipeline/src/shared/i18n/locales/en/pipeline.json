@@ -247,7 +247,7 @@
         "repoAgentsNone": "No agents in .claude/agents",
         "repoAgentOption": "{{name}} · {{description}}",
         "repoAgentValue": "{{name}} · from {{repository}}",
-        "repoAgentNote": "Read from {{path}} on the ticket's branch when the step runs. The step fails if the branch doesn't have it.",
+        "repoAgentNote": "Read from {{path}} on the ticket's branch when the step runs. The step fails if the branch doesn't have it. It gets the file, search and shell tools its tools list names; without a tools list it runs read only (Read, Grep, Glob).",
         "noAgents": "No agents yet.",
         "createAgent": "Create an agent",
         "instructions": "Task instructions",
