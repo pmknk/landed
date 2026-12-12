@@ -150,13 +150,7 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                                     : t(`runTab.kind.${step.kind}`, { defaultValue: '' })));
                     const sub = [
                         by,
-                        agent?.updatedFrom != null
-                            ? t('runTab.agent.updated', {
-                                  from: agent.updatedFrom,
-                                  to: agent.version,
-                              })
-                            : null,
-                        agent?.removed ? t('runTab.agent.removed') : null,
+
                         run === null || step.kind === 'start' || step.kind === 'done'
                             ? null
                             : run.status === 'waiting'
@@ -189,6 +183,19 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                                 {sub !== '' && (
                                     <span className="truncate text-[0.75rem] text-muted-foreground">
                                         {sub}
+                                    </span>
+                                )}
+                                {(agent?.updatedFrom != null || agent?.removed) && (
+                                    <span
+                                        title={t('runTab.agent.updatedTitle')}
+                                        className="truncate text-[0.75rem] text-info-text"
+                                    >
+                                        {agent.updatedFrom != null
+                                            ? t('runTab.agent.updated', {
+                                                  from: agent.updatedFrom,
+                                                  to: agent.version,
+                                              })
+                                            : t('runTab.agent.removed')}
                                     </span>
                                 )}
                                 {step.choices !== undefined && (
