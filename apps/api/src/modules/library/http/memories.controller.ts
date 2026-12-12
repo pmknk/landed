@@ -34,8 +34,10 @@ import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.d
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 
 /**
- * A workspace's memories (contracts `library/memory.schema.ts`). Every member may read, write,
- * approve and delete them. To anyone outside the workspace every route answers 404
+ * A workspace's memories (contracts `library/memory.schema.ts`). Every member may read them and
+ * pin them on tickets; only an Owner or an Admin may create, edit, change the status of (approve,
+ * outdated) or delete one (a Member is refused with `403` `NotAllowedToEditLibrary`). Agents save
+ * drafts through the worker API, not here. To anyone outside the workspace every route answers 404
  * `MemoryNotFound`, so it does not tell whether the workspace exists.
  */
 @Controller('workspaces/:workspaceId/memories')

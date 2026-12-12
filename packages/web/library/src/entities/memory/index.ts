@@ -7,6 +7,7 @@ export {
 } from './api/memory.queries';
 export { useMemoryMutations } from './api/memory.mutations';
 export { memoryShortDate, memoryTimeAgo, ticketNumberOf } from './lib/relative-time';
+export { useCanEditMemories } from './model/useCanEditMemories';
 export { useMemoryScopes, type MemoryScopeOption } from './model/useMemoryScopes';
 export { MemoryIcon, type MemoryIconProps } from './ui/MemoryIcon';
 export { MemoryStatusBadge, type MemoryStatusBadgeProps } from './ui/MemoryStatusBadge';

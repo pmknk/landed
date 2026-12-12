@@ -36,7 +36,7 @@ interface ReadRow {
 /**
  * The ticket's "Memory": the memories it pinned and the ones its agents read ("Read"), each
  * with how and Open; the memories its agents saved ("Saved"), drafts with Approve, Edit and
- * Discard; and "Pin memory".
+ * Discard for an Owner or an Admin (Open for a Member); and "Pin memory" (any member).
  */
 export function TicketMemory({ workspaceId, ticket }: TicketMemoryProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);

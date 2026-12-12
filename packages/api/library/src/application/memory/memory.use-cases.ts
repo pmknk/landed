@@ -19,7 +19,7 @@ import { Memory, type MemoryActor } from '../../domain/memory/memory.aggregate';
 import type { MemoryRepository, MemoryUseStore } from '../../domain/ports/memory.repository';
 import type { People } from '../../domain/ports/people';
 import type { Workspaces } from '../../domain/ports/workspaces';
-import { assertMember } from '../access/library-access';
+import { assertEditor, assertMember } from '../access/library-access';
 
 const NO_USAGE: MemoryUsage = {
     tickets: 0,
@@ -177,7 +177,7 @@ export class GetMemory {
 }
 
 /**
- * A member writes a memory: approved (by them) unless they keep it a draft. A name another
+ * An Owner or an Admin writes a memory: approved (by them) unless they keep it a draft. A name another
  * memory of the scope has is refused with `MemoryNameTaken` (by the repository).
  */
 export class CreateMemory {
@@ -188,7 +188,7 @@ export class CreateMemory {
         workspaceId: string;
         memory: CreateMemoryInput;
     }): Promise<MemoryView> {
-        await assertMember(this.deps.workspaces, input, notFound);
+        await assertEditor(this.deps.workspaces, input, notFound);
         const { status, ...settings } = input.memory;
         const by = await actorOf(this.deps, input.userId);
         const memory = Memory.create({
@@ -214,7 +214,7 @@ export class CreateMemory {
     }
 }
 
-/** A member saves a memory as its next version; a stale version is refused with `ConcurrencyError`. */
+/** An Owner or an Admin saves a memory as its next version; a stale version is refused with `ConcurrencyError`. */
 export class UpdateMemory {
     constructor(private readonly deps: WriteDeps) {}
 
@@ -224,7 +224,7 @@ export class UpdateMemory {
         memoryId: string;
         memory: UpdateMemoryInput;
     }): Promise<MemoryView> {
-        await assertMember(this.deps.workspaces, input, notFound);
+        await assertEditor(this.deps.workspaces, input, notFound);
         const memory = await memoryOf(this.deps.memories, input);
         const { version, ...settings } = input.memory;
         if (memory.version !== version) throw new ConcurrencyError();
@@ -235,7 +235,7 @@ export class UpdateMemory {
     }
 }
 
-/** A member approves a draft, marks a memory outdated, or current again. */
+/** An Owner or an Admin approves a draft, marks a memory outdated, or current again. */
 export class SetMemoryStatus {
     constructor(private readonly deps: WriteDeps) {}
 
@@ -245,7 +245,7 @@ export class SetMemoryStatus {
         memoryId: string;
         change: SetMemoryStatusInput;
     }): Promise<MemoryView> {
-        await assertMember(this.deps.workspaces, input, notFound);
+        await assertEditor(this.deps.workspaces, input, notFound);
         const memory = await memoryOf(this.deps.memories, input);
         const { version, status } = input.change;
         if (memory.version !== version) throw new ConcurrencyError();
@@ -256,12 +256,12 @@ export class SetMemoryStatus {
     }
 }
 
-/** A member deletes a memory (a draft they discard, too), with its uses and pins. */
+/** An Owner or an Admin deletes a memory (a draft they discard, too), with its uses and pins. */
 export class DeleteMemory {
     constructor(private readonly deps: ReadDeps) {}
 
     async execute(input: { userId: string; workspaceId: string; memoryId: string }): Promise<void> {
-        await assertMember(this.deps.workspaces, input, notFound);
+        await assertEditor(this.deps.workspaces, input, notFound);
         const memory = await memoryOf(this.deps.memories, input);
         await this.deps.memories.delete(memory);
     }

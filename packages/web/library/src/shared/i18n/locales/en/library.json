@@ -1534,6 +1534,7 @@
         "heading": "Memory",
         "intro": "What your team and agents found out and want later runs to know. Every agent sees each memory's name and description; it opens the full text when it needs it.",
         "new": "New memory",
+        "readOnly": "Only an Owner or an Admin can add, change, approve or delete memories.",
         "search": "Search names, descriptions and text",
         "scopeFilter": "Scope:",
         "statusFilter": "Status:",
@@ -1675,6 +1676,7 @@
     "memoryDraft": {
         "from": "from",
         "edit": "Edit",
+        "open": "Open",
         "discard": "Discard",
         "discarding": "Discarding…",
         "discarded": "Discarded {{name}}.",

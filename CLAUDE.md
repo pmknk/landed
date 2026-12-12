@@ -156,7 +156,11 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   `agentMemories` in `project/0007`): a memory is a slug name unique per scope, a description
   (≤200, what Claude reads to decide whether to open it), a Markdown body (≤20k), a scope
   (`workspace` | `project` | `repository` by key) and a status (`approved` | `draft` |
-  `outdated`; outdated ones are hidden from agents). Agent jobs carry `memory: {alwaysReads,
+  `outdated`; outdated ones are hidden from agents). Like agents and skills, every member reads
+  them (and pins them on tickets); only an Owner or an Admin creates, edits, approves, marks
+  outdated, deletes (discards a draft) or promotes one (`NotAllowedToEditLibrary`, 403; the web
+  app's `useCanEditMemories` hides those actions and shows the editor read only). Agents' drafts
+  come only through the worker API (`save_memory`). Agent jobs carry `memory: {alwaysReads,
 canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches the context
   (`worker-api/jobs/:jobId/memory`) and adds a "## Memory" prompt section — name — description of
   every approved in-scope memory, the pinned (ticket) and "Always reads" ones in full — plus the

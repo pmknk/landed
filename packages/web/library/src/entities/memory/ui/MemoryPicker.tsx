@@ -19,6 +19,7 @@ import { Brain, Pin, Plus, Search, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
+import { useCanEditMemories } from '../model/useCanEditMemories';
 import { memoryQueries } from '../api/memory.queries';
 
 export interface MemoryPickerProps {
@@ -47,7 +48,7 @@ export interface MemoryPickerProps {
 /**
  * The picked memories as chips (each with Remove), then "Add memory": a popover with a search
  * of names and descriptions and a checkbox per memory — its name, a Draft badge and its
- * description — and "New memory…" (opens the Memory page). Outdated memories are not offered.
+ * description — and, for an Owner or an Admin, "New memory…" (opens the Memory page). Outdated memories are not offered.
  */
 export function MemoryPicker({
     workspaceId,
@@ -63,6 +64,7 @@ export function MemoryPicker({
 }: MemoryPickerProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const api = useApiClient();
+    const canEdit = useCanEditMemories();
     const searchId = useId();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -176,15 +178,17 @@ export function MemoryPicker({
                             {memories.data ? t('memoryPicker.none') : t('memoryPicker.loading')}
                         </p>
                     )}
-                    <div className="border-t border-line p-1">
-                        <Link
-                            to="/memory"
-                            className="flex items-center gap-2 rounded-box px-2 py-1.5 text-small text-text-2 no-underline hover:bg-muted-bg"
-                        >
-                            <Plus aria-hidden="true" className="size-3.5" />
-                            {t('memoryPicker.new')}
-                        </Link>
-                    </div>
+                    {canEdit && (
+                        <div className="border-t border-line p-1">
+                            <Link
+                                to="/memory"
+                                className="flex items-center gap-2 rounded-box px-2 py-1.5 text-small text-text-2 no-underline hover:bg-muted-bg"
+                            >
+                                <Plus aria-hidden="true" className="size-3.5" />
+                                {t('memoryPicker.new')}
+                            </Link>
+                        </div>
+                    )}
                 </PopoverContent>
             </Popover>
         </div>

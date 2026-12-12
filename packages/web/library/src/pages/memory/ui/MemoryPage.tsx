@@ -31,6 +31,7 @@ import {
     useMemoryScopes,
 } from '../../../entities/memory';
 import { NewMemoryDialog } from '../../../features/create-memory';
+import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 
 const ALL = 'all';
@@ -56,6 +57,8 @@ export function MemoryPage({ workspaceId }: MemoryPageProps) {
     const searchId = useId();
     const scopeLabelId = useId();
     const statusLabelId = useId();
+    const reasonId = useId();
+    const canEdit = useCanEditLibrary();
     const [creating, setCreating] = useState(false);
     const [query, setQuery] = useState('');
     const [scope, setScope] = useState(ALL);
@@ -83,9 +86,15 @@ export function MemoryPage({ workspaceId }: MemoryPageProps) {
                     <MemoryIcon size="lg" />
                     <p className="text-h2">{t('memories.empty.heading')}</p>
                     <p className="max-w-110 text-muted-foreground">{t('memories.empty.text')}</p>
-                    <Button type="button" size="lg" onClick={() => setCreating(true)}>
-                        {t('memories.new')}
-                    </Button>
+                    {canEdit ? (
+                        <Button type="button" size="lg" onClick={() => setCreating(true)}>
+                            {t('memories.new')}
+                        </Button>
+                    ) : (
+                        <p className="max-w-110 text-small text-muted-foreground">
+                            {t('memories.readOnly')}
+                        </p>
+                    )}
                 </div>
             ) : shown.length === 0 ? (
                 <p className="rounded-panel border border-dashed border-line-3 px-6 py-10 text-center text-muted-foreground">
@@ -138,10 +147,22 @@ export function MemoryPage({ workspaceId }: MemoryPageProps) {
                     <h1 className="text-h1 tracking-[-0.015em]">{t('memories.heading')}</h1>
                     <p className="text-muted-foreground">{t('memories.intro')}</p>
                 </div>
-                <Button type="button" onClick={() => setCreating(true)}>
-                    <Plus aria-hidden="true" strokeWidth={2.2} className="size-3.5!" />
-                    {t('memories.new')}
-                </Button>
+                <div className="flex items-center gap-3">
+                    {!canEdit && (
+                        <p id={reasonId} className="max-w-60 text-small text-muted-foreground">
+                            {t('memories.readOnly')}
+                        </p>
+                    )}
+                    <Button
+                        type="button"
+                        disabled={!canEdit}
+                        aria-describedby={canEdit ? undefined : reasonId}
+                        onClick={() => setCreating(true)}
+                    >
+                        <Plus aria-hidden="true" strokeWidth={2.2} className="size-3.5!" />
+                        {t('memories.new')}
+                    </Button>
+                </div>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
                 <div className="relative min-w-56 flex-1 sm:max-w-80">
@@ -215,7 +236,7 @@ export function MemoryPage({ workspaceId }: MemoryPageProps) {
             </p>
             <NewMemoryDialog
                 workspaceId={workspaceId}
-                open={creating}
+                open={creating && canEdit}
                 onOpenChange={setCreating}
                 onCreated={(memory) =>
                     void navigate({ to: '/memory/$memoryId', params: { memoryId: memory.id } })

@@ -21,7 +21,9 @@ import { TOOLS_SERVER } from './claude-command';
 //   GET    /api/workspaces/:workspaceId/memories/tickets/:ticketId      → 200 TicketMemory
 //   PUT    /api/workspaces/:workspaceId/memories/tickets/:ticketId/pins PinTicketMemoriesInput → 200 TicketMemory
 //
-// Every member of the workspace may read, write, approve and delete memories. The worker reads
+// Every member of the workspace may read memories and pin them on tickets; only an Owner or an
+// Admin may create, edit, change the status of (approve, outdated) or delete one (`403`
+// `NotAllowedToEditLibrary` for a Member), as for agents and skills. The worker reads
 // and saves them for an agent job under `/api/worker-api/jobs/:jobId/memory/…` (below).
 
 export const MemoryId = z.uuid();

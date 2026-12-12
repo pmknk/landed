@@ -1,6 +1,6 @@
 import type { NodeRunView, TicketDetail } from '@landed/contracts';
 import { Button } from '@landed/design-system';
-import { SaveMemoryDialog } from '@landed/web-library';
+import { SaveMemoryDialog, useCanEditMemories } from '@landed/web-library';
 import { Brain } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,8 @@ import { dataText } from '../../../shared/lib/data-text';
 
 /**
  * "Save as memory" on an agent's run: a dialog prefilled from its output — the block's title
- * and the ticket as the heading, each field as a line — scoped to the ticket's project.
+ * and the ticket as the heading, each field as a line — scoped to the ticket's project. Only
+ * for an Owner or an Admin, who may add memories.
  */
 export function SaveRunAsMemory({
     workspaceId,
@@ -21,7 +22,9 @@ export function SaveRunAsMemory({
     readonly run: NodeRunView;
 }) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
+    const canEdit = useCanEditMemories();
     const [open, setOpen] = useState(false);
+    if (!canEdit) return null;
     const fields = Object.entries(run.data ?? {}).map(
         ([field, value]) => [field, dataText(value)] as const,
     );

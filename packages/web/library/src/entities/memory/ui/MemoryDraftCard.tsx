@@ -6,6 +6,7 @@ import { Bot, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
+import { useCanEditMemories } from '../model/useCanEditMemories';
 import { useMemoryMutations } from '../api/memory.mutations';
 import { ticketNumberOf } from '../lib/relative-time';
 import { MemoryCompareDialog } from './MemoryCompareDialog';
@@ -28,7 +29,8 @@ export interface MemoryDraftCardProps {
 /**
  * A memory an agent saved that waits for approval: its name, Draft, where it came from, its
  * description and first lines, "May contradict <name>" with Compare, then Approve, Edit
- * (its editor) and Discard (deletes it).
+ * (its editor) and Discard (deletes it) for an Owner or an Admin; a Member gets only Open (its
+ * editor, read only).
  */
 export function MemoryDraftCard({
     workspaceId,
@@ -39,13 +41,23 @@ export function MemoryDraftCard({
 }: MemoryDraftCardProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const announce = useAnnounce();
+    const canEdit = useCanEditMemories();
     const { setStatus, remove } = useMemoryMutations(workspaceId);
     const [comparing, setComparing] = useState(false);
     const { source } = memory;
     const lines = memory.body.trim().split('\n');
     const head = lines.slice(0, SHOWN_LINES).join('\n') + (lines.length > SHOWN_LINES ? '\n…' : '');
     const agent = source.nodeTitle ?? source.agentName;
-    const buttons = (
+    const open = (
+        <Button asChild size="sm" variant="secondary">
+            <Link to="/memory/$memoryId" params={{ memoryId: memory.id }}>
+                {t('memoryDraft.open')}
+            </Link>
+        </Button>
+    );
+    const buttons = !canEdit ? (
+        <div className="flex flex-wrap items-center gap-2">{open}</div>
+    ) : (
         <div className="flex flex-wrap items-center gap-2">
             <Button
                 type="button"

@@ -76,6 +76,7 @@ export {
     memoryShortDate,
     memoryTimeAgo,
     ticketNumberOf,
+    useCanEditMemories,
     useMemoryMutations,
     useMemoryScopes,
     type MemoryCompareDialogProps,

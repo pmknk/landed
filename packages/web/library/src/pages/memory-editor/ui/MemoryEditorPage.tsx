@@ -50,6 +50,7 @@ import {
 } from '../../../entities/memory';
 import { PromoteMemoryDialog } from '../../../features/promote-memory';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
+import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { ItemActionsMenu } from '../../../shared/ui/ItemActionsMenu';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { TEXTAREA } from '../../../shared/ui/text-styles';
@@ -69,8 +70,8 @@ export interface MemoryEditorPageProps {
 /**
  * `/memory/$memoryId`: one memory's editor — its name, scope, description (what Claude reads
  * to decide whether to open it) and Markdown text — with where it came from, which tickets read
- * it, and Promote to rule…, Mark as outdated / current, Approve (a draft) and Delete. Any
- * member edits memories. Titled "<name> · Memory – Landed".
+ * it, and Promote to rule…, Mark as outdated / current, Approve (a draft) and Delete. Only an
+ * Owner or an Admin changes memories; a Member reads them, without those actions. Titled "<name> · Memory – Landed".
  */
 export function MemoryEditorPage({ workspaceId, memoryId }: MemoryEditorPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -140,6 +141,7 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
     const api = useApiClient();
     const announce = useAnnounce();
     const titleId = useId();
+    const canEdit = useCanEditLibrary();
     const scopes = useMemoryScopes(workspaceId);
     const { update, setStatus, remove } = useMemoryMutations(workspaceId);
     const uses = useQuery(memoryQueries.uses(api, workspaceId, memory.id));
@@ -181,7 +183,7 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
     }
 
     async function submit(): Promise<void> {
-        if (update.isPending) return;
+        if (update.isPending || !canEdit) return;
         setFailure(null);
         const input = UpdateMemoryInput.safeParse({
             name,
@@ -256,7 +258,7 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <MemoryStatusBadge status={current.status} />
-                    {current.status === 'draft' && (
+                    {canEdit && current.status === 'draft' && (
                         <Button
                             type="button"
                             variant="secondary"
@@ -269,50 +271,59 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
                             {t('memory.approve')}
                         </Button>
                     )}
-                    <ItemActionsMenu
-                        actions={[
-                            {
-                                key: 'promote',
-                                label: t('memory.promote'),
-                                icon: <GitPullRequestArrow aria-hidden="true" />,
-                                onSelect: () => setPromoteOpen(true),
-                            },
-                            current.status === 'outdated'
-                                ? {
-                                      key: 'current',
-                                      label: t('memory.markCurrent'),
-                                      icon: <Eye aria-hidden="true" />,
-                                      disabled: dirty,
-                                      onSelect: () => void changeStatus('approved'),
-                                  }
-                                : {
-                                      key: 'outdated',
-                                      label: t('memory.markOutdated'),
-                                      icon: <EyeOff aria-hidden="true" />,
-                                      disabled: dirty,
-                                      onSelect: () => void changeStatus('outdated'),
-                                  },
-                            {
-                                key: 'delete',
-                                label: t('memory.delete'),
-                                icon: <Trash2 aria-hidden="true" />,
-                                onSelect: () => setDeleteOpen(true),
-                                destructive: true,
-                            },
-                        ]}
-                    />
-                    <Button
-                        type="submit"
-                        disabled={!dirty}
-                        loading={update.isPending}
-                        loadingLabel={t('memory.saving')}
-                    >
-                        {t('memory.save')}
-                    </Button>
+                    {canEdit && (
+                        <ItemActionsMenu
+                            actions={[
+                                {
+                                    key: 'promote',
+                                    label: t('memory.promote'),
+                                    icon: <GitPullRequestArrow aria-hidden="true" />,
+                                    onSelect: () => setPromoteOpen(true),
+                                },
+                                current.status === 'outdated'
+                                    ? {
+                                          key: 'current',
+                                          label: t('memory.markCurrent'),
+                                          icon: <Eye aria-hidden="true" />,
+                                          disabled: dirty,
+                                          onSelect: () => void changeStatus('approved'),
+                                      }
+                                    : {
+                                          key: 'outdated',
+                                          label: t('memory.markOutdated'),
+                                          icon: <EyeOff aria-hidden="true" />,
+                                          disabled: dirty,
+                                          onSelect: () => void changeStatus('outdated'),
+                                      },
+                                {
+                                    key: 'delete',
+                                    label: t('memory.delete'),
+                                    icon: <Trash2 aria-hidden="true" />,
+                                    onSelect: () => setDeleteOpen(true),
+                                    destructive: true,
+                                },
+                            ]}
+                        />
+                    )}
+                    {canEdit && (
+                        <Button
+                            type="submit"
+                            disabled={!dirty}
+                            loading={update.isPending}
+                            loadingLabel={t('memory.saving')}
+                        >
+                            {t('memory.save')}
+                        </Button>
+                    )}
                 </div>
             </header>
 
             <div className="flex min-w-0 flex-col gap-5">
+                {!canEdit && (
+                    <Alert>
+                        <AlertDescription>{t('memories.readOnly')}</AlertDescription>
+                    </Alert>
+                )}
                 {failure !== null && (
                     <div ref={failureRef} tabIndex={-1} className="outline-none">
                         <Alert variant="err" role="alert">
@@ -362,6 +373,7 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
                     <Field label={t('memory.name')} error={nameError}>
                         <Input
                             value={name}
+                            readOnly={!canEdit}
                             autoComplete="off"
                             spellCheck={false}
                             className="font-mono"
@@ -373,6 +385,7 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
                         options={scopes.options}
                         value={scope}
                         onValueChange={setScope}
+                        disabled={!canEdit}
                     />
                 </div>
                 <Field
@@ -393,6 +406,7 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
                         rows={2}
                         maxLength={MAX_MEMORY_DESCRIPTION_LENGTH}
                         value={description}
+                        readOnly={!canEdit}
                         onChange={(event) => setDescription(event.target.value)}
                     />
                 </Field>
@@ -403,6 +417,7 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
                         fieldLabel={t('memory.body')}
                         rows={18}
                         value={body}
+                        readOnly={!canEdit}
                         onValueChange={setBody}
                     />
                 </Field>
@@ -489,29 +504,31 @@ function MemoryEditor({ workspaceId, memory, onDeleted, onReload }: MemoryEditor
                         </ul>
                     )}
                 </RailCard>
-                <RailCard title={t('memory.makeRule')}>
-                    <p className="text-small text-text-2">{t('memory.makeRuleText')}</p>
-                    <div>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setPromoteOpen(true)}
-                        >
-                            <GitPullRequestArrow aria-hidden="true" className="size-3.5!" />
-                            {t('memory.promote')}
-                        </Button>
-                    </div>
-                </RailCard>
+                {canEdit && (
+                    <RailCard title={t('memory.makeRule')}>
+                        <p className="text-small text-text-2">{t('memory.makeRuleText')}</p>
+                        <div>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setPromoteOpen(true)}
+                            >
+                                <GitPullRequestArrow aria-hidden="true" className="size-3.5!" />
+                                {t('memory.promote')}
+                            </Button>
+                        </div>
+                    </RailCard>
+                )}
             </aside>
 
             <PromoteMemoryDialog
                 workspaceId={workspaceId}
                 memory={{ ...current, body }}
-                open={promoteOpen}
+                open={promoteOpen && canEdit}
                 onOpenChange={setPromoteOpen}
             />
-            <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <AlertDialog open={deleteOpen && canEdit} onOpenChange={setDeleteOpen}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>

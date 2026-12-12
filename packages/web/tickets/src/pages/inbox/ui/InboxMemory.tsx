@@ -10,7 +10,10 @@ export interface InboxMemoryProps {
     readonly drafts: readonly Memory[];
 }
 
-/** Inbox's "Memory": every draft an agent saved, with Approve, Edit, Discard and Compare. */
+/**
+ * Inbox's "Memory": every draft an agent saved, with Compare, and Approve, Edit and Discard for
+ * an Owner or an Admin (a Member gets Open).
+ */
 export function InboxMemory({ workspaceId, drafts }: InboxMemoryProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     return (
