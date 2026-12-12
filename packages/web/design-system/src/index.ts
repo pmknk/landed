@@ -105,6 +105,7 @@ export {
     SelectContent,
     SelectGroup,
     SelectItem,
+    SelectLabel,
     SelectSeparator,
     SelectTrigger,
     SelectValue,

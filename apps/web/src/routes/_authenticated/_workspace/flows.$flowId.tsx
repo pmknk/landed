@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { FlowEditorPage } from '@landed/web-library';
+import { FlowEditorPage, QuickAgentDialog } from '@landed/web-library';
 import { PipelineUsedIn, SubPipelineEditor } from '@landed/web-pipeline';
 
 /**
@@ -21,7 +21,12 @@ function FlowEditorRoute() {
             usedInPipelines={
                 <PipelineUsedIn workspaceId={workspaceId} item="block" itemId={flowId} />
             }
-            flowEditor={(props) => <SubPipelineEditor {...props} />}
+            flowEditor={(props) => (
+                <SubPipelineEditor
+                    {...props}
+                    newAgent={(slot) => <QuickAgentDialog workspaceId={workspaceId} {...slot} />}
+                />
+            )}
         />
     );
 }

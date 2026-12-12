@@ -55,4 +55,5 @@ export {
     type RepoPlace,
 } from './entities/test-run';
 export { HelpMeWrite, type HelpMeWriteProps } from './entities/write-help';
+export { QuickAgentDialog, type QuickAgentDialogProps } from './widgets/quick-agent';
 export { LIBRARY_NAMESPACE, libraryMessages } from './shared/i18n/library-messages';

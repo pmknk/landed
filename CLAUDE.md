@@ -163,6 +163,12 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   scrollers are `relative`, so `sr-only` (absolute) text inside them cannot stretch the page.
   Resizable panels use the design system's `ResizeHandle` (Ask AI's panel, the map's settings
   panel, whose width is kept in `localStorage` `landed.pipeline.sidePanelWidth`).
+- **New agent on the map**: the agent block's picker ends with "New agent…" (and a `+` beside
+  it) for an Owner or Admin; it opens web-library's `QuickAgentDialog` (name, description,
+  model, files, sub-agents, instructions with "Help me write", skills; the rest at a new
+  agent's defaults), which creates the agent, puts it in the agent list's query data and picks
+  it in the block (the map stays unsaved). web-pipeline only knows the `NewAgentSlot` the app
+  routes pass (`PipelineEditor`/`SubPipelineEditor` `newAgent`, a React context inside).
 - The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
   `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
   sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer

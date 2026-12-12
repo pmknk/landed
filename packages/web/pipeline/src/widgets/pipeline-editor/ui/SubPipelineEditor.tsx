@@ -46,11 +46,15 @@ import { useTranslation } from 'react-i18next';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { fieldNameOf, keyOf, uniqueKey } from '../model/editor-state';
 import { MapEditor } from './PipelineEditor';
+import { NewAgentSlotContext, type NewAgentSlot } from '../model/new-agent-slot';
 import type { MapRepository } from './RepositoryFields';
 
 const UNPROCESSABLE = 422;
 
-export type SubPipelineEditorProps = SubPipelineEditorSlotProps;
+export type SubPipelineEditorProps = SubPipelineEditorSlotProps & {
+    /** The "New agent" dialog its agent blocks offer; the app composes it. */
+    readonly newAgent?: NewAgentSlot;
+};
 
 /**
  * A flow's editor, at `/flows/$flowId`: "FLOW · N BLOCKS" and its name, then
@@ -65,16 +69,18 @@ export function SubPipelineEditor(props: SubPipelineEditorProps) {
     const repositories = useQuery(repositoryQueries.list(api, props.workspaceId));
     if (blocks.data && repositories.data) {
         return (
-            <ReactFlowProvider>
-                <LoadedSubPipeline
-                    {...props}
-                    blocks={blocks.data.blocks}
-                    repositories={repositories.data.repositories.map(({ key, name }) => ({
-                        key,
-                        name,
-                    }))}
-                />
-            </ReactFlowProvider>
+            <NewAgentSlotContext.Provider value={props.newAgent ?? null}>
+                <ReactFlowProvider>
+                    <LoadedSubPipeline
+                        {...props}
+                        blocks={blocks.data.blocks}
+                        repositories={repositories.data.repositories.map(({ key, name }) => ({
+                            key,
+                            name,
+                        }))}
+                    />
+                </ReactFlowProvider>
+            </NewAgentSlotContext.Provider>
         );
     }
     if (blocks.isError || repositories.isError) {

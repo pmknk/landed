@@ -125,6 +125,7 @@ import { openWidthOf } from './MapNode';
 import { shiftsFor, type OpenBlock, type Shift } from './open-shifts';
 import type { WaitHookPlace } from './WaitSettings';
 import { TemplateMenu } from './TemplateMenu';
+import { NewAgentSlotContext, type NewAgentSlot } from '../model/new-agent-slot';
 import { wiresOf } from './wires';
 
 const CONFLICT = 409;
@@ -142,6 +143,8 @@ export interface PipelineEditorProps {
     readonly projectId: string;
     /** Which of the project's pipelines. */
     readonly pipelineId: string;
+    /** The "New agent" dialog its agent blocks offer; the app composes it. */
+    readonly newAgent?: NewAgentSlot;
 }
 
 /**
@@ -150,7 +153,12 @@ export interface PipelineEditorProps {
  * empty: only its entry point ("When · Ticket created"); "Start from a template" in the
  * toolbar replaces the map with a starter one. Owners and Admins edit; Members read the map.
  */
-export function PipelineEditor({ workspaceId, projectId, pipelineId }: PipelineEditorProps) {
+export function PipelineEditor({
+    workspaceId,
+    projectId,
+    pipelineId,
+    newAgent,
+}: PipelineEditorProps) {
     const api = useApiClient();
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     // Bumped by "Reload", so the editor starts again from the pipeline as stored now.
@@ -182,35 +190,37 @@ export function PipelineEditor({ workspaceId, projectId, pipelineId }: PipelineE
         // "Help me write" prefers a worker that has the project's primary repository.
         const primary = all.find(({ id }) => id === project.data.repositoryIds[0]);
         return (
-            <ReactFlowProvider key={`${loadCount}-${template ?? 'saved'}`}>
-                <LoadedPipeline
-                    workspaceId={workspaceId}
-                    projectId={projectId}
-                    pipeline={pipeline.data}
-                    graph={
-                        template === 'triage'
-                            ? triagePipelineGraph(agents.data.agents)
-                            : template === 'codeCi'
-                              ? codeCiPipelineGraph(agents.data.agents)
-                              : template === 'simple'
-                                ? defaultPipelineGraph(agents.data.agents)
-                                : (pipeline.data.graph ?? emptyPipelineGraph())
-                    }
-                    fromTemplate={template !== null}
-                    onTemplate={setTemplate}
-                    version={pipeline.data.version}
-                    agents={agents.data.agents}
-                    blocks={blocks.data.blocks}
-                    repositories={all.map(({ key, name }) => ({ key, name }))}
-                    workerId={primary?.locations[0]?.workerId ?? null}
-                    onReload={() => {
-                        void pipeline.refetch().then(() => {
-                            setTemplate(null);
-                            setLoadCount((count) => count + 1);
-                        });
-                    }}
-                />
-            </ReactFlowProvider>
+            <NewAgentSlotContext.Provider value={newAgent ?? null}>
+                <ReactFlowProvider key={`${loadCount}-${template ?? 'saved'}`}>
+                    <LoadedPipeline
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                        pipeline={pipeline.data}
+                        graph={
+                            template === 'triage'
+                                ? triagePipelineGraph(agents.data.agents)
+                                : template === 'codeCi'
+                                  ? codeCiPipelineGraph(agents.data.agents)
+                                  : template === 'simple'
+                                    ? defaultPipelineGraph(agents.data.agents)
+                                    : (pipeline.data.graph ?? emptyPipelineGraph())
+                        }
+                        fromTemplate={template !== null}
+                        onTemplate={setTemplate}
+                        version={pipeline.data.version}
+                        agents={agents.data.agents}
+                        blocks={blocks.data.blocks}
+                        repositories={all.map(({ key, name }) => ({ key, name }))}
+                        workerId={primary?.locations[0]?.workerId ?? null}
+                        onReload={() => {
+                            void pipeline.refetch().then(() => {
+                                setTemplate(null);
+                                setLoadCount((count) => count + 1);
+                            });
+                        }}
+                    />
+                </ReactFlowProvider>
+            </NewAgentSlotContext.Provider>
         );
     }
     if (

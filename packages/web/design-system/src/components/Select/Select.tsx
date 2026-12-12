@@ -113,3 +113,17 @@ export function SelectSeparator({
         />
     );
 }
+
+/** A group's heading in the list: small, muted, not a choice. */
+export function SelectLabel({ className, ...props }: ComponentProps<typeof SelectPrimitive.Label>) {
+    return (
+        <SelectPrimitive.Label
+            data-slot="select-label"
+            className={cn(
+                'px-2 pt-1.5 pb-1 text-caption font-semibold tracking-[0.04em] text-muted-foreground uppercase',
+                className,
+            )}
+            {...props}
+        />
+    );
+}

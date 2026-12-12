@@ -5,6 +5,8 @@ export {
     PipelineEditor,
     SubPipelineEditor,
     TicketMap,
+    type NewAgentSlot,
+    type NewAgentSlotProps,
     type PipelineEditorProps,
     type SubPipelineEditorProps,
     type TicketMapProps,

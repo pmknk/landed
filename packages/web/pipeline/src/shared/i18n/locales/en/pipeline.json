@@ -237,6 +237,8 @@
         "title": "Title",
         "agent": "Agent",
         "agentOption": "{{name}} · {{model}}",
+        "newAgentItem": "New agent…",
+        "newAgent": "New agent",
         "noAgents": "No agents yet.",
         "createAgent": "Create an agent",
         "instructions": "Task instructions",

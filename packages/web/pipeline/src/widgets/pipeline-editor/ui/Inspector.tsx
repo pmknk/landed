@@ -30,6 +30,7 @@ import {
     Select,
     SelectContent,
     SelectItem,
+    SelectSeparator,
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
@@ -41,11 +42,12 @@ import {
     RulesField,
 } from '@landed/web-library';
 import { CircleAlert, Plus, UserRound, X } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { keyOf, uniqueKey } from '../model/editor-state';
+import { useNewAgentSlot } from '../model/new-agent-slot';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
@@ -54,6 +56,9 @@ import { NodeReposField, RunInField, type MapRepository } from './RepositoryFiel
 import type { InspectorField, InspectorProblem } from '../model/problem-fields';
 import { FieldProblem } from './FieldProblem';
 import { WaitSettings, type WaitChange, type WaitHookPlace } from './WaitSettings';
+
+/** The agent picker's "New agent…" item: it opens the dialog and picks nothing itself. */
+const NEW_AGENT_VALUE = '__new-agent__';
 
 export interface InspectorProps {
     readonly node: PipelineNode;
@@ -459,40 +464,77 @@ function AgentSettings({
     const agent = agents.find(({ id }) => id === node.agentId);
     const agentError = errorOf(problems, 'agent');
     const agentErrorId = useId();
+    const newAgent = useNewAgentSlot();
+    const canCreate = newAgent !== null && !readOnly;
+    const [creating, setCreating] = useState(false);
     return (
         <>
             <div className="grid gap-1.5">
                 <Label htmlFor={agentId}>{t('inspector.agent')}</Label>
-                <Select
-                    value={node.agentId ?? undefined}
-                    disabled={readOnly}
-                    onValueChange={(value) => change((one) => ({ ...one, agentId: value }))}
-                >
-                    <SelectTrigger
-                        id={agentId}
-                        inputSize="sm"
-                        // Red only for an agent that is gone; an empty pick is shown on the map.
-                        aria-invalid={
-                            (node.agentId !== null && agent === undefined) ||
-                            agentError !== undefined
-                        }
-                        aria-describedby={agentError ? agentErrorId : undefined}
+                <div className="flex items-center gap-1.5">
+                    <Select
+                        value={node.agentId ?? undefined}
+                        disabled={readOnly}
+                        onValueChange={(value) => {
+                            if (value === NEW_AGENT_VALUE) setCreating(true);
+                            else change((one) => ({ ...one, agentId: value }));
+                        }}
                     >
-                        <SelectValue placeholder={t('map.pickAgent')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {agents.map((one) => (
-                            <SelectItem key={one.id} value={one.id}>
-                                {t('inspector.agentOption', {
-                                    name: one.name,
-                                    model: t(`model.${one.model}`),
-                                })}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                        <SelectTrigger
+                            id={agentId}
+                            inputSize="sm"
+                            className="min-w-0 flex-1"
+                            // Red only for an agent that is gone; an empty pick is shown on the map.
+                            aria-invalid={
+                                (node.agentId !== null && agent === undefined) ||
+                                agentError !== undefined
+                            }
+                            aria-describedby={agentError ? agentErrorId : undefined}
+                        >
+                            <SelectValue placeholder={t('map.pickAgent')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {agents.map((one) => (
+                                <SelectItem key={one.id} value={one.id}>
+                                    {t('inspector.agentOption', {
+                                        name: one.name,
+                                        model: t(`model.${one.model}`),
+                                    })}
+                                </SelectItem>
+                            ))}
+                            {canCreate && (
+                                <>
+                                    {agents.length > 0 && <SelectSeparator />}
+                                    <SelectItem value={NEW_AGENT_VALUE} className="text-link">
+                                        {t('inspector.newAgentItem')}
+                                    </SelectItem>
+                                </>
+                            )}
+                        </SelectContent>
+                    </Select>
+                    {canCreate && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            aria-label={t('inspector.newAgent')}
+                            title={t('inspector.newAgent')}
+                            className="size-8 flex-none p-0"
+                            onClick={() => setCreating(true)}
+                        >
+                            <Plus aria-hidden="true" className="size-4" />
+                        </Button>
+                    )}
+                </div>
                 {agentError && <FieldProblem id={agentErrorId} message={agentError} />}
             </div>
+            {canCreate &&
+                newAgent({
+                    open: creating,
+                    onOpenChange: setCreating,
+                    preferredWorkerId: writeHelp?.preferredWorkerId ?? null,
+                    onCreated: (created) => change((one) => ({ ...one, agentId: created.id })),
+                })}
             {agents.length === 0 && (
                 <p className="text-small text-muted-foreground">
                     {t('inspector.noAgents')}{' '}

@@ -59,6 +59,16 @@
         "create": "Create agent",
         "created": "{{name}} created"
     },
+    "quickAgent": {
+        "title": "New agent",
+        "description": "Adds an agent to the library and uses it in this block.",
+        "namePlaceholder": "Security reviewer",
+        "descriptionPlaceholder": "What it does, in one line",
+        "filesEdit": "Edit files",
+        "instructionsPlaceholder": "How it works: what to look at, what to hand back.",
+        "more": "Tools, internet, limits and milestones are at their defaults; change them later on the agent's page.",
+        "create": "Create agent"
+    },
     "agent": {
         "title": "{{name}} – Agents – Landed",
         "eyebrow": "Agent",
