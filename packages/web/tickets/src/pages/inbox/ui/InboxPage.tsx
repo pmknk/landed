@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { InboxItem, InboxItemType, Project, TicketSummary } from '@landed/contracts';
-import { Button, SegmentedControl } from '@landed/design-system';
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@landed/design-system';
 import { memoryQueries } from '@landed/web-library';
 import { projectQueries } from '@landed/web-projects';
 import {
@@ -14,7 +14,17 @@ import {
     useProvidePageContext,
     WorkspacePath,
 } from '@landed/web-shell';
-import { Bot, CircleAlert, Inbox, MessageSquare, Plus, RotateCcw, UserRound } from 'lucide-react';
+import {
+    Bot,
+    CircleAlert,
+    Inbox,
+    MessageSquare,
+    MousePointerClick,
+    Plus,
+    RotateCcw,
+    ShieldCheck,
+    UserRound,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -47,15 +57,17 @@ export interface InboxPageProps {
 
 /**
  * `/inbox`: what waits on a person in the workspace — questions (from a person block or an
- * agent) and stuck tickets — newest first, filtered by All, Questions or Stuck with their
- * counts. Each item names its project and ticket; the one picked shows beside the list with
- * its answer form or its "What now?". Anyone in the workspace may answer; who did is kept.
+ * agent) and stuck tickets — newest first, filtered by All, Questions or Stuck (tabs with their
+ * counts), plus Approvals and Memory, which take the page's width. The page header holds the
+ * title, what lands here and "New task". Each item names its project and ticket; the one picked
+ * (`?item=`) shows beside the list with its answer form or its "What now?", and until one is
+ * picked the pane says so. With nothing at all, one calm empty state takes the page. Anyone in
+ * the workspace may answer; who did is kept.
  */
 export function InboxPage({ workspaceId, itemId, onSelect, approvals }: InboxPageProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
-    const headingId = useId();
     const [filter, setFilter] = useState<Filter>('all');
     const [newTask, setNewTask] = useState(false);
     const type: InboxItemType | undefined =
@@ -64,124 +76,211 @@ export function InboxPage({ workspaceId, itemId, onSelect, approvals }: InboxPag
     const drafts = (memories.data?.memories ?? [])
         .filter((memory) => memory.status === 'draft')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const onApprovals = filter === 'approvals';
-    // Memory and Approvals take the page's width; the other tabs show an item beside the list.
-    const onMemory = filter === 'memory' || onApprovals;
     const list = useQuery(inboxQueries.list(api, workspaceId, type));
     const projects = useQuery(projectQueries.list(api, workspaceId));
     useDocumentTitle(t('inbox.title.page'));
     usePageBreadcrumb([{ label: tCommon('workspaceNav.inbox'), to: WorkspacePath.Inbox }]);
 
     const items = list.data?.items ?? [];
-    const selectedId = itemId ?? items[0]?.id;
+    const tasks = list.data?.tasks ?? [];
+    const approvalCount = approvals?.count ?? 0;
     const projectOf = (id: string) => projects.data?.projects.find((project) => project.id === id);
+    const countOf = (value: Filter): number | undefined =>
+        value === 'memory'
+            ? memories.data && drafts.length
+            : value === 'approvals'
+              ? approvals?.count
+              : value === 'all'
+                ? list.data && list.data.counts.all + approvalCount
+                : list.data?.counts[value];
+
+    let body: ReactNode;
+    if (filter === 'approvals') {
+        body =
+            approvals?.count === 0 ? (
+                <EmptyState
+                    icon={ShieldCheck}
+                    heading={t('inbox.emptyTab.approvals.heading')}
+                    text={t('inbox.emptyTab.approvals.text')}
+                />
+            ) : (
+                approvals?.panel
+            );
+    } else if (filter === 'memory') {
+        body = <InboxMemory workspaceId={workspaceId} drafts={drafts} />;
+    } else if (list.isError && !list.data) {
+        body = <LoadFailed onRetry={() => void list.refetch()} />;
+    } else if (list.data && items.length === 0 && tasks.length === 0) {
+        // Approvals waiting are named by the banner above, so "nothing waits" would be wrong.
+        body =
+            filter === 'all' && approvalCount > 0 ? null : filter === 'all' ? (
+                <EmptyState icon={Inbox} heading={t('inbox.empty')} text={t('inbox.emptyText')} />
+            ) : (
+                <EmptyState
+                    icon={filter === 'question' ? MessageSquare : CircleAlert}
+                    heading={t(`inbox.emptyTab.${filter}.heading`)}
+                    text={t(`inbox.emptyTab.${filter}.text`)}
+                />
+            );
+    } else {
+        body = (
+            <div className="grid gap-6 lg:grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]">
+                <div className="flex min-w-0 flex-col gap-4">
+                    {list.data ? (
+                        items.length === 0 ? (
+                            <p className="rounded-box bg-surface px-4 py-3 text-small text-muted-foreground">
+                                {t('inbox.noItems')}
+                            </p>
+                        ) : (
+                            <ul className="flex flex-col gap-1">
+                                {items.map((item) => (
+                                    <ItemRow
+                                        key={item.id}
+                                        item={item}
+                                        project={projectOf(item.projectId)}
+                                        selected={item.id === itemId}
+                                        onSelect={() => onSelect(item.id)}
+                                    />
+                                ))}
+                            </ul>
+                        )
+                    ) : (
+                        <div aria-busy="true" className="flex flex-col gap-2">
+                            <p className="sr-only">{tCommon('pending')}</p>
+                            <span aria-hidden="true" className="m-skel h-16 w-full rounded-box" />
+                            <span aria-hidden="true" className="m-skel h-16 w-full rounded-box" />
+                            <span aria-hidden="true" className="m-skel h-16 w-full rounded-box" />
+                        </div>
+                    )}
+                    {tasks.length > 0 && <TaskList tasks={tasks} project={projectOf} />}
+                </div>
+                {itemId !== undefined ? (
+                    <ItemDetail
+                        key={itemId}
+                        workspaceId={workspaceId}
+                        itemId={itemId}
+                        listed={items.find(({ id }) => id === itemId)}
+                        project={(id) => projectOf(id)}
+                    />
+                ) : (
+                    list.data && (
+                        <div className="hidden min-h-[28rem] flex-col items-center justify-center gap-3 rounded-panel border border-line bg-surface px-8 py-12 text-center lg:flex">
+                            <span
+                                aria-hidden="true"
+                                className="flex size-11 items-center justify-center rounded-full border border-line bg-background text-muted-foreground"
+                            >
+                                <MousePointerClick className="size-5" strokeWidth={1.8} />
+                            </span>
+                            <p className="text-h2">{t('inbox.pick.heading')}</p>
+                            <p className="max-w-80 text-small text-muted-foreground">
+                                {t('inbox.pick.text')}
+                            </p>
+                        </div>
+                    )
+                )}
+            </div>
+        );
+    }
 
     return (
-        <div
-            className={`grid min-h-[32rem] items-start gap-6 ${onMemory ? '' : 'lg:grid-cols-[minmax(19rem,25rem)_minmax(0,1fr)]'}`}
-        >
-            <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 id={headingId} className="text-h1">
-                        {t('inbox.heading')}
-                    </h1>
-                    <Button type="button" variant="secondary" onClick={() => setNewTask(true)}>
-                        <Plus aria-hidden="true" />
-                        {t('newTask.open')}
-                    </Button>
+        <div className="flex flex-col gap-6">
+            <div className="flex items-start justify-between gap-4">
+                <div className="flex max-w-[44rem] min-w-0 flex-col gap-1">
+                    <h1 className="text-h1 tracking-[-0.015em]">{t('inbox.heading')}</h1>
+                    <p className="text-muted-foreground">{t('inbox.intro')}</p>
                 </div>
-                <NewTaskDialog
-                    workspaceId={workspaceId}
-                    open={newTask}
-                    onOpenChange={setNewTask}
-                    onCreated={() => undefined}
-                />
-                <SegmentedControl
-                    legend={t('inbox.filter')}
-                    legendHidden
-                    className="self-start"
-                    options={FILTERS.filter((value) => value !== 'approvals' || approvals).map(
-                        (value) => ({
-                            value,
-                            label: t(`inbox.filters.${value}`),
-                            count:
-                                value === 'memory'
-                                    ? memories.data && drafts.length
-                                    : value === 'approvals'
-                                      ? approvals?.count
-                                      : value === 'all' && list.data
-                                        ? list.data.counts.all + (approvals?.count ?? 0)
-                                        : list.data?.counts[value],
-                        }),
-                    )}
-                    value={filter}
-                    onValueChange={(value) => setFilter(value as Filter)}
-                />
-                {filter === 'all' && (approvals?.count ?? 0) > 0 && (
+                <Button type="button" className="shrink-0" onClick={() => setNewTask(true)}>
+                    <Plus aria-hidden="true" strokeWidth={2.2} className="size-3.5!" />
+                    {t('newTask.open')}
+                </Button>
+            </div>
+            <NewTaskDialog
+                workspaceId={workspaceId}
+                open={newTask}
+                onOpenChange={setNewTask}
+                onCreated={() => undefined}
+            />
+            <Tabs
+                value={filter}
+                onValueChange={(value) => setFilter(value as Filter)}
+                className="gap-5"
+            >
+                <TabsList aria-label={t('inbox.filter')}>
+                    {FILTERS.filter((value) => value !== 'approvals' || approvals).map((value) => (
+                        <TabsTrigger key={value} value={value} className="group">
+                            {t(`inbox.filters.${value}`)}
+                            <TabCount count={countOf(value)} always={value === 'all'} />
+                        </TabsTrigger>
+                    ))}
+                </TabsList>
+                {filter === 'all' && approvalCount > 0 && (
                     <button
                         type="button"
                         onClick={() => setFilter('approvals')}
-                        className="flex items-center justify-between gap-3 rounded-box border border-line bg-warn-bg px-4 py-3 text-start text-warn-text hover:border-line-3"
+                        className="flex items-center justify-between gap-3 rounded-box border border-warn-line bg-warn-bg px-4 py-3 text-start text-warn-text hover:border-warn focus-visible:shadow-focus-control focus-visible:outline-2 focus-visible:outline-transparent"
                     >
-                        <span className="font-medium">
-                            {t('inbox.approvalsWaiting', { count: approvals?.count ?? 0 })}
+                        <span className="flex items-center gap-2.5 font-medium">
+                            <ShieldCheck aria-hidden="true" className="size-4" />
+                            {t('inbox.approvalsWaiting', { count: approvalCount })}
                         </span>
                         <span className="text-small">{t('inbox.openApprovals')}</span>
                     </button>
                 )}
-                {onApprovals ? (
-                    approvals?.panel
-                ) : onMemory ? (
-                    <InboxMemory workspaceId={workspaceId} drafts={drafts} />
-                ) : list.data ? (
-                    items.length === 0 ? (
-                        filter === 'all' && (approvals?.count ?? 0) > 0 ? null : (
-                            <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-3 px-6 py-12 text-center">
-                                <Inbox
-                                    aria-hidden="true"
-                                    className="size-6 text-muted-foreground"
-                                />
-                                <p className="text-h3">{t('inbox.empty')}</p>
-                                <p className="max-w-80 text-muted-foreground">
-                                    {t('inbox.emptyText')}
-                                </p>
-                            </div>
-                        )
-                    ) : (
-                        <ul className="flex flex-col gap-1">
-                            {items.map((item) => (
-                                <ItemRow
-                                    key={item.id}
-                                    item={item}
-                                    project={projectOf(item.projectId)}
-                                    selected={item.id === selectedId}
-                                    onSelect={() => onSelect(item.id)}
-                                />
-                            ))}
-                        </ul>
-                    )
-                ) : list.isError ? (
-                    <LoadFailed onRetry={() => void list.refetch()} />
-                ) : (
-                    <div aria-busy="true" className="flex flex-col gap-2">
-                        <p className="sr-only">{tCommon('pending')}</p>
-                        <span aria-hidden="true" className="m-skel h-16 w-full rounded-box" />
-                        <span aria-hidden="true" className="m-skel h-16 w-full rounded-box" />
-                    </div>
-                )}
-                {!onMemory && (list.data?.tasks.length ?? 0) > 0 && (
-                    <TaskList tasks={list.data?.tasks ?? []} project={projectOf} />
-                )}
-            </section>
-            {!onMemory && selectedId !== undefined && (
-                <ItemDetail
-                    key={selectedId}
-                    workspaceId={workspaceId}
-                    itemId={selectedId}
-                    listed={items.find(({ id }) => id === selectedId)}
-                    project={(id) => projectOf(id)}
-                />
-            )}
+                {FILTERS.map((value) => (
+                    <TabsContent key={value} value={value} className="gap-0">
+                        {value === filter && body}
+                    </TabsContent>
+                ))}
+            </Tabs>
+        </div>
+    );
+}
+
+/**
+ * A tab's count as a small pill, read with the tab's name ("Stuck 2"). Zero is muted, and
+ * hidden unless `always`; nothing while the count is loading.
+ */
+function TabCount({
+    count,
+    always,
+}: {
+    readonly count: number | undefined;
+    readonly always: boolean;
+}) {
+    if (count === undefined || (count === 0 && !always)) return null;
+    return (
+        <span
+            className={`min-w-5 rounded-full px-1.5 py-px text-center font-mono text-mono-sm ${
+                count === 0
+                    ? 'text-muted-foreground'
+                    : 'bg-muted-bg text-text-2 group-data-[state=active]:bg-active-bg group-data-[state=active]:text-foreground'
+            }`}
+        >
+            {count}
+        </span>
+    );
+}
+
+/** A calm, centred empty state that takes the page's width: an icon, a heading, one line. */
+function EmptyState({
+    icon: Icon,
+    heading,
+    text,
+}: {
+    readonly icon: LucideIcon;
+    readonly heading: string;
+    readonly text: string;
+}) {
+    return (
+        <div className="flex min-h-[22rem] flex-col items-center justify-center gap-2 rounded-panel bg-surface px-6 py-16 text-center">
+            <span
+                aria-hidden="true"
+                className="mb-2 flex size-12 items-center justify-center rounded-full border border-line bg-background text-muted-foreground"
+            >
+                <Icon className="size-5" strokeWidth={1.8} />
+            </span>
+            <p className="text-h2">{heading}</p>
+            <p className="max-w-[28rem] text-muted-foreground">{text}</p>
         </div>
     );
 }
@@ -340,7 +439,11 @@ function ItemDetail({
             : null,
     );
     if (!item) {
-        return detail.isError ? <LoadFailed onRetry={() => void detail.refetch()} /> : null;
+        return detail.isError ? (
+            <LoadFailed onRetry={() => void detail.refetch()} />
+        ) : (
+            <span aria-hidden="true" className="m-skel min-h-[28rem] rounded-panel" />
+        );
     }
     const look = lookOf(item);
     const projectName = project(item.projectId)?.name;

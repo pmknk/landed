@@ -314,6 +314,7 @@
     "inbox": {
         "answer": "The answer",
         "heading": "Inbox",
+        "intro": "Questions from agents, stuck tickets and approvals land here, for anyone in the workspace to answer.",
         "filter": "Show",
         "filters": {
             "all": "All",
@@ -326,7 +327,26 @@
         "approvalsWaiting_other": "{{count}} approvals wait on you",
         "openApprovals": "Open Approvals",
         "empty": "Nothing waits on you",
-        "emptyText": "Questions from agents and person blocks, and tickets that got stuck, show up here.",
+        "emptyText": "You are all caught up. Questions, stuck tickets and approvals show up here when they need you.",
+        "emptyTab": {
+            "question": {
+                "heading": "No questions wait",
+                "text": "When an agent or a person block asks something, the question shows up here."
+            },
+            "stuck": {
+                "heading": "Nothing is stuck",
+                "text": "Tickets that stop and need a decision from you show up here."
+            },
+            "approvals": {
+                "heading": "No approvals wait",
+                "text": "New pages, and pages that ask for more permissions, wait here for an Owner or an Admin."
+            }
+        },
+        "noItems": "No questions or stuck tickets right now.",
+        "pick": {
+            "heading": "Select an item to see details",
+            "text": "Pick a question or a stuck ticket on the left to answer it or decide what happens next."
+        },
         "kind": {
             "question": "Question",
             "waits": "Waits for you",
