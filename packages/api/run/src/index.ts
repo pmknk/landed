@@ -132,4 +132,8 @@ export {
     TICKET_REPOSITORY,
     CHAT_REPOSITORY,
     USAGE_READS,
+    RUN_LOG_REPOSITORY,
 } from './tokens';
+export { ReadRunLog, ReportRunLog, cursorOf } from './application/run-log/run-log.use-cases';
+export type { RunLogRepository } from './domain/ports/run-log.repository';
+export { DrizzleRunLogRepository } from './infrastructure/db/drizzle-run-log.repository';

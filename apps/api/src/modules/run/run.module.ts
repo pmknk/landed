@@ -123,6 +123,11 @@ import {
     type Projects,
     type RunTransaction,
     type TicketRepository,
+    DrizzleRunLogRepository,
+    ReadRunLog,
+    ReportRunLog,
+    RUN_LOG_REPOSITORY,
+    type RunLogRepository,
 } from '@landed/run';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middleware';
@@ -152,6 +157,9 @@ import { WorkerSkillBlobsController } from './http/worker-skill-blobs.controller
 import { WaitScheduler } from './wait-scheduler';
 import { LostJobSweeper } from './lost-job-sweeper';
 import { TicketWorktreeController } from './http/ticket-worktree.controller';
+import { RunLogController } from './http/run-log.controller';
+import { WorkerRunLogController } from './http/worker-run-log.controller';
+import { RunLogSignals } from './run-log-signals';
 import { WorktreeCleanUp } from './worktree-clean-up';
 import { DEFAULT_KEEP_TICKET_DAYS } from '@landed/contracts';
 
@@ -195,8 +203,32 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         WorkerSkillBlobsController,
         UsageController,
         WorkerTicketRunsController,
+        RunLogController,
+        WorkerRunLogController,
     ],
     providers: [
+        RunLogSignals,
+        {
+            provide: RUN_LOG_REPOSITORY,
+            inject: [DATABASE],
+            useFactory: (db: NodePgDatabase) => new DrizzleRunLogRepository(db),
+        },
+        {
+            provide: ReportRunLog,
+            inject: [JOB_REPOSITORY, RUN_LOG_REPOSITORY, CLOCK],
+            useFactory: (jobs: JobRepository, runLogs: RunLogRepository, clock: Clock) =>
+                new ReportRunLog({ jobs, runLogs, clock }),
+        },
+        {
+            provide: ReadRunLog,
+            inject: [TICKET_REPOSITORY, RUN_PROJECTS, RUN_PEOPLE, RUN_LOG_REPOSITORY],
+            useFactory: (
+                tickets: TicketRepository,
+                projects: Projects,
+                people: People,
+                runLogs: RunLogRepository,
+            ) => new ReadRunLog({ tickets, projects, people, runLogs }),
+        },
         {
             provide: USAGE_READS,
             inject: [DATABASE],
@@ -937,6 +969,7 @@ export class RunModule implements NestModule, OnModuleInit {
                 ChatController,
                 AgentChatController,
                 WorkerJobsController,
+                WorkerRunLogController,
                 WorkerChatController,
                 WorkerMemoryController,
                 ChildRunsController,

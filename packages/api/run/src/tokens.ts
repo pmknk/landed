@@ -16,3 +16,4 @@ export const CHAT_REPOSITORY = Symbol('run.ChatRepository');
 export const RUN_SKILL_INDEX = Symbol('run.SkillIndexSink');
 export const USAGE_READS = Symbol('run.UsageReads');
 export const RUN_MEMORIES = Symbol('run.Memories');
+export const RUN_LOG_REPOSITORY = Symbol('run.RunLogRepository');

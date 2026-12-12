@@ -370,3 +370,48 @@ export const ticketWorktrees = pgTable(
             .where(sql`${table.removedAt} is null`),
     ],
 );
+
+/**
+ * The run log of each job (contracts `run/run-log.schema.ts`): what the job started with (its
+ * inputs, masked by the worker, secrets by name only, and its agent's prompt) and how much of
+ * its log is kept. `cut` is set once the job reached its cap (`MAX_RUN_LOG_ENTRIES_PER_JOB` /
+ * `MAX_RUN_LOG_BYTES_PER_JOB`); later entries are dropped.
+ */
+export const jobRunLogs = pgTable(
+    'job_run_logs',
+    {
+        jobId: uuid('job_id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        ticketId: uuid('ticket_id').notNull(),
+        runId: uuid('run_id').notNull(),
+        /** `RunLogContext`; null until the worker sent it. */
+        context: jsonb('context'),
+        entries: integer('entries').notNull().default(0),
+        bytes: integer('bytes').notNull().default(0),
+        cut: boolean('cut').notNull().default(false),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [index('job_run_logs_ticket_index').on(table.ticketId)],
+);
+
+/**
+ * The entries of the jobs' run logs, in the order they came. `id` is the cursor a reader goes
+ * on from (it only grows); `entry` is a `RunLogEntry`, masked by the worker.
+ */
+export const runLogEntries = pgTable(
+    'run_log_entries',
+    {
+        id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+        jobId: uuid('job_id').notNull(),
+        ticketId: uuid('ticket_id').notNull(),
+        runId: uuid('run_id').notNull(),
+        kind: text('kind').notNull(),
+        entry: jsonb('entry').notNull(),
+        size: integer('size').notNull(),
+        at: instant('at').notNull(),
+    },
+    (table) => [
+        index('run_log_entries_ticket_index').on(table.ticketId, table.id),
+        index('run_log_entries_job_index').on(table.jobId, table.id),
+    ],
+);

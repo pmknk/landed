@@ -40,3 +40,4 @@ export * from './run/credential-mask';
 export * from './run/ad-hoc-graphs';
 export * from './run/json-path';
 export * from './run/worker-runs.schema';
+export * from './run/run-log.schema';
