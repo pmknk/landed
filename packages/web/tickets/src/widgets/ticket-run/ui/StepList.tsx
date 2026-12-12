@@ -12,6 +12,7 @@ import {
     Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { runAgentOf } from '../../../entities/ticket';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, usd } from '../../../shared/lib/time';
 import { clockOf } from '../model/log';
@@ -129,12 +130,19 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                     const upcoming = run === null;
                     const current = selected === step.key;
                     const tries = hasTries(ticket, step.nodeId) && step.attempt > 1;
+                    const agent = run === null ? null : runAgentOf(ticket, run, step.node);
+                    const agentLabel =
+                        agent === null
+                            ? (step.node?.agentName ?? null)
+                            : agent.version === null
+                              ? agent.name
+                              : t('run.agentVersion', { name: agent.name, version: agent.version });
                     const by =
                         step.kind === 'start'
                             ? run !== null
                                 ? clockOf(run.startedAt, i18n.language)
                                 : ''
-                            : (step.node?.agentName ??
+                            : (agentLabel ??
                               (step.node?.blockKind
                                   ? t(`runTab.blockKind.${step.node.blockKind}`)
                                   : step.kind === 'done'
@@ -142,6 +150,13 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                                     : t(`runTab.kind.${step.kind}`, { defaultValue: '' })));
                     const sub = [
                         by,
+                        agent?.updatedFrom != null
+                            ? t('runTab.agent.updated', {
+                                  from: agent.updatedFrom,
+                                  to: agent.version,
+                              })
+                            : null,
+                        agent?.removed ? t('runTab.agent.removed') : null,
                         run === null || step.kind === 'start' || step.kind === 'done'
                             ? null
                             : run.status === 'waiting'

@@ -1,9 +1,16 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
-import { ActOnInboxItem, AnswerInboxItem, GetInboxItem, ListInbox } from '@landed/run';
+import {
+    ActOnInboxItem,
+    AnswerInboxItem,
+    GetInboxAgentUpdate,
+    GetInboxItem,
+    ListInbox,
+} from '@landed/run';
 import {
     ActOnInboxItemInput,
     AnswerInboxItemInput,
     InboxListQuery,
+    type InboxAgentUpdate,
     type InboxItem,
     type InboxList,
 } from '@landed/contracts';
@@ -22,6 +29,7 @@ export class InboxController {
         private readonly getInboxItem: GetInboxItem,
         private readonly answerInboxItem: AnswerInboxItem,
         private readonly actOnInboxItem: ActOnInboxItem,
+        private readonly getAgentUpdate: GetInboxAgentUpdate,
     ) {}
 
     /** The open items, newest first, with how many of each type; `?type=` keeps one type. */
@@ -42,6 +50,19 @@ export class InboxController {
         @Param('itemId') itemId: string,
     ): Promise<InboxItem> {
         return this.getInboxItem.execute({ userId, workspaceId, itemId });
+    }
+
+    /**
+     * Whether answering this open agent question resumes the agent with a newer version of it
+     * (`{ update: { agentName, fromVersion, toVersion } }`), else `{ update: null }`.
+     */
+    @Get(':itemId/agent-update')
+    agentUpdate(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('itemId') itemId: string,
+    ): Promise<InboxAgentUpdate> {
+        return this.getAgentUpdate.execute({ userId, workspaceId, itemId });
     }
 
     /** Answers a question; `422` `InvalidAnswer`, `409` `InboxItemClosed`. */

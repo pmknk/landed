@@ -494,13 +494,46 @@ export const ChildRunState = z.object({
 });
 export type ChildRunState = z.infer<typeof ChildRunState>;
 
+/**
+ * The agent was changed in the library while it waited for a person's answer (and its ticket
+ * does not pin agent versions): the version the job was built with, the one it goes on with,
+ * what changed in plain words, and the job's agent part rebuilt from the new version. The
+ * worker ends the waiting `claude` process and resumes the same session with the new
+ * settings, the answer as the next message.
+ */
+export const JobAgentUpdate = z.object({
+    fromVersion: z.number().int().positive(),
+    toVersion: z.number().int().positive(),
+    changes: z.array(z.string()).max(20),
+    spec: AgentJobSpec,
+});
+export type JobAgentUpdate = z.infer<typeof JobAgentUpdate>;
+
 /** A person's answer to the agent's question, delivered on the job. */
 export const JobAnswer = z.object({
     questionId: z.uuid(),
     text: z.string(),
     answeredBy: z.string(),
     answeredAt: z.iso.datetime(),
+    /** Set when the answer resumes the agent with a newer version of it. */
+    agentUpdate: JobAgentUpdate.nullable().default(null),
 });
+
+/**
+ * `GET …/inbox/:itemId/agent-update`: an open agent question whose agent was changed in the
+ * library since the job was built (its ticket does not pin agent versions); the answer then
+ * resumes it with the new version; `update` is null otherwise.
+ */
+export const InboxAgentUpdate = z.object({
+    update: z
+        .object({
+            agentName: z.string(),
+            fromVersion: z.number().int().positive(),
+            toVersion: z.number().int().positive(),
+        })
+        .nullable(),
+});
+export type InboxAgentUpdate = z.infer<typeof InboxAgentUpdate>;
 export type JobAnswer = z.infer<typeof JobAnswer>;
 
 /**

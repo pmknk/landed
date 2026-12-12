@@ -1,12 +1,14 @@
 import { InboxErrorCode, type InboxItem } from '@landed/contracts';
 import { Button, Field, SegmentedControl } from '@landed/design-system';
-import { ApiError, useAnnounce } from '@landed/web-shell';
-import { Send } from 'lucide-react';
+import { ApiError, useAnnounce, useApiClient } from '@landed/web-shell';
+import { useQuery } from '@tanstack/react-query';
+import { RefreshCw, Send } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { dataOf, missingFieldsOf, OutputFields } from '../../../shared/ui/OutputFields';
 import { CHOICE_CARD, TEXTAREA } from '../../../shared/ui/text-styles';
+import { agentUpdateQuery } from '../api/agent-update.query';
 import { useAnswerInboxItem } from '../api/answer.mutation';
 
 export interface AnswerQuestionProps {
@@ -28,6 +30,12 @@ export function AnswerQuestion({ workspaceId, item, onAnswered }: AnswerQuestion
     const announce = useAnnounce();
     const answer = useAnswerInboxItem(workspaceId, item.id);
     const fromAgent = item.source === 'agent';
+    const api = useApiClient();
+    // The agent was saved again since it asked: the answer resumes it with the new version.
+    const update = useQuery({
+        ...agentUpdateQuery(api, workspaceId, item.id),
+        enabled: fromAgent && item.state === 'open',
+    }).data?.update;
     const [output, setOutput] = useState<string>(item.outputs[0]?.key ?? '');
     const [suggestion, setSuggestion] = useState<string>('');
     const [values, setValues] = useState<Record<string, string>>({});
@@ -140,6 +148,16 @@ export function AnswerQuestion({ workspaceId, item, onAnswered }: AnswerQuestion
                         onChange={(event) => setText(event.target.value)}
                     />
                 </Field>
+            )}
+            {fromAgent && update && (
+                <p className="flex items-start gap-2 rounded-ctl bg-info-bg px-3.5 py-2.5 text-small text-info-text">
+                    <RefreshCw aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
+                    {t('answer.agentUpdated', {
+                        agent: update.agentName,
+                        from: update.fromVersion,
+                        to: update.toVersion,
+                    })}
+                </p>
             )}
             {problem !== null && (
                 <p role="alert" className="text-small text-err-text">

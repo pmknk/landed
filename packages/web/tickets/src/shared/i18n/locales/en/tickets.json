@@ -57,6 +57,8 @@
         "subTickets": "{{done}}/{{count}} sub-tickets done"
     },
     "newTicket": {
+        "advanced": "Advanced",
+        "pinAgentsParentHint": "Each step runs its agent as the run started with it. A sub-ticket also pins them when its parent does.",
         "title": "New ticket",
         "titleLabel": "Title",
         "titlePlaceholder": "Export invoices as CSV",
@@ -131,6 +133,16 @@
             "too_big": "Keep the description under 20,000 characters."
         }
     },
+    "pinAgents": {
+        "pin": "Pin agent versions",
+        "unpin": "Use the library's agents",
+        "saving": "Saving…",
+        "pinned": "Agent versions pinned: the next steps run the agents as this run started with them.",
+        "unpinned": "The next steps take the library's agents as they are then.",
+        "failed": "The setting could not be saved. Try again.",
+        "label": "Pin agent versions",
+        "hint": "Each step runs its agent as the run started with it. Off, each step takes the library's agent as it is when the step begins."
+    },
     "actions": {
         "retry": "Retry",
         "stop": "Stop ticket",
@@ -172,7 +184,12 @@
         "loopFrom": "from {{source}}",
         "loopUsed_one": "{{count}} of {{max}} used",
         "loopUsed_other": "{{count}} of {{max}} used",
-        "pipelineVersion": "{{name}} · v{{version}}"
+        "pipelineVersion": "{{name}} · v{{version}}",
+        "agents": "Agents",
+        "agentsLive": "Current version at each step",
+        "agentsLiveHint": "Each step takes the library's agent as it is when the step begins. Pin agent versions in More actions.",
+        "agentsPinned": "Pinned to the start of the run",
+        "agentsPinnedHint": "Each step runs its agent as the run started with it."
     },
     "pipeline": {
         "heading": "Pipeline",
@@ -285,6 +302,7 @@
         "send": "Send answer",
         "sendOutput": "Answer “{{output}}”",
         "sendToAgent": "Answer {{agent}}",
+        "agentUpdated": "{{agent}} was updated since it asked (v{{from}} → v{{to}}). Your answer resumes it with the new version.",
         "sent": "Answer sent. {{key}} goes on.",
         "closed": "Someone already answered, or the ticket moved on.",
         "invalid": "This answer does not fit the block's outputs. Check the fields.",
@@ -760,10 +778,15 @@
         "question": {
             "asks": "The agent asks a person"
         },
+        "agent": {
+            "updated": "v{{from}} → v{{to}} · updated during the run",
+            "updatedTitle": "The agent was saved again in the library during this run; this step ran with the newer version.",
+            "removed": "agent removed; used the copy from the start"
+        },
         "panel": {
             "label": "About {{step}}",
             "allCommands": "All commands",
-            "allCommandsTitle": "This step's agent may run any shell command on the worker (as the ticket started with it).",
+            "allCommandsTitle": "This step's agent may run any shell command on the worker.",
             "step": "Step",
             "inputs": "Inputs",
             "outputs": "Outputs",

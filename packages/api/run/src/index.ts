@@ -1,6 +1,7 @@
 export { AnswerInboxItem } from './application/inbox/answer-inbox-item.use-case';
 export { ActOnInboxItem } from './application/inbox/act-on-inbox-item.use-case';
 export { GetInboxItem } from './application/inbox/get-inbox-item.query';
+export { GetInboxAgentUpdate } from './application/inbox/get-inbox-agent-update.query';
 export { ListInbox } from './application/inbox/list-inbox.query';
 export { UsageQueries } from './application/usage/usage.queries';
 export type { UsageReads, UsageRepository } from './domain/ports/usage.repository';
@@ -36,6 +37,7 @@ export { CreateSubTickets } from './application/sub-tickets/create-sub-tickets.u
 export {
     DeleteDraft,
     EditDraft,
+    SetPinAgents,
     StartMode,
     StartTicket,
 } from './application/tickets/draft-tickets.use-cases';

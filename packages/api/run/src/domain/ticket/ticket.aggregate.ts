@@ -135,6 +135,19 @@ export interface TicketState {
     /** Who started its current run (a person's name); null for a draft. */
     readonly runStartedBy: string | null;
     readonly finishedAt: Date | null;
+    /**
+     * "Pin agent versions": its steps run the agents as its run started with them (the copy in
+     * `library`); off, each new job takes the library's agent as it is then.
+     */
+    readonly pinAgents: boolean;
+}
+
+/** The agent a job of an agent block was built with, kept on the block's run. */
+export interface AgentUsed {
+    readonly agentId: string;
+    readonly version: number;
+    readonly commandsMode: NodeRunRecord['agentCommandsMode'];
+    readonly source: NonNullable<NodeRunRecord['agentSource']>;
 }
 
 /** A draft's run state: nothing ran, and it waits for a person to start it. */
@@ -178,6 +191,7 @@ export class Ticket {
             | 'parentTicketId'
             | 'parentNumber'
             | 'origin'
+            | 'pinAgents'
         > &
             Partial<
                 Pick<
@@ -189,11 +203,13 @@ export class Ticket {
                     | 'parentTicketId'
                     | 'parentNumber'
                     | 'origin'
+                    | 'pinAgents'
                 >
             >,
     ): Ticket {
         return new Ticket({
             ...props,
+            pinAgents: props.pinAgents ?? false,
             type: props.type ?? null,
             labels: props.labels ?? [],
             pipelineId: props.pipelineId ?? null,
@@ -234,11 +250,13 @@ export class Ticket {
             | 'parentTicketId'
             | 'parentNumber'
             | 'origin'
+            | 'pinAgents'
         > &
-            Partial<Pick<TicketState, 'parentTicketId' | 'parentNumber'>>,
+            Partial<Pick<TicketState, 'parentTicketId' | 'parentNumber' | 'pinAgents'>>,
     ): Ticket {
         return new Ticket({
             ...props,
+            pinAgents: props.pinAgents ?? false,
             kind: 'pipeline',
             parent: null,
             pipelineVersion: 0,
@@ -307,6 +325,9 @@ export class Ticket {
     }
     get origin(): SubTicketOrigin | null {
         return this.props.origin;
+    }
+    get pinAgents(): boolean {
+        return this.props.pinAgents;
     }
     get runStartedBy(): string | null {
         return this.props.runStartedBy;
@@ -533,9 +554,33 @@ export class Ticket {
         };
     }
 
-    /** Notes the job that runs a run of a block. */
-    attachJob(runId: string, jobId: string, now: Date): void {
-        const runs = this.props.run.runs.map((run) => (run.id === runId ? { ...run, jobId } : run));
+    /** Turns "Pin agent versions" on or off; its next jobs go by it. */
+    setPinAgents(pinAgents: boolean, now: Date): void {
+        if (this.props.pinAgents === pinAgents) return;
+        this.props = {
+            ...this.props,
+            pinAgents,
+            version: this.props.version + 1,
+            updatedAt: now,
+        };
+    }
+
+    /** Notes the job that runs a run of a block, and the agent it was built with. */
+    attachJob(runId: string, jobId: string, now: Date, agent: AgentUsed | null = null): void {
+        const runs = this.props.run.runs.map((run) =>
+            run.id === runId ? { ...run, jobId, ...agentFieldsOf(agent) } : run,
+        );
+        this.touch({ ...this.props.run, runs }, now);
+    }
+
+    /**
+     * Notes that a run of an agent block goes on with a newer version of its agent (a person's
+     * answer resumed it with the version the library has now).
+     */
+    noteAgentUpdated(runId: string, agent: AgentUsed, now: Date): void {
+        const runs = this.props.run.runs.map((run) =>
+            run.id === runId ? { ...run, ...agentFieldsOf(agent) } : run,
+        );
         this.touch({ ...this.props.run, runs }, now);
     }
 
@@ -549,4 +594,18 @@ export class Ticket {
             finishedAt: finishing ? now : this.props.finishedAt,
         };
     }
+}
+
+/** What a block's run keeps of the agent its job was built with. */
+function agentFieldsOf(
+    agent: AgentUsed | null,
+): Pick<NodeRunRecord, 'agentId' | 'agentVersion' | 'agentCommandsMode' | 'agentSource'> | object {
+    return agent === null
+        ? {}
+        : {
+              agentId: agent.agentId,
+              agentVersion: agent.version,
+              agentCommandsMode: agent.commandsMode,
+              agentSource: agent.source,
+          };
 }

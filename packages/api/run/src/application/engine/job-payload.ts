@@ -23,12 +23,138 @@ import {
     type TicketLibrary,
     type WorkerJob,
 } from '@landed/contracts';
-import type { Ticket } from '../../domain/ticket/ticket.aggregate';
+import type { AgentUsed, Ticket } from '../../domain/ticket/ticket.aggregate';
 
-/** The job for the engine's effect, with what a worker needs to claim it; or why it cannot run. */
+/**
+ * The job for the engine's effect, with what a worker needs to claim it and, for a Landed
+ * agent's block, the agent it was built with; or why it cannot run.
+ */
 export type JobBuild =
-    | { readonly kind: 'job'; readonly payload: WorkerJob; readonly needs: JobNeeds }
+    | {
+          readonly kind: 'job';
+          readonly payload: WorkerJob;
+          readonly needs: JobNeeds;
+          readonly agentUsed?: AgentUsed | null;
+      }
     | { readonly kind: 'fail'; readonly error: string };
+
+/**
+ * The library a job's agent is read from: the workspace's as it is now (`library`), or none —
+ * then the ticket's copy, for `source` (`pinned`: the ticket pins agent versions; `copy`: the
+ * library could not be read).
+ */
+export type LiveLibrary =
+    | { readonly library: TicketLibrary; readonly source: 'live' }
+    | { readonly library: null; readonly source: 'pinned' | 'copy' };
+
+/** The ticket's copy only: what jobs were built from before agents were read live. */
+export const PINNED: LiveLibrary = { library: null, source: 'pinned' };
+
+/**
+ * The agent of an agent block for a job, and the library its skills, instructions and own
+ * blocks are read from: the live library's agent (by id) when there is one; the ticket's copy
+ * when the ticket pins agent versions, the library could not be read, or the agent was deleted
+ * (`removed`). Null when neither has it.
+ */
+export function agentForJob(
+    ticket: Ticket,
+    agentId: string | null,
+    live: LiveLibrary,
+): { agent: Agent; items: TicketLibrary; source: AgentUsed['source'] } | null {
+    if (agentId === null) return null;
+    const copy = ticket.library.agents.find(({ id }) => id === agentId);
+    if (live.library !== null) {
+        const current = live.library.agents.find(({ id }) => id === agentId);
+        if (current !== undefined) return { agent: current, items: live.library, source: 'live' };
+        return copy === undefined
+            ? null
+            : { agent: copy, items: ticket.library, source: 'removed' };
+    }
+    return copy === undefined ? null : { agent: copy, items: ticket.library, source: live.source };
+}
+
+/**
+ * What an agent block's job takes from its agent and its block: the tools (the agent's, then
+ * the block's extra ones), the milestones, rules and checks, the skills and instructions, the
+ * limits, and the worker secrets they read. The block's own blocks (extra tools, its rules and
+ * checks) are part of the pipeline and come from the ticket's copy; the agent's own blocks,
+ * skills and instructions from `items` (the live library when the agent is read live), each
+ * falling back to the other.
+ */
+export function agentPartsOf(
+    node: AgentNode,
+    agent: Agent,
+    copy: TicketLibrary,
+    items: TicketLibrary,
+): {
+    parts: Pick<
+        AgentJobSpec,
+        | 'tools'
+        | 'milestones'
+        | 'rules'
+        | 'checks'
+        | 'checkTries'
+        | 'limits'
+        | 'skills'
+        | 'repoSkills'
+        | 'instructions'
+        | 'repoInstructions'
+    >;
+    secrets: string[];
+} {
+    const copied = new Map(copy.blocks.map((block) => [block.id, block]));
+    const current = new Map(items.blocks.map((block) => [block.id, block]));
+    const ofBlock = new Set([
+        ...node.extraTools,
+        ...node.rules.map(({ blockId }) => blockId),
+        ...node.checks.flatMap((check) => (check.kind === 'script' ? [check.blockId] : [])),
+    ]);
+    const blockOf = (id: string): Block | undefined =>
+        ofBlock.has(id) ? (copied.get(id) ?? current.get(id)) : (current.get(id) ?? copied.get(id));
+    const toolIds = [...new Set([...agent.tools, ...node.extraTools])];
+    const tools = toolIds
+        .map((id) => blockOf(id))
+        .filter((block): block is Block => block !== undefined);
+    const toolNames = blockToolNames(tools);
+    const all = agentNodeRules(node, agent);
+    const rules = all.rules.flatMap((rule) => {
+        const block = blockOf(rule.blockId);
+        return block === undefined ? [] : [{ rule, block }];
+    });
+    const checks = all.checks.flatMap((check): JobCheck[] => {
+        if (check.kind !== 'script') {
+            // A check on an output the block does not have never applies.
+            return node.outputs.some(({ key }) => key === check.output)
+                ? [{ check, block: null }]
+                : [];
+        }
+        const block = blockOf(check.blockId);
+        return block === undefined ? [] : [{ check, block }];
+    });
+    const secrets = [
+        ...tools.flatMap(blockSecretsOf),
+        ...rules.flatMap(({ block }) => blockSecretsOf(block)),
+        ...checks.flatMap(({ block }) => (block === null ? [] : blockSecretsOf(block))),
+    ];
+    const parts = {
+        ...agentSkillsOf(agent, items),
+        ...agentInstructionsOf(agent, items),
+        tools: tools.map((block, index) => ({ toolName: toolNames[index] ?? '', block })),
+        limits: {
+            maxTurns: agent.maxTurns,
+            maxSpendUsd: agent.maxSpendUsd,
+            maxMinutes: agent.maxMinutes,
+        },
+        milestones: all.milestones.map((milestone) => ({
+            toolName: milestoneToolName(milestone.key),
+            milestone,
+        })),
+        rules,
+        checks,
+        checkTries: agent.checkTries,
+    };
+    return { parts, secrets: [...new Set(secrets)] };
+}
 
 /** The keys a block's data reference handed on: a list, or a text that holds one. */
 export function repoKeysOfValue(value: ExpressionValue | undefined): string[] | null {
@@ -118,8 +244,10 @@ export function reposOfNode(
  * What the worker gets for a job the engine asked for: the ticket, the project's repositories
  * and the branch, the repositories an agent works in or the one a script runs in, the block's resolved inputs and, for an agent, the agent, its skills, its tools,
  * the task, the outputs, its last notes, its limits, its milestones with their rules and the
- * checks before it hands off, and the session to resume — all from the copy the ticket started
- * with. A Push & PR block's job carries its settings with the pull request's title and body
+ * checks before it hands off, and the session to resume. The pipeline (blocks, wires, a
+ * block's own settings and blocks) is the copy the ticket's run started with; a Landed agent
+ * and its skills, instructions and own blocks are the library's as they are now (`live`),
+ * unless the ticket pins agent versions or the agent was deleted (`agentForJob`). A Push & PR block's job carries its settings with the pull request's title and body
  * filled in; a CI wait's poll job the pushed commits it looks at. Blocks carry the names of the
  * secrets they read, never a value. Null when the block cannot run (its agent or block is
  * missing from the copy).
@@ -129,6 +257,7 @@ export function jobPayloadOf(
     effect: CreateJobEffect,
     jobId: string,
     split: AgentJobSplit | null = null,
+    live: LiveLibrary = PINNED,
 ): JobBuild {
     const missing: JobBuild = {
         kind: 'fail',
@@ -166,11 +295,12 @@ export function jobPayloadOf(
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
         const repoAgent = node.repoAgent;
-        const agent =
+        const found =
             repoAgent === null
-                ? library.agents.find(({ id }) => id === node.agentId)
-                : repoAgentStandIn(repoAgent.name);
-        if (agent === undefined) return missing;
+                ? agentForJob(ticket, node.agentId, live)
+                : { agent: repoAgentStandIn(repoAgent.name), items: library, source: null };
+        if (found === null) return missing;
+        const agent = found.agent;
         const repos = reposOfNode(ticket, node, effect);
         if ('error' in repos) return { kind: 'fail', error: repos.error };
         // A repository agent is read from its repository's worktree, so the step has it.
@@ -183,32 +313,8 @@ export function jobPayloadOf(
             }
             repos.keys.push(repoAgent.repoKey);
         }
-        const toolIds = [...new Set([...agent.tools, ...node.extraTools])];
-        const tools = toolIds
-            .map((id) => blocksById.get(id))
-            .filter((block): block is Block => block !== undefined);
-        const toolNames = blockToolNames(tools);
-        const all = agentNodeRules(node, agent);
-        const rules = all.rules.flatMap((rule) => {
-            const block = blocksById.get(rule.blockId);
-            return block === undefined ? [] : [{ rule, block }];
-        });
-        const checks = all.checks.flatMap((check): JobCheck[] => {
-            if (check.kind !== 'script') {
-                // A check on an output the block does not have never applies.
-                return node.outputs.some(({ key }) => key === check.output)
-                    ? [{ check, block: null }]
-                    : [];
-            }
-            const block = blocksById.get(check.blockId);
-            return block === undefined ? [] : [{ check, block }];
-        });
-        const secrets = [
-            ...tools.flatMap(blockSecretsOf),
-            ...rules.flatMap(({ block }) => blockSecretsOf(block)),
-            ...checks.flatMap(({ block }) => (block === null ? [] : blockSecretsOf(block))),
-        ];
-        const needs = { repos: repos.keys, secrets: [...new Set(secrets)], github: null };
+        const { secrets, parts } = agentPartsOf(node, agent, library, found.items);
+        const needs = { repos: repos.keys, secrets, github: null };
         const payload: WorkerJob = {
             ...common,
             needs,
@@ -220,27 +326,10 @@ export function jobPayloadOf(
                     repoAgent === null
                         ? null
                         : { repositoryKey: repoAgent.repoKey, name: repoAgent.name },
-                ...agentSkillsOf(agent, library),
-                ...agentInstructionsOf(agent, library),
-                tools: tools.map((block, index) => ({
-                    toolName: toolNames[index] ?? '',
-                    block,
-                })),
+                ...parts,
                 task: effect.task ?? node.instructions,
                 outputs: node.outputs,
                 lastRunNotes: effect.lastRunNotes,
-                limits: {
-                    maxTurns: agent.maxTurns,
-                    maxSpendUsd: agent.maxSpendUsd,
-                    maxMinutes: agent.maxMinutes,
-                },
-                milestones: all.milestones.map((milestone) => ({
-                    toolName: milestoneToolName(milestone.key),
-                    milestone,
-                })),
-                rules,
-                checks,
-                checkTries: agent.checkTries,
                 resumeSessionId: effect.resumeSessionId,
                 memory: { alwaysReads: [...node.memories], canSave: node.canSaveMemories },
                 feedback: effect.feedback ?? null,
@@ -248,7 +337,16 @@ export function jobPayloadOf(
             },
             block: null,
         };
-        return { kind: 'job', payload, needs };
+        const agentUsed =
+            found.source === null
+                ? null
+                : {
+                      agentId: agent.id,
+                      version: agent.version,
+                      commandsMode: agent.commandsMode,
+                      source: found.source,
+                  };
+        return { kind: 'job', payload, needs, agentUsed };
     }
     if (node?.kind === PipelineNodeKind.enum.push) {
         const text = (name: string) => {

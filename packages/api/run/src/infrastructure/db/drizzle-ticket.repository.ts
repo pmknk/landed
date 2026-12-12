@@ -94,6 +94,7 @@ function toDomain(row: TicketRow): Ticket {
         startedAt: row.startedAt,
         runStartedBy: row.runStartedBy,
         finishedAt: row.finishedAt,
+        pinAgents: row.pinAgents,
     });
 }
 
@@ -124,6 +125,7 @@ function changedRow(ticket: Ticket) {
         finishedAt: ticket.finishedAt,
         wakeAt: ticket.wakeAt,
         waitHook: ticket.waitHook,
+        pinAgents: ticket.pinAgents,
     };
 }
 

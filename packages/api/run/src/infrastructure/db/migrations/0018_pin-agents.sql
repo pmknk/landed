@@ -1,0 +1,1 @@
+ALTER TABLE "tickets" ADD COLUMN "pin_agents" boolean DEFAULT false NOT NULL;

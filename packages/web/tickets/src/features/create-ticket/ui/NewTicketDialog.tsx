@@ -212,6 +212,9 @@ function TicketForm({
     const [memoryIds, setMemoryIds] = useState<string[]>(() => [...(prefill?.memoryIds ?? [])]);
     const attachId = useId();
     const [attachChat, setAttachChat] = useState(true);
+    const pinId = useId();
+    // "Pin agent versions": off, each step takes the library's agent as it is then.
+    const [pinAgents, setPinAgents] = useState(false);
     const [startMode, setStartMode] = useState<StartMode>(() => storedStartMode(project.id));
     const form = useForm<TicketFormValues, unknown, CreateTicketInput>({
         resolver: zodResolver(CreateTicketInput),
@@ -259,6 +262,7 @@ function TicketForm({
                     start,
                     memoryIds,
                     chatId: prefill?.chat && attachChat ? prefill.chat.id : null,
+                    pinAgents,
                 });
                 announce(
                     t(start ? 'newTicket.created' : 'newTicket.createdDraft', {
@@ -653,6 +657,26 @@ function TicketForm({
                             {t('newTicket.openPipeline')}
                         </Link>
                     </p>
+                )}
+                {draft === undefined && (
+                    <details className="group rounded-box border border-line px-3.5 py-2.5">
+                        <summary className="cursor-pointer font-medium select-none">
+                            {t('newTicket.advanced')}
+                        </summary>
+                        <div className="pt-3">
+                            <Checkbox
+                                id={pinId}
+                                checked={pinAgents}
+                                onChange={(event) => setPinAgents(event.target.checked)}
+                                label={t('pinAgents.label')}
+                                description={t(
+                                    parentNumber === null
+                                        ? 'pinAgents.hint'
+                                        : 'newTicket.pinAgentsParentHint',
+                                )}
+                            />
+                        </div>
+                    </details>
                 )}
             </DialogBody>
             <DialogFooter className={FOOTER}>

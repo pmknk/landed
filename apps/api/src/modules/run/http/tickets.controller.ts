@@ -17,6 +17,7 @@ import {
     EditDraft,
     GetTicket,
     ListTickets,
+    SetPinAgents,
     StartMode,
     StartTicket,
     TicketAction,
@@ -24,6 +25,7 @@ import {
 import {
     CreateTicketInput,
     RunTicketPipelineInput,
+    SetPinAgentsInput,
     TicketListQuery,
     UpdateTicketInput,
     type TicketDetail,
@@ -48,6 +50,7 @@ export class TicketsController {
         private readonly editDraft: EditDraft,
         private readonly deleteDraft: DeleteDraft,
         private readonly startTicket: StartTicket,
+        private readonly setPinAgents: SetPinAgents,
     ) {}
 
     /** The project's tickets, newest first; `?status=`, `?type=` and `?label=` filter them. */
@@ -134,6 +137,27 @@ export class TicketsController {
         @Body(new ZodValidationPipe(UpdateTicketInput)) ticket: UpdateTicketInput,
     ): Promise<TicketDetail> {
         return this.editDraft.execute({ userId, workspaceId, projectId, number, ticket });
+    }
+
+    /**
+     * Turns "Pin agent versions" on or off: on, its steps run the agents as its run started
+     * with them; off, each new step takes the library's agent as it is then.
+     */
+    @Put(':number/pin-agents')
+    pinAgents(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+        @Body(new ZodValidationPipe(SetPinAgentsInput)) body: SetPinAgentsInput,
+    ): Promise<TicketDetail> {
+        return this.setPinAgents.execute({
+            userId,
+            workspaceId,
+            projectId,
+            number,
+            pinAgents: body.pinAgents,
+        });
     }
 
     /** Deletes a draft; `409` `TicketNotDraft` otherwise. */

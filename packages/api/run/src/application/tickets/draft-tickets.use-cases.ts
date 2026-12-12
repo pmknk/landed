@@ -69,6 +69,31 @@ export class EditDraft {
     }
 }
 
+/**
+ * Any member turns "Pin agent versions" on or off, on a ticket in any state: its next jobs go
+ * by it (a job already built keeps its agent). Sub-tickets made later take it from it.
+ */
+export class SetPinAgents {
+    constructor(
+        private readonly deps: EngineDeps & {
+            transaction: RunTransaction;
+            tickets: TicketRepository;
+            people: People;
+        },
+    ) {}
+
+    async execute(input: TicketInput & { pinAgents: boolean }): Promise<TicketDetail> {
+        await memberOf(this.deps.people, input, () => new TicketNotFound());
+        const found = await ticketByNumber(this.deps.tickets, input);
+        return this.deps.transaction.runLocked(`ticket:${found.id}`, async (scope) => {
+            const ticket = await ticketByNumber(scope.tickets, input);
+            ticket.setPinAgents(input.pinAgents, this.deps.clock.now());
+            await scope.tickets.save(ticket);
+            return detailOf(ticket, [], []);
+        });
+    }
+}
+
 /** Any member deletes a draft; a ticket that started is refused with `TicketNotDraft`. */
 export class DeleteDraft {
     constructor(

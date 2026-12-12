@@ -199,6 +199,35 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   agent's defaults), which creates the agent, puts it in the agent list's query data and picks
   it in the block (the map stays unsaved). web-pipeline only knows the `NewAgentSlot` the app
   routes pass (`PipelineEditor`/`SubPipelineEditor` `newAgent`, a React context inside).
+- **Live agents vs the run's copy** (`run/application/engine/job-payload.ts` `agentForJob`/
+  `agentPartsOf`, `carry-out.ts` `liveLibraryFor`, `agent-update.ts`; run migration 0018): when
+  a run begins (`Ticket.begin`, "Start again", "Run pipeline") the ticket copies the pipeline and
+  the library items it uses into `tickets.library`. The PIPELINE stays that copy for the whole
+  run: blocks, wires, a block's own settings and its own blocks (extra tools, its rules and
+  checks), sub-pipelines. A Landed AGENT is read live: each job of an agent block (next step,
+  stuck/Inbox "One more try", a loop's re-run) takes the library's agent by id as it is when the
+  job is built (`RunScope.library`, read as the ticket's creator), with its skills,
+  instructions, own tool/rule/check blocks, access, model and limits. A deleted agent falls back
+  to the copy (`agentSource: removed`, "agent removed; used the copy from the start"); a library
+  that cannot be read (creator left, a test run's child run) also uses the copy (`copy`).
+  Repository agents still load from the ticket's branch. A job already built keeps its agent.
+  Each block run records `agentId`, `agentVersion`, `agentCommandsMode`, `agentSource`; the Run
+  tab and the Overview timeline show the run's version and "v4 → v5 · updated during the run"
+  when it differs from the run's first use of that agent (old runs show the copy's version).
+  **Pin agent versions** (`tickets.pin_agents`, `CreateTicketInput.pinAgents`, New ticket →
+  Advanced, ticket "More actions", `PUT …/tickets/:number/pin-agents`; details row "Agents")
+  brings back the copy for every job; sub-tickets and child runs take their parent's setting.
+  Tickets from before the column read unpinned, so a running old ticket goes live from its next
+  job. **Answer after an update**: when a person answers an agent's question and the library's
+  agent has another version than the job (not pinned, not a repository agent),
+  `AnswerInboxItem` puts `JobAnswer.agentUpdate` (from/to version, changes in words, the job's
+  agent part rebuilt) on the job and its payload, and the run's `agentVersion`; the worker
+  (`run-agent.ts`) ends the waiting `claude`, rewrites the run folder, swaps the served tools,
+  sets the new max time (time waiting never counts) and the rest of the new max spend, and runs
+  `claude --resume <same session>` with "Your settings were updated: …" and the answer (log "Agent
+  updated v4 → v5 while waiting — resumed with the new settings"); a resume that fails falls
+  back as usual (`resumeFallback`). The Inbox answer card asks `GET …/inbox/:itemId/agent-update`
+  and says "<agent> was updated since it asked (v4 → v5)…".
 - **Repository agent as a step**: an agent block runs either a Landed agent (`agentId`) or a
   repository's own agent file (`repoAgent: {repoKey, name}`, null on older graphs; contracts
   `pipeline.schema.ts`). The picker's "From repository: <name>" groups list the project's

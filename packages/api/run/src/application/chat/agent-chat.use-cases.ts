@@ -287,6 +287,7 @@ export class AgentChatUseCases {
                     text: request.text,
                     answeredBy: member.name,
                     answeredAt: now.toISOString(),
+                    agentUpdate: null,
                 },
                 now,
             );

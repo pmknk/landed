@@ -17,12 +17,14 @@ import { Ellipsis } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ticketWorktreeQueries } from '../../../entities/ticket';
+import { usePinAgentsAction } from '../../../features/pin-agents';
 import { useRemoveWorktreeAction } from '../../../features/remove-worktree';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 
 /**
- * The ticket header's "More actions" icon button and menu: for now "Remove worktree" (in red),
- * offered while the ticket has a folder on its worker and does not run. Nothing without an
+ * The ticket header's "More actions" icon button and menu: "Pin agent versions" (or "Use the
+ * library's agents" while pinned), and "Remove worktree" (in red), offered while the ticket has
+ * a folder on its worker and does not run. Nothing without an
  * action. A choice runs once the menu closed and focused its trigger again, so the dialog it
  * opens gives focus back there.
  */
@@ -47,7 +49,8 @@ export function TicketMoreActions({
         workers.data?.workers.find(({ id }) => id === worktree?.workerId)?.name ??
         t('worktree.unknownWorker');
     const remove = useRemoveWorktreeAction({ workspaceId, ticket, worktree, workerName });
-    const actions = [remove.action].filter((action) => action !== null);
+    const pin = usePinAgentsAction({ workspaceId, ticket });
+    const actions = [pin, remove.action].filter((action) => action !== null);
     return (
         <>
             {actions.length > 0 && (

@@ -886,6 +886,10 @@ class Engine {
             events: [],
             repoChanges: null,
             wait: null,
+            agentId: null,
+            agentVersion: null,
+            agentCommandsMode: null,
+            agentSource: null,
         };
         this.state.runs.push(run);
         this.state.currentNodeId = node.id;

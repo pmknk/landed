@@ -84,6 +84,11 @@ export const tickets = pgTable(
         createdByNodeId: text('created_by_node_id'),
         createdByNodeTitle: text('created_by_node_title'),
         branchFrom: text('branch_from'),
+        /**
+         * "Pin agent versions": its steps run the agents as its run started with them; off
+         * (the default, also for tickets from before), each job takes the library's agent.
+         */
+        pinAgents: boolean('pin_agents').notNull().default(false),
         pipelineVersion: integer('pipeline_version').notNull(),
         graph: jsonb('graph').notNull(),
         library: jsonb('library').notNull(),

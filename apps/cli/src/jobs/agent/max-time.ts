@@ -7,7 +7,7 @@ const MINUTE_MS = 60_000;
 
 export class MaxTimeClock {
     private readonly controller = new AbortController();
-    private readonly limitMs: number | null;
+    private limitMs: number | null;
     /** The time worked before the clock last started, in milliseconds. */
     private workedMs = 0;
     /** When the clock last started; null while it is stopped. */
@@ -18,8 +18,24 @@ export class MaxTimeClock {
     private started = false;
 
     /** A clock of `maxMinutes`; null for no limit, which never aborts. */
-    constructor(readonly maxMinutes: number | null) {
+    constructor(private minutes: number | null) {
+        this.limitMs = minutes === null ? null : minutes * MINUTE_MS;
+    }
+
+    get maxMinutes(): number | null {
+        return this.minutes;
+    }
+
+    /**
+     * Goes by another limit from now on (the agent was updated while it waited), counting the
+     * time already worked.
+     */
+    setLimit(maxMinutes: number | null): void {
+        const running = this.since !== null;
+        this.halt();
+        this.minutes = maxMinutes;
         this.limitMs = maxMinutes === null ? null : maxMinutes * MINUTE_MS;
+        if (running) this.run();
     }
 
     /** Aborted once the time worked reaches the limit. */

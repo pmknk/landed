@@ -335,6 +335,15 @@ export const WaitState = z.object({
 });
 export type WaitState = z.infer<typeof WaitState>;
 
+/**
+ * Where an agent step's agent came from: `live` the library's agent as it was when the job was
+ * made; `pinned` the copy the run started with, because the ticket pins agent versions;
+ * `removed` that copy, because the agent was deleted from the library meanwhile; `copy` that
+ * copy, because the library could not be read for the ticket.
+ */
+export const AgentSource = z.enum(['live', 'pinned', 'removed', 'copy']);
+export type AgentSource = z.infer<typeof AgentSource>;
+
 /** One run of one block on a ticket, as the engine keeps it. */
 export const NodeRunRecord = z.object({
     id: z.uuid(),
@@ -372,6 +381,15 @@ export const NodeRunRecord = z.object({
     repoChanges: z.array(RepoChange).nullable().default(null),
     /** Wait blocks: what it waits on, while it waits and as it ended. */
     wait: WaitState.nullable().default(null),
+    /**
+     * Agent blocks: the agent the job was built with (a Landed agent's id), its version and
+     * which commands it might run, and where it came from (`AgentSource`); null on other
+     * blocks, for repository agents and for runs from before Landed kept them.
+     */
+    agentId: z.uuid().nullable().default(null),
+    agentVersion: z.number().int().positive().nullable().default(null),
+    agentCommandsMode: CommandsMode.nullable().default(null),
+    agentSource: AgentSource.nullable().default(null),
 });
 export type NodeRunRecord = z.infer<typeof NodeRunRecord>;
 
@@ -522,6 +540,12 @@ export const CreateTicketInput = z.object({
      * not the person's is refused with `404` `ChatConversationNotFound`.
      */
     chatId: z.uuid().nullable().default(null),
+    /**
+     * "Pin agent versions": each step runs its agent as the run started with it (the copy
+     * taken at the start) instead of the library's agent as it is when the step begins.
+     * A sub-ticket takes its parent's setting.
+     */
+    pinAgents: z.boolean().default(false),
 });
 export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
 
@@ -531,6 +555,10 @@ export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
  */
 export const UpdateTicketInput = z.object(ticketFields);
 export type UpdateTicketInput = z.infer<typeof UpdateTicketInput>;
+
+/** `PUT …/tickets/:number/pin-agents`: turns "Pin agent versions" on or off. */
+export const SetPinAgentsInput = z.object({ pinAgents: z.boolean() });
+export type SetPinAgentsInput = z.infer<typeof SetPinAgentsInput>;
 
 /**
  * `POST …/tickets/:number/run`: runs one of the project's pipelines on a draft, or on a ticket
@@ -631,7 +659,10 @@ export const TicketNode = z.object({
     /** Sub-pipelines: how many blocks their map has, Input and Output nodes left out. */
     blockCount: z.number().int().min(0).nullable().default(null),
     outputs: z.array(TicketNodeOutput),
-    /** Agent blocks: the agent and its version as the ticket started with them. */
+    /**
+     * Agent blocks: the agent and its version as the run started with them (each run of the
+     * block keeps the version it ran with: `NodeRunRecord.agentVersion`).
+     */
     agentName: z.string().nullable().default(null),
     agentVersion: z.number().int().positive().nullable().default(null),
     /** Agent blocks: which commands that agent may run (`all`: every command); null otherwise. */
@@ -766,6 +797,11 @@ export const TicketDetail = TicketSummary.extend({
     subTickets: z.array(SubTicket).default([]),
     /** The chat it was made from, while that chat exists (only its person can open it). */
     chat: z.object({ id: z.uuid(), title: z.string() }).nullable().default(null),
+    /**
+     * "Pin agent versions": its steps run the agents as its run started with them; off, each
+     * step takes the library's agent as it is when the step begins.
+     */
+    pinAgents: z.boolean().default(false),
 });
 export type TicketDetail = z.infer<typeof TicketDetail>;
 

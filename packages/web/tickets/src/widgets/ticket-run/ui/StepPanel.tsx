@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { runLogQueries } from '../../../entities/run-log';
+import { runAgentOf } from '../../../entities/ticket';
 import { AnalyzeWithAiButton } from '../../../features/analyze-with-ai';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { dataText } from '../../../shared/lib/data-text';
@@ -66,6 +67,7 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
     const { t } = useTranslation(TICKETS_NAMESPACE);
     const api = useApiClient();
     const run = step.run;
+    const agent = run === null ? null : runAgentOf(ticket, run, step.node);
     const jobId = run?.jobId ?? null;
     const job = useQuery({
         ...runLogQueries.job(api, workspaceId, ticket.projectId, ticket.number, jobId ?? ''),
@@ -97,8 +99,28 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                 <p className="text-small text-muted-foreground">
                     {t('runTab.panel.step')}{' '}
                     <strong className="font-medium text-foreground">{step.title}</strong>
-                    {step.node?.agentName ? ` · ${step.node.agentName}` : ''}
-                    {step.node?.agentCommandsMode === 'all' && (
+                    {agent !== null
+                        ? ` · ${agent.version === null ? agent.name : t('run.agentVersion', { name: agent.name, version: agent.version })}`
+                        : step.node?.agentName
+                          ? ` · ${step.node.agentName}`
+                          : ''}
+                    {agent?.updatedFrom != null && (
+                        <span
+                            title={t('runTab.agent.updatedTitle')}
+                            className="ms-2 inline-flex items-center rounded-full bg-info-bg px-1.5 py-0.5 text-caption whitespace-nowrap text-info-text"
+                        >
+                            {t('runTab.agent.updated', {
+                                from: agent.updatedFrom,
+                                to: agent.version,
+                            })}
+                        </span>
+                    )}
+                    {agent?.removed && (
+                        <span className="ms-2 inline-flex items-center rounded-full bg-warn-bg px-1.5 py-0.5 text-caption whitespace-nowrap text-warn-text">
+                            {t('runTab.agent.removed')}
+                        </span>
+                    )}
+                    {(agent?.commandsMode ?? step.node?.agentCommandsMode) === 'all' && (
                         <span
                             title={t('runTab.panel.allCommandsTitle')}
                             className="ms-2 inline-flex items-center gap-1 rounded-full bg-warn-bg px-1.5 py-0.5 text-caption whitespace-nowrap text-warn-text"

@@ -228,8 +228,15 @@ export class Job {
     /** A person answered: the job runs again, with the answer for the worker to resume with. */
     deliverAnswer(answer: JobAnswer, now: Date): void {
         this.assertNotOver();
+        const update = answer.agentUpdate;
+        const payload = this.props.payload;
         this.props = {
             ...this.props,
+            // An answer that resumes the agent with a newer version: the job goes on with it.
+            payload:
+                update === null || payload.agent === null
+                    ? payload
+                    : { ...payload, agent: update.spec },
             state: JobState.enum.running,
             answer,
             // The worker gets a full heartbeat period to pick the answer up.

@@ -19,6 +19,7 @@ import {
     type AgentJobSpec,
     type Block,
     type CreateSubTicketsInput,
+    type JobAgentUpdate,
     type JobMemoryContext,
     type JobMilestone,
     type JobRule,
@@ -39,7 +40,7 @@ import { LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
 import { MaxTimeClock } from './max-time';
-import { agentToolNamesOf, writeRunFolder } from './run-folder';
+import { agentToolNamesOf, writeRunFolder, type RunFolder } from './run-folder';
 import { loadRepoAgent } from './repo-agent';
 import {
     ToolsEndpoint,
@@ -325,6 +326,13 @@ export async function runAgentJob(
     const runSignal = AbortSignal.any([signal, clock.signal]);
     /** The milestones the agent reported in this job, across its runs. */
     const reached = new Set<string>();
+    /**
+     * A person answered after the agent was saved again in the library: the running `claude`
+     * process is ended (`relaunch`) and the same session resumed with the new version, the
+     * answer as its next message.
+     */
+    let pendingUpdate: { update: JobAgentUpdate; answer: string } | null = null;
+    let relaunch = new AbortController();
 
     const runLibraryBlock = (
         block: Block,
@@ -517,7 +525,15 @@ export async function runAgentJob(
             if (state.answer !== null && state.answer.questionId === questionId) {
                 reporter.log(`✓ ${state.answer.answeredBy} answered: ${state.answer.text}`);
                 reporter.status('Back at work');
-                return `${state.answer.answeredBy} answered:\n\n${state.answer.text}`;
+                const text = `${state.answer.answeredBy} answered:\n\n${state.answer.text}`;
+                const update = state.answer.agentUpdate;
+                if (update !== null && jobSpec.repoAgent === null) {
+                    // The answer goes to a new `claude` process with the new settings.
+                    pendingUpdate = { update, answer: text };
+                    relaunch.abort();
+                    return `${text}\n\n(Your settings were updated: this run ends here and goes on in a moment with this answer.)`;
+                }
+                return text;
             }
         }
         throw new Error('The job was stopped before the person answered.');
@@ -686,40 +702,53 @@ export async function runAgentJob(
     try {
         const tools = await endpoint.start();
         reporter.status('Packing the agent');
-        const servers = [];
-        for (const { block } of spec.tools) {
-            if (block.kind !== 'mcp') continue;
-            const resolved = resolveServer(block.server, context.secrets);
-            if ('missing' in resolved) {
-                return { kind: 'fail', failure: { error: missingSecretMessage(resolved.missing) } };
+        /** Writes the run folder for the agent as `spec` has it; an error when it cannot run. */
+        const pack = async (): Promise<RunFolder | { error: string }> => {
+            const servers = [];
+            for (const { block } of spec.tools) {
+                if (block.kind !== 'mcp') continue;
+                const resolved = resolveServer(block.server, context.secrets);
+                if ('missing' in resolved) return { error: missingSecretMessage(resolved.missing) };
+                servers.push({
+                    server: block.server,
+                    timeoutSeconds: block.timeoutSeconds,
+                    ...resolved,
+                });
             }
-            servers.push({
-                server: block.server,
-                timeoutSeconds: block.timeoutSeconds,
-                ...resolved,
-            });
-        }
-        const folder = await writeRunFolder(
-            runPath,
-            job.id,
-            spec,
-            tools,
-            servers,
-            (sha256) => context.api.skillBlob(sha256, signal),
-            runAllowedTools,
-            memoryToolNames,
-        );
-        await addRepoSkills(context, spec, repos, join(folder.pluginDir, 'skills'));
-        await logInstructions(context, spec, repos);
+            const written = await writeRunFolder(
+                runPath,
+                job.id,
+                spec,
+                tools,
+                servers,
+                (sha256) => context.api.skillBlob(sha256, signal),
+                runAllowedTools,
+                memoryToolNames,
+            );
+            await addRepoSkills(context, spec, repos, join(written.pluginDir, 'skills'));
+            await logInstructions(context, spec, repos);
+            return written;
+        };
+        const packed = await pack();
+        if ('error' in packed) return { kind: 'fail', failure: { error: packed.error } };
+        let folder = packed;
         const jsonSchema = JSON.stringify(jobOutputJsonSchema(spec.outputs));
 
+        let costUsd: number | null = null;
+        let turns: number | null = null;
         /** One `claude` run of the job: a new session, or `resumeSessionId` resumed. */
         const runClaude = async (prompt: string, resumeSessionId: string | null) => {
             context.usage.startRun(resumeSessionId !== null);
             stream = newStream(context);
+            relaunch = new AbortController();
             const onStdin = Buffer.byteLength(prompt) > MAX_PROMPT_ARGUMENT_BYTES;
+            // After an update, what is left of the new version's spend limit.
+            const maxSpendUsd =
+                spec.limits.maxSpendUsd === null || costUsd === null
+                    ? spec.limits.maxSpendUsd
+                    : Math.max(0.01, Math.round((spec.limits.maxSpendUsd - costUsd) * 100) / 100);
             const args = claudeCommandArgs(
-                { ...spec.agent, ...spec.limits },
+                { ...spec.agent, ...spec.limits, maxSpendUsd },
                 onStdin ? null : prompt,
                 agentToolNamesOf(spec, memoryToolNames),
                 {
@@ -756,7 +785,7 @@ export async function runAgentJob(
                     CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0',
                     CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
                 }),
-                signal: runSignal,
+                signal: AbortSignal.any([runSignal, relaunch.signal]),
                 stdin: onStdin ? prompt : '',
                 onStdoutLine: (line) => stream.line(line),
                 onStderrLine: (line) => {
@@ -768,8 +797,6 @@ export async function runAgentJob(
             return { exit, stderr, result: stream.result, otherLines: stream.otherLines };
         };
 
-        let costUsd: number | null = null;
-        let turns: number | null = null;
         const spent = () => ({ costUsd, turns });
         let sessionId: string | null = spec.resumeSessionId;
         let resuming = sessionId !== null;
@@ -794,6 +821,42 @@ export async function runAgentJob(
 
         for (;;) {
             const run = await runClaude(prompt, sessionId);
+            const updated = pendingUpdate as { update: JobAgentUpdate; answer: string } | null;
+            if (updated !== null && !signal.aborted && !clock.expired) {
+                // A person answered after the agent was updated: the same session goes on with
+                // the new version's settings, the answer as its next message.
+                pendingUpdate = null;
+                if (run.result !== null) {
+                    costUsd = (costUsd ?? 0) + (run.result.costUsd ?? 0);
+                    turns = (turns ?? 0) + (run.result.turns ?? 0);
+                }
+                const { update, answer } = updated;
+                spec = update.spec;
+                clock.setLimit(spec.limits.maxMinutes);
+                endpoint.replace(
+                    spec.tools.filter(({ block }) => block.kind !== 'mcp'),
+                    spec.milestones,
+                );
+                await rm(runPath, { recursive: true, force: true });
+                const repacked = await pack();
+                if ('error' in repacked) {
+                    return { kind: 'fail', failure: { error: repacked.error, ...spent() } };
+                }
+                folder = repacked;
+                const line = `Agent updated v${update.fromVersion} → v${update.toVersion} while waiting — resumed with the new settings`;
+                reporter.log(
+                    `↻ ${line}${update.changes.length > 0 ? ` (${update.changes.join('; ')})` : ''}`,
+                );
+                reporter.note('info', line);
+                sessionId = stream.sessionId ?? sessionId;
+                resuming = sessionId !== null;
+                prompt =
+                    sessionId === null
+                        ? agentPrompt(job, spec, where, memoryContext)
+                        : `Your settings were updated${update.changes.length > 0 ? `: ${update.changes.join('; ')}` : ''}.\n\n${answer}`;
+                recordPrompt(prompt);
+                continue;
+            }
             if (clock.expired) {
                 const result = run.result;
                 if (result !== null) {

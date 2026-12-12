@@ -285,6 +285,8 @@ export class CreateTicket {
             const parentFields = {
                 parentTicketId: parent?.id ?? null,
                 parentNumber: parent?.number ?? null,
+                // A sub-ticket pins agent versions when its parent does.
+                pinAgents: input.ticket.pinAgents || (parent?.pinAgents ?? false),
             };
             const fields = {
                 id: ticketId,

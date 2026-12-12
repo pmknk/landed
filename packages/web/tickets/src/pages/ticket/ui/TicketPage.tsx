@@ -493,6 +493,15 @@ function Details({
                 t('details.version', { version: ticket.pipelineVersion })
             ),
         ],
+        [
+            t('details.agents'),
+            <span
+                key="agents"
+                title={t(ticket.pinAgents ? 'details.agentsPinnedHint' : 'details.agentsLiveHint')}
+            >
+                {t(ticket.pinAgents ? 'details.agentsPinned' : 'details.agentsLive')}
+            </span>,
+        ],
     ];
     return (
         <section className="flex flex-col gap-4 rounded-card border border-line px-4.5 py-4">

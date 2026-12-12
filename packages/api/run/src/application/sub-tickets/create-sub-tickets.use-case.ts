@@ -172,6 +172,8 @@ export class CreateSubTickets {
                     pipelineVersion: agentName === null ? snapshot.pipelineVersion : 0,
                     parentTicketId: fresh.id,
                     parentNumber: fresh.number,
+                    // It pins agent versions when its parent does.
+                    pinAgents: fresh.pinAgents,
                     origin: {
                         runId: run.id,
                         nodeId: node.id,

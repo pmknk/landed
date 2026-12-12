@@ -411,11 +411,20 @@ export abstract class LocalToolServer {
 /** An agent job's tools: its block tools, its milestones and `ask_person`. */
 export class ToolsEndpoint extends LocalToolServer {
     constructor(
-        private readonly tools: readonly JobTool[],
-        private readonly milestones: readonly JobMilestone[],
+        private tools: readonly JobTool[],
+        private milestones: readonly JobMilestone[],
         private readonly handlers: ToolHandlers,
     ) {
         super();
+    }
+
+    /**
+     * Serves other block tools and milestones from now on (the agent was updated while it
+     * waited for a person): the next `claude` process lists them.
+     */
+    replace(tools: readonly JobTool[], milestones: readonly JobMilestone[]): void {
+        this.tools = tools;
+        this.milestones = milestones;
     }
 
     protected describe(): ToolDescription[] {

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
+import type { Library } from '../../domain/ports/library';
 import type { RunDatabase } from './database';
 import { DrizzleChatRepository } from './drizzle-chat.repository';
 import { DrizzleInboxRepository } from './drizzle-inbox.repository';
@@ -14,7 +15,10 @@ import { DrizzleUsageRepository } from './drizzle-usage.repository';
  * runs under the same key wait for each other until commit or rollback.
  */
 export class DrizzleRunTransaction implements RunTransaction {
-    constructor(private readonly db: RunDatabase) {}
+    constructor(
+        private readonly db: RunDatabase,
+        private readonly library?: Library,
+    ) {}
 
     runLocked<T>(key: string, work: (scope: RunScope) => Promise<T>): Promise<T> {
         return this.db.transaction(async (tx) => {
@@ -29,6 +33,7 @@ export class DrizzleRunTransaction implements RunTransaction {
                 chats: new DrizzleChatRepository(tx),
                 usage: new DrizzleUsageRepository(tx),
                 worktrees: new DrizzleTicketWorktreeRepository(tx),
+                ...(this.library === undefined ? {} : { library: this.library }),
             });
         });
     }

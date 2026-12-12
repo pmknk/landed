@@ -93,6 +93,8 @@ import {
     FailJob,
     FinishJob,
     GetInboxItem,
+    GetInboxAgentUpdate,
+    SetPinAgents,
     GetJobState,
     GetTicket,
     HeartbeatJob,
@@ -274,8 +276,10 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_TRANSACTION,
-            inject: [DATABASE],
-            useFactory: (db: NodePgDatabase) => new DrizzleRunTransaction(db),
+            inject: [DATABASE, RUN_LIBRARY],
+            // Jobs are built with the library's agents as they are now.
+            useFactory: (db: NodePgDatabase, library: Library) =>
+                new DrizzleRunTransaction(db, library),
         },
         {
             provide: TICKET_REPOSITORY,
@@ -781,6 +785,23 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
             inject: [INBOX_REPOSITORY, RUN_PEOPLE],
             useFactory: (inbox: InboxRepository, people: People) =>
                 new GetInboxItem({ inbox, people }),
+        },
+        {
+            provide: GetInboxAgentUpdate,
+            inject: [RUN_TRANSACTION, INBOX_REPOSITORY, RUN_PEOPLE],
+            useFactory: (transaction: RunTransaction, inbox: InboxRepository, people: People) =>
+                new GetInboxAgentUpdate({ transaction, inbox, people }),
+        },
+        {
+            provide: SetPinAgents,
+            inject: [...ENGINE, TICKET_REPOSITORY, RUN_PEOPLE],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                tickets: TicketRepository,
+                people: People,
+            ) => new SetPinAgents({ ...engineOf(transaction, clock, ids), tickets, people }),
         },
         {
             provide: AnswerInboxItem,

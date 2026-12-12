@@ -184,5 +184,6 @@ export function detailOf(
         parentTitle: null,
         subTickets: [],
         chat: null,
+        pinAgents: ticket.pinAgents,
     };
 }

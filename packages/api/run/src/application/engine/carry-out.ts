@@ -17,7 +17,7 @@ import { InboxItem, type InboxItemContent } from '../../domain/inbox/inbox-item.
 import { Job } from '../../domain/job/job.aggregate';
 import type { RunScope } from '../../domain/ports/run-transaction';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
-import { jobPayloadOf } from './job-payload';
+import { jobPayloadOf, PINNED, type LiveLibrary } from './job-payload';
 import { recordPartialUsage } from '../usage/record-usage';
 
 /** What carrying out the engine's effects needs. */
@@ -129,7 +129,13 @@ async function carryOut(
     switch (effect.type) {
         case 'createJob': {
             const jobId = deps.ids.next();
-            const built = jobPayloadOf(ticket, effect, jobId, await splitOf(scope, ticket, effect));
+            const built = jobPayloadOf(
+                ticket,
+                effect,
+                jobId,
+                await splitOf(scope, ticket, effect),
+                await liveLibraryFor(scope, ticket, effect),
+            );
             if (built.kind === 'fail') {
                 return {
                     type: 'jobFailed',
@@ -156,7 +162,7 @@ async function carryOut(
                     now,
                 }),
             );
-            ticket.attachJob(effect.runId, jobId, now);
+            ticket.attachJob(effect.runId, jobId, now, built.agentUsed ?? null);
             return null;
         }
         case 'openInbox': {
@@ -247,4 +253,29 @@ async function splitOf(
     if ((await subTicketDepthOf(scope, ticket)) >= MAX_SUB_TICKET_DEPTH) return null;
     const count = (await scope.tickets.listSubTickets(ticket.workspaceId, ticket.id)).length;
     return { remaining: Math.max(0, MAX_SUB_TICKETS_PER_TICKET - count) };
+}
+
+/**
+ * The library an agent block's job reads its agent from: the workspace's as it is now, as the
+ * ticket's creator sees it, unless the ticket pins agent versions (then its copy). When the
+ * library cannot be read (no library in this scope, the creator left the workspace, a test
+ * run's child run) the job is built from the copy, marked `copy`.
+ */
+export async function liveLibraryFor(
+    scope: RunScope,
+    ticket: Ticket,
+    effect: { nodeId: string },
+): Promise<LiveLibrary> {
+    if (ticket.pinAgents) return PINNED;
+    const node = ticket.runGraph.nodes.find(({ id }) => id === effect.nodeId);
+    if (node?.kind !== PipelineNodeKind.enum.agent || node.repoAgent !== null) return PINNED;
+    if (scope.library === undefined) return { library: null, source: 'copy' };
+    try {
+        return {
+            library: await scope.library.contentsOf(ticket.createdBy, ticket.workspaceId),
+            source: 'live',
+        };
+    } catch {
+        return { library: null, source: 'copy' };
+    }
 }

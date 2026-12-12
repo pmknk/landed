@@ -87,6 +87,7 @@ export class StartChildRun {
                 pipelineVersion: 0,
                 // What it spends counts on its parent's job, which is checked as one.
                 budgetUsd: null,
+                pinAgents: parent?.pinAgents ?? false,
                 graph,
                 library: libraryUsedBy(graph, {
                     ...library,

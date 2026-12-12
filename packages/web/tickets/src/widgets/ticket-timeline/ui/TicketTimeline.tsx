@@ -30,6 +30,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { inboxQueries } from '../../../entities/inbox';
+import { runAgentOf } from '../../../entities/ticket';
 import { AnswerQuestion } from '../../../features/answer-question';
 import { ResolveStuck } from '../../../features/resolve-stuck';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
@@ -258,6 +259,7 @@ function RunItem({
         typeof answeredByValue === 'string' && answeredByValue !== ''
             ? answeredByValue
             : run.decidedBy;
+    const agent = run.kind === 'agent' ? runAgentOf(ticket, run, node) : null;
     const meta = [
         durationBetween(run.startedAt, run.finishedAt, now, i18n.language),
         run.attempt > 1 ||
@@ -265,9 +267,13 @@ function RunItem({
             ? t('run.try', { count: run.attempt })
             : null,
         run.decidedBy ? t('run.decidedBy', { name: run.decidedBy }) : null,
-        run.kind === 'agent' && node?.agentName && node.agentVersion !== null
-            ? t('run.agentVersion', { name: node.agentName, version: node.agentVersion })
+        agent !== null && agent.version !== null
+            ? t('run.agentVersion', { name: agent.name, version: agent.version })
             : null,
+        agent?.updatedFrom != null
+            ? t('runTab.agent.updated', { from: agent.updatedFrom, to: agent.version })
+            : null,
+        agent?.removed ? t('runTab.agent.removed') : null,
     ].filter((part): part is string => part !== null);
 
     return (
