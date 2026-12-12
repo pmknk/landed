@@ -392,6 +392,10 @@ export const DOMAIN_ERROR_ANSWERS = {
         code: AgentChatErrorCode.enum.ChatAgentNotFound,
     },
     ChatNotWaiting: { status: HttpStatus.CONFLICT, code: AgentChatErrorCode.enum.ChatNotWaiting },
+    ChatMemoryNameTaken: {
+        status: HttpStatus.CONFLICT,
+        code: AgentChatErrorCode.enum.ChatMemoryNameTaken,
+    },
     NoWorkerOnline: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: AgentChatErrorCode.enum.NoWorkerOnline,

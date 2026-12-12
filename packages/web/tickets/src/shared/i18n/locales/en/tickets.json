@@ -115,7 +115,11 @@
         "parentOf": "{{project}} · sub-ticket of {{key}} {{title}}",
         "memory": "Memory",
         "optional": "optional",
-        "memoryHint": "Agents always see every memory's name and description; pinned ones are given in full."
+        "memoryHint": "Agents always see every memory's name and description; pinned ones are given in full.",
+        "attachChat": "Attach this chat",
+        "fromChatTitle": "Turn into ticket",
+        "fromChatText": "{{project}} · filled in from the chat. Change anything before you create it.",
+        "attachChatHint": "The ticket links to “{{title}}”, and the chat shows the ticket."
     },
     "errors": {
         "title": {
@@ -139,6 +143,7 @@
     "ticket": {
         "titleFallback": "Ticket",
         "createdBy": "Created by {{name}}",
+        "fromChat": "from the chat",
         "started": "started {{when}}",
         "tookTotal": "took {{duration}}",
         "spent": "Spent {{spent}}",

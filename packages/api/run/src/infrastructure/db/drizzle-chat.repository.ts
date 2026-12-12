@@ -20,7 +20,7 @@ import {
 } from '../../domain/chat/chat.aggregate';
 import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { RunDatabase } from './database';
-import { chatConversations, chatMessages, chatSettings } from './schema';
+import { chatConversations, chatMessages, chatSettings, tickets } from './schema';
 
 type ConversationRow = typeof chatConversations.$inferSelect;
 type MessageRow = typeof chatMessages.$inferSelect;
@@ -160,6 +160,23 @@ export class DrizzleChatRepository implements ChatRepository {
     async deleteConversation(conversationId: string): Promise<void> {
         await this.db.delete(chatMessages).where(eq(chatMessages.conversationId, conversationId));
         await this.db.delete(chatConversations).where(eq(chatConversations.id, conversationId));
+    }
+
+    async attachToTicket(ticketId: string, conversationId: string): Promise<void> {
+        await this.db
+            .update(tickets)
+            .set({ chatId: conversationId })
+            .where(eq(tickets.id, ticketId));
+    }
+
+    async chatOfTicket(ticketId: string): Promise<ChatConversation | null> {
+        const [row] = await this.db
+            .select({ conversation: chatConversations })
+            .from(tickets)
+            .innerJoin(chatConversations, eq(chatConversations.id, tickets.chatId))
+            .where(eq(tickets.id, ticketId))
+            .limit(1);
+        return row === undefined ? null : conversationOf(row.conversation);
     }
 
     async addMessage(message: ChatMessage): Promise<void> {

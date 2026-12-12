@@ -5,7 +5,13 @@ import {
     InternetAccess,
     type AgentSettings,
 } from '../library/agent.schema';
-import { MemoryId } from '../library/memory.schema';
+import {
+    MAX_MEMORY_BODY_LENGTH,
+    MAX_MEMORY_DESCRIPTION_LENGTH,
+    MemoryId,
+    MemoryName,
+    MemoryStatus,
+} from '../library/memory.schema';
 import { ProjectId } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
 import {
@@ -34,6 +40,7 @@ import {
 //   POST   …/agent-chats/:chatId/messages  SendAgentChatMessageInput     → AgentChat
 //   POST   …/agent-chats/:chatId/answer    AnswerAgentChatInput          → AgentChat
 //   POST   …/agent-chats/:chatId/stop                                    → AgentChat
+//   POST   …/agent-chats/:chatId/memories  SaveAgentChatMemoryInput      → 201 SavedAgentChatMemory
 //
 // A ticket made from a chat ("Turn into ticket", `CreateTicketInput.chatId`) links back to it,
 // and the chat then shows "Ticket <KEY>".
@@ -180,16 +187,40 @@ export const UpdateAgentChatInput = z.object({
 export type UpdateAgentChatInput = z.input<typeof UpdateAgentChatInput>;
 
 /**
+ * `POST …/agent-chats/:chatId/memories`: "Save as memory" from an answer. An Owner or an Admin
+ * saves it approved; anyone else saves it approved only in a project that saves agents'
+ * memories directly, else as a draft for approval. `project` needs a chat with a project.
+ * A name the scope has is refused with `409` `ChatMemoryNameTaken`.
+ */
+export const SaveAgentChatMemoryInput = z.object({
+    name: MemoryName,
+    description: z.string().trim().min(1).max(MAX_MEMORY_DESCRIPTION_LENGTH),
+    body: z.string().trim().min(1).max(MAX_MEMORY_BODY_LENGTH),
+    scope: z.enum(['project', 'workspace']),
+});
+export type SaveAgentChatMemoryInput = z.input<typeof SaveAgentChatMemoryInput>;
+
+/** The memory "Save as memory" saved, and whether it waits for approval. */
+export const SavedAgentChatMemory = z.object({
+    id: MemoryId,
+    name: z.string(),
+    status: MemoryStatus,
+});
+export type SavedAgentChatMemory = z.infer<typeof SavedAgentChatMemory>;
+
+/**
  * The codes the chat endpoints answer with besides Ask AI's (`ChatConversationNotFound` for a
  * chat that is not the person's, `ChatBusy`, `ChatTooLong`) and the shared ones:
  * `ChatSpendLimitReached` (409, what it spent reached its limit), `ChatAgentNotFound` (422, its
  * agent was deleted), `ChatNotWaiting` (409, no question waits, or another one), `NoWorkerOnline`
- * (422, no worker of the workspace is online, or none has the project's repositories).
+ * (422, no worker of the workspace is online, or none has the project's repositories),
+ * `ChatMemoryNameTaken` (409, "Save as memory" under a name its scope has).
  */
 export const AgentChatErrorCode = z.enum([
     'ChatSpendLimitReached',
     'ChatAgentNotFound',
     'ChatNotWaiting',
     'NoWorkerOnline',
+    'ChatMemoryNameTaken',
 ]);
 export type AgentChatErrorCode = z.infer<typeof AgentChatErrorCode>;

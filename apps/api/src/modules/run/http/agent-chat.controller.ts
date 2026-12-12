@@ -11,11 +11,13 @@ import {
 } from '@nestjs/common';
 import {
     AnswerAgentChatInput,
+    SaveAgentChatMemoryInput,
     SendAgentChatMessageInput,
     StartAgentChatInput,
     UpdateAgentChatInput,
     type AgentChat,
     type AgentChatList,
+    type SavedAgentChatMemory,
 } from '@landed/contracts';
 import { AgentChatUseCases } from '@landed/run';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
@@ -118,5 +120,17 @@ export class AgentChatController {
         @Param('chatId') chatId: string,
     ): Promise<AgentChat> {
         return this.chats.stop({ userId, workspaceId, chatId });
+    }
+
+    /** "Save as memory" from an answer: approved or a draft; `409` `ChatMemoryNameTaken`. */
+    @Post(':chatId/memories')
+    @HttpCode(HttpStatus.CREATED)
+    saveMemory(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('chatId') chatId: string,
+        @Body(new ZodValidationPipe(SaveAgentChatMemoryInput)) request: SaveAgentChatMemoryInput,
+    ): Promise<SavedAgentChatMemory> {
+        return this.chats.saveMemory({ userId, workspaceId, chatId, request });
     }
 }

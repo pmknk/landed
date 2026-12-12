@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
     GENERAL_CHAT_AGENT,
@@ -6,6 +6,8 @@ import {
     repositoryLabelOf,
     type AgentChat,
     type ChatMessage,
+    type Memory,
+    type Role,
 } from '@landed/contracts';
 import {
     AlertDialog,
@@ -43,6 +45,7 @@ import { WifiOff } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+    AGENT_CHAT_QUERY_ROOT,
     agentChatQueries,
     chatFailureOf,
     useAnswerAgentChat,
@@ -52,6 +55,7 @@ import {
     useUpdateAgentChat,
 } from '../../../entities/agent-chat';
 import { formatCost } from '../../../entities/chat';
+import { SaveChatMemoryDialog } from '../../../features/save-chat-memory';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import { ChatComposer } from './ChatComposer';
 import { ChatHeader } from './ChatHeader';
@@ -61,30 +65,72 @@ import { SwitchWorkerDialog } from './SwitchWorkerDialog';
 
 const NOT_FOUND = 404;
 
+/**
+ * What a ticket made from the chat starts with: the chat's title, the first question and the
+ * answer (the one it was asked from, else the last), and the memories pinned on the chat or
+ * read in it.
+ */
+function ticketPrefillOf(
+    chat: AgentChat,
+    from: ChatMessage | null,
+    memories: readonly Memory[],
+    labels: { readonly from: string; readonly question: string; readonly answer: string },
+): TicketPrefillFromChat {
+    const question = chat.messages.find((message) => message.role === 'user');
+    const answer =
+        from ??
+        [...chat.messages]
+            .reverse()
+            .find((message) => message.role === 'assistant' && message.text !== '');
+    const read = chat.messages.flatMap((message) =>
+        message.steps.flatMap((step) => {
+            if (step.kind !== 'memoryRead') return [];
+            const memory = memories.find((one) => one.name === step.label);
+            return memory ? [memory.id] : [];
+        }),
+    );
+    const description = [
+        labels.from,
+        question ? `## ${labels.question}\n\n${question.text.trim()}` : null,
+        answer ? `## ${labels.answer}\n\n${answer.text.trim()}` : null,
+    ]
+        .filter((part): part is string => part !== null)
+        .join('\n\n');
+    return {
+        title: chat.title,
+        description,
+        memoryIds: [...new Set([...chat.memoryIds, ...read])],
+        chat: { id: chat.id, title: chat.title },
+    };
+}
+
 /** What the route's "Turn into ticket" dialog gets (web-tickets' New ticket dialog). */
 export interface ChatTicketSlotProps {
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => void;
-    readonly chat: AgentChat;
-    /** The answer it was asked from; null from the header. */
-    readonly message: ChatMessage | null;
+    /** The project the ticket is made in: the chat's, or the one the person picked. */
+    readonly projectId: string;
+    /** Title, description, memories and the chat to attach, filled in from the chat. */
+    readonly prefill: TicketPrefillFromChat;
+    /** Once the ticket is made: the chat refreshes to show it. */
+    readonly onCreated: (ticket: { readonly key: string }) => void;
 }
 
-/** What the route's "Save as memory" dialog gets. */
-export interface ChatMemorySlotProps {
-    readonly open: boolean;
-    readonly onOpenChange: (open: boolean) => void;
-    readonly chat: AgentChat;
-    readonly message: ChatMessage;
+/** What a ticket made from a chat starts with. */
+export interface TicketPrefillFromChat {
+    readonly title: string;
+    readonly description: string;
+    readonly memoryIds: readonly string[];
+    readonly chat: { readonly id: string; readonly title: string };
 }
 
 export interface AgentChatPageProps {
     readonly workspaceId: string;
     readonly chatId: string;
+    /** The person's role in the workspace: an Owner or an Admin saves memories approved. */
+    readonly role?: Role;
     /** "Turn into ticket"; not offered without it. */
     readonly renderTicketDialog?: (props: ChatTicketSlotProps) => ReactNode;
-    /** "Save as memory" under an answer; not offered without it. */
-    readonly renderMemoryDialog?: (props: ChatMemorySlotProps) => ReactNode;
 }
 
 /**
@@ -136,8 +182,8 @@ function Pending() {
 function ChatView({
     workspaceId,
     chat,
+    role,
     renderTicketDialog,
-    renderMemoryDialog,
 }: AgentChatPageProps & { readonly chat: AgentChat }) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const api = useApiClient();
@@ -164,8 +210,12 @@ function ChatView({
     const [deleting, setDeleting] = useState(false);
     const [limitOpen, setLimitOpen] = useState(false);
     const [limitText, setLimitText] = useState('');
+    const queryClient = useQueryClient();
+    // "Turn into ticket": the answer it is made from (null: the last one), and the project.
     const [ticketFrom, setTicketFrom] = useState<ChatMessage | null | undefined>(undefined);
+    const [ticketProject, setTicketProject] = useState<string | null>(null);
     const [memoryFrom, setMemoryFrom] = useState<ChatMessage | null>(null);
+    const pickProjectId = useId();
 
     const project = projects.data?.projects.find((one) => one.id === chat.projectId) ?? null;
     const repos = (project?.repositoryIds ?? []).flatMap((id) => {
@@ -237,7 +287,7 @@ function ChatView({
                             answer.mutate({ questionId, text });
                         }}
                         onOther={() => composerInput.current?.focus()}
-                        onSaveAsMemory={renderMemoryDialog ? setMemoryFrom : undefined}
+                        onSaveAsMemory={setMemoryFrom}
                         onTurnIntoTicket={renderTicketDialog ? setTicketFrom : undefined}
                     />
                     {offline && (
@@ -418,22 +468,73 @@ function ChatView({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-            {renderTicketDialog?.({
-                open: ticketFrom !== undefined,
-                onOpenChange: (open) => {
+            <SaveChatMemoryDialog
+                workspaceId={workspaceId}
+                chat={chat}
+                message={memoryFrom}
+                onClose={() => setMemoryFrom(null)}
+                project={project}
+                role={role}
+            />
+            <Dialog
+                open={ticketFrom !== undefined && chat.projectId === null && ticketProject === null}
+                onOpenChange={(open) => {
                     if (!open) setTicketFrom(undefined);
-                },
-                chat,
-                message: ticketFrom ?? null,
-            })}
-            {memoryFrom !== null &&
-                renderMemoryDialog?.({
+                }}
+            >
+                <DialogContent closeLabel={t('chats.chat.cancel')} className="max-w-[26rem]">
+                    <DialogHeader>
+                        <DialogTitle>{t('chats.ticket.pickProject')}</DialogTitle>
+                        <DialogDescription>{t('chats.ticket.pickProjectText')}</DialogDescription>
+                    </DialogHeader>
+                    <DialogBody className="grid gap-1.5">
+                        <span id={pickProjectId} className="text-small font-semibold">
+                            {t('chats.ticket.project')}
+                        </span>
+                        <ul aria-labelledby={pickProjectId} className="grid gap-1">
+                            {(projects.data?.projects ?? []).map((one) => (
+                                <li key={one.id}>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        className="w-full justify-start"
+                                        onClick={() => setTicketProject(one.id)}
+                                    >
+                                        {one.name}
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                    </DialogBody>
+                </DialogContent>
+            </Dialog>
+            {renderTicketDialog !== undefined &&
+                ticketFrom !== undefined &&
+                (chat.projectId ?? ticketProject) !== null &&
+                renderTicketDialog({
                     open: true,
                     onOpenChange: (open) => {
-                        if (!open) setMemoryFrom(null);
+                        if (open) return;
+                        setTicketFrom(undefined);
+                        setTicketProject(null);
                     },
-                    chat,
-                    message: memoryFrom,
+                    projectId: (chat.projectId ?? ticketProject) as string,
+                    prefill: ticketPrefillOf(chat, ticketFrom, memories.data?.memories ?? [], {
+                        from: t('chats.ticket.from', {
+                            title: chat.title,
+                            agent: chat.agent.name,
+                        }),
+                        question: t('chats.ticket.question'),
+                        answer: t('chats.ticket.answer'),
+                    }),
+                    onCreated: (ticket) => {
+                        setTicketFrom(undefined);
+                        setTicketProject(null);
+                        announce(t('chats.ticket.created', { key: ticket.key }), {
+                            snackbar: 'ok',
+                        });
+                        void queryClient.invalidateQueries({ queryKey: AGENT_CHAT_QUERY_ROOT });
+                    },
                 })}
         </div>
     );

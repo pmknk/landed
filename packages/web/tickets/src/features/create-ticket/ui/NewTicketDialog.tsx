@@ -15,6 +15,7 @@ import {
     Alert,
     AlertDescription,
     Button,
+    Checkbox,
     Dialog,
     DialogBody,
     DialogContent,
@@ -78,6 +79,17 @@ export interface NewTicketDialogProps {
     readonly draft?: TicketDetail;
     /** The ticket a new ticket is a sub-ticket of ("Add sub-ticket"). */
     readonly parent?: ParentTicket;
+    /** What a new ticket starts with, e.g. from a chat ("Turn into ticket"). */
+    readonly prefill?: TicketPrefill;
+}
+
+/** The fields a new ticket starts with, and the chat it may keep ("Attach this chat"). */
+export interface TicketPrefill {
+    readonly title: string;
+    readonly description: string;
+    readonly memoryIds: readonly string[];
+    /** The chat it is made from; "Attach this chat" (on by default) keeps it on the ticket. */
+    readonly chat?: { readonly id: string; readonly title: string };
 }
 
 /**
@@ -95,6 +107,7 @@ export function NewTicketDialog({
     onCreated,
     draft,
     parent,
+    prefill,
 }: NewTicketDialogProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     return (
@@ -106,7 +119,9 @@ export function NewTicketDialog({
                             ? t('newTicket.editTitle', { key: draft.key })
                             : parent
                               ? t('newTicket.subTitle')
-                              : t('newTicket.title')}
+                              : prefill?.chat
+                                ? t('newTicket.fromChatTitle')
+                                : t('newTicket.title')}
                     </DialogTitle>
                     <DialogDescription className="text-text-2">
                         {parent && !draft
@@ -115,7 +130,9 @@ export function NewTicketDialog({
                                   key: parent.key,
                                   title: parent.title,
                               })
-                            : project.name}
+                            : prefill?.chat && !draft
+                              ? t('newTicket.fromChatText', { project: project.name })
+                              : project.name}
                     </DialogDescription>
                 </DialogHeader>
                 {open && (
@@ -124,6 +141,7 @@ export function NewTicketDialog({
                         project={project}
                         draft={draft}
                         parentNumber={parent?.number ?? null}
+                        prefill={draft ? undefined : prefill}
                         close={() => onOpenChange(false)}
                         onCreated={onCreated}
                     />
@@ -146,6 +164,7 @@ function TicketForm({
     project,
     draft,
     parentNumber,
+    prefill,
     close,
     onCreated,
 }: {
@@ -153,6 +172,7 @@ function TicketForm({
     readonly project: Project;
     readonly draft: TicketDetail | undefined;
     readonly parentNumber: number | null;
+    readonly prefill: TicketPrefill | undefined;
     readonly close: () => void;
     readonly onCreated: (ticket: TicketDetail) => void;
 }) {
@@ -189,13 +209,15 @@ function TicketForm({
     const memoryHintId = useId();
     // The memories pinned on the new ticket: its agents get them in full. They go with the
     // create request, so they are saved before the ticket's first job can start.
-    const [memoryIds, setMemoryIds] = useState<string[]>([]);
+    const [memoryIds, setMemoryIds] = useState<string[]>(() => [...(prefill?.memoryIds ?? [])]);
+    const attachId = useId();
+    const [attachChat, setAttachChat] = useState(true);
     const [startMode, setStartMode] = useState<StartMode>(() => storedStartMode(project.id));
     const form = useForm<TicketFormValues, unknown, CreateTicketInput>({
         resolver: zodResolver(CreateTicketInput),
         defaultValues: {
-            title: draft?.title ?? '',
-            description: draft?.description ?? '',
+            title: draft?.title ?? prefill?.title ?? '',
+            description: draft?.description ?? prefill?.description ?? '',
             type: draft ? draft.type : (project.ticketTypes[0]?.name ?? null),
             labels: draft ? [...draft.labels] : [],
             start: true,
@@ -236,6 +258,7 @@ function TicketForm({
                         repoKeys === null || sameKeys(repoKeys, defaultKeys) ? null : [...repoKeys],
                     start,
                     memoryIds,
+                    chatId: prefill?.chat && attachChat ? prefill.chat.id : null,
                 });
                 announce(
                     t(start ? 'newTicket.created' : 'newTicket.createdDraft', {
@@ -507,6 +530,15 @@ function TicketForm({
                             {t('newTicket.memoryHint')}
                         </p>
                     </div>
+                )}
+                {prefill?.chat && (
+                    <Checkbox
+                        id={attachId}
+                        checked={attachChat}
+                        onChange={(event) => setAttachChat(event.target.checked)}
+                        label={t('newTicket.attachChat')}
+                        description={t('newTicket.attachChatHint', { title: prefill.chat.title })}
+                    />
                 )}
                 <div className="flex flex-col gap-1.5">
                     <label htmlFor={pipelineId} className="font-medium">

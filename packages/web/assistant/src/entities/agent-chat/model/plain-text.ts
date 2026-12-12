@@ -5,7 +5,8 @@ export function plainText(markdown: string): string {
         .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
         .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ')
-        .replace(/[*_`~|]+/g, ' ')
+        .replace(/\*\*|__|~~|[*`]/g, '')
+        .replace(/\|/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
 }

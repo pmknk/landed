@@ -311,6 +311,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 RUN_PROJECTS,
                 RUN_REPOSITORIES,
                 RUN_LIBRARY,
+                RUN_MEMORIES,
             ],
             useFactory: (
                 transaction: RunTransaction,
@@ -322,6 +323,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 projects: Projects,
                 repositories: Repositories,
                 library: Library,
+                memories: Memories,
             ) =>
                 new AgentChatUseCases({
                     transaction,
@@ -333,6 +335,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     projects,
                     repositories,
                     library,
+                    memories,
                 }),
         },
         {
@@ -601,6 +604,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 RUN_PROJECTS,
                 RUN_WORKERS,
                 RUN_REPOSITORIES,
+                CHAT_REPOSITORY,
             ],
             useFactory: (
                 tickets: TicketRepository,
@@ -609,7 +613,8 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 projects: Projects,
                 workers: Workers,
                 repositories: Repositories,
-            ) => new GetTicket({ tickets, jobs, inbox, projects, workers, repositories }),
+                chats: ChatRepository,
+            ) => new GetTicket({ tickets, jobs, inbox, projects, workers, repositories, chats }),
         },
         {
             provide: ActOnTicket,

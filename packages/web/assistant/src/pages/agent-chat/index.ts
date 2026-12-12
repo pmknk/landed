@@ -1,6 +1,6 @@
 export {
     AgentChatPage,
     type AgentChatPageProps,
-    type ChatMemorySlotProps,
     type ChatTicketSlotProps,
+    type TicketPrefillFromChat,
 } from './ui/AgentChatPage';

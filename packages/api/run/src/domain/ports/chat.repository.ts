@@ -14,6 +14,10 @@ export interface ChatRepository {
     ): Promise<readonly ChatConversation[]>;
     /** Deletes the conversation and its messages. */
     deleteConversation(conversationId: string): Promise<void>;
+    /** Notes on a ticket the chat it was made from ("Turn into ticket"). */
+    attachToTicket(ticketId: string, conversationId: string): Promise<void>;
+    /** The chat a ticket was made from, if it still exists. */
+    chatOfTicket(ticketId: string): Promise<ChatConversation | null>;
 
     addMessage(message: ChatMessage): Promise<void>;
     saveMessage(message: ChatMessage): Promise<void>;

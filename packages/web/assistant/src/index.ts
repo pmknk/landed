@@ -8,8 +8,8 @@ export { NewChatPage, type NewAgentDialogSlotProps, type NewChatPageProps } from
 export {
     AgentChatPage,
     type AgentChatPageProps,
-    type ChatMemorySlotProps,
     type ChatTicketSlotProps,
+    type TicketPrefillFromChat,
 } from './pages/agent-chat';
 export { CHAT_QUERY_ROOT, chatQueries, formatCost } from './entities/chat';
 export {

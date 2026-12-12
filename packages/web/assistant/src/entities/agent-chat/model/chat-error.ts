@@ -10,6 +10,7 @@ export const CHAT_FAILURES = [
     'ChatNotWaiting',
     'NoWorkerOnline',
     'RepositoryNotOnWorker',
+    'ChatMemoryNameTaken',
 ] as const;
 export type ChatFailure = (typeof CHAT_FAILURES)[number] | 'failed';
 

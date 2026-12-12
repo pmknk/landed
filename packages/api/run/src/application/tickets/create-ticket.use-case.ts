@@ -11,6 +11,7 @@ import {
     type TicketRepository,
 } from '@landed/contracts';
 import {
+    ChatConversationNotFound,
     PipelineNotReady,
     TicketNotFound,
     UnknownParentTicket,
@@ -24,7 +25,8 @@ import type { People } from '../../domain/ports/people';
 import type { Pipelines } from '../../domain/ports/pipelines';
 import type { Projects, RunProject } from '../../domain/ports/projects';
 import type { Repositories } from '../../domain/ports/repositories';
-import type { RunTransaction } from '../../domain/ports/run-transaction';
+import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
+import { ChatConversation, ChatKind } from '../../domain/chat/chat.aggregate';
 import { Ticket, type TicketSnapshot } from '../../domain/ticket/ticket.aggregate';
 import { memberOf, type Member } from '../access/run-access';
 import { advance, type EngineDeps } from '../engine/carry-out';
@@ -317,13 +319,49 @@ export class CreateTicket {
                           kind: 'pipeline',
                           parent: null,
                       });
+            const chat = await this.chatOf(scope, input);
             await scope.tickets.add(ticket);
+            if (chat !== null) {
+                // "Turn into ticket": the ticket keeps the chat, the chat shows the ticket.
+                await scope.chats.attachToTicket(ticket.id, chat.id);
+                chat.linkTicket(
+                    {
+                        id: ticket.id,
+                        projectId: project.id,
+                        key: project.key,
+                        number: fields.number,
+                    },
+                    fields.createdAt,
+                );
+                await scope.chats.saveConversation(chat);
+            }
             if (snapshot !== null) await advance(scope, ticket, { type: 'start' }, this.deps);
-            return detailOf(
-                ticket,
-                await scope.jobs.listByTicket(ticket.id),
-                await scope.inbox.listOpenByTicket(ticket.id),
-            );
+            return {
+                ...detailOf(
+                    ticket,
+                    await scope.jobs.listByTicket(ticket.id),
+                    await scope.inbox.listOpenByTicket(ticket.id),
+                ),
+                chat: chat === null ? null : { id: chat.id, title: chat.title },
+            };
         });
+    }
+
+    /** The person's chat the ticket is made from; `ChatConversationNotFound` for another's. */
+    private async chatOf(
+        scope: RunScope,
+        input: { userId: string; workspaceId: string; ticket: CreateTicketInput },
+    ): Promise<ChatConversation | null> {
+        const chatId = input.ticket.chatId;
+        if (chatId === null) return null;
+        const chat = await scope.chats.getConversation(chatId);
+        if (
+            chat === null ||
+            chat.kind !== ChatKind.Agent ||
+            !chat.isOf(input.userId, input.workspaceId)
+        ) {
+            throw new ChatConversationNotFound();
+        }
+        return chat;
     }
 }

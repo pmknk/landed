@@ -337,6 +337,15 @@ export class ChatNotWaiting extends DomainError {
     }
 }
 
+/** "Save as memory" from a chat under a name its scope already has. */
+export class ChatMemoryNameTaken extends DomainError {
+    override readonly name = 'ChatMemoryNameTaken';
+
+    constructor(reason: string) {
+        super(reason);
+    }
+}
+
 /** A chat that found no online worker for it. */
 export class NoWorkerOnline extends DomainError {
     override readonly name = 'NoWorkerOnline';

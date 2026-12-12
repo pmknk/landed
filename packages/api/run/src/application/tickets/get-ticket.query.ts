@@ -1,5 +1,6 @@
 import type { TicketDetail, WorkerWait } from '@landed/contracts';
 import type { Job } from '../../domain/job/job.aggregate';
+import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { InboxRepository } from '../../domain/ports/inbox.repository';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { Projects } from '../../domain/ports/projects';
@@ -20,6 +21,7 @@ export class GetTicket {
             projects: Projects;
             workers: Workers;
             repositories: Repositories;
+            chats: ChatRepository;
         },
     ) {}
 
@@ -31,13 +33,14 @@ export class GetTicket {
     }): Promise<TicketDetail> {
         await this.deps.projects.get(input.userId, input.workspaceId, input.projectId);
         const ticket = await ticketByNumber(this.deps.tickets, input);
-        const [jobs, openItems, subTickets, parent] = await Promise.all([
+        const [jobs, openItems, subTickets, parent, chat] = await Promise.all([
             this.deps.jobs.listByTicket(ticket.id),
             this.deps.inbox.listOpenByTicket(ticket.id),
             this.deps.tickets.listSubTickets(input.workspaceId, ticket.id),
             ticket.parentTicketId === null
                 ? null
                 : this.deps.tickets.get(input.workspaceId, ticket.parentTicketId),
+            this.deps.chats.chatOfTicket(ticket.id),
         ]);
         const queued = jobs.find(({ state }) => state === 'queued');
         const workerWait =
@@ -49,6 +52,7 @@ export class GetTicket {
             subTicketsDone: done,
             parentTitle: parent?.title ?? null,
             subTickets: subTickets.map((sub) => ({ ...summaryOf(sub), repos: [...sub.repos] })),
+            chat: chat === null ? null : { id: chat.id, title: chat.title },
         };
     }
 

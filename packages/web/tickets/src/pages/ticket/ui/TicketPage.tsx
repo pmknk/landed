@@ -17,7 +17,7 @@ import {
 } from '@landed/web-shell';
 import { workerQueries } from '@landed/web-workers';
 import { useTranslation } from 'react-i18next';
-import { CornerDownRight, Pencil } from 'lucide-react';
+import { CornerDownRight, MessagesSquare, Pencil } from 'lucide-react';
 import { reasonText, TicketStatusBadge, TicketTags, ticketQueries } from '../../../entities/ticket';
 import { TicketActions } from '../../../features/act-on-ticket';
 import { NewTicketDialog } from '../../../features/create-ticket';
@@ -174,6 +174,19 @@ function TicketView({
                                 >
                                     {ticket.parentKey}
                                     {ticket.parentTitle !== null ? ` ${ticket.parentTitle}` : ''}
+                                </Link>
+                            </span>
+                        )}
+                        {ticket.chat !== null && (
+                            <span className="inline-flex items-center gap-1 font-sans text-small">
+                                <MessagesSquare aria-hidden="true" className="size-3.5" />
+                                {t('ticket.fromChat')}
+                                <Link
+                                    to="/chats/$chatId"
+                                    params={{ chatId: ticket.chat.id }}
+                                    className="text-link underline underline-offset-3"
+                                >
+                                    {ticket.chat.title}
                                 </Link>
                             </span>
                         )}

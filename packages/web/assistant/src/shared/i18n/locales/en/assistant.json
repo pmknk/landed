@@ -268,7 +268,8 @@
             "ChatNotWaiting": "That question was answered already.",
             "NoWorkerOnline": "No worker is online. Start one with landed start.",
             "RepositoryNotOnWorker": "The worker has no copy of one of the project’s repositories. Pick another worker or add the repository there.",
-            "failed": "Not sent. Try again."
+            "failed": "Not sent. Try again.",
+            "ChatMemoryNameTaken": "A memory with this name exists in that scope already. Pick another name."
         },
         "newChat": {
             "title": "New chat – Landed",
@@ -397,7 +398,8 @@
             "noOtherWorker": "No other worker is online.",
             "switched": "The chat now runs on {{worker}}",
             "freshSession": "The next message starts a new session on {{worker}} with the conversation so far.",
-            "noRepos": "lacks the project’s repositories"
+            "noRepos": "lacks the project’s repositories",
+            "openTicket": "Open {{key}}"
         },
         "context": {
             "title": "Context",
@@ -430,6 +432,36 @@
             "cost": "Cost",
             "costOf": "{{cost}} of {{limit}}",
             "resumes": "The session resumes between messages, so the agent keeps what it read."
+        },
+        "memory": {
+            "intro": "Later runs of agents see its name and description, and open it when it helps. Filled in from {{agent}}’s answer.",
+            "name": "Name",
+            "scope": "Scope",
+            "projectScope": "Project · {{project}}",
+            "workspaceScope": "Workspace",
+            "description": "Description",
+            "body": "Memory",
+            "bodyHint": "from {{agent}}’s answer, edit freely",
+            "fromChat": "From chat “{{title}}”, {{date}}.",
+            "approvedAdmin": "Saved approved: as an Owner or an Admin you approve it yourself.",
+            "approvedDirect": "Saved approved — {{project}} saves new memories directly.",
+            "draftProject": "Saved as a draft for approval — {{project}} asks for approval of new memories.",
+            "draftWorkspace": "Saved as a draft for approval — an Owner or an Admin approves it.",
+            "setting": "Setting",
+            "save": "Save memory",
+            "saveDraft": "Save draft",
+            "saved": "Saved the memory {{name}}",
+            "savedDraft": "Saved {{name}} as a draft for approval"
+        },
+        "ticket": {
+            "pickProject": "Which project is the ticket for?",
+            "pickProjectText": "The chat has no project. A ticket belongs to one.",
+            "project": "Project",
+            "next": "Next",
+            "created": "Created {{key}} from the chat",
+            "question": "Question",
+            "answer": "Answer",
+            "from": "From the chat “{{title}}” with {{agent}}."
         }
     }
 }

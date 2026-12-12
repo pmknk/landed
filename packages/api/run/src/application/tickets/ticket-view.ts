@@ -179,5 +179,6 @@ export function detailOf(
         runStartedBy: ticket.runStartedBy,
         parentTitle: null,
         subTickets: [],
+        chat: null,
     };
 }

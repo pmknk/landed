@@ -488,6 +488,12 @@ export const CreateTicketInput = z.object({
      * `PUT …/memories/tickets/:ticketId/pins`.
      */
     memoryIds: z.array(MemoryId).max(MAX_PINNED_MEMORIES).default([]),
+    /**
+     * The person's chat it is made from ("Turn into ticket" with "Attach this chat"): kept on
+     * the ticket, whose page links to it, and the chat shows "Ticket <KEY>". A chat that is
+     * not the person's is refused with `404` `ChatConversationNotFound`.
+     */
+    chatId: z.uuid().nullable().default(null),
 });
 export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
 
@@ -721,6 +727,8 @@ export const TicketDetail = TicketSummary.extend({
     parentTitle: z.string().nullable().default(null),
     /** Its sub-tickets, oldest first. */
     subTickets: z.array(SubTicket).default([]),
+    /** The chat it was made from, while that chat exists (only its person can open it). */
+    chat: z.object({ id: z.uuid(), title: z.string() }).nullable().default(null),
 });
 export type TicketDetail = z.infer<typeof TicketDetail>;
 

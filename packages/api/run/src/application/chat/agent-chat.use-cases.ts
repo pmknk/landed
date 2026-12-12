@@ -7,6 +7,8 @@ import {
     GENERAL_CHAT_AGENT,
     JobKind,
     MAX_CHAT_MESSAGES,
+    AgentMemoriesMode,
+    SaveAgentChatMemoryInput,
     SendAgentChatMessageInput,
     StartAgentChatInput,
     UpdateAgentChatInput,
@@ -15,6 +17,7 @@ import {
     type AgentChatList,
     type AgentChatSummary,
     type AgentJobSpec,
+    type SavedAgentChatMemory,
     type Block,
     type JobProject,
     type JobRepository as JobRepositorySpec,
@@ -26,6 +29,7 @@ import { ChatConversation, ChatKind, ChatMessage } from '../../domain/chat/chat.
 import { Job } from '../../domain/job/job.aggregate';
 import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { Library } from '../../domain/ports/library';
+import type { Memories } from '../../domain/ports/memories';
 import type { People } from '../../domain/ports/people';
 import type { Projects, RunProject } from '../../domain/ports/projects';
 import type { Repositories, RunRepository } from '../../domain/ports/repositories';
@@ -35,6 +39,7 @@ import {
     ChatAgentNotFound,
     ChatBusy,
     ChatConversationNotFound,
+    ChatMemoryNameTaken,
     ChatNotWaiting,
     ChatSpendLimitReached,
     ChatTooLong,
@@ -141,6 +146,7 @@ export class AgentChatUseCases {
             projects: Projects;
             repositories: Repositories;
             library: Library;
+            memories: Memories;
             clock: Clock;
             ids: IdGenerator;
         },
@@ -360,6 +366,47 @@ export class AgentChatUseCases {
             await this.stopRunning(scope, await scope.chats.listMessages(conversation.id));
             await scope.chats.deleteConversation(conversation.id);
         });
+    }
+
+    /**
+     * "Save as memory" from one of the chat's answers: approved when an Owner or an Admin
+     * saves it, or in a project that saves agents' memories directly; a draft otherwise. A
+     * chat without a project saves to the workspace.
+     */
+    async saveMemory(
+        input: Member & { chatId: string; request: SaveAgentChatMemoryInput },
+    ): Promise<SavedAgentChatMemory> {
+        await memberOf(this.deps.people, input, () => new ChatConversationNotFound());
+        const request = SaveAgentChatMemoryInput.parse(input.request);
+        const conversation = await this.own(this.deps.chats, input);
+        const chat = conversation.agentChat;
+        const projectId = request.scope === 'project' ? (chat?.projectId ?? null) : null;
+        const project =
+            projectId === null
+                ? null
+                : await this.deps.projects.get(input.userId, input.workspaceId, projectId);
+        const approved =
+            (await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId)) ||
+            project?.agentMemories === AgentMemoriesMode.enum.saveDirectly;
+        const saved = await this.deps.memories.save(
+            { workspaceId: input.workspaceId, projectId, repoKeys: [] },
+            {
+                name: request.name,
+                description: request.description,
+                body: request.body,
+                scope: projectId === null ? 'workspace' : 'project',
+            },
+            {
+                agentName: chat?.agent.name ?? GENERAL_CHAT_AGENT.name,
+                nodeTitle: 'Chat',
+                ticketId: null,
+                ticketKey: null,
+                run: 1,
+            },
+            approved,
+        );
+        if ('error' in saved) throw new ChatMemoryNameTaken(saved.error);
+        return { id: saved.memory.id, name: saved.memory.entry.name, status: saved.status };
     }
 
     /** The chat's agent: a library agent, or General; `ChatAgentNotFound` when it was deleted. */

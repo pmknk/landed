@@ -4,6 +4,11 @@
 export { InboxPage, type InboxPageProps } from './pages/inbox';
 export { TicketPage, type TicketMapSlot, type TicketPageProps } from './pages/ticket';
 export { ProjectTickets, type ProjectTicketsProps } from './widgets/project-tickets';
+export {
+    NewTicketDialog,
+    type NewTicketDialogProps,
+    type TicketPrefill,
+} from './features/create-ticket';
 export { inboxQueries, useInboxBadge, useOpenInboxCount } from './entities/inbox';
 export { TicketStatusBadge, ticketQueries, type TicketStatusBadgeProps } from './entities/ticket';
 export { TICKETS_NAMESPACE, ticketsMessages } from './shared/i18n/tickets-messages';

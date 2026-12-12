@@ -9,6 +9,7 @@ import {
     Input,
 } from '@landed/design-system';
 import { isOnline } from '@landed/web-workers';
+import { Link } from '@tanstack/react-router';
 import { CircleDollarSign, Ellipsis, MessagesSquare, Pencil, Ticket, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -142,6 +143,20 @@ export function ChatHeader({
                         {formatCost(chat.costUsd)}
                     </span>
                     <AgentChatStatusBadge status={chat.status} ticket={chat.ticket} />
+                    {chat.ticket !== null && (
+                        <Link
+                            to="/projects/$projectId/tickets/$ticketNumber"
+                            params={{
+                                projectId: chat.ticket.projectId,
+                                ticketNumber: String(chat.ticket.number),
+                            }}
+                            className="text-link underline underline-offset-3"
+                        >
+                            {t('chats.chat.openTicket', {
+                                key: `${chat.ticket.key}-${chat.ticket.number}`,
+                            })}
+                        </Link>
+                    )}
                 </div>
             </div>
             <div className="flex items-center gap-2">
