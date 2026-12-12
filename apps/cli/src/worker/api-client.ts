@@ -10,6 +10,7 @@ import {
     WorkerHelloAnswer,
     WorkerJob,
     WorkerJobState,
+    WorkerPagesSyncAnswer,
     type ChatSuggestionCheckInput,
     type JobFailInput,
     type JobFinishInput,
@@ -19,6 +20,8 @@ import {
     type StartChildRunInput,
     type WorkerHeartbeat,
     type WorkerHello,
+    type WorkerPageBundle,
+    type WorkerPagesSync,
 } from '@landed/contracts';
 import type { z } from 'zod';
 
@@ -86,6 +89,17 @@ export class WorkerApiClient {
     /** Tells the API this worker is still connected, and what it has now. */
     async heartbeat(abilities: WorkerHeartbeat, signal: AbortSignal): Promise<void> {
         await this.post('/worker-api/heartbeat', abilities, signal);
+    }
+
+    /** Tells what it found for pages; learns which copies Landed wants and its repositories. */
+    async syncPages(sync: WorkerPagesSync, signal: AbortSignal): Promise<WorkerPagesSyncAnswer> {
+        const body = await this.post('/worker-api/pages/sync', sync, signal);
+        return this.parse(WorkerPagesSyncAnswer, body, 'the pages sync');
+    }
+
+    /** Sends one page folder's files. */
+    async sendPageBundle(bundle: WorkerPageBundle, signal: AbortSignal): Promise<void> {
+        await this.post('/worker-api/pages/bundle', bundle, signal);
     }
 
     /** The next job of this worker, or null when there is nothing to do. */

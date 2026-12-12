@@ -19,6 +19,10 @@ ANTHROPIC_API_KEY); HTTP blocks read their secrets from \`landed secret set\`.
   --allow-terminal  let the person who added this worker, and the workspace's Owner and
                     Admins, open terminals on this machine from the web app; off unless
                     given                                         (env LANDED_ALLOW_TERMINAL=1)
+  --pages-dir <path> a folder of pages (one subfolder with an index.html and a page.json per
+                    page) Landed may show; repeat it for more folders. Landed keeps a copy of
+                    each page that is added, and never reads anything else of this machine
+                    for pages
   --help            show this help
 
 Flags win over the environment, so the same command works on a laptop, a server or in CI:
@@ -41,6 +45,8 @@ export interface WorkerConfig {
     readonly api: string;
     /** Whether terminals may be opened on this machine (`--allow-terminal`); off by default. */
     readonly allowTerminal: boolean;
+    /** The folders pages may come from (`--pages-dir`, repeatable); none by default. */
+    readonly pagesDirs: readonly string[];
 }
 
 export type WorkerCommand =
@@ -64,6 +70,7 @@ export function parseWorkerArguments(argv: readonly string[], env: Env): WorkerC
         api?: string;
         help?: boolean;
         'allow-terminal'?: boolean;
+        'pages-dir'?: string[];
     };
     try {
         ({ values } = parseArgs({
@@ -73,6 +80,7 @@ export function parseWorkerArguments(argv: readonly string[], env: Env): WorkerC
                 host: { type: 'string' },
                 api: { type: 'string' },
                 'allow-terminal': { type: 'boolean' },
+                'pages-dir': { type: 'string', multiple: true },
                 help: { type: 'boolean', short: 'h' },
             },
             allowPositionals: false,
@@ -116,6 +124,11 @@ export function parseWorkerArguments(argv: readonly string[], env: Env): WorkerC
         );
     return {
         kind: 'worker',
-        config: { token, api: api.replace(/\/+$/, ''), allowTerminal },
+        config: {
+            token,
+            api: api.replace(/\/+$/, ''),
+            allowTerminal,
+            pagesDirs: (values['pages-dir'] ?? []).map((dir) => dir.trim()).filter(Boolean),
+        },
     };
 }

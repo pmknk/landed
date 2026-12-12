@@ -2,6 +2,7 @@ import { homedir, hostname } from 'node:os';
 import { JOB_POLL_SECONDS, type WorkerAbilities, type WorkerHost } from '@landed/contracts';
 import { ghReady } from '../jobs/github';
 import { runJob } from '../jobs/run-job';
+import { PageSync, pagesDirsOf } from '../pages/page-sync';
 import { SecretStore } from '../secrets/secret-store';
 import { SecretMask } from '../shared/secret-mask';
 import { TerminalChannel } from '../terminal/terminal-channel';
@@ -123,6 +124,9 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
     terminalAllowed = config.allowTerminal;
     /** The terminal channel, started after the first hello when terminals are allowed. */
     let terminals: TerminalChannel | undefined;
+    const pagesDirs = pagesDirsOf(config.pagesDirs);
+    let pageSync: PageSync | undefined;
+    for (const dir of pagesDirs) console.log(`Pages from ${dir.shown} (--pages-dir)`);
     if (config.allowTerminal) {
         console.log('Terminals are on (--allow-terminal): its owner and Admins can open one here.');
     }
@@ -144,6 +148,11 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
                     stop: stop.signal,
                 });
                 terminals.start();
+            }
+            if (pageSync === undefined) {
+                // Also reads the repositories' `.landed/pages/` without any --pages-dir.
+                pageSync = new PageSync(api, pagesDirs, stop.signal);
+                pageSync.start();
             }
             jobs ??= work(api, config.token).catch((error: unknown) => {
                 if (stop.signal.aborted) return;
