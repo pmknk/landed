@@ -22,6 +22,7 @@ export {
 } from './application/ticket-worktrees/ticket-worktree.use-cases';
 export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-help.use-cases';
 export { ChatUseCases } from './application/chat/chat.use-cases';
+export { AgentChatUseCases } from './application/chat/agent-chat.use-cases';
 export { ChatReadModel, type ChatToolAnswer } from './application/chat/chat-read-model';
 export { JobMemoryTools, type MemoryCaller } from './application/memory/job-memory.use-cases';
 export type { Memories } from './domain/ports/memories';

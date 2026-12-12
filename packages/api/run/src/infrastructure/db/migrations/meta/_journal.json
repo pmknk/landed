@@ -1,104 +1,111 @@
 {
-    "version": "7",
-    "dialect": "postgresql",
-    "entries": [
-        {
-            "idx": 0,
-            "version": "7",
-            "when": 1796894602049,
-            "tag": "0000_run",
-            "breakpoints": true
-        },
-        {
-            "idx": 1,
-            "version": "7",
-            "when": 1796899768082,
-            "tag": "0001_tasks-child-runs-and-test-runs",
-            "breakpoints": true
-        },
-        {
-            "idx": 2,
-            "version": "7",
-            "when": 1796904652450,
-            "tag": "0002_drafts-and-runs",
-            "breakpoints": true
-        },
-        {
-            "idx": 3,
-            "version": "7",
-            "when": 1796907972914,
-            "tag": "0003_repositories",
-            "breakpoints": true
-        },
-        {
-            "idx": 4,
-            "version": "7",
-            "when": 1796907989820,
-            "tag": "0004_drop-single-folder",
-            "breakpoints": true
-        },
-        {
-            "idx": 5,
-            "version": "7",
-            "when": 1796914791673,
-            "tag": "0005_wait-schedule",
-            "breakpoints": true
-        },
-        {
-            "idx": 6,
-            "version": "7",
-            "when": 1796917464878,
-            "tag": "0006_repos-and-needs",
-            "breakpoints": true
-        },
-        {
-            "idx": 7,
-            "version": "7",
-            "when": 1796979208341,
-            "tag": "0007_ticket-budget",
-            "breakpoints": true
-        },
-        {
-            "idx": 8,
-            "version": "7",
-            "when": 1796981970116,
-            "tag": "0008_ask-ai-chat",
-            "breakpoints": true
-        },
-        {
-            "idx": 9,
-            "version": "7",
-            "when": 1796986372430,
-            "tag": "0009_usage",
-            "breakpoints": true
-        },
-        {
-            "idx": 10,
-            "version": "7",
-            "when": 1796992054171,
-            "tag": "0010_ticket-worktrees",
-            "breakpoints": true
-        },
-        {
-            "idx": 11,
-            "version": "7",
-            "when": 1796996863150,
-            "tag": "0011_ticket-pipelines",
-            "breakpoints": true
-        },
-        {
-            "idx": 12,
-            "version": "7",
-            "when": 1796998148901,
-            "tag": "0012_ticket-runs",
-            "breakpoints": true
-        },
-        {
-            "idx": 13,
-            "version": "7",
-            "when": 1796998704970,
-            "tag": "0013_sub-tickets",
-            "breakpoints": true
-        }
-    ]
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796894602049,
+      "tag": "0000_run",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796899768082,
+      "tag": "0001_tasks-child-runs-and-test-runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796904652450,
+      "tag": "0002_drafts-and-runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796907972914,
+      "tag": "0003_repositories",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796907989820,
+      "tag": "0004_drop-single-folder",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796914791673,
+      "tag": "0005_wait-schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796917464878,
+      "tag": "0006_repos-and-needs",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796979208341,
+      "tag": "0007_ticket-budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796981970116,
+      "tag": "0008_ask-ai-chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796986372430,
+      "tag": "0009_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796992054171,
+      "tag": "0010_ticket-worktrees",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796996863150,
+      "tag": "0011_ticket-pipelines",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796998148901,
+      "tag": "0012_ticket-runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796998704970,
+      "tag": "0013_sub-tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797062146501,
+      "tag": "0014_agent-chats",
+      "breakpoints": true
+    }
+  ]
 }

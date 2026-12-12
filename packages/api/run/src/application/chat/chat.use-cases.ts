@@ -21,7 +21,7 @@ import {
     type WorkerJob,
 } from '@landed/contracts';
 import { z } from 'zod';
-import { ChatConversation, ChatMessage } from '../../domain/chat/chat.aggregate';
+import { ChatConversation, ChatKind, ChatMessage } from '../../domain/chat/chat.aggregate';
 import { Job } from '../../domain/job/job.aggregate';
 import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { People } from '../../domain/ports/people';
@@ -75,6 +75,8 @@ export function chatMessageViewOf(message: ChatMessage): ChatMessageView {
         sessionId: message.sessionId,
         newSession: message.newSession,
         error: message.error,
+        steps: [...message.steps],
+        question: message.question,
         createdAt: message.createdAt.toISOString(),
         finishedAt: message.finishedAt?.toISOString() ?? null,
     };
@@ -237,6 +239,7 @@ export class ChatUseCases {
                     resumeSessionId,
                     summary: summaryOf(earlier),
                     limits: settings,
+                    editCode: false,
                 },
             };
             const job = Job.queue({
@@ -347,7 +350,11 @@ export class ChatUseCases {
     ): Promise<ChatConversation> {
         this.assertId(input.conversationId);
         const conversation = await chats.getConversation(input.conversationId);
-        if (conversation === null || !conversation.isOf(input.userId, input.workspaceId)) {
+        if (
+            conversation === null ||
+            conversation.kind !== ChatKind.AskAi ||
+            !conversation.isOf(input.userId, input.workspaceId)
+        ) {
             throw new ChatConversationNotFound();
         }
         return conversation;

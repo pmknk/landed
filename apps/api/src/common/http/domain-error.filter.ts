@@ -2,6 +2,7 @@ import { Catch, HttpStatus, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import {
     AuthErrorCode,
+    AgentChatErrorCode,
     ChatErrorCode,
     InboxErrorCode,
     JobErrorCode,
@@ -52,6 +53,7 @@ interface DomainErrorAnswer {
         | JobErrorCode
         | TestRunErrorCode
         | ChatErrorCode
+        | AgentChatErrorCode
         | WaitHookErrorCode
         | GenericErrorCode;
 }
@@ -380,6 +382,20 @@ export const DOMAIN_ERROR_ANSWERS = {
         code: ChatErrorCode.enum.ChatNeedsProject,
     },
     ChatTooLong: { status: HttpStatus.CONFLICT, code: ChatErrorCode.enum.ChatTooLong },
+    // Chats with an agent.
+    ChatSpendLimitReached: {
+        status: HttpStatus.CONFLICT,
+        code: AgentChatErrorCode.enum.ChatSpendLimitReached,
+    },
+    ChatAgentNotFound: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: AgentChatErrorCode.enum.ChatAgentNotFound,
+    },
+    ChatNotWaiting: { status: HttpStatus.CONFLICT, code: AgentChatErrorCode.enum.ChatNotWaiting },
+    NoWorkerOnline: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: AgentChatErrorCode.enum.NoWorkerOnline,
+    },
     NotAllowedToChangeChatSettings: {
         status: HttpStatus.FORBIDDEN,
         code: WorkspaceErrorCode.enum.NotAllowedForRole,

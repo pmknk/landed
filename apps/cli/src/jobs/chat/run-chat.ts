@@ -18,6 +18,7 @@ import { childEnv, runChild } from '../../shared/child-process';
 import type { JobContext, JobOutcome } from '../job-context';
 import { landedHome } from '../workspace';
 import { ChatStream } from './chat-stream';
+import { runAgentChatJob } from './run-agent-chat';
 import { ChatToolServer } from './chat-tools';
 
 // One message of an "Ask AI" conversation: `claude -p` with the read-only Landed tools only
@@ -237,6 +238,8 @@ function failureOf(chat: ChatJobSpec, stream: ChatStream): string {
 export async function runChatJob(context: JobContext, job: WorkerJob): Promise<JobOutcome> {
     const chat = job.chat;
     if (chat === null) throw new Error('The job has no message to answer.');
+    // A chat with an agent (the Chats page) runs the agent, not Ask AI.
+    if (job.agent !== null) return runAgentChatJob(context, job, job.agent);
     const { reporter, signal } = context;
     let text = '';
     let suggestions: readonly ChatSuggestion[] = [];
@@ -385,7 +388,7 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
                     : failureOf(chat, run.stream);
             return { kind: 'fail', failure: { error, costUsd, turns, sessionId } };
         }
-        const finish: ChatFinish = { text, suggestions: [...suggestions], newSession };
+        const finish: ChatFinish = { text, suggestions: [...suggestions], steps: [], newSession };
         return {
             kind: 'finish',
             finish: { output: CHAT_DONE_OUTPUT, data: finish, costUsd, turns, sessionId },

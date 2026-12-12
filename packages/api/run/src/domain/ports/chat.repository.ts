@@ -1,19 +1,25 @@
 import type { ChatSettings } from '@landed/contracts';
-import type { ChatConversation, ChatMessage } from '../chat/chat.aggregate';
+import type { ChatConversation, ChatKind, ChatMessage } from '../chat/chat.aggregate';
 
 /** Stores "Ask AI" conversations, their messages and each workspace's limits. */
 export interface ChatRepository {
     addConversation(conversation: ChatConversation): Promise<void>;
     saveConversation(conversation: ChatConversation): Promise<void>;
     getConversation(conversationId: string): Promise<ChatConversation | null>;
-    /** The person's conversations in the workspace, the last one used first. */
-    listConversations(workspaceId: string, userId: string): Promise<readonly ChatConversation[]>;
+    /** The person's conversations of a kind (Ask AI by default), the last one used first. */
+    listConversations(
+        workspaceId: string,
+        userId: string,
+        kind?: ChatKind,
+    ): Promise<readonly ChatConversation[]>;
     /** Deletes the conversation and its messages. */
     deleteConversation(conversationId: string): Promise<void>;
 
     addMessage(message: ChatMessage): Promise<void>;
     saveMessage(message: ChatMessage): Promise<void>;
     getMessage(messageId: string): Promise<ChatMessage | null>;
+    /** The last message of each conversation (the answer, when made with its question). */
+    lastMessages(conversationIds: readonly string[]): Promise<Map<string, ChatMessage>>;
     /** The conversation's messages, oldest first. */
     listMessages(conversationId: string): Promise<readonly ChatMessage[]>;
 

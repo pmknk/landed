@@ -27,8 +27,8 @@ export interface ChatResult {
 export interface ChatStreamEvents {
     /** The whole answer so far, each time it grows. */
     readonly onText: (text: string) => void;
-    /** Each tool Claude calls, by its name. */
-    readonly onTool: (name: string) => void;
+    /** Each tool Claude calls, by its name, with what it was called with. */
+    readonly onTool: (name: string, input: unknown) => void;
     readonly log: (line: string) => void;
     /** Told of every message of the run, parsed (its usage is counted from them). */
     readonly message?: (message: Record<string, unknown>) => void;
@@ -121,7 +121,7 @@ export class ChatStream {
                 this.add(str(block['text']) ?? '');
             } else if (block['type'] === 'tool_use') {
                 const name = str(block['name']) ?? 'tool';
-                this.events.onTool(name);
+                this.events.onTool(name, block['input']);
                 if (!name.startsWith('mcp__'))
                     this.events.log(`→ ${toolSummary(name, block['input'])}`);
             }

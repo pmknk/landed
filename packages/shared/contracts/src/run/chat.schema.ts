@@ -12,6 +12,7 @@ import { ProjectId } from '../project/project.schema';
 import { RepositoryKey } from '../project/repository.schema';
 import { WorkerId } from '../worker/worker.schema';
 import { ChatItemRef, MAX_PIPELINE_CHANGE_OPS, PipelineChangeOp } from './pipeline-change';
+import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
 import { MAX_TICKET_DESCRIPTION_LENGTH } from './ticket.schema';
 
 // "Ask AI": a person chats with Claude about their workspace from a panel docked in the
@@ -310,6 +311,56 @@ export type ChatMessageState = z.infer<typeof ChatMessageState>;
 export const isChatMessageOver = (state: ChatMessageState): boolean =>
     state !== ChatMessageState.enum.queued && state !== ChatMessageState.enum.running;
 
+/** How many tool steps one answer keeps; the oldest go first. */
+export const MAX_CHAT_STEPS = 200;
+
+/**
+ * What a tool step of an agent's answer did, for its line in the chat ("Read 3 files",
+ * "Searched the web", "Opened memory x"): reading a file, searching the code (Grep, Glob),
+ * the web (WebSearch, WebFetch), the memory (read, search, save), editing a file in the chat's
+ * scratch folder, a command, or another tool (a block).
+ */
+export const ChatStepKind = z.enum([
+    'read',
+    'search',
+    'webSearch',
+    'webFetch',
+    'memoryRead',
+    'memorySearch',
+    'memorySave',
+    'edit',
+    'command',
+    'tool',
+]);
+export type ChatStepKind = z.infer<typeof ChatStepKind>;
+
+/** One tool call of an agent's answer, as the chat shows it. */
+export const ChatStep = z.object({
+    kind: ChatStepKind,
+    /** The tool, as `claude` names it (`Read`, `mcp__landed__read_memory`). */
+    tool: z.string().max(200),
+    /** What it was called on: a path, a query, a URL's host, a memory's name. */
+    label: z.string().max(500),
+    /** `memorySave`: whether it was saved as a draft (true) or approved (false). */
+    draft: z.boolean().nullable().default(null),
+    at: z.iso.datetime(),
+});
+export type ChatStep = z.infer<typeof ChatStep>;
+
+/**
+ * A question an agent asked in a chat (`ask_person`): the chat waits for the person, who
+ * answers in the chat itself (never in the Inbox); the answer goes back to the agent.
+ */
+export const ChatQuestion = z.object({
+    id: z.uuid(),
+    text: z.string().max(20_000),
+    suggestions: z.array(QuestionSuggestion).max(MAX_QUESTION_SUGGESTIONS).default([]),
+    askedAt: z.iso.datetime(),
+    answer: z.string().nullable().default(null),
+    answeredAt: z.iso.datetime().nullable().default(null),
+});
+export type ChatQuestion = z.infer<typeof ChatQuestion>;
+
 /** One message of a conversation. */
 export const ChatMessage = z.object({
     id: z.uuid(),
@@ -319,7 +370,8 @@ export const ChatMessage = z.object({
     state: ChatMessageState,
     /** While it runs: what Claude is doing ("Reading the pipeline"). */
     statusLine: z.string().nullable(),
-    model: ChatModel,
+    /** Ask AI's sonnet or opus; an agent chat's answer runs on the agent's model. */
+    model: AgentModel,
     readCode: z.boolean(),
     context: ChatContext.nullable(),
     suggestions: z.array(ChatSuggestion),
@@ -330,6 +382,10 @@ export const ChatMessage = z.object({
     /** Answers: true when its session could not be resumed and a new one started. */
     newSession: z.boolean(),
     error: z.string().nullable(),
+    /** Agent chats: the tools the answer used, in order. */
+    steps: z.array(ChatStep).default([]),
+    /** Agent chats: the question the agent asked while it answered, and the answer. */
+    question: ChatQuestion.nullable().default(null),
     createdAt: z.iso.datetime(),
     finishedAt: z.iso.datetime().nullable(),
 });
@@ -398,13 +454,22 @@ export const ChatJobSpec = z.object({
     /** The person's message. */
     text: z.string(),
     context: ChatContext.nullable(),
-    model: ChatModel,
+    model: AgentModel,
     readCode: z.boolean(),
     /** The session of the conversation's last answer; null for its first message. */
     resumeSessionId: z.string().max(200).nullable(),
     /** The conversation so far, cut short: a new session's start when the resume fails. */
     summary: z.array(ChatSummaryLine).max(CHAT_SUMMARY_MESSAGES),
-    limits: ChatSettings,
+    /** Ask AI's turns and spend per message; an agent chat runs by its agent spec's limits. */
+    limits: z.object({
+        maxTurns: z.number().int().min(1),
+        maxBudgetUsd: z.number().min(0),
+    }),
+    /**
+     * Agent chats (the job's `agent` holds the agent): whether it may edit, only in the chat's
+     * scratch copy of the project's repositories on the worker (no branch, no push).
+     */
+    editCode: z.boolean().default(false),
 });
 export type ChatJobSpec = z.infer<typeof ChatJobSpec>;
 
@@ -412,6 +477,8 @@ export type ChatJobSpec = z.infer<typeof ChatJobSpec>;
 export const ChatProgress = z.object({
     text: z.string().max(MAX_CHAT_ANSWER_LENGTH),
     suggestions: z.array(ChatSuggestion).max(MAX_CHAT_SUGGESTIONS),
+    /** Agent chats: the tool steps so far. */
+    steps: z.array(ChatStep).max(MAX_CHAT_STEPS).default([]),
 });
 export type ChatProgress = z.infer<typeof ChatProgress>;
 

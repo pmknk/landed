@@ -9,6 +9,7 @@ import {
     type JobMemorySaveInput,
 } from '@landed/contracts';
 import type { Job } from '../../domain/job/job.aggregate';
+import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { Memories, MemoryForJob, MemoryScopeOfJob } from '../../domain/ports/memories';
 import type { Projects } from '../../domain/ports/projects';
@@ -51,6 +52,8 @@ export class JobMemoryTools {
             testRuns: TestRunRepository;
             projects: Projects;
             memories: Memories;
+            /** Chats' agents: whose chat it is. */
+            chats?: ChatRepository;
         },
     ) {}
 
@@ -166,10 +169,28 @@ export class JobMemoryTools {
 
     private async scopeOf(caller: MemoryCaller): Promise<JobMemoryScope> {
         const job = await jobOfWorker(this.deps.jobs, caller.worker, caller.jobId);
-        if (job.payload.kind !== JobKind.enum.agent || job.payload.agent === null) {
+        const chat = job.payload.kind === JobKind.enum.chat ? job.payload.chat : null;
+        if (
+            (job.payload.kind !== JobKind.enum.agent && chat === null) ||
+            job.payload.agent === null
+        ) {
             throw new JobNotFound();
         }
         if (job.over) throw new JobOver();
+        if (chat !== null) {
+            // A chat's agent: its project's memories, as its person.
+            const conversation = await this.deps.chats?.getConversation(chat.conversationId);
+            return {
+                job,
+                ticket: null,
+                userId: conversation?.userId ?? null,
+                scope: {
+                    workspaceId: job.workspaceId,
+                    projectId: job.payload.project?.id ?? null,
+                    repoKeys: (job.payload.project?.repositories ?? []).map(({ key }) => key),
+                },
+            };
+        }
         let ticket = await this.deps.tickets.get(job.workspaceId, job.ticketId);
         // A child run's memories are its top ticket's.
         for (let depth = 0; depth < 10 && ticket !== null && ticket.parent !== null; depth += 1) {

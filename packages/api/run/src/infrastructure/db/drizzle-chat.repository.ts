@@ -1,14 +1,23 @@
 import {
+    AgentChatAgent,
+    AgentChatTicket,
+    AgentModel,
     ChatContext,
     ChatMessageState,
-    ChatModel,
+    ChatQuestion,
     ChatRole,
     ChatSettings,
+    ChatStep,
     ChatSuggestion,
 } from '@landed/contracts';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { ChatConversation, ChatMessage } from '../../domain/chat/chat.aggregate';
+import {
+    ChatConversation,
+    ChatKind,
+    ChatMessage,
+    type AgentChatProps,
+} from '../../domain/chat/chat.aggregate';
 import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { RunDatabase } from './database';
 import { chatConversations, chatMessages, chatSettings } from './schema';
@@ -17,9 +26,35 @@ type ConversationRow = typeof chatConversations.$inferSelect;
 type MessageRow = typeof chatMessages.$inferSelect;
 
 const Suggestions = z.array(ChatSuggestion);
+const Steps = z.array(ChatStep);
+
+/** A chat with an agent, as `agent_chat` holds it. */
+const StoredAgentChat = z.object({
+    agent: AgentChatAgent,
+    projectId: z.uuid().nullable(),
+    spendLimitUsd: z.number(),
+    memoryIds: z.array(z.uuid()).default([]),
+    editCode: z.boolean().default(false),
+    ticket: AgentChatTicket.nullable().default(null),
+    freshSession: z.boolean().default(false),
+});
 
 const conversationOf = (row: ConversationRow): ChatConversation =>
-    ChatConversation.restore({ ...row });
+    ChatConversation.restore({
+        id: row.id,
+        workspaceId: row.workspaceId,
+        userId: row.userId,
+        title: row.title,
+        workerId: row.workerId,
+        costUsd: row.costUsd,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        kind: row.kind === ChatKind.Agent ? ChatKind.Agent : ChatKind.AskAi,
+        agentChat: row.agentChat === null ? null : StoredAgentChat.parse(row.agentChat),
+    });
+
+const agentChatColumn = (agentChat: AgentChatProps | null) =>
+    agentChat === null ? null : { ...agentChat, memoryIds: [...agentChat.memoryIds] };
 
 function messageOf(row: MessageRow): ChatMessage {
     return ChatMessage.restore({
@@ -29,7 +64,7 @@ function messageOf(row: MessageRow): ChatMessage {
         text: row.text,
         state: ChatMessageState.parse(row.state),
         statusLine: row.statusLine,
-        model: ChatModel.parse(row.model),
+        model: AgentModel.parse(row.model),
         readCode: row.readCode,
         context: row.context === null ? null : ChatContext.parse(row.context),
         suggestions: Suggestions.parse(row.suggestions),
@@ -39,6 +74,8 @@ function messageOf(row: MessageRow): ChatMessage {
         newSession: row.newSession,
         error: row.error,
         jobId: row.jobId,
+        steps: Steps.parse(row.steps),
+        question: row.question === null ? null : ChatQuestion.parse(row.question),
         createdAt: row.createdAt,
         finishedAt: row.finishedAt,
     });
@@ -55,6 +92,8 @@ const messageColumns = (message: ChatMessage) => ({
     newSession: message.newSession,
     error: message.error,
     finishedAt: message.finishedAt,
+    steps: [...message.steps],
+    question: message.question,
 });
 
 /** Stores "Ask AI" conversations in Postgres, one statement per call. */
@@ -71,6 +110,8 @@ export class DrizzleChatRepository implements ChatRepository {
             costUsd: conversation.costUsd,
             createdAt: conversation.createdAt,
             updatedAt: conversation.updatedAt,
+            kind: conversation.kind,
+            agentChat: agentChatColumn(conversation.agentChat),
         });
     }
 
@@ -82,6 +123,7 @@ export class DrizzleChatRepository implements ChatRepository {
                 workerId: conversation.workerId,
                 costUsd: conversation.costUsd,
                 updatedAt: conversation.updatedAt,
+                agentChat: agentChatColumn(conversation.agentChat),
             })
             .where(eq(chatConversations.id, conversation.id));
     }
@@ -98,6 +140,7 @@ export class DrizzleChatRepository implements ChatRepository {
     async listConversations(
         workspaceId: string,
         userId: string,
+        kind: ChatKind = ChatKind.AskAi,
     ): Promise<readonly ChatConversation[]> {
         const rows = await this.db
             .select()
@@ -106,6 +149,7 @@ export class DrizzleChatRepository implements ChatRepository {
                 and(
                     eq(chatConversations.workspaceId, workspaceId),
                     eq(chatConversations.userId, userId),
+                    eq(chatConversations.kind, kind),
                 ),
             )
             .orderBy(desc(chatConversations.updatedAt))
@@ -146,6 +190,22 @@ export class DrizzleChatRepository implements ChatRepository {
             .where(eq(chatMessages.id, messageId))
             .limit(1);
         return row === undefined ? null : messageOf(row);
+    }
+
+    async lastMessages(conversationIds: readonly string[]): Promise<Map<string, ChatMessage>> {
+        const last = new Map<string, ChatMessage>();
+        if (conversationIds.length === 0) return last;
+        const rows = await this.db
+            .selectDistinctOn([chatMessages.conversationId])
+            .from(chatMessages)
+            .where(inArray(chatMessages.conversationId, [...conversationIds]))
+            .orderBy(
+                chatMessages.conversationId,
+                desc(chatMessages.createdAt),
+                asc(chatMessages.role),
+            );
+        for (const row of rows) last.set(row.conversationId, messageOf(row));
+        return last;
     }
 
     async listMessages(conversationId: string): Promise<readonly ChatMessage[]> {

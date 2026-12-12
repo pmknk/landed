@@ -163,8 +163,36 @@ export class AskQuestion {
     }): Promise<JobQuestionAnswer> {
         const question = JobQuestionInput.parse(input.question);
         return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
-            if (job.over || ticket === null) throw new JobOver();
+            if (job.over) throw new JobOver();
             const now = this.deps.clock.now();
+            // A chat's agent asks its person in the chat itself, never through the Inbox.
+            const chatQuestionId = this.deps.ids.next();
+            const inChat = await onChatOf(scope, job, (message, conversation) => {
+                message.ask({
+                    id: chatQuestionId,
+                    text: question.question,
+                    suggestions: question.suggestions,
+                    askedAt: now.toISOString(),
+                    answer: null,
+                    answeredAt: null,
+                });
+                conversation.touch(conversation.workerId, now);
+            });
+            if (inChat) {
+                job.ask(
+                    {
+                        id: chatQuestionId,
+                        text: question.question,
+                        suggestions: question.suggestions,
+                        askedAt: now.toISOString(),
+                    },
+                    question.sessionId,
+                    now,
+                );
+                await scope.jobs.save(job);
+                return { questionId: chatQuestionId };
+            }
+            if (ticket === null) throw new JobOver();
             const { ignored, openedItems } = await advance(
                 scope,
                 ticket,

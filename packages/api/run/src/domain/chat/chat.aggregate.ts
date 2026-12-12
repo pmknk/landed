@@ -1,4 +1,5 @@
 import {
+    AgentChatStatus,
     ChatMessageState,
     ChatRole,
     isChatMessageOver,
@@ -6,11 +7,32 @@ import {
     MAX_CHAT_SUGGESTIONS,
     MAX_CHAT_TITLE_LENGTH,
     MAX_JOB_STATUS_LINE_LENGTH,
+    MAX_CHAT_STEPS,
+    type AgentChatAgent,
+    type AgentChatTicket,
+    type AgentModel,
     type ChatAppliedResult,
     type ChatContext,
-    type ChatModel,
+    type ChatQuestion,
+    type ChatStep,
     type ChatSuggestion,
 } from '@landed/contracts';
+
+/** What a conversation is: an "Ask AI" one, or a chat with an agent (the Chats page). */
+export const ChatKind = { AskAi: 'askAi', Agent: 'agent' } as const;
+export type ChatKind = (typeof ChatKind)[keyof typeof ChatKind];
+
+/** What a chat with an agent holds besides a conversation's fields. */
+export interface AgentChatProps {
+    readonly agent: AgentChatAgent;
+    readonly projectId: string | null;
+    readonly spendLimitUsd: number;
+    readonly memoryIds: readonly string[];
+    readonly editCode: boolean;
+    readonly ticket: AgentChatTicket | null;
+    /** Its worker was switched: the next message starts a new session, not a resume. */
+    readonly freshSession: boolean;
+}
 
 /** Everything a conversation holds, as it is stored. */
 export interface ChatConversationProps {
@@ -25,6 +47,9 @@ export interface ChatConversationProps {
     readonly costUsd: number;
     readonly createdAt: Date;
     readonly updatedAt: Date;
+    readonly kind: ChatKind;
+    /** A chat with an agent: its agent, project, limit, pins and ticket; null for Ask AI. */
+    readonly agentChat: AgentChatProps | null;
 }
 
 /** A conversation's title: the first line of its first message, cut short. */
@@ -56,6 +81,32 @@ export class ChatConversation {
             costUsd: 0,
             createdAt: props.now,
             updatedAt: props.now,
+            kind: ChatKind.AskAi,
+            agentChat: null,
+        });
+    }
+
+    /** A chat with an agent (the Chats page), titled by its first message. */
+    static startWithAgent(props: {
+        id: string;
+        workspaceId: string;
+        userId: string;
+        firstMessage: string;
+        workerId: string;
+        agentChat: Omit<AgentChatProps, 'ticket' | 'freshSession'>;
+        now: Date;
+    }): ChatConversation {
+        return new ChatConversation({
+            id: props.id,
+            workspaceId: props.workspaceId,
+            userId: props.userId,
+            title: chatTitleOf(props.firstMessage),
+            workerId: props.workerId,
+            costUsd: 0,
+            createdAt: props.now,
+            updatedAt: props.now,
+            kind: ChatKind.Agent,
+            agentChat: { ...props.agentChat, ticket: null, freshSession: false },
         });
     }
 
@@ -88,6 +139,82 @@ export class ChatConversation {
     get updatedAt(): Date {
         return this.props.updatedAt;
     }
+    get kind(): ChatKind {
+        return this.props.kind;
+    }
+    get agentChat(): AgentChatProps | null {
+        return this.props.agentChat;
+    }
+
+    /** What is left of a chat's spend limit, in US dollars (never below 0). */
+    get spendLeftUsd(): number {
+        const limit = this.props.agentChat?.spendLimitUsd ?? 0;
+        return Math.max(0, Math.round((limit - this.props.costUsd) * 100) / 100);
+    }
+
+    /** A person renamed it. */
+    rename(title: string, now: Date): void {
+        this.props = { ...this.props, title: title.trim(), updatedAt: now };
+    }
+
+    /** A chat's pinned memories, or its spend limit, changed. */
+    changeAgentChat(
+        change: { memoryIds?: readonly string[]; spendLimitUsd?: number },
+        now: Date,
+    ): void {
+        const agentChat = this.props.agentChat;
+        if (agentChat === null) return;
+        this.props = {
+            ...this.props,
+            agentChat: {
+                ...agentChat,
+                memoryIds: change.memoryIds ?? agentChat.memoryIds,
+                spendLimitUsd: change.spendLimitUsd ?? agentChat.spendLimitUsd,
+            },
+            updatedAt: now,
+        };
+    }
+
+    /**
+     * The chat moves to another worker: its `claude` session stays on the old one, so the
+     * next message starts a new session with the conversation so far.
+     */
+    moveTo(workerId: string, now: Date): void {
+        const agentChat = this.props.agentChat;
+        if (agentChat === null || workerId === this.props.workerId) return;
+        this.props = {
+            ...this.props,
+            workerId,
+            agentChat: { ...agentChat, freshSession: true },
+            updatedAt: now,
+        };
+    }
+
+    /** A message started the new session the switch asked for. */
+    sessionStarted(): void {
+        const agentChat = this.props.agentChat;
+        if (agentChat === null || !agentChat.freshSession) return;
+        this.props = { ...this.props, agentChat: { ...agentChat, freshSession: false } };
+    }
+
+    /** A ticket was made from the chat. */
+    linkTicket(ticket: AgentChatTicket, now: Date): void {
+        const agentChat = this.props.agentChat;
+        if (agentChat === null) return;
+        this.props = { ...this.props, agentChat: { ...agentChat, ticket }, updatedAt: now };
+    }
+
+    /** Where a chat is, from its last message: answering, waiting for its person, or not. */
+    statusOf(last: ChatMessage | undefined): AgentChatStatus {
+        if (last !== undefined && !last.over) {
+            return last.question !== null && last.question.answer === null
+                ? AgentChatStatus.enum.waiting
+                : AgentChatStatus.enum.answering;
+        }
+        return this.props.agentChat?.ticket != null
+            ? AgentChatStatus.enum.ticket
+            : AgentChatStatus.enum.idle;
+    }
 
     /** Whether it belongs to this person of this workspace. */
     isOf(userId: string, workspaceId: string): boolean {
@@ -114,7 +241,7 @@ export interface ChatMessageProps {
     readonly text: string;
     readonly state: ChatMessageState;
     readonly statusLine: string | null;
-    readonly model: ChatModel;
+    readonly model: AgentModel;
     readonly readCode: boolean;
     readonly context: ChatContext | null;
     readonly suggestions: readonly ChatSuggestion[];
@@ -125,6 +252,10 @@ export interface ChatMessageProps {
     readonly error: string | null;
     /** An answer's job; null for a person's message. */
     readonly jobId: string | null;
+    /** An agent chat's answer: the tools it used, in order. */
+    readonly steps: readonly ChatStep[];
+    /** An agent chat's answer: the question it asked and its answer. */
+    readonly question: ChatQuestion | null;
     readonly createdAt: Date;
     readonly finishedAt: Date | null;
 }
@@ -133,6 +264,7 @@ export interface ChatMessageProps {
 export interface ChatAnswerEnd {
     readonly text?: string;
     readonly suggestions?: readonly ChatSuggestion[];
+    readonly steps?: readonly ChatStep[];
     readonly costUsd: number | null;
     readonly turns: number | null;
     readonly sessionId: string | null;
@@ -154,13 +286,15 @@ export class ChatMessage {
         id: string;
         conversationId: string;
         text: string;
-        model: ChatModel;
+        model: AgentModel;
         readCode: boolean;
         context: ChatContext | null;
         now: Date;
     }): ChatMessage {
         return new ChatMessage({
             ...props,
+            steps: [],
+            question: null,
             role: ChatRole.enum.user,
             state: ChatMessageState.enum.done,
             statusLine: null,
@@ -180,7 +314,7 @@ export class ChatMessage {
     static answer(props: {
         id: string;
         conversationId: string;
-        model: ChatModel;
+        model: AgentModel;
         readCode: boolean;
         context: ChatContext | null;
         jobId: string;
@@ -188,6 +322,8 @@ export class ChatMessage {
     }): ChatMessage {
         return new ChatMessage({
             ...props,
+            steps: [],
+            question: null,
             role: ChatRole.enum.assistant,
             text: '',
             state: ChatMessageState.enum.queued,
@@ -226,7 +362,13 @@ export class ChatMessage {
     get statusLine(): string | null {
         return this.props.statusLine;
     }
-    get model(): ChatModel {
+    get steps(): readonly ChatStep[] {
+        return this.props.steps;
+    }
+    get question(): ChatQuestion | null {
+        return this.props.question;
+    }
+    get model(): AgentModel {
         return this.props.model;
     }
     get readCode(): boolean {
@@ -274,7 +416,13 @@ export class ChatMessage {
 
     /** The answer so far, its suggestions so far and what Claude is doing. */
     stream(
-        progress: { text: string; suggestions: readonly ChatSuggestion[] } | undefined,
+        progress:
+            | {
+                  text: string;
+                  suggestions: readonly ChatSuggestion[];
+                  steps?: readonly ChatStep[];
+              }
+            | undefined,
         statusLine: string | null | undefined,
     ): void {
         if (this.over) return;
@@ -293,7 +441,38 @@ export class ChatMessage {
                 : {
                       text: cutAnswer(progress.text),
                       suggestions: progress.suggestions.slice(0, MAX_CHAT_SUGGESTIONS),
+                      ...(progress.steps === undefined || progress.steps.length === 0
+                          ? {}
+                          : { steps: progress.steps.slice(-MAX_CHAT_STEPS) }),
                   }),
+        };
+    }
+
+    /** The agent asked its person a question; the chat waits for the answer. */
+    ask(question: ChatQuestion): void {
+        if (this.over) return;
+        this.props = { ...this.props, question, statusLine: null };
+    }
+
+    /** Whether the agent waits for an answer to this question. */
+    waitsFor(questionId: string): boolean {
+        const question = this.props.question;
+        return (
+            !this.over &&
+            question !== null &&
+            question.id === questionId &&
+            question.answer === null
+        );
+    }
+
+    /** The person answered the open question. */
+    answerQuestion(text: string, now: Date): void {
+        const question = this.props.question;
+        if (question === null || question.answer !== null) return;
+        this.props = {
+            ...this.props,
+            question: { ...question, answer: text, answeredAt: now.toISOString() },
+            statusLine: 'Back at work',
         };
     }
 
@@ -370,6 +549,10 @@ export class ChatMessage {
                 end.suggestions === undefined
                     ? this.props.suggestions
                     : end.suggestions.slice(0, MAX_CHAT_SUGGESTIONS),
+            steps:
+                end.steps === undefined || end.steps.length === 0
+                    ? this.props.steps
+                    : end.steps.slice(-MAX_CHAT_STEPS),
             costUsd: end.costUsd ?? this.props.costUsd,
             turns: end.turns ?? this.props.turns,
             sessionId: end.sessionId ?? this.props.sessionId,

@@ -52,6 +52,7 @@ import {
     RUN_MEMORIES,
     type Memories,
     ChatUseCases,
+    AgentChatUseCases,
     DrizzleChatRepository,
     type ChatRepository,
     AnswerInboxItem,
@@ -140,6 +141,7 @@ import { WorkerTicketRunsController } from './http/worker-ticket-runs.controller
 import { TestRunsController } from './http/test-runs.controller';
 import { WriteHelpController } from './http/write-help.controller';
 import { ChatController } from './http/chat.controller';
+import { AgentChatController } from './http/agent-chat.controller';
 import { WorkerChatController } from './http/worker-chat.controller';
 import { WorkerMemoryController } from './http/worker-memory.controller';
 import { TicketsController } from './http/tickets.controller';
@@ -184,6 +186,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         TestRunsController,
         WriteHelpController,
         ChatController,
+        AgentChatController,
         WorkerJobsController,
         WorkerChatController,
         WorkerMemoryController,
@@ -299,6 +302,40 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 }),
         },
         {
+            provide: AgentChatUseCases,
+            inject: [
+                ...ENGINE,
+                CHAT_REPOSITORY,
+                RUN_PEOPLE,
+                RUN_WORKERS,
+                RUN_PROJECTS,
+                RUN_REPOSITORIES,
+                RUN_LIBRARY,
+            ],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                chats: ChatRepository,
+                people: People,
+                workers: Workers,
+                projects: Projects,
+                repositories: Repositories,
+                library: Library,
+            ) =>
+                new AgentChatUseCases({
+                    transaction,
+                    clock,
+                    ids,
+                    chats,
+                    people,
+                    workers,
+                    projects,
+                    repositories,
+                    library,
+                }),
+        },
+        {
             provide: ChatReadModel,
             inject: [
                 JOB_REPOSITORY,
@@ -363,6 +400,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 TEST_RUN_REPOSITORY,
                 RUN_PROJECTS,
                 RUN_MEMORIES,
+                CHAT_REPOSITORY,
             ],
             useFactory: (
                 jobs: JobRepository,
@@ -370,7 +408,8 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 testRuns: TestRunRepository,
                 projects: Projects,
                 memories: Memories,
-            ) => new JobMemoryTools({ jobs, tickets, testRuns, projects, memories }),
+                chats: ChatRepository,
+            ) => new JobMemoryTools({ jobs, tickets, testRuns, projects, memories, chats }),
         },
         {
             provide: RUN_WORKERS,
@@ -891,6 +930,7 @@ export class RunModule implements NestModule, OnModuleInit {
                 InboxController,
                 TestRunsController,
                 ChatController,
+                AgentChatController,
                 WorkerJobsController,
                 WorkerChatController,
                 WorkerMemoryController,

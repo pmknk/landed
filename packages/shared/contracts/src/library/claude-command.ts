@@ -162,8 +162,10 @@ export interface ClaudeRunFiles {
     readonly pluginDir: string;
     /** The MCP config of the tools server (`--mcp-config`). */
     readonly mcpConfig: string;
-    /** The JSON Schema of the answer, as JSON text (`--json-schema`). */
-    readonly jsonSchema: string;
+    /** The JSON Schema of the answer, as JSON text (`--json-schema`); null for a chat's free answer. */
+    readonly jsonSchema: string | null;
+    /** A chat: stream the answer's text as it is written (`--include-partial-messages`). */
+    readonly partialMessages?: boolean;
     /** The session to resume (`--resume`), or null for a new one. */
     readonly resumeSessionId?: string | null;
     /**
@@ -208,11 +210,11 @@ export function claudeCommandArgs(
         (files.allowedTools ?? allowedToolsOf(agent, toolNames)).join(','),
         ...(agent.maxTurns === null ? [] : ['--max-turns', String(agent.maxTurns)]),
         ...(agent.maxSpendUsd === null ? [] : ['--max-budget-usd', budgetOf(agent.maxSpendUsd)]),
-        '--json-schema',
-        files.jsonSchema,
+        ...(files.jsonSchema === null ? [] : ['--json-schema', files.jsonSchema]),
         '--output-format',
         'stream-json',
         '--verbose',
+        ...(files.partialMessages === true ? ['--include-partial-messages'] : []),
         ...(files.addDirs ?? []).flatMap((dir) => ['--add-dir', dir]),
         ...(files.resumeSessionId ? ['--resume', files.resumeSessionId] : []),
     ];

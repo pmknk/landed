@@ -305,3 +305,47 @@ export class UnknownTicketPipeline extends DomainError {
         super('The project has no such pipeline.');
     }
 }
+
+/** A chat that spent what its spend limit allows. */
+export class ChatSpendLimitReached extends DomainError {
+    override readonly name = 'ChatSpendLimitReached';
+
+    constructor(limitUsd: number) {
+        super(
+            `This chat reached its spend limit of $${limitUsd.toFixed(2)}. Raise the limit to go on, or start a new chat.`,
+        );
+    }
+}
+
+/** A chat whose agent the library no longer has. */
+export class ChatAgentNotFound extends DomainError {
+    override readonly name = 'ChatAgentNotFound';
+
+    constructor() {
+        super(
+            "The chat's agent was deleted from the library; start a new chat with another agent.",
+        );
+    }
+}
+
+/** An answer to a question the chat's agent does not wait on. */
+export class ChatNotWaiting extends DomainError {
+    override readonly name = 'ChatNotWaiting';
+
+    constructor() {
+        super('The agent does not wait for an answer to this question any more.');
+    }
+}
+
+/** A chat that found no online worker for it. */
+export class NoWorkerOnline extends DomainError {
+    override readonly name = 'NoWorkerOnline';
+
+    constructor(withRepositories: boolean) {
+        super(
+            withRepositories
+                ? 'No online worker has every repository of the project. Start a worker that has them, or pick no project.'
+                : 'No worker of the workspace is online. Start one with landed worker.',
+        );
+    }
+}

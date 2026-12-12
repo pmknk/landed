@@ -102,6 +102,8 @@ export const tickets = pgTable(
          */
         wakeAt: instant('wake_at'),
         waitHook: text('wait_hook'),
+        /** The chat it was made from ("Turn into ticket", "Attach this chat"); null otherwise. */
+        chatId: uuid('chat_id'),
     },
     (table) => [
         index('tickets_wake_at_index')
@@ -230,6 +232,13 @@ export const chatConversations = pgTable(
         costUsd: doublePrecision('cost_usd').notNull().default(0),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),
+        /** `askAi`, or `agent` for a chat of the Chats page. */
+        kind: text('kind').notNull().default('askAi'),
+        /**
+         * A chat with an agent: its agent, project, spend limit, pinned memories, whether it
+         * may edit, and the ticket made from it; null for Ask AI.
+         */
+        agentChat: jsonb('agent_chat'),
     },
     (table) => [
         index('chat_conversations_user_index').on(table.workspaceId, table.userId, table.updatedAt),
@@ -265,6 +274,12 @@ export const chatMessages = pgTable(
         jobId: uuid('job_id'),
         createdAt: instant('created_at').notNull(),
         finishedAt: instant('finished_at'),
+        /** An agent chat's answer: its tool steps (`ChatStep[]`). */
+        steps: jsonb('steps')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        /** An agent chat's answer: the question it asked (`ChatQuestion`) and the answer. */
+        question: jsonb('question'),
     },
     (table) => [
         index('chat_messages_conversation_index').on(table.conversationId, table.createdAt),

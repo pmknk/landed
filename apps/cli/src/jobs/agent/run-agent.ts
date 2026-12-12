@@ -840,7 +840,10 @@ export async function runAgentJob(
  * The memories the job starts with, logged; null when the API could not give them (the agent
  * then works without memory).
  */
-async function loadMemory(context: JobContext, job: WorkerJob): Promise<JobMemoryContext | null> {
+export async function loadMemory(
+    context: JobContext,
+    job: WorkerJob,
+): Promise<JobMemoryContext | null> {
     try {
         const memory = await context.retry(() => context.api.memoryContext(job.id, context.signal));
         const pinned = memory.pinned.map(({ name }) => name);
