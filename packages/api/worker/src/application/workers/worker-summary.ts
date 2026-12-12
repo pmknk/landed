@@ -14,6 +14,7 @@ export function summaryOf(worker: Worker, now: Date): WorkerSummary {
         showGlobalSkills: worker.showGlobalSkills,
         createdBy: worker.createdBy,
         terminal: worker.abilities.terminal,
+        claudeAuth: worker.abilities.claudeAuth,
         createdAt: worker.createdAt.toISOString(),
     };
 }

@@ -1,9 +1,12 @@
 import type { UsageKpi, UsageLive, UsageSummary } from '@landed/contracts';
+import { Badge } from '@landed/design-system';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SPARK } from '../../../shared/config/palette';
 import { compact, count, money, percent } from '../../../shared/lib/format';
 import { USAGE_NAMESPACE } from '../../../shared/i18n/usage-messages';
+import { CostInfo } from '../../../shared/ui/CostInfo';
 import { Sparkline } from '../../../shared/ui/Sparkline';
 
 export interface UsageKpisProps {
@@ -24,10 +27,23 @@ interface CardProps {
     readonly delta?: number | null;
     readonly spark: readonly number[];
     readonly live?: boolean;
+    /** Beside the label: an info button. */
+    readonly info?: ReactNode;
+    /** Under the value, before the line under: small badges. */
+    readonly badges?: ReactNode;
 }
 
 /** One headline: label (and the change on the period before), value, a line under, a sparkline. */
-function KpiCard({ label, value, sub, delta = null, spark, live = false }: CardProps) {
+function KpiCard({
+    label,
+    value,
+    sub,
+    delta = null,
+    spark,
+    live = false,
+    info,
+    badges,
+}: CardProps) {
     const { t, i18n } = useTranslation(USAGE_NAMESPACE);
     const up = delta !== null && delta >= 0;
     const shown = delta === null ? '' : percent(Math.abs(delta), i18n.language);
@@ -49,6 +65,7 @@ function KpiCard({ label, value, sub, delta = null, spark, live = false }: CardP
                 >
                     {label}
                 </span>
+                {info}
                 {delta !== null && (
                     <span
                         className="ms-auto inline-flex h-5 items-center gap-0.5 rounded-full bg-muted-bg px-1.5 text-caption font-semibold text-text-2 tabular-nums"
@@ -75,6 +92,7 @@ function KpiCard({ label, value, sub, delta = null, spark, live = false }: CardP
             <div className="px-4 pt-1 text-[1.75rem] leading-[2.125rem] font-semibold tracking-[-0.02em] tabular-nums">
                 {value}
             </div>
+            {badges}
             <div className="truncate px-4 pt-0.5 text-small text-muted-foreground">{sub}</div>
             <Sparkline
                 values={spark}
@@ -82,6 +100,36 @@ function KpiCard({ label, value, sub, delta = null, spark, live = false }: CardP
                 className="mt-2.5"
             />
         </li>
+    );
+}
+
+/** "Subscription" and "N partial" under the cost, when the period has such runs. */
+function CostBadges({ summary }: { readonly summary: UsageSummary }) {
+    const { t } = useTranslation(USAGE_NAMESPACE);
+    const { subscriptionRuns, partialRuns } = summary.costBasis;
+    if (subscriptionRuns === 0 && partialRuns === 0) return null;
+    return (
+        <div className="flex flex-wrap gap-1.5 px-4 pt-1">
+            {subscriptionRuns > 0 && (
+                <Badge
+                    variant="info"
+                    title={t('cost.subscriptionRuns', { count: subscriptionRuns })}
+                >
+                    {t('cost.subscriptionBadge')}
+                    <span className="sr-only">
+                        {`: ${t('cost.subscriptionRuns', { count: subscriptionRuns })}`}
+                    </span>
+                </Badge>
+            )}
+            {partialRuns > 0 && (
+                <Badge variant="warn" title={t('cost.partialRuns', { count: partialRuns })}>
+                    {t('cost.partialBadge', { count: partialRuns })}
+                    <span className="sr-only">
+                        {`: ${t('cost.partialRuns', { count: partialRuns })}`}
+                    </span>
+                </Badge>
+            )}
+        </div>
     );
 }
 
@@ -103,6 +151,8 @@ export function UsageKpis({ summary, live }: UsageKpisProps) {
         >
             <KpiCard
                 label={t('kpi.spent')}
+                info={<CostInfo pricesAsOf={summary.costBasis.pricesAsOf} />}
+                badges={<CostBadges summary={summary} />}
                 value={money(kpis.spendUsd.value ?? 0, locale)}
                 sub={vs}
                 delta={deltaOf(kpis.spendUsd)}

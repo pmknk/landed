@@ -18,6 +18,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { compact, count, modelLabel, money, percent } from '../../../shared/lib/format';
 import { USAGE_NAMESPACE } from '../../../shared/i18n/usage-messages';
+import { PartialMark } from '../../../shared/ui/PartialMark';
 
 export interface UsageTablesProps {
     readonly summary: UsageSummary;
@@ -255,6 +256,7 @@ export function UsageTables({ summary }: UsageTablesProps) {
                                                     className="font-medium tabular-nums"
                                                 >
                                                     {money(row.spendUsd, locale)}
+                                                    <PartialMark runs={row.partialRuns} />
                                                 </TableCell>
                                             </TableRow>
                                         );
@@ -397,6 +399,7 @@ export function UsageTables({ summary }: UsageTablesProps) {
                                             className="font-medium tabular-nums"
                                         >
                                             {money(row.spendUsd, locale)}
+                                            <PartialMark runs={row.partialRuns} />
                                         </TableCell>
                                     </TableRow>
                                 ))}

@@ -42,6 +42,8 @@ export const workers = pgTable(
         githubCli: boolean('github_cli').notNull().default(false),
         /** Whether it was started with `--allow-terminal`, as it last told. */
         allowTerminal: boolean('allow_terminal').notNull().default(false),
+        /** How its `claude` signs in: `apiKey`, `subscription` or `unknown`, as it last told. */
+        claudeAuth: text('claude_auth').notNull().default('unknown'),
         /** Who added it; null for a worker added before this was kept. */
         createdBy: uuid('created_by'),
         /** Whether Landed indexes this machine's `~/.claude/skills`; off until turned on. */

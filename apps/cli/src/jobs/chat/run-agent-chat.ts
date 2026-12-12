@@ -454,6 +454,7 @@ export async function runAgentChatJob(
         );
 
         const runClaude = async (prompt: string, resumeSessionId: string | null) => {
+            context.usage.startRun(resumeSessionId !== null);
             const current = new ChatStream({
                 onText: (all) => {
                     text = all;

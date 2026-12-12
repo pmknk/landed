@@ -304,6 +304,7 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
         const { cwd, addDirs } = await chatFolders(job, chat);
 
         const runClaude = async (prompt: string, resumeSessionId: string | null) => {
+            context.usage.startRun(resumeSessionId !== null);
             const stream = new ChatStream({
                 onText: (all) => {
                     text = all;

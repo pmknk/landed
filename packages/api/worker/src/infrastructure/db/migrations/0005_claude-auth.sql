@@ -1,0 +1,1 @@
+ALTER TABLE "workers" ADD COLUMN "claude_auth" text DEFAULT 'unknown' NOT NULL;

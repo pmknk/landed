@@ -23,6 +23,7 @@ import { runHttpBlock } from './http-block';
 import type { JobContext, JobOutcome } from './job-context';
 import { JobReporter } from './job-reporter';
 import { RunLogRecorder } from './run-log-recorder';
+import { claudeAuthMode } from './claude-auth';
 import { ClaudeUsageMeter } from './claude-usage';
 import {
     connectServer,
@@ -127,7 +128,11 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
     // What every ticket job starts with; an agent adds its prompt once it is written.
     reporter.recordContext({ inputs: job.inputs, secrets: job.needs.secrets, prompt: null });
     reporter.start();
-    const usage = new ClaudeUsageMeter((live) => reporter.usage(live));
+    const usage = new ClaudeUsageMeter({
+        onChange: (live) => reporter.usage(live),
+        warn: (line) => reporter.log(line),
+        authMode: await claudeAuthMode(options.workerStop),
+    });
     if (job.testRun?.folder !== 'none' && job.kind !== 'chat') {
         reporter.status(
             job.testRun === null ? 'Preparing the ticket branch' : 'Preparing the test',
@@ -212,6 +217,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
         reporter.note('warn', 'Stopped: Landed stopped this job.');
         await reporter.stop();
         console.log(`■ ${title}: stopped by Landed`);
+        await reportStoppedUsage(api, job.id, usage);
         return;
     }
     if (options.workerStop.aborted) {
@@ -222,6 +228,7 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
         if (outcome.kind === 'finish') {
             const finish: JobFinishInput = {
                 ...outcome.finish,
+                ...pricedBy(usage, outcome.finish),
                 usage: usage.total(),
                 data: maskedData(outcome.finish.data ?? {}, mask),
                 notes: outcome.finish.notes == null ? null : mask.mask(outcome.finish.notes),
@@ -246,7 +253,12 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
             await retried(() =>
                 api.failJob(
                     job.id,
-                    { ...outcome.failure, error, usage: usage.total() },
+                    {
+                        ...outcome.failure,
+                        ...pricedBy(usage, outcome.failure),
+                        error,
+                        usage: usage.total(),
+                    },
                     AbortSignal.timeout(30_000),
                 ),
             );
@@ -260,6 +272,48 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
         console.error(
             `✗ ${title}: could not report the result: ${error instanceof Error ? error.message : String(error)}`,
         );
+    }
+}
+
+/**
+ * The job's cost and turns as Landed reports them: what the meter priced from the tokens of its
+ * `claude` runs and the turns it counted (a resumed session's result may count earlier runs'
+ * turns again); a job that ran no `claude` keeps what it reported itself.
+ */
+function pricedBy(
+    usage: ClaudeUsageMeter,
+    reported: { readonly costUsd?: number | null; readonly turns?: number | null },
+): { costUsd: number | null; turns: number | null } {
+    const live = usage.total() === null ? null : usage.live();
+    return {
+        costUsd: live?.costUsd ?? reported.costUsd ?? null,
+        turns: live?.turns ?? reported.turns ?? null,
+    };
+}
+
+/**
+ * A job Landed stopped still tells what its `claude` runs used up to the stop: Landed answers
+ * `JobOver` and keeps the usage in place of the one it made from the job's last progress.
+ */
+async function reportStoppedUsage(
+    api: WorkerApiClient,
+    jobId: string,
+    usage: ClaudeUsageMeter,
+): Promise<void> {
+    const total = usage.total();
+    if (total === null) return;
+    try {
+        await api.failJob(
+            jobId,
+            {
+                error: 'Stopped by Landed.',
+                ...pricedBy(usage, {}),
+                usage: total,
+            },
+            AbortSignal.timeout(30_000),
+        );
+    } catch {
+        // `JobOver` is the expected answer; a failed send leaves the record from progress.
     }
 }
 

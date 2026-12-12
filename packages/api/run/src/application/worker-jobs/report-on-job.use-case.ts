@@ -14,6 +14,7 @@ import {
     JobFinishInput,
     JobProgressInput,
     JobQuestionInput,
+    JobState,
     missingFieldsOf,
     nodeOutputs,
     PipelineNodeKind,
@@ -32,7 +33,7 @@ import { reportedWorktree } from '../../domain/ticket-worktree/ticket-worktree';
 import { onChatOf } from '../chat/chat-jobs';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { finishedWith, onTestRunOf } from '../test-runs/test-run-jobs';
-import { recordUsage } from '../usage/record-usage';
+import { recordUsage, type UsageReport } from '../usage/record-usage';
 import { jobOfWorker, jobStateOf, type CallingWorker } from './worker-job-access';
 
 type Deps = EngineDeps & { transaction: RunTransaction; jobs: JobRepository };
@@ -44,6 +45,30 @@ type Deps = EngineDeps & { transaction: RunTransaction; jobs: JobRepository };
 export interface IndexFollowUps {
     rescanRepository(workspaceId: string, repositoryId: string): Promise<void>;
     rescanWorker(workspaceId: string, workerId: string): Promise<void>;
+}
+
+/**
+ * What a finish or failure answers inside its transaction when the job was already over: the
+ * usage it carried is kept (see `keepLateUsage`), then the worker hears `JobOver`.
+ */
+const LATE = Symbol('late');
+
+/**
+ * A job stopped by Landed or lost reports its end anyway (the worker sends what it measured,
+ * or comes back online): its usage replaces the `partial` record made from its progress. A
+ * job that finished or failed already keeps its record.
+ */
+async function keepLateUsage(
+    scope: RunScope,
+    job: Job,
+    ticket: Ticket | null,
+    report: UsageReport,
+    now: Date,
+): Promise<typeof LATE> {
+    if (job.state === JobState.enum.cancelled || job.state === JobState.enum.lost) {
+        await recordUsage(scope, job, ticket, report, now);
+    }
+    return LATE;
 }
 
 /** Runs `work` on the worker's job and its ticket under the ticket's lock. */
@@ -313,81 +338,93 @@ export class FinishJob {
         await scope.worktrees.save({ ...record, removedAt: now });
     }
 
-    private finishInScope(
+    private async finishInScope(
         input: { worker: CallingWorker; jobId: string },
         finish: ReturnType<typeof JobFinishInput.parse>,
         onTestRun: (testRun: TestRun) => void,
     ): Promise<JobFinishAnswer> {
-        return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
-            if (job.over) throw new JobOver();
-            const now = this.deps.clock.now();
-            job.finish(now);
-            await scope.jobs.save(job);
-            await recordUsage(scope, job, ticket, finish, now);
-            const tested = await onTestRunOf(scope, job, (testRun) => {
-                testRun.finish(
-                    {
-                        ...finishedWith(finish.output, finish.data),
-                        costUsd: finish.costUsd,
-                        turns: finish.turns,
-                    },
-                    now,
-                );
-                onTestRun(testRun);
-            });
-            if (tested) {
-                await this.noteRemoval(scope, job, now);
-                return { accepted: true, unknownOutput: false, missingFields: [] };
-            }
-            const answered = ChatFinish.safeParse(finish.data);
-            const chatted = await onChatOf(scope, job, (message, conversation) => {
-                message.finish(
-                    {
-                        ...(answered.success ? answered.data : {}),
-                        costUsd: finish.costUsd,
-                        turns: finish.turns,
-                        sessionId: finish.sessionId,
-                    },
-                    now,
-                );
-                conversation.spend(finish.costUsd, now);
-            });
-            if (chatted) {
-                return { accepted: answered.success, unknownOutput: false, missingFields: [] };
-            }
-            const node = ticket?.runGraph.nodes.find(({ id }) => id === job.payload.node.id);
-            // A Wait block's poll answers with the runs it saw, not with one of its outputs.
-            const poll =
-                node?.kind === PipelineNodeKind.enum.wait && finish.output === CI_POLL_OUTPUT;
-            const output =
-                node === undefined || ticket === null || poll
-                    ? undefined
-                    : nodeOutputs(node, ticket.catalog).find(({ key }) => key === finish.output);
-            const missingFields = output === undefined ? [] : missingFieldsOf(output, finish.data);
-            if (ticket !== null) {
-                await advance(
-                    scope,
-                    ticket,
-                    {
-                        type: 'jobFinished',
-                        runId: job.runId,
-                        output: finish.output,
-                        data: finish.data,
-                        costUsd: finish.costUsd,
-                        turns: finish.turns,
-                        sessionId: finish.sessionId,
-                        notes: finish.notes,
-                        repoChanges: finish.repoChanges,
-                    },
-                    this.deps,
-                );
-            }
-            return {
-                accepted: poll || (output !== undefined && missingFields.length === 0),
-                unknownOutput: !poll && output === undefined,
-                missingFields,
-            };
-        });
+        const answer = await onJob(
+            this.deps,
+            input.worker,
+            input.jobId,
+            async (scope, job, ticket) => {
+                if (job.over) {
+                    return keepLateUsage(scope, job, ticket, finish, this.deps.clock.now());
+                }
+                const now = this.deps.clock.now();
+                job.finish(now);
+                await scope.jobs.save(job);
+                await recordUsage(scope, job, ticket, finish, now);
+                const tested = await onTestRunOf(scope, job, (testRun) => {
+                    testRun.finish(
+                        {
+                            ...finishedWith(finish.output, finish.data),
+                            costUsd: finish.costUsd,
+                            turns: finish.turns,
+                        },
+                        now,
+                    );
+                    onTestRun(testRun);
+                });
+                if (tested) {
+                    await this.noteRemoval(scope, job, now);
+                    return { accepted: true, unknownOutput: false, missingFields: [] };
+                }
+                const answered = ChatFinish.safeParse(finish.data);
+                const chatted = await onChatOf(scope, job, (message, conversation) => {
+                    message.finish(
+                        {
+                            ...(answered.success ? answered.data : {}),
+                            costUsd: finish.costUsd,
+                            turns: finish.turns,
+                            sessionId: finish.sessionId,
+                        },
+                        now,
+                    );
+                    conversation.spend(finish.costUsd, now);
+                });
+                if (chatted) {
+                    return { accepted: answered.success, unknownOutput: false, missingFields: [] };
+                }
+                const node = ticket?.runGraph.nodes.find(({ id }) => id === job.payload.node.id);
+                // A Wait block's poll answers with the runs it saw, not with one of its outputs.
+                const poll =
+                    node?.kind === PipelineNodeKind.enum.wait && finish.output === CI_POLL_OUTPUT;
+                const output =
+                    node === undefined || ticket === null || poll
+                        ? undefined
+                        : nodeOutputs(node, ticket.catalog).find(
+                              ({ key }) => key === finish.output,
+                          );
+                const missingFields =
+                    output === undefined ? [] : missingFieldsOf(output, finish.data);
+                if (ticket !== null) {
+                    await advance(
+                        scope,
+                        ticket,
+                        {
+                            type: 'jobFinished',
+                            runId: job.runId,
+                            output: finish.output,
+                            data: finish.data,
+                            costUsd: finish.costUsd,
+                            turns: finish.turns,
+                            sessionId: finish.sessionId,
+                            notes: finish.notes,
+                            repoChanges: finish.repoChanges,
+                        },
+                        this.deps,
+                    );
+                }
+                return {
+                    accepted: poll || (output !== undefined && missingFields.length === 0),
+                    unknownOutput: !poll && output === undefined,
+                    missingFields,
+                };
+            },
+        );
+        if (answer === LATE) throw new JobOver();
+        return answer;
     }
 }
 
@@ -395,49 +432,62 @@ export class FinishJob {
 export class FailJob {
     constructor(private readonly deps: Deps) {}
 
-    execute(input: { worker: CallingWorker; jobId: string; failure: JobFailInput }): Promise<void> {
+    async execute(input: {
+        worker: CallingWorker;
+        jobId: string;
+        failure: JobFailInput;
+    }): Promise<void> {
         const failure = JobFailInput.parse(input.failure);
-        return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
-            if (job.over) throw new JobOver();
-            const now = this.deps.clock.now();
-            job.fail(now);
-            await scope.jobs.save(job);
-            await recordUsage(scope, job, ticket, failure, now);
-            await onTestRunOf(scope, job, (testRun) =>
-                testRun.fail(
-                    { error: failure.error, costUsd: failure.costUsd, turns: failure.turns },
-                    now,
-                ),
-            );
-            await onChatOf(scope, job, (message, conversation) => {
-                message.fail(
-                    {
-                        error: failure.error,
-                        costUsd: failure.costUsd,
-                        turns: failure.turns,
-                        sessionId: failure.sessionId,
-                    },
-                    now,
+        const answer = await onJob(
+            this.deps,
+            input.worker,
+            input.jobId,
+            async (scope, job, ticket) => {
+                if (job.over) {
+                    return keepLateUsage(scope, job, ticket, failure, this.deps.clock.now());
+                }
+                const now = this.deps.clock.now();
+                job.fail(now);
+                await scope.jobs.save(job);
+                await recordUsage(scope, job, ticket, failure, now);
+                await onTestRunOf(scope, job, (testRun) =>
+                    testRun.fail(
+                        { error: failure.error, costUsd: failure.costUsd, turns: failure.turns },
+                        now,
+                    ),
                 );
-                conversation.spend(failure.costUsd, now);
-            });
-            if (ticket !== null) {
-                await advance(
-                    scope,
-                    ticket,
-                    {
-                        type: 'jobFailed',
-                        runId: job.runId,
-                        error: failure.error,
-                        costUsd: failure.costUsd,
-                        turns: failure.turns,
-                        sessionId: failure.sessionId,
-                        invalidOutput: failure.invalidOutput,
-                        repoChanges: failure.repoChanges,
-                    },
-                    this.deps,
-                );
-            }
-        });
+                await onChatOf(scope, job, (message, conversation) => {
+                    message.fail(
+                        {
+                            error: failure.error,
+                            costUsd: failure.costUsd,
+                            turns: failure.turns,
+                            sessionId: failure.sessionId,
+                        },
+                        now,
+                    );
+                    conversation.spend(failure.costUsd, now);
+                });
+                if (ticket !== null) {
+                    await advance(
+                        scope,
+                        ticket,
+                        {
+                            type: 'jobFailed',
+                            runId: job.runId,
+                            error: failure.error,
+                            costUsd: failure.costUsd,
+                            turns: failure.turns,
+                            sessionId: failure.sessionId,
+                            invalidOutput: failure.invalidOutput,
+                            repoChanges: failure.repoChanges,
+                        },
+                        this.deps,
+                    );
+                }
+                return undefined;
+            },
+        );
+        if (answer === LATE) throw new JobOver();
     }
 }

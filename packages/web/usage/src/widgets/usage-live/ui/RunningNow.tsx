@@ -1,5 +1,5 @@
 import type { UsageLive, UsageRunningRun } from '@landed/contracts';
-import { Spinner } from '@landed/design-system';
+import { Badge, Spinner } from '@landed/design-system';
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -171,7 +171,19 @@ export function RunningNow({ live }: RunningNowProps) {
                                         </span>
                                     </span>
                                 ) : (
-                                    <span className="font-semibold tabular-nums">
+                                    <span className="inline-flex items-center gap-1.5 font-semibold tabular-nums">
+                                        {run.authMode === 'subscription' && (
+                                            <Badge
+                                                variant="info"
+                                                title={t('running.subscription')}
+                                                className="font-normal"
+                                            >
+                                                {t('cost.subscriptionBadge')}
+                                                <span className="sr-only">
+                                                    {`: ${t('running.subscription')}`}
+                                                </span>
+                                            </Badge>
+                                        )}
                                         {money(run.costUsd, locale)}
                                     </span>
                                 )}

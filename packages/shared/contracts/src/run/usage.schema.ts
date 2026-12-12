@@ -1,12 +1,17 @@
 import { z } from 'zod';
+import { ClaudeAuthMode } from '../worker/worker.schema';
 import { TicketStatus } from './ticket.schema';
 
-// Usage: what Claude Code spent on the workspace's workers. Every job that runs `claude` (a
-// ticket's agent, an agent or skill test run, "Help me write", an "Ask AI" message) reports its
-// tokens with its cost when it finishes or fails, and its tokens so far in its progress while it
-// runs. The numbers come from Claude Code itself (`usage`, `modelUsage` and `total_cost_usd` of
-// its result): on a Claude subscription the cost is what the same work would cost on the API,
-// not a bill. Landed keeps one usage record per job and never prices tokens itself.
+// Usage: what Claude spent on the workspace's workers. Every job that runs `claude` (a ticket's
+// agent, an agent or skill test run, "Help me write", an "Ask AI" message) reports its tokens and
+// cost when it finishes or fails, and its tokens and cost so far in its progress while it runs.
+// The worker prices each answer Claude gives from its `usage` with the price table in
+// `claude-prices.ts` (API list prices), so a run stopped before its end still has a cost and a
+// resumed session is not counted twice; Claude Code's own `total_cost_usd` is kept beside it as a
+// cross-check, and is the cost only for a model the table does not know (`priced:
+// 'claude-code'`). The cost is API-equivalent: on a Claude subscription login nobody pays per
+// token. A job that ends without the worker's report (lost, stopped) is kept from the usage it
+// last reported while running, marked `partial`. Landed keeps one usage record per job.
 //
 //   GET /api/workspaces/:workspaceId/usage?range=&projectId=&workerId=&personId=&tz=
 //                                                → 200 UsageSummary
@@ -34,7 +39,14 @@ export const ClaudeTokens = z.object({
 });
 export type ClaudeTokens = z.infer<typeof ClaudeTokens>;
 
-/** One model's share of a run, as Claude Code's `modelUsage` reports it. */
+/**
+ * Where a cost comes from: Landed's price table, or Claude Code's own number for a model the
+ * table does not know (also when only part of the job's models were unknown).
+ */
+export const UsagePricing = z.enum(['table', 'claude-code']);
+export type UsagePricing = z.infer<typeof UsagePricing>;
+
+/** One model's share of a job: its tokens and what they cost. */
 export const ClaudeModelUsage = ClaudeTokens.extend({
     model: z.string().min(1).max(200),
     costUsd: z.number().min(0).max(100_000).nullable().default(null),
@@ -47,18 +59,27 @@ export type ClaudeModelUsage = z.infer<typeof ClaudeModelUsage>;
  */
 export const ClaudeUsage = ClaudeTokens.extend({
     models: z.array(ClaudeModelUsage).max(20).default([]),
+    /** What Claude Code said the runs cost (`total_cost_usd`, added up): a cross-check only. */
+    claudeCodeCostUsd: z.number().min(0).max(100_000).nullable().default(null),
+    /** Where the job's cost comes from; null when nothing was priced. */
+    priced: UsagePricing.nullable().default(null),
+    authMode: ClaudeAuthMode.default('unknown'),
 });
 export type ClaudeUsage = z.infer<typeof ClaudeUsage>;
 
 /**
  * A running job's usage so far, sent with its progress: the tokens of each answer Claude has
- * given, the turns, the model, and the cost of its runs that are over (Claude Code says the cost
- * only at the end of a run; null until then).
+ * given, the turns, the model, and their cost from the price table (null while nothing could be
+ * priced). A job that ends without the worker's report is recorded from the last of these.
  */
 export const JobLiveUsage = ClaudeTokens.extend({
     turns: z.number().int().min(0).max(100_000),
     model: z.string().max(200).nullable().default(null),
     costUsd: z.number().min(0).max(100_000).nullable().default(null),
+    /** Each model's share so far. */
+    models: z.array(ClaudeModelUsage).max(20).default([]),
+    priced: UsagePricing.nullable().default(null),
+    authMode: ClaudeAuthMode.default('unknown'),
 });
 export type JobLiveUsage = z.infer<typeof JobLiveUsage>;
 
@@ -162,6 +183,8 @@ export const UsageAgentRow = z.object({
     tokens: z.number().min(0).nullable(),
     spendUsd: z.number().min(0),
     people: z.number().int().min(0),
+    /** Its runs recorded from their last progress, the worker's report missing. */
+    partialRuns: z.number().int().min(0).default(0),
 });
 export type UsageAgentRow = z.infer<typeof UsageAgentRow>;
 
@@ -186,6 +209,7 @@ export const UsageTicketRow = z.object({
     runs: z.number().int().min(0),
     tokens: z.number().min(0).nullable(),
     spendUsd: z.number().min(0),
+    partialRuns: z.number().int().min(0).default(0),
 });
 export type UsageTicketRow = z.infer<typeof UsageTicketRow>;
 
@@ -229,6 +253,18 @@ export const UsageSummary = z.object({
         project: z.array(UsageSeries),
     }),
     tokens: ClaudeTokens.nullable(),
+    /**
+     * How the period's cost was worked out: the date of the price table, the runs recorded
+     * from their last progress (`partial`), those on a subscription login or an API key, and
+     * those priced with Claude Code's number for want of a price.
+     */
+    costBasis: z.object({
+        pricesAsOf: z.string(),
+        partialRuns: z.number().int().min(0),
+        subscriptionRuns: z.number().int().min(0),
+        apiKeyRuns: z.number().int().min(0),
+        claudeCodePricedRuns: z.number().int().min(0),
+    }),
     /** Spend by weekday (Monday first) and hour, `[7][24]`. */
     heatmap: z.array(z.array(z.number().min(0))),
     byProject: z.array(UsageProjectRow),
@@ -266,8 +302,9 @@ export const UsageRunningRun = z.object({
     /** The tokens so far; null until the worker reported any. */
     tokens: z.number().min(0).nullable(),
     turns: z.number().int().min(0).nullable(),
-    /** The cost of its `claude` runs that are over; null until one is (no estimate). */
+    /** The cost so far, priced from its tokens; null until anything could be priced. */
     costUsd: z.number().min(0).nullable(),
+    authMode: ClaudeAuthMode.nullable().default(null),
 });
 export type UsageRunningRun = z.infer<typeof UsageRunningRun>;
 

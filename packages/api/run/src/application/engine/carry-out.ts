@@ -14,6 +14,7 @@ import { Job } from '../../domain/job/job.aggregate';
 import type { RunScope } from '../../domain/ports/run-transaction';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 import { jobPayloadOf } from './job-payload';
+import { recordPartialUsage } from '../usage/record-usage';
 
 /** What carrying out the engine's effects needs. */
 export interface EngineDeps {
@@ -183,6 +184,7 @@ async function carryOut(
                 if (job.over) continue;
                 job.cancel(now);
                 await scope.jobs.save(job);
+                await recordPartialUsage(scope, job, now);
             }
             return null;
         }

@@ -4,6 +4,7 @@ import type { RunTransaction } from '../../domain/ports/run-transaction';
 import { onChatOf } from '../chat/chat-jobs';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { onTestRunOf } from '../test-runs/test-run-jobs';
+import { recordPartialUsage } from '../usage/record-usage';
 
 /**
  * Marks running jobs lost once `JOB_LOST_AFTER_SECONDS` pass without a heartbeat or a report:
@@ -29,6 +30,7 @@ export class SweepLostJobs {
                     const now = this.deps.clock.now();
                     job.lose(now);
                     await scope.jobs.save(job);
+                    await recordPartialUsage(scope, job, now);
                     await onTestRunOf(scope, job, (testRun) => testRun.lose(now));
                     await onChatOf(scope, job, (message) => message.lose(now));
                     const ticket = await scope.tickets.get(job.workspaceId, job.ticketId);

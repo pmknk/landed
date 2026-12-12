@@ -36,6 +36,7 @@ export * from './run/chat.schema';
 export * from './run/agent-chat.schema';
 export * from './run/pipeline-change';
 export * from './run/usage.schema';
+export * from './run/claude-prices';
 export * from './run/credential-mask';
 export * from './run/ad-hoc-graphs';
 export * from './run/json-path';

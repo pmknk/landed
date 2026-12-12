@@ -5,6 +5,7 @@ import type { RunTransaction } from '../../domain/ports/run-transaction';
 import { TestRunNotFound } from '../../domain/run.errors';
 import { memberOf } from '../access/run-access';
 import { testRunViewOf } from './test-run-view';
+import { recordPartialUsage } from '../usage/record-usage';
 
 /**
  * Any member stops a test run of the workspace that is not over, e.g. "Cancel" while the
@@ -37,6 +38,7 @@ export class CancelTestRun {
                 if (job !== null && !job.over) {
                     job.cancel(now);
                     await scope.jobs.save(job);
+                    await recordPartialUsage(scope, job, now);
                 }
             }
             return testRunViewOf(testRun, job);

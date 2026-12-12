@@ -41,6 +41,7 @@ function abilitiesOf(abilities: WorkerAbilities): WorkerAbilities {
         secretNames: [...new Set(abilities.secretNames)].sort(),
         githubCli: abilities.githubCli,
         terminal: abilities.terminal,
+        claudeAuth: abilities.claudeAuth,
     };
 }
 
@@ -104,7 +105,12 @@ export class Worker {
             createdAt: props.clock.now(),
             lastSeenAt: null,
             host: null,
-            abilities: { secretNames: [], githubCli: false, terminal: false },
+            abilities: {
+                secretNames: [],
+                githubCli: false,
+                terminal: false,
+                claudeAuth: 'unknown',
+            },
             createdBy: props.createdBy,
             showGlobalSkills: false,
         });
@@ -193,6 +199,7 @@ export class Worker {
             secretNames: abilities.secretNames ?? this._abilities.secretNames,
             githubCli: abilities.githubCli ?? this._abilities.githubCli,
             terminal: abilities.terminal ?? this._abilities.terminal,
+            claudeAuth: abilities.claudeAuth ?? this._abilities.claudeAuth,
         });
     }
 }

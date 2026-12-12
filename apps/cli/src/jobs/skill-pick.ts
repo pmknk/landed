@@ -92,6 +92,7 @@ export async function runSkillPick(context: JobContext, job: WorkerJob): Promise
             reporter.status(`Task ${index + 1} of ${test.tasks.length}`);
             reporter.log(`▶ Task ${index + 1}: ${task}`);
             let picked = false;
+            context.usage.startRun(false);
             const stream = new ClaudeStream({
                 log: (line) => reporter.log(`  ${line}`),
                 status: () => undefined,

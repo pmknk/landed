@@ -50,6 +50,7 @@ import {
 import { memberOf } from '../access/run-access';
 import { agentInstructionsOf, agentSkillsOf } from '../engine/job-payload';
 import { chatMessageViewOf } from './chat.use-cases';
+import { recordPartialUsage } from '../usage/record-usage';
 
 const Id = z.uuid();
 
@@ -632,6 +633,7 @@ export class AgentChatUseCases {
             if (job !== null && !job.over) {
                 job.cancel(now);
                 await scope.jobs.save(job);
+                await recordPartialUsage(scope, job, now);
             }
         }
     }

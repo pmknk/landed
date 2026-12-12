@@ -1,9 +1,11 @@
 import {
+    ClaudeAuthMode,
     ClaudeModelUsage,
     JobKind,
     JobLiveUsage,
     TicketStatus,
     UsageKind,
+    UsagePricing,
     ticketKeyOf,
 } from '@landed/contracts';
 import { and, eq, gte, inArray, isNotNull, lt, sql, type SQL } from 'drizzle-orm';
@@ -29,6 +31,8 @@ function recordOf(row: UsageRow): UsageRecord {
         ...row,
         kind: UsageKind.catch('other').parse(row.kind),
         models: models.success ? models.data : [],
+        priced: UsagePricing.nullable().catch(null).parse(row.priced),
+        authMode: ClaudeAuthMode.nullable().catch(null).parse(row.authMode),
     };
 }
 
@@ -41,10 +45,11 @@ export class DrizzleUsageRepository implements UsageRepository, UsageReads {
 
     async save(record: UsageRecord): Promise<void> {
         const values = { ...record, models: [...record.models] };
-        await this.db
-            .insert(usageRecords)
-            .values(values)
-            .onConflictDoUpdate({ target: usageRecords.jobId, set: values });
+        // One record per job: the worker's own report replaces one made from its progress, a
+        // record made from progress never replaces anything.
+        const insert = this.db.insert(usageRecords).values(values);
+        if (record.partial) await insert.onConflictDoNothing({ target: usageRecords.jobId });
+        else await insert.onConflictDoUpdate({ target: usageRecords.jobId, set: values });
     }
 
     private where(workspaceId: string, filter: UsageFilter): SQL[] {

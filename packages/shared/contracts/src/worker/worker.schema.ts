@@ -4,6 +4,13 @@ import { z } from 'zod';
 // team runs on its own machine or in CI: it has the code, so Landed works through it. Schemas
 // set no messages: every refusal is identified by its zod issue code, path and params.
 
+/**
+ * How the worker's `claude` signs in: an API key (or a cloud provider), billed per token; a
+ * Claude subscription login (Pro/Max), not billed per token; or not known.
+ */
+export const ClaudeAuthMode = z.enum(['apiKey', 'subscription', 'unknown']);
+export type ClaudeAuthMode = z.infer<typeof ClaudeAuthMode>;
+
 export const WorkerId = z.uuid();
 export type WorkerId = z.infer<typeof WorkerId>;
 
@@ -75,6 +82,8 @@ export const WorkerSummary = z.object({
      * it last told: only then can its owner, an Owner or an Admin open a terminal on it.
      */
     terminal: z.boolean().default(false),
+    /** How its `claude` signs in, as it last told. */
+    claudeAuth: ClaudeAuthMode.default('unknown'),
     createdAt: z.iso.datetime(),
 });
 export type WorkerSummary = z.infer<typeof WorkerSummary>;
@@ -130,6 +139,8 @@ export const WorkerAbilities = z.object({
     githubCli: z.boolean(),
     /** Whether it was started with `--allow-terminal`: off unless the machine's owner says so. */
     terminal: z.boolean().default(false),
+    /** How its `claude` signs in (API key or subscription login), as the worker found at start. */
+    claudeAuth: ClaudeAuthMode.default('unknown'),
 });
 export type WorkerAbilities = z.infer<typeof WorkerAbilities>;
 
@@ -138,6 +149,7 @@ const ToldAbilities = z.object({
     secretNames: SecretNameList.optional(),
     githubCli: z.boolean().optional(),
     terminal: z.boolean().optional(),
+    claudeAuth: ClaudeAuthMode.optional(),
 });
 
 /** `POST /api/worker-api/hello`, sent by the worker with `Authorization: Bearer <token>`. */

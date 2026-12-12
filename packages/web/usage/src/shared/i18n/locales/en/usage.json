@@ -8,7 +8,7 @@
         "minutesAgo": "{{count}} min ago",
         "refreshing": "Refreshing"
     },
-    "intro": "What Claude has spent on your workers: every ticket run, Ask AI message, Help me write and test run. Numbers come from Claude Code on each worker. On a Claude subscription they are what the same work would cost on the API, not a bill.",
+    "intro": "What Claude has used on your workers: every ticket run, Ask AI message, Help me write and test run. Amounts are API-equivalent costs: what the same tokens cost at Anthropic's API prices. On a Claude subscription login nobody pays per token, so they are not a bill.",
     "tokensSince": "Tokens are recorded from {{date}}; {{count}} earlier runs in this period have a cost only.",
     "filters": {
         "label": "Filters",
@@ -26,7 +26,7 @@
     },
     "kpi": {
         "label": "Totals",
-        "spent": "Spent",
+        "spent": "API-equivalent cost",
         "tokens": "Tokens",
         "runs": "Claude runs",
         "perTicket": "Per finished ticket",
@@ -45,6 +45,24 @@
         "noTicketsDone": "No ticket done yet",
         "runningNow_one": "{{count}} run going now",
         "runningNow_other": "{{count}} runs going now"
+    },
+    "cost": {
+        "about": "How the cost is worked out",
+        "aboutTitle": "API-equivalent cost",
+        "how": "Each worker prices every answer Claude gives from its tokens (input, output, cache write, cache read) at Anthropic's API list prices for that model, read on {{date}}. Stopped runs and resumed sessions are counted once, as far as they went.",
+        "subscription": "With a Claude subscription login (Pro or Max) nobody pays per token: the amount is what the same work would cost on the API, not a bill. With an API key it is close to what Anthropic bills, before any discounts.",
+        "partial": "A run marked partial ended without its worker's report (the worker went offline, or the run was stopped): it counts what the worker last reported while it ran.",
+        "claudeCode": "A model missing from the price table is counted with Claude Code's own estimate.",
+        "subscriptionBadge": "Subscription",
+        "subscriptionRuns_one": "{{count}} run on a subscription login: not billed per token",
+        "subscriptionRuns_other": "{{count}} runs on a subscription login: not billed per token",
+        "partialBadge_one": "{{count}} partial",
+        "partialBadge_other": "{{count}} partial",
+        "partialRuns_one": "{{count}} run counted from its last progress report",
+        "partialRuns_other": "{{count}} runs counted from their last progress report",
+        "partialMark": "partial",
+        "partialMarkLabel_one": "Includes {{count}} run counted from its last progress report",
+        "partialMarkLabel_other": "Includes {{count}} runs counted from their last progress report"
     },
     "chart": {
         "title": "{{metric}} {{per}}, {{range}}",
@@ -105,7 +123,7 @@
         "cacheWriteNote": "Context saved for the next turn",
         "output": "Output",
         "outputNote": "What Claude wrote",
-        "footnote": "Cache reads cost a tenth of fresh input. A high share means agents resume their sessions instead of re-reading everything.",
+        "footnote": "Cache reads cost a tenth of fresh input or less. A high share means agents resume their sessions instead of re-reading everything.",
         "aria": "Tokens, {{range}}: {{parts}}",
         "none": "No tokens recorded in this period yet."
     },
@@ -123,7 +141,8 @@
         "tokens": "{{value}} tokens",
         "noTokens": "No tokens yet",
         "costPending": "—",
-        "costPendingLabel": "Cost known when the run ends",
+        "costPendingLabel": "No cost yet: no tokens priced so far",
+        "subscription": "Subscription login: not billed per token",
         "turns_one": "{{count}} turn",
         "turns_other": "{{count}} turns",
         "askAiBy": "Ask AI · {{name}}",
@@ -146,7 +165,7 @@
         "project": "Project",
         "share": "Share",
         "tokens": "Tokens",
-        "spent": "Spent",
+        "spent": "API cost",
         "all": "All projects",
         "shareOf": "{{value}} of the spend"
     },
@@ -156,7 +175,7 @@
         "runs": "Runs",
         "avg": "Avg run",
         "tokens": "Tokens",
-        "spent": "Spent",
+        "spent": "API cost",
         "people_one": "{{count}} person",
         "people_other": "{{count}} people",
         "fromEditors": "From editors",
@@ -172,7 +191,7 @@
         "status": "Status",
         "runs": "Runs",
         "tokens": "Tokens",
-        "spent": "Spent",
+        "spent": "API cost",
         "none": "No ticket ran in this period."
     },
     "unknown": "—",

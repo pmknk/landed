@@ -26,7 +26,13 @@ function toDomain(row: WorkerRow): Worker {
             secretNames: row.secretNames,
             githubCli: row.githubCli,
             terminal: row.allowTerminal,
-        }).data ?? { secretNames: [], githubCli: row.githubCli, terminal: row.allowTerminal },
+            claudeAuth: row.claudeAuth,
+        }).data ?? {
+            secretNames: [],
+            githubCli: row.githubCli,
+            terminal: row.allowTerminal,
+            claudeAuth: 'unknown',
+        },
         createdBy: row.createdBy,
         showGlobalSkills: row.showGlobalSkills,
     });
@@ -47,6 +53,7 @@ function toRow(worker: Worker): typeof workers.$inferInsert {
         secretNames: worker.abilities.secretNames,
         githubCli: worker.abilities.githubCli,
         allowTerminal: worker.abilities.terminal,
+        claudeAuth: worker.abilities.claudeAuth,
         createdBy: worker.createdBy,
         showGlobalSkills: worker.showGlobalSkills,
     };
@@ -82,6 +89,7 @@ export class DrizzleWorkerRepository implements WorkerRepository {
                 secretNames: row.secretNames,
                 githubCli: row.githubCli,
                 allowTerminal: row.allowTerminal,
+                claudeAuth: row.claudeAuth,
             })
             .where(eq(workers.id, worker.id));
     }

@@ -40,6 +40,7 @@ import {
     WorkerOffline,
 } from '../../domain/run.errors';
 import { memberOf } from '../access/run-access';
+import { recordPartialUsage } from '../usage/record-usage';
 
 const Id = z.uuid();
 
@@ -370,6 +371,7 @@ export class ChatUseCases {
             if (job !== null && !job.over) {
                 job.cancel(now);
                 await scope.jobs.save(job);
+                await recordPartialUsage(scope, job, now);
             }
         }
     }

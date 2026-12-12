@@ -1,5 +1,6 @@
 import { homedir, hostname } from 'node:os';
 import { JOB_POLL_SECONDS, type WorkerAbilities, type WorkerHost } from '@landed/contracts';
+import { claudeAuthMode } from '../jobs/claude-auth';
 import { ghReady } from '../jobs/github';
 import { runJob } from '../jobs/run-job';
 import { PageSync, pagesDirsOf } from '../pages/page-sync';
@@ -57,14 +58,22 @@ let ghChecked: { at: number; ready: boolean } | null = null;
 /** Whether this worker was started with `--allow-terminal`; set once by `run`. */
 let terminalAllowed = false;
 
-/** What this worker has for jobs: its secrets' names (never their values) and `gh`. */
+/**
+ * What this worker has for jobs: its secrets' names (never their values), `gh`, and how its
+ * `claude` signs in (found once).
+ */
 async function abilities(): Promise<WorkerAbilities> {
     const secretNames = await new SecretStore().names().catch(() => []);
     if (ghChecked === null || Date.now() - ghChecked.at > GH_CHECK_MS) {
         const ready = await ghReady(homedir(), stop.signal).catch(() => false);
         ghChecked = { at: Date.now(), ready };
     }
-    return { secretNames, githubCli: ghChecked.ready, terminal: terminalAllowed };
+    return {
+        secretNames,
+        githubCli: ghChecked.ready,
+        terminal: terminalAllowed,
+        claudeAuth: await claudeAuthMode(stop.signal),
+    };
 }
 
 /** Sends a heartbeat every `seconds` until the worker is stopped; throws when one fails. */

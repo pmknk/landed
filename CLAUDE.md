@@ -315,17 +315,30 @@ agent-chat.use-cases.ts`, `apps/api/src/modules/run/http/agent-chat.controller.t
   and the chat shows "Ticket KEY-n". The web app polls (detail while answering, list 3 s/30 s).
 - **Usage** (contracts `run/usage.schema.ts`, `packages/api/run/src/{domain,application}/usage`,
   `packages/web/usage`, `/usage` in the web app): what Claude spent on the workers. The worker
-  meters every `claude` invocation of a job (`apps/cli/src/jobs/claude-usage.ts`): it sums
-  each assistant message's `usage` (once per message id) and counts turns while the run goes,
-  sends that as `usage` in job progress (`jobs.live_usage`, batched every 2 s; no cost yet),
-  and on finish/fail reports the result's `modelUsage` (per model: the four token counts and
-  `costUsd`) and `total_cost_usd`. Cost is only what Claude Code reports: no price table, no
-  estimate; until a run ends its cost is unknown ("—"). `FinishJob` / `FailJob` write one
-  `usage_records` row per Claude job (`agent`, `chat`, `write`, `skillPick`; unique `job_id`):
+  meters every `claude` invocation of a job (`apps/cli/src/jobs/claude-usage.ts`) and PRICES it
+  itself: each assistant message's `usage` (once per message id) × the price table in contracts
+  `run/claude-prices.ts` (API list prices per model id prefix, `CLAUDE_PRICES_AS_OF`, source the
+  pricing page; 5m/1h cache writes, long-prompt tier, fast mode). So a run stopped before its
+  `result` still costs, and a `--resume`d run (each job calls `usage.startRun(resumed)`) never
+  re-counts the session's earlier runs. For a NEW session, what `modelUsage` counts beyond the
+  streamed messages (subagents) is added. Claude Code's `total_cost_usd` is only a cross-check
+  (`claudeCodeCostUsd`; a "! Cost check" log line when >20% off on a new session) and the cost of
+  a model the table lacks (`priced: 'claude-code'`). The worker reports the priced cost and its
+  own turn count as the job's `costUsd`/`turns` (finish, failure, and live `usage` in progress,
+  so running jobs show $ too); a job Landed stopped still sends its usage (answered `JobOver`).
+  `claude auth status --json` / `ANTHROPIC_API_KEY` give the worker's `claudeAuth`
+  (`apiKey`|`subscription`|`unknown`, `workers.claude_auth`, worker migration 0005), copied to
+  each record's `auth_mode`. `FinishJob` / `FailJob` write one
+  `usage_records` row per Claude job (`agent`, `chat`, `write`, `skillPick`; unique `job_id`); a
+  job that ends without the worker's report (lost, cancelled) gets a `partial` record from its
+  last live usage (`recordPartialUsage`), which a later report of the worker replaces, never the
+  other way round (run migration 0016: `claude_code_cost_usd`, `priced`, `partial`,
+  `auth_mode`). Records:
   workspace, project, ticket (a child run counts for its parent), step and agent name, kind
   (`ticketRun`, `testRun`, `askAi`, `helpWrite`, `other`), worker, person (ticket creator, test
   run creator or the conversation's person), main model, input/output/cache write/cache read
-  tokens, per-model `models`, cost, turns, started/finished. Migration `run/0009` backfilled
+  tokens, per-model `models`, cost, turns, started/finished. The page labels amounts
+  "API-equivalent cost" (info popover; "Subscription" and "N partial" badges). Migration `run/0009` backfilled
   older jobs that had a cost (ticket runs, test runs, Ask AI messages) with null tokens; null
   means unknown, never zero, and the page says "Tokens are recorded from <date>". Endpoints
   (any member of the workspace; others 404 `WorkspaceNotFound`): `GET

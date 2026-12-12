@@ -656,6 +656,7 @@ export async function runAgentJob(
 
         /** One `claude` run of the job: a new session, or `resumeSessionId` resumed. */
         const runClaude = async (prompt: string, resumeSessionId: string | null) => {
+            context.usage.startRun(resumeSessionId !== null);
             stream = newStream(context);
             const onStdin = Buffer.byteLength(prompt) > MAX_PROMPT_ARGUMENT_BYTES;
             const args = claudeCommandArgs(

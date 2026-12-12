@@ -1,5 +1,6 @@
 import type { Clock } from '@landed/kernel';
 import {
+    CLAUDE_PRICES_AS_OF,
     USAGE_RANGE_DAYS,
     UsageKind,
     type ClaudeTokens,
@@ -371,6 +372,15 @@ export class UsageQueries {
                 }),
             },
             tokens: anyTokens ? tokens : null,
+            costBasis: {
+                pricesAsOf: CLAUDE_PRICES_AS_OF,
+                partialRuns: records.filter((record) => record.partial).length,
+                subscriptionRuns: records.filter((record) => record.authMode === 'subscription')
+                    .length,
+                apiKeyRuns: records.filter((record) => record.authMode === 'apiKey').length,
+                claudeCodePricedRuns: records.filter((record) => record.priced === 'claude-code')
+                    .length,
+            },
             heatmap: heatmap.map((row) => row.map(cents)),
             byProject: this.byProject(records, projectById),
             byAgent: this.byAgent(records),
@@ -430,6 +440,7 @@ export class UsageQueries {
                 tokens: null,
                 spendUsd: 0,
                 people: 0,
+                partialRuns: 0,
                 spendByModel: new Map<string, number>(),
                 persons: new Set<string>(),
             };
@@ -440,7 +451,11 @@ export class UsageQueries {
                 (row.spendByModel.get(family) ?? 0) + (record.costUsd ?? 0) + 1e-9,
             );
             if (record.personId !== null) row.persons.add(record.personId);
-            rows.set(key, { ...row, ...amounts });
+            rows.set(key, {
+                ...row,
+                ...amounts,
+                partialRuns: row.partialRuns + (record.partial ? 1 : 0),
+            });
         }
         return [...rows.values()]
             .map(({ spendByModel, persons, ...row }) => ({
@@ -485,11 +500,14 @@ export class UsageQueries {
         records: readonly UsageRecord[],
         projectById: ReadonlyMap<string, RunProject>,
     ): Promise<UsageTicketRow[]> {
-        const byTicket = new Map<string, UsageAmounts>();
+        const byTicket = new Map<string, UsageAmounts & { partialRuns: number }>();
         for (const record of records) {
             if (record.ticketId === null || record.kind !== 'ticketRun') continue;
-            const row = byTicket.get(record.ticketId) ?? zero();
-            byTicket.set(record.ticketId, addTo(row, record.costUsd ?? 0, tokensOf(record), 1));
+            const row = byTicket.get(record.ticketId) ?? { ...zero(), partialRuns: 0 };
+            byTicket.set(record.ticketId, {
+                ...addTo(row, record.costUsd ?? 0, tokensOf(record), 1),
+                partialRuns: row.partialRuns + (record.partial ? 1 : 0),
+            });
         }
         const top = [...byTicket]
             .sort((a, b) => b[1].spendUsd - a[1].spendUsd)
@@ -606,6 +624,7 @@ export class UsageQueries {
                           live.cacheReadTokens,
                 turns: live?.turns ?? null,
                 costUsd: live?.costUsd ?? null,
+                authMode: live?.authMode ?? null,
             };
         });
         return {
@@ -665,6 +684,10 @@ export class UsageQueries {
             'cache_write_tokens',
             'cache_read_tokens',
             'cost_usd',
+            'priced',
+            'claude_code_cost_usd',
+            'partial',
+            'auth_mode',
             'turns',
         ];
         const lines = [...records]
@@ -686,6 +709,10 @@ export class UsageQueries {
                     record.cacheWriteTokens ?? '',
                     record.cacheReadTokens ?? '',
                     record.costUsd ?? '',
+                    record.priced ?? '',
+                    record.claudeCodeCostUsd ?? '',
+                    record.partial ? 'yes' : '',
+                    record.authMode ?? '',
                     record.turns ?? '',
                 ]
                     .map(csvCell)

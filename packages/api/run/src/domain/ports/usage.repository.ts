@@ -1,7 +1,11 @@
 import type { JobLiveUsage, TicketStatus, WorkerJob } from '@landed/contracts';
 import type { UsageRecord } from '../usage/usage-record';
 
-/** Stores usage records: one per job, written again if the job reports again. */
+/**
+ * Stores usage records: one per job. A worker's report is written again if the job reports
+ * again and replaces a `partial` record; a `partial` record is written only when the job has
+ * none.
+ */
 export interface UsageRepository {
     save(record: UsageRecord): Promise<void>;
 }

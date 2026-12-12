@@ -295,10 +295,12 @@ export const chatSettings = pgTable('chat_settings', {
 });
 
 /**
- * Usage: one record per job that ran `claude`, written when the job finished or failed. It is
- * a copy of what the job was for (workspace, project, ticket, step and agent, kind, worker,
- * person) and what Claude Code reported (model, the four token counts, cost, turns), so the
- * Usage page reads one table. Tokens are null for records from before they were reported (the
+ * Usage: one record per job that ran `claude`, written when the job finished or failed, or (from
+ * the usage it last reported, `partial`) when it ended without the worker's report: lost or
+ * stopped. It is a copy of what the job was for (workspace, project, ticket, step and agent,
+ * kind, worker, person) and what the worker reported (model, the four token counts, cost priced
+ * from the price table, Claude Code's own cost, turns, sign-in), so the Usage page reads one
+ * table. Tokens are null for records from before they were reported (the
  * backfill of 0009): unknown, not zero. `models` keeps each model's share (`ClaudeModelUsage[]`).
  */
 export const usageRecords = pgTable(
@@ -330,6 +332,14 @@ export const usageRecords = pgTable(
             .notNull()
             .default(sql`'[]'::jsonb`),
         costUsd: doublePrecision('cost_usd'),
+        /** What Claude Code said it cost (`total_cost_usd`): a cross-check only. */
+        claudeCodeCostUsd: doublePrecision('claude_code_cost_usd'),
+        /** `table` or `claude-code` (`UsagePricing`); null for older records and no cost. */
+        priced: text('priced'),
+        /** Recorded from the job's last progress: the worker's report never came. */
+        partial: boolean('partial').notNull().default(false),
+        /** `apiKey`, `subscription` or `unknown` (`ClaudeAuthMode`); null for older records. */
+        authMode: text('auth_mode'),
         turns: integer('turns'),
         startedAt: instant('started_at').notNull(),
         finishedAt: instant('finished_at').notNull(),
