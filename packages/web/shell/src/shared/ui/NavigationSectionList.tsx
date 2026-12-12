@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { COMMON_NAMESPACE } from '../i18n/common-messages';
 import { navigationCurrent } from './navigation-current';
+import { NavigationGroupFold } from './NavigationGroupFold';
 import { NavigationLink, NavigationMark } from './NavigationLink';
 import {
     NAVIGATION_TILE_CLASS,
@@ -38,26 +39,26 @@ export interface NavigationSectionListProps {
  * An item the shown page is in, or below, opens by itself.
  */
 export function NavigationSectionList({ section, pathname }: NavigationSectionListProps) {
-    const headingId = useId();
+    const within = section.items.some(
+        (item) =>
+            navigationCurrent(pathname, item.to) ||
+            (item.subItems ?? []).some(({ to }) => navigationCurrent(pathname, to)),
+    );
     return (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-            <div className="flex min-h-7 items-center justify-between gap-2 ps-2">
-                <h2
-                    id={headingId}
-                    className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase"
-                >
-                    {section.heading}
-                </h2>
-                {section.action}
-            </div>
+        <NavigationGroupFold
+            id={`section-${section.id}`}
+            label={section.heading}
+            within={within}
+            action={section.action}
+        >
             {section.items.length > 0 && (
-                <ul aria-labelledby={headingId} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                <ul aria-label={section.heading} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
                     {section.items.map((item) => (
                         <NavigationTreeItem key={item.id} item={item} pathname={pathname} />
                     ))}
                 </ul>
             )}
-        </div>
+        </NavigationGroupFold>
     );
 }
 

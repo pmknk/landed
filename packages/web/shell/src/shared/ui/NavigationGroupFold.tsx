@@ -33,6 +33,8 @@ export interface NavigationGroupFoldProps {
     readonly label: string;
     /** Whether the shown page is one of the group's: such a group opens by itself. */
     readonly within: boolean;
+    /** A control at the end of the heading's row, e.g. "New project". */
+    readonly action?: ReactNode;
     readonly children: ReactNode;
 }
 
@@ -41,7 +43,13 @@ export interface NavigationGroupFoldProps {
  * unfolds the group, with a chevron that shows on hover and focus. A folded group remembers it;
  * arriving on one of its pages unfolds it.
  */
-export function NavigationGroupFold({ id, label, within, children }: NavigationGroupFoldProps) {
+export function NavigationGroupFold({
+    id,
+    label,
+    within,
+    action,
+    children,
+}: NavigationGroupFoldProps) {
     const { t } = useTranslation(COMMON_NAMESPACE);
     const listId = useId();
     const [open, setOpen] = useState(() => within || !readFolded().has(id));
@@ -52,23 +60,28 @@ export function NavigationGroupFold({ id, label, within, children }: NavigationG
 
     return (
         <div className="grid gap-0.5">
-            <button
-                type="button"
-                aria-expanded={open}
-                aria-controls={listId}
-                aria-label={t(open ? 'workspaceNav.fold' : 'workspaceNav.unfold', { name: label })}
-                onClick={() => {
-                    setOpen(!open);
-                    writeFolded(id, open);
-                }}
-                className="group flex min-h-6 items-center gap-1 rounded-ctl px-2 text-start text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
-            >
-                <span>{label}</span>
-                <ChevronRight
-                    aria-hidden="true"
-                    className={`size-3 transition-[transform,opacity] duration-200 ${open ? 'rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100' : 'opacity-100'}`}
-                />
-            </button>
+            <div className="flex min-h-6 items-center justify-between gap-2">
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={listId}
+                    aria-label={t(open ? 'workspaceNav.fold' : 'workspaceNav.unfold', {
+                        name: label,
+                    })}
+                    onClick={() => {
+                        setOpen(!open);
+                        writeFolded(id, open);
+                    }}
+                    className="group flex min-h-6 items-center gap-1 rounded-ctl px-2 text-start text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-transparent"
+                >
+                    <span>{label}</span>
+                    <ChevronRight
+                        aria-hidden="true"
+                        className={`size-3 transition-[transform,opacity] duration-200 ${open ? 'rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100' : 'opacity-100'}`}
+                    />
+                </button>
+                {action}
+            </div>
             <div id={listId} hidden={!open}>
                 {children}
             </div>
