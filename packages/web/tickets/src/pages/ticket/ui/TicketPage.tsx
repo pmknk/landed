@@ -475,22 +475,60 @@ function Details({
                 t('details.version', { version: ticket.pipelineVersion })
             ),
         ],
-        ...ticket.loops.map((loop): [string, ReactNode] => [
-            t('details.loop', { target: loop.targetTitle }),
-            t('details.loopUsed', { count: loop.count, max: loop.max }),
-        ]),
     ];
     return (
-        <section className="flex flex-col gap-3 rounded-card border border-line px-4.5 py-4">
+        <section className="flex flex-col gap-4 rounded-card border border-line px-4.5 py-4">
             <h2 className="text-h3">{t('details.heading')}</h2>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+            <dl className="flex flex-col gap-3">
                 {rows.map(([label, value]) => (
-                    <div key={label} className="contents">
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd className="min-w-0">{value}</dd>
+                    <div key={label} className="flex min-w-0 flex-col gap-0.5">
+                        <dt className="text-small text-muted-foreground">{label}</dt>
+                        <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
                     </div>
                 ))}
             </dl>
+            {ticket.loops.length > 0 && (
+                <div className="flex flex-col gap-2 border-t border-line pt-3">
+                    <h3 className="text-small font-medium text-muted-foreground">
+                        {t('details.loops')}
+                    </h3>
+                    <ul className="flex flex-col gap-2">
+                        {ticket.loops.map((loop) => {
+                            const used = loop.max > 0 && loop.count >= loop.max;
+                            return (
+                                <li key={loop.edgeId} className="flex min-w-0 items-start gap-3">
+                                    <span className="flex min-w-0 flex-1 flex-col">
+                                        <span className="truncate" title={loop.targetTitle}>
+                                            {t('details.loopTo', { target: loop.targetTitle })}
+                                        </span>
+                                        <span
+                                            className="truncate text-small text-muted-foreground"
+                                            title={loop.sourceTitle}
+                                        >
+                                            {t('details.loopFrom', { source: loop.sourceTitle })}
+                                        </span>
+                                    </span>
+                                    <span
+                                        aria-label={t('details.loopUsed', {
+                                            count: loop.count,
+                                            max: loop.max,
+                                        })}
+                                        className={`shrink-0 rounded-full border px-2 py-0.5 text-small tabular-nums ${
+                                            used
+                                                ? 'border-warn-line bg-warn-bg text-warn-text'
+                                                : loop.count > 0
+                                                  ? 'border-info-line bg-info-bg text-info-text'
+                                                  : 'border-line text-muted-foreground'
+                                        }`}
+                                    >
+                                        {loop.count} / {loop.max}
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )}
         </section>
     );
 }

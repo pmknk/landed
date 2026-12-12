@@ -166,7 +166,9 @@
         "branch": "Branch",
         "pipeline": "Pipeline",
         "version": "Version {{version}}",
-        "loop": "Back to {{target}}",
+        "loops": "Loops",
+        "loopTo": "Back to {{target}}",
+        "loopFrom": "from {{source}}",
         "loopUsed_one": "{{count}} of {{max}} used",
         "loopUsed_other": "{{count}} of {{max}} used",
         "pipelineVersion": "{{name}} · v{{version}}"
