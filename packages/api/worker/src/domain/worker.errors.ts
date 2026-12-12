@@ -88,3 +88,62 @@ export class TerminalOpenFailed extends DomainError {
         super(`The terminal could not be opened: ${reason}`);
     }
 }
+
+/** The page is unknown, in another workspace, or not one the caller may see. */
+export class PageNotFound extends DomainError {
+    override readonly name = 'PageNotFound';
+
+    constructor() {
+        super('The page was not found.');
+    }
+}
+
+/** Only an Owner, an Admin or the person who added a page may change where it shows. */
+export class NotAllowedToEditPage extends DomainError {
+    override readonly name = 'NotAllowedToEditPage';
+
+    constructor(
+        message = 'Only an Owner, an Admin or the person who added the page may change it.',
+    ) {
+        super(message);
+    }
+}
+
+/** Only an Owner or an Admin approves or rejects a page. */
+export class NotAllowedToReviewPage extends DomainError {
+    override readonly name = 'NotAllowedToReviewPage';
+
+    constructor() {
+        super('Only an Owner or an Admin may approve or reject a page.');
+    }
+}
+
+/**
+ * A page source the worker did not report: only the folders its owner allowed with
+ * `--pages-dir`, and the page folders found in them or in a repository, can be added.
+ */
+export class PageFolderNotAllowed extends DomainError {
+    override readonly name = 'PageFolderNotAllowed';
+
+    constructor() {
+        super('That folder is not one the worker allows for pages.');
+    }
+}
+
+/** A page's files weigh more than 2 MB, or are not text or images. */
+export class PageTooLarge extends DomainError {
+    override readonly name = 'PageTooLarge';
+
+    constructor(message = 'A page may hold at most 2 MB of text and images.') {
+        super(message);
+    }
+}
+
+/** The version is not the one waiting for approval. */
+export class PageVersionNotPending extends DomainError {
+    override readonly name = 'PageVersionNotPending';
+
+    constructor() {
+        super('That version of the page is not waiting for approval.');
+    }
+}

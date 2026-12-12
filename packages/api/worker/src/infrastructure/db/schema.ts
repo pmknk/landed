@@ -2,7 +2,9 @@ import { sql } from 'drizzle-orm';
 import {
     boolean,
     index,
+    integer,
     jsonb,
+    primaryKey,
     pgTable,
     text,
     timestamp,
@@ -44,6 +46,13 @@ export const workers = pgTable(
         createdBy: uuid('created_by'),
         /** Whether Landed indexes this machine's `~/.claude/skills`; off until turned on. */
         showGlobalSkills: boolean('show_global_skills').notNull().default(false),
+        /**
+         * What the worker last found for pages (`WorkerPageFolders` without `syncedAt`): the
+         * folders its owner allowed with `--pages-dir` and their page folders, and the
+         * repositories' `.landed/pages/` folders. Null until it first told.
+         */
+        pageFolders: jsonb('page_folders'),
+        pageFoldersAt: instant('page_folders_at'),
     },
     (table) => [
         uniqueIndex('workers_token_hash_unique').on(table.tokenHash),
@@ -79,4 +88,72 @@ export const terminalSessions = pgTable(
             .on(table.workerId, table.userId)
             .where(sql`${table.endedAt} is null`),
     ],
+);
+
+/**
+ * Pages: a team's own HTML shown in a sandboxed frame. The source (a repository folder, a
+ * worker's allowed folder, or Landed) is kept apart from where the page shows (placements).
+ */
+export const pages = pgTable(
+    'pages',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        /** `repository`, `workerFolder` or `landed`. */
+        sourceKind: text('source_kind').notNull(),
+        /** The worker that sends its copies; null for a page made in Landed. */
+        workerId: uuid('worker_id'),
+        /** A worker folder's allowed folder, as the worker tells it. */
+        sourceDir: text('source_dir'),
+        repositoryId: uuid('repository_id'),
+        repositoryKey: text('repository_key'),
+        /** The page's folder in the allowed folder or under `.landed/pages/`. */
+        folder: text('folder'),
+        title: text('title').notNull(),
+        description: text('description').notNull().default(''),
+        icon: text('icon').notNull().default('layout'),
+        onWorker: boolean('on_worker').notNull().default(false),
+        projectIds: jsonb('project_ids')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
+        onWorkspace: boolean('on_workspace').notNull().default(false),
+        navLabel: text('nav_label'),
+        navIcon: text('nav_icon'),
+        approvedVersion: integer('approved_version'),
+        latestVersion: integer('latest_version'),
+        /** The hash of the files of the newest copy, to ask only for changed ones. */
+        syncedHash: text('synced_hash'),
+        lastSyncedAt: instant('last_synced_at'),
+        syncError: text('sync_error'),
+        createdBy: uuid('created_by'),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [index('pages_workspace_id_idx').on(table.workspaceId)],
+);
+
+/** Every version of a page: its manifest and files (text, images in base64), at most 2 MB. */
+export const pageVersions = pgTable(
+    'page_versions',
+    {
+        pageId: uuid('page_id')
+            .notNull()
+            .references(() => pages.id, { onDelete: 'cascade' }),
+        number: integer('number').notNull(),
+        manifest: jsonb('manifest').notNull(),
+        /** `page.json` as written; null without one. */
+        pageJson: text('page_json'),
+        /** `[{ path, encoding, content }]`. */
+        files: jsonb('files').notNull(),
+        size: integer('size').notNull(),
+        hash: text('hash').notNull(),
+        /** `pending`, `approved`, `rejected` or `superseded`. */
+        status: text('status').notNull(),
+        submittedBy: uuid('submitted_by'),
+        decidedBy: uuid('decided_by'),
+        decidedAt: instant('decided_at'),
+        reason: text('reason'),
+        createdAt: instant('created_at').notNull(),
+    },
+    (table) => [primaryKey({ columns: [table.pageId, table.number] })],
 );

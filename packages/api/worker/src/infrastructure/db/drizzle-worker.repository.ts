@@ -32,7 +32,7 @@ function toDomain(row: WorkerRow): Worker {
     });
 }
 
-function toRow(worker: Worker): WorkerRow {
+function toRow(worker: Worker): typeof workers.$inferInsert {
     const host = worker.host;
     return {
         id: worker.id,

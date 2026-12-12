@@ -14,6 +14,7 @@ import {
     TicketErrorCode,
     TicketWorktreeErrorCode,
     WaitHookErrorCode,
+    PageErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
 } from '@landed/contracts';
@@ -21,7 +22,7 @@ import { SignInThrottled } from '@landed/identity';
 import { InvalidSubPipeline } from '@landed/library';
 import { InvalidPipeline } from '@landed/pipeline';
 import { RepositoryInUse } from '@landed/project';
-import { TerminalOpenFailed } from '@landed/worker';
+import { NotAllowedToEditPage, PageTooLarge, TerminalOpenFailed } from '@landed/worker';
 import { DomainError } from '@landed/kernel';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
@@ -55,6 +56,7 @@ interface DomainErrorAnswer {
         | ChatErrorCode
         | AgentChatErrorCode
         | WaitHookErrorCode
+        | PageErrorCode
         | GenericErrorCode;
 }
 
@@ -339,6 +341,28 @@ export const DOMAIN_ERROR_ANSWERS = {
         code: WorkerErrorCode.enum.NotAllowedToUseTerminal,
     },
     TerminalOff: { status: HttpStatus.CONFLICT, code: WorkerErrorCode.enum.TerminalOff },
+    // Pages: unknown or hidden, who may change or approve one, and what a copy may hold.
+    PageNotFound: { status: HttpStatus.NOT_FOUND, code: PageErrorCode.enum.PageNotFound },
+    NotAllowedToEditPage: {
+        status: HttpStatus.FORBIDDEN,
+        code: PageErrorCode.enum.NotAllowedToEditPage,
+    },
+    NotAllowedToReviewPage: {
+        status: HttpStatus.FORBIDDEN,
+        code: PageErrorCode.enum.NotAllowedToReviewPage,
+    },
+    PageFolderNotAllowed: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: PageErrorCode.enum.PageFolderNotAllowed,
+    },
+    PageTooLarge: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: PageErrorCode.enum.PageTooLarge,
+    },
+    PageVersionNotPending: {
+        status: HttpStatus.CONFLICT,
+        code: PageErrorCode.enum.PageVersionNotPending,
+    },
     TerminalUnavailable: {
         status: HttpStatus.CONFLICT,
         code: WorkerErrorCode.enum.TerminalUnavailable,
@@ -436,6 +460,10 @@ export class DomainErrorFilter extends BaseExceptionFilter {
         }
         if (error instanceof TerminalOpenFailed) {
             res.json({ code: answer.code, reason: error.reason });
+            return;
+        }
+        if (error instanceof PageTooLarge || error instanceof NotAllowedToEditPage) {
+            res.json({ code: answer.code, message: error.message });
             return;
         }
         if (error instanceof RepositoryInUse) {

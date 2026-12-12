@@ -47,6 +47,9 @@ export { WorkspaceDirectoryAcl } from './infrastructure/acl/workspace-directory.
 export { DrizzleWorkerRepository } from './infrastructure/db/drizzle-worker.repository';
 export { CryptoWorkerTokens } from './infrastructure/tokens/crypto-worker-tokens';
 export {
+    PAGE_FRAME_TOKENS,
+    PAGE_REPOSITORIES,
+    PAGE_STORE,
     REPOSITORY_FOLDERS,
     TERMINAL_RELAY,
     TERMINAL_SESSIONS,
@@ -54,3 +57,29 @@ export {
     WORKER_TOKENS,
     WORKSPACES,
 } from './tokens';
+export {
+    AddPage,
+    GetPageContent,
+    GetPageFrame,
+    GetPageReview,
+    GetWorkerPageFolders,
+    ListPages,
+    ReceivePageBundle,
+    ReviewPage,
+    ServePageFile,
+    SyncWorkerPages,
+    UpdatePageContent,
+    UpdatePagePlacements,
+    type PageDeps,
+} from './application/pages/page.use-cases';
+export type { PageFrameTokens, PageRepositories, PageStore } from './domain/ports/page-store';
+export {
+    NotAllowedToEditPage,
+    NotAllowedToReviewPage,
+    PageFolderNotAllowed,
+    PageNotFound,
+    PageTooLarge,
+    PageVersionNotPending,
+} from './domain/worker.errors';
+export { DrizzlePageStore } from './infrastructure/pages/drizzle-page-store';
+export { HmacPageFrameTokens } from './infrastructure/pages/hmac-page-frame-tokens';
