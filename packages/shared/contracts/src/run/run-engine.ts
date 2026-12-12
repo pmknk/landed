@@ -16,6 +16,7 @@ import {
     WAIT_OUTPUT_PASSED,
     WAIT_OUTPUT_TIMED_OUT,
     WAIT_PAYLOAD_FIELD,
+    WAIT_SUB_TICKETS_FIELD,
     isFailedOutput,
     PERSON_ANSWERED_BY_FIELD,
     PERSON_NOTE_FIELD,
@@ -24,6 +25,7 @@ import {
 } from '../pipeline/pipeline-rules';
 import {
     MAX_FLOW_DEPTH,
+    MAX_WAIT_SECONDS,
     PipelineNodeKind,
     type AgentNode,
     type LibraryBlockNode,
@@ -42,6 +44,12 @@ import {
 } from './condition-expression';
 import type { QuestionSuggestion } from './inbox.schema';
 import {
+    MERGE_OUTPUT_CONFLICT,
+    MERGE_OUTPUT_MERGED,
+    MergeResult,
+    type MergeSubTicket,
+} from './sub-tickets.schema';
+import {
     NodeRunStatus,
     TicketReasonCode,
     TicketStatus,
@@ -52,6 +60,7 @@ import {
     MAX_RUN_EVENTS,
     type RepoChange,
     type WaitState,
+    type WaitSubTicket,
     type WaitTarget,
     type OutputData,
     type RunEvent,
@@ -165,7 +174,20 @@ export interface EngineContext {
      * never stopped by it.
      */
     readonly budgetUsd?: number | null;
+    /**
+     * What its sub-tickets' runs cost so far, in US dollars: it counts toward its max spend.
+     */
+    readonly subTicketSpentUsd?: number;
 }
+
+/** How often a Wait on sub-tickets looks at them, in seconds. */
+export const SUB_TICKETS_LOOK_SECONDS = 3;
+
+/** Whether a sub-ticket is over for its parent's wait: done, stopped or stuck. */
+export const isSubTicketSettled = (status: TicketStatus): boolean =>
+    status === TicketStatus.enum.done ||
+    status === TicketStatus.enum.stopped ||
+    status === TicketStatus.enum.stuck;
 
 /** Something that happened to a ticket. */
 export type EngineEvent =
@@ -242,7 +264,17 @@ export type EngineEvent =
      * The time a waiting Wait block asked to be looked at came (`wait.wakeAt`): it times out,
      * polls CI again, or notes that the worker is offline (`workerOnline`).
      */
-    | { readonly type: 'wake'; readonly workerOnline: boolean }
+    | {
+          readonly type: 'wake';
+          readonly workerOnline: boolean;
+          /** A Wait on sub-tickets: the ticket's sub-tickets as they are now. */
+          readonly subTickets?: readonly WaitSubTicket[];
+      }
+    /**
+     * A person leaves a sub-ticket whose merge conflicted out: the others are merged, and the
+     * ticket goes on.
+     */
+    | { readonly type: 'skipSubTicket'; readonly key: string; readonly by: string }
     /** A signed webhook call named the ticket, which waits on a webhook. */
     | { readonly type: 'hookReceived'; readonly payload: unknown };
 
@@ -275,6 +307,8 @@ export interface CreateJobEffect {
      * repository keys, or a text that holds them); undefined when it has none.
      */
     readonly reposValue?: ExpressionValue;
+    /** A Wait on sub-tickets: the sub-tickets' branches to merge into the ticket's. */
+    readonly mergeSubTickets?: readonly MergeSubTicket[];
 }
 
 /** An Inbox item to open. */
@@ -338,6 +372,9 @@ export function reasonOf(code: TicketReasonCode, fields: Partial<TicketReason> =
         by: null,
         spentUsd: null,
         budgetUsd: null,
+        subTicket: null,
+        repo: null,
+        files: [],
         ...fields,
     };
 }
@@ -491,6 +528,8 @@ class Engine {
                 const run = this.activeRun(event.runId);
                 const node = run === null ? undefined : this.nodes.get(run.nodeId);
                 if (run === null || node === undefined) return false;
+                if (node.kind === PipelineNodeKind.enum.wait && node.mode === 'subTickets')
+                    return this.mergeFailed(node, run, event.error);
                 if (node.kind === PipelineNodeKind.enum.wait)
                     return this.pollFailed(run, event.error);
                 run.costUsd = event.costUsd;
@@ -558,10 +597,21 @@ class Engine {
             case 'retry': {
                 const node = this.stuckNode();
                 if (node === null) return false;
+                if (this.state.reason?.code === TicketReasonCode.enum.mergeConflict)
+                    return this.mergeAgain(node, null);
                 this.effects.push({ type: 'closeInbox' }, { type: 'cancelJobs' });
                 this.state.reason = null;
                 this.enter(node);
                 return true;
+            }
+            case 'skipSubTicket': {
+                const node = this.stuckNode();
+                if (
+                    node === null ||
+                    this.state.reason?.code !== TicketReasonCode.enum.mergeConflict
+                )
+                    return false;
+                return this.mergeAgain(node, event.key);
             }
             case 'continue':
                 return this.continueAlong(event);
@@ -576,7 +626,7 @@ class Engine {
                 return true;
             }
             case 'wake':
-                return this.wake(event.workerOnline);
+                return this.wake(event.workerOnline, event.subTickets ?? null);
             case 'hookReceived':
                 return this.hookReceived(event.payload);
             case 'stop': {
@@ -605,6 +655,10 @@ class Engine {
         const run = this.activeRun(event.runId);
         const node = run === null ? undefined : this.nodes.get(run.nodeId);
         if (run === null || node === undefined) return false;
+        if (node.kind === PipelineNodeKind.enum.wait && node.mode === 'subTickets') {
+            this.noteRepoChanges(run, event.repoChanges);
+            return this.merged(node, run, event.output, event.data);
+        }
         if (node.kind === PipelineNodeKind.enum.wait) return this.polled(node, run, event.data);
         run.costUsd = event.costUsd;
         run.turns = event.turns;
@@ -773,7 +827,9 @@ class Engine {
 
     /** What the ticket's runs cost so far, as reported, in US dollars. */
     private spentUsd(): number {
-        const total = this.state.runs.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0);
+        const total =
+            this.state.runs.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0) +
+            (this.context.subTicketSpentUsd ?? 0);
         return Math.round(total * 10_000) / 10_000;
     }
 
@@ -1089,6 +1145,13 @@ class Engine {
     private enterWait(node: WaitNode): void {
         const run = this.newRun(node, NodeRunStatus.enum.waiting);
         this.setStatus(TicketStatus.enum.waiting, node.mode);
+        if (node.mode === 'subTickets') {
+            // It looks at the sub-tickets at once, then every few seconds; it never times out.
+            run.wait = {
+                ...emptyWaitOf('subTickets', this.later(MAX_WAIT_SECONDS), this.context.now),
+            };
+            return;
+        }
         const deadlineAt = this.later(
             node.mode === 'timer' ? node.timerSeconds : node.timeoutSeconds,
         );
@@ -1113,6 +1176,9 @@ class Engine {
             lastError: null,
             workerOffline: false,
             hookToken: node.mode === 'webhook' ? node.hookToken : null,
+            subTickets: [],
+            skipped: [],
+            merged: [],
         };
         if (node.mode === 'ci' && targets.length === 0) {
             const message = 'Nothing was pushed to wait for: put a Push & PR block before it.';
@@ -1143,10 +1209,11 @@ class Engine {
      * a timer is done; a CI wait polls when no poll is out and the worker is online, and looks
      * again a poll interval later either way.
      */
-    private wake(workerOnline: boolean): boolean {
+    private wake(workerOnline: boolean, subTickets: readonly WaitSubTicket[] | null): boolean {
         const waiting = this.waitingRun();
         if (waiting === null) return false;
         const { node, run, wait } = waiting;
+        if (node.mode === 'subTickets') return this.lookAtSubTickets(node, run, wait, subTickets);
         const now = this.context.now;
         if (Date.parse(now) >= Date.parse(wait.deadlineAt)) {
             if (wait.pollOut) this.effects.push({ type: 'cancelJobs' });
@@ -1190,6 +1257,159 @@ class Engine {
             resumeSessionId: null,
             waitTargets: wait.targets,
         });
+        return true;
+    }
+
+    /**
+     * A Wait on sub-tickets looks at them (those `subTicketsFrom` made, or all): while one is
+     * not over it looks again a few seconds later; once one was stopped or is stuck it finishes
+     * Some failed; once every one is done, a job merges their branches into the ticket's.
+     * None at all is All done at once.
+     */
+    private lookAtSubTickets(
+        node: WaitNode,
+        run: NodeRunRecord,
+        wait: WaitState,
+        subTickets: readonly WaitSubTicket[] | null,
+    ): boolean {
+        const wakeAt = this.later(SUB_TICKETS_LOOK_SECONDS);
+        if (subTickets === null) {
+            run.wait = { ...wait, wakeAt };
+            return true;
+        }
+        const mine = subTickets
+            .filter(
+                ({ createdByNodeId }) =>
+                    node.subTicketsFrom === null || createdByNodeId === node.subTicketsFrom,
+            )
+            .map((one) => ({ ...one, repos: [...one.repos] }));
+        run.wait = { ...wait, subTickets: mine, wakeAt };
+        if (wait.pollOut) return true;
+        if (mine.some(({ status }) => !isSubTicketSettled(status))) return true;
+        if (mine.some(({ status }) => status !== TicketStatus.enum.done)) {
+            this.finishRun(run, FAILED_OUTPUT_KEY, {
+                [WAIT_SUB_TICKETS_FIELD]: subTicketsData(mine),
+            });
+            this.follow(node, FAILED_OUTPUT_KEY, false);
+            return true;
+        }
+        this.mergeSubTickets(node, run);
+        return true;
+    }
+
+    /**
+     * Asks for a job that merges every done sub-ticket's branch (but those skipped or merged
+     * already) into the ticket's; with nothing to merge the wait is All done.
+     */
+    private mergeSubTickets(node: WaitNode, run: NodeRunRecord): void {
+        const wait = run.wait;
+        if (wait === null) return;
+        const toMerge = wait.subTickets.filter(
+            ({ key, repos }) =>
+                !wait.skipped.includes(key) && !wait.merged.includes(key) && repos.length > 0,
+        );
+        if (toMerge.length === 0) {
+            this.finishRun(run, WAIT_OUTPUT_DONE, {
+                [WAIT_SUB_TICKETS_FIELD]: subTicketsData(wait.subTickets, wait.skipped),
+            });
+            this.follow(node, WAIT_OUTPUT_DONE, false);
+            return;
+        }
+        run.wait = { ...wait, pollOut: true, wakeAt: this.later(SUB_TICKETS_LOOK_SECONDS) };
+        this.effects.push({
+            type: 'createJob',
+            runId: run.id,
+            nodeId: node.id,
+            attempt: run.attempt,
+            inputs: {},
+            task: null,
+            lastRunNotes: null,
+            resumeSessionId: null,
+            mergeSubTickets: toMerge.map(({ key, title, branch, repos }) => ({
+                key,
+                title,
+                branch,
+                repos: [...repos],
+            })),
+        });
+    }
+
+    /**
+     * The merge job's answer: every branch merged (All done), or one conflicted — the ticket
+     * is stuck with the sub-ticket, its repository and the files, for a person to retry, skip
+     * that sub-ticket or stop.
+     */
+    private merged(node: WaitNode, run: NodeRunRecord, output: string, data: OutputData): boolean {
+        const wait = run.wait;
+        if (wait === null) return false;
+        const parsed = MergeResult.safeParse(data);
+        if (!parsed.success || (output !== MERGE_OUTPUT_MERGED && output !== MERGE_OUTPUT_CONFLICT))
+            return this.mergeFailed(
+                node,
+                run,
+                'The worker answered the merge with data Landed cannot read.',
+            );
+        const merged = [...new Set([...wait.merged, ...parsed.data.merged])];
+        run.wait = { ...wait, pollOut: false, merged };
+        const conflict = parsed.data.conflict;
+        if (output === MERGE_OUTPUT_CONFLICT && conflict !== null) {
+            const shown = conflict.files.slice(0, 10).join(', ');
+            const message = `Merging ${conflict.subTicket} into this ticket's branch conflicts in ${conflict.repo}: ${shown}${conflict.files.length > 10 ? ` and ${conflict.files.length - 10} more` : ''}. The merge was undone.`;
+            this.stick(
+                run,
+                reasonOf(TicketReasonCode.enum.mergeConflict, {
+                    nodeId: node.id,
+                    nodeTitle: node.title,
+                    message,
+                    subTicket: conflict.subTicket,
+                    repo: conflict.repo,
+                    files: [...conflict.files],
+                }),
+                message,
+            );
+            return true;
+        }
+        this.mergeSubTickets(node, run);
+        return true;
+    }
+
+    /** The merge job failed: the ticket is stuck, for a person to retry or stop. */
+    private mergeFailed(node: WaitNode, run: NodeRunRecord, error: string): boolean {
+        if (run.wait !== null) run.wait = { ...run.wait, pollOut: false };
+        const message = `Could not merge the sub-tickets: ${error}`;
+        this.stick(
+            run,
+            reasonOf(TicketReasonCode.enum.waitFailed, {
+                nodeId: node.id,
+                nodeTitle: node.title,
+                message,
+            }),
+            message,
+        );
+        return true;
+    }
+
+    /**
+     * A ticket stuck on a merge conflict goes on: its merge job runs again, without the
+     * sub-ticket `skip` when a person chose to leave it out.
+     */
+    private mergeAgain(node: PipelineNode, skip: string | null): boolean {
+        const run = this.currentRun();
+        if (node.kind !== PipelineNodeKind.enum.wait || run === null || run.wait === null)
+            return false;
+        if (skip !== null && !run.wait.subTickets.some(({ key }) => key === skip)) return false;
+        this.effects.push({ type: 'closeInbox' }, { type: 'cancelJobs' });
+        this.state.reason = null;
+        run.status = NodeRunStatus.enum.waiting;
+        run.finishedAt = null;
+        run.error = null;
+        run.inboxItemId = null;
+        run.wait = {
+            ...run.wait,
+            skipped: skip === null ? run.wait.skipped : [...new Set([...run.wait.skipped, skip])],
+        };
+        this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.subTickets);
+        this.mergeSubTickets(node, run);
         return true;
     }
 
@@ -1517,4 +1737,38 @@ interface CiRunLike {
 function jsonOf(value: unknown): OutputData[string] {
     if (value === undefined) return null;
     return JSON.parse(JSON.stringify(value)) as OutputData[string];
+}
+
+/** A wait's state before its first look. */
+function emptyWaitOf(mode: WaitState['mode'], deadlineAt: string, wakeAt: string): WaitState {
+    return {
+        mode,
+        deadlineAt,
+        wakeAt,
+        targets: [],
+        runs: [],
+        polls: 0,
+        pollOut: false,
+        failures: 0,
+        lastError: null,
+        workerOffline: false,
+        hookToken: null,
+        subTickets: [],
+        skipped: [],
+        merged: [],
+    };
+}
+
+/** The sub-tickets as a Wait on them hands them on: `{ key, title, status, branch }`. */
+function subTicketsData(
+    subTickets: readonly WaitSubTicket[],
+    skipped: readonly string[] = [],
+): OutputData[string] {
+    return subTickets.map(({ key, title, status, branch }) => ({
+        key,
+        title,
+        status,
+        branch,
+        skipped: skipped.includes(key),
+    }));
 }

@@ -39,10 +39,10 @@ export const isTicketFinished = (status: TicketStatus): boolean =>
     status === TicketStatus.enum.done || status === TicketStatus.enum.stopped;
 
 /**
- * What a waiting ticket waits on: a person, the worker, or a Wait block — CI, a webhook call or
- * a timer — with no process running.
+ * What a waiting ticket waits on: a person, the worker, or a Wait block — CI, a webhook call, a
+ * timer or its sub-tickets — with no process running.
  */
-export const TicketWaitingOn = z.enum(['person', 'worker', 'ci', 'webhook', 'timer']);
+export const TicketWaitingOn = z.enum(['person', 'worker', 'ci', 'webhook', 'timer', 'subTickets']);
 export type TicketWaitingOn = z.infer<typeof TicketWaitingOn>;
 
 /**
@@ -83,6 +83,8 @@ export const TicketReasonCode = z.enum([
     'waitFailed',
     /** The ticket spent its max spend: it waits before its next job for a person to decide. */
     'ticketBudget',
+    /** A sub-ticket's branch could not be merged into the ticket's: its files conflict. */
+    'mergeConflict',
 ]);
 export type TicketReasonCode = z.infer<typeof TicketReasonCode>;
 
@@ -104,6 +106,10 @@ export const TicketReason = z.object({
     /** `ticketBudget`: what the ticket spent, and its max spend, in US dollars. */
     spentUsd: z.number().min(0).nullable().default(null),
     budgetUsd: z.number().min(0).nullable().default(null),
+    /** `mergeConflict`: the sub-ticket (`WEB-13`), its repository and the conflicting files. */
+    subTicket: z.string().nullable().default(null),
+    repo: z.string().nullable().default(null),
+    files: z.array(z.string()).default([]),
 });
 export type TicketReason = z.infer<typeof TicketReason>;
 
@@ -286,6 +292,22 @@ export const WaitTarget = z.object({
 export type WaitTarget = z.infer<typeof WaitTarget>;
 
 /**
+ * A sub-ticket as a Wait on sub-tickets sees it: which block of the parent made it, its status,
+ * its branch and the repositories it worked in (what is merged).
+ */
+export const WaitSubTicket = z.object({
+    number: z.number().int().positive(),
+    key: z.string().max(60),
+    title: z.string().max(MAX_TICKET_TITLE_LENGTH),
+    status: TicketStatus,
+    /** The parent's block that made it; null for one a person added. */
+    createdByNodeId: z.string().nullable().default(null),
+    branch: z.string().max(300),
+    repos: z.array(z.string()).default([]),
+});
+export type WaitSubTicket = z.infer<typeof WaitSubTicket>;
+
+/**
  * A Wait block's run while it waits, as the engine keeps it: when it times out, when Landed
  * looks at it next (`wakeAt`: a poll, or the time out), and for CI the commits it waits on, the
  * runs the last poll saw, whether a poll job is out, how many polls failed in a row and whether
@@ -304,6 +326,12 @@ export const WaitState = z.object({
     workerOffline: z.boolean().default(false),
     /** Webhook: its URL's token, by which a call finds the ticket. */
     hookToken: z.string().nullable().default(null),
+    /** Sub-tickets: those it waits for, as the last look saw them, oldest first. */
+    subTickets: z.array(WaitSubTicket).default([]),
+    /** Sub-tickets: those a person chose not to merge, by key. */
+    skipped: z.array(z.string()).default([]),
+    /** Sub-tickets: those merged into the ticket's branch, by key. */
+    merged: z.array(z.string()).default([]),
 });
 export type WaitState = z.infer<typeof WaitState>;
 
@@ -543,6 +571,13 @@ export const TicketSummary = z.object({
     /** A sub-ticket: its parent's number and key; null otherwise. */
     parentNumber: z.number().int().positive().nullable().default(null),
     parentKey: z.string().nullable().default(null),
+    /**
+     * A sub-ticket an agent made (`create_sub_tickets`): the parent's block and its title, and
+     * the run of it; null for one a person added and for other tickets.
+     */
+    createdByNodeId: z.string().nullable().default(null),
+    createdByNodeTitle: z.string().nullable().default(null),
+    createdByRunId: z.uuid().nullable().default(null),
     /** How many sub-tickets it has, and how many of them are done. */
     subTicketCount: z.number().int().min(0).default(0),
     subTicketsDone: z.number().int().min(0).default(0),

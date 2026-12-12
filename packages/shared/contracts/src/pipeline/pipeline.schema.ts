@@ -272,6 +272,11 @@ export const AgentNode = z.object({
     memories: z.array(MemoryId).max(MAX_PINNED_MEMORIES).default([]),
     /** "Can save memories": its agent gets `save_memory`. */
     canSaveMemories: z.boolean().default(false),
+    /**
+     * "May split into sub-tickets": its agent gets `create_sub_tickets`, which makes sub-tickets
+     * of the ticket that run in parallel; a Wait block on sub-tickets after it waits for them.
+     */
+    maySplit: z.boolean().default(false),
 });
 export type AgentNode = z.infer<typeof AgentNode>;
 
@@ -399,9 +404,10 @@ export type PushNode = z.infer<typeof PushNode>;
 
 /**
  * What a Wait block waits for: the GitHub Actions runs on the commits a Push & PR block pushed
- * (`ci`), a call to its webhook (`webhook`), or some time (`timer`).
+ * (`ci`), a call to its webhook (`webhook`), some time (`timer`), or the sub-tickets an agent
+ * of the ticket made (`subTickets`), whose branches it then merges into the ticket's.
  */
-export const WaitMode = z.enum(['ci', 'webhook', 'timer']);
+export const WaitMode = z.enum(['ci', 'webhook', 'timer', 'subTickets']);
 export type WaitMode = z.infer<typeof WaitMode>;
 
 /** How often a CI wait polls, at least and when it is added, in seconds. */
@@ -487,6 +493,11 @@ export const WaitNode = z.object({
         .min(MIN_WAIT_SECONDS)
         .max(MAX_WAIT_SECONDS)
         .default(DEFAULT_WAIT_TIMER_SECONDS),
+    /**
+     * Sub-tickets: the agent block whose sub-tickets it waits for, by id; null for every
+     * sub-ticket of the ticket.
+     */
+    subTicketsFrom: RunNodeId.nullable().default(null),
 });
 export type WaitNode = z.infer<typeof WaitNode>;
 
@@ -813,6 +824,8 @@ export const PipelineProblemCode = z.enum([
     'waitHook',
     /** A Push & PR block set to picked repositories without any. */
     'pushNoRepositories',
+    /** A Wait on sub-tickets from a block that is not an agent block that may split. */
+    'waitSubTickets',
 ]);
 export type PipelineProblemCode = z.infer<typeof PipelineProblemCode>;
 

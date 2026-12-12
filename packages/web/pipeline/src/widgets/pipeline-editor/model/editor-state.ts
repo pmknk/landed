@@ -490,6 +490,7 @@ export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
         repos: null,
         memories: [],
         canSaveMemories: false,
+        maySplit: false,
         outputs: [{ key: 'done', label: 'Done', fields: [{ name: 'summary', description: '' }] }],
     };
 }

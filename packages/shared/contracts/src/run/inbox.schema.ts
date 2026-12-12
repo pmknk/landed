@@ -47,13 +47,29 @@ export type QuestionSuggestion = z.infer<typeof QuestionSuggestion>;
  * (`ticketBudget`) is moved on by raising its max spend and going on (`raiseBudget`), or by
  * going on for one more job (`continueOnce`), or stopped.
  */
-export const StuckAction = z.enum(['retry', 'continue', 'stop', 'raiseBudget', 'continueOnce']);
+export const StuckAction = z.enum([
+    'retry',
+    'continue',
+    'stop',
+    'raiseBudget',
+    'continueOnce',
+    /** A ticket stuck on a sub-ticket's merge conflict: merge the others, without that one. */
+    'skipSubTicket',
+]);
 export type StuckAction = z.infer<typeof StuckAction>;
 
 /** How an item was answered or decided. */
 export const InboxResolution = z.object({
     /** `answer` for a question; a `StuckAction` for a stuck ticket. */
-    action: z.enum(['answer', 'retry', 'continue', 'stop', 'raiseBudget', 'continueOnce']),
+    action: z.enum([
+        'answer',
+        'retry',
+        'continue',
+        'stop',
+        'raiseBudget',
+        'continueOnce',
+        'skipSubTicket',
+    ]),
     output: z.string().nullable(),
     data: OutputData.nullable(),
     text: z.string().nullable(),
@@ -149,6 +165,11 @@ export const ActOnInboxItemInput = z.discriminatedUnion('action', [
     z.object({ action: z.literal(StuckAction.enum.raiseBudget), amountUsd: TicketBudgetUsd }),
     /** Goes on for one more job; the max spend is checked again after it. */
     z.object({ action: z.literal(StuckAction.enum.continueOnce) }),
+    /** Leaves the sub-ticket whose merge conflicted out and merges the others. */
+    z.object({
+        action: z.literal(StuckAction.enum.skipSubTicket),
+        subTicket: z.string().min(1).max(60),
+    }),
 ]);
 export type ActOnInboxItemInput = z.infer<typeof ActOnInboxItemInput>;
 

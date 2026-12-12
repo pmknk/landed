@@ -86,6 +86,12 @@ export const WAIT_OUTPUT_DONE = 'done';
 /** The fields a CI wait hands on when it is over, and those it has when it failed. */
 export const WAIT_CI_FIELDS = ['runs'] as const;
 export const WAIT_CI_FAILED_FIELDS = ['runs', 'failedJobs', 'log'] as const;
+/**
+ * A Wait on sub-tickets' outputs: every sub-ticket is done and its branch was merged (`done`,
+ * "All done"), or one was stopped or got stuck (`failed`, "Some failed"); both hand on the
+ * sub-tickets with their status.
+ */
+export const WAIT_SUB_TICKETS_FIELD = 'subTickets';
 /** The field every webhook output hands on: the whole payload. */
 export const WAIT_PAYLOAD_FIELD = 'payload';
 /** A person block's outputs when it is added. */
@@ -302,6 +308,21 @@ export function waitOutputs(node: WaitNode): NodeOutput[] {
         }
         case 'timer':
             return [{ key: WAIT_OUTPUT_DONE, label: 'Done', fields: [], tone: 'passed' }];
+        case 'subTickets':
+            return [
+                {
+                    key: WAIT_OUTPUT_DONE,
+                    label: 'All done',
+                    fields: [WAIT_SUB_TICKETS_FIELD],
+                    tone: 'passed',
+                },
+                {
+                    key: FAILED_OUTPUT_KEY,
+                    label: 'Some failed',
+                    fields: [WAIT_SUB_TICKETS_FIELD],
+                    tone: 'failed',
+                },
+            ];
     }
 }
 
@@ -984,6 +1005,13 @@ function waitProblems(graph: PipelineGraph, node: WaitNode): PipelineProblem[] {
         );
         return pushed ? [] : [{ code: 'waitNeedsPush', nodeId: node.id }];
     }
+    if (node.mode === 'subTickets') {
+        if (node.subTicketsFrom === null) return [];
+        const from = graph.nodes.find(({ id }) => id === node.subTicketsFrom);
+        return from?.kind === PipelineNodeKind.enum.agent && from.maySplit
+            ? []
+            : [{ code: 'waitSubTickets', nodeId: node.id }];
+    }
     if (node.mode !== 'webhook') return [];
     const problems: PipelineProblem[] = [];
     if (node.hookToken === null) problems.push({ code: 'waitHook', nodeId: node.id });
@@ -1166,6 +1194,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 repos: null,
                 memories: [],
                 canSaveMemories: false,
+                maySplit: false,
                 outputs: [
                     {
                         key: 'ready',
@@ -1193,6 +1222,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 repos: null,
                 memories: [],
                 canSaveMemories: false,
+                maySplit: false,
                 outputs: [
                     {
                         key: 'done',
@@ -1223,6 +1253,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 repos: null,
                 memories: [],
                 canSaveMemories: false,
+                maySplit: false,
                 outputs: [
                     {
                         key: 'needs_fixes',
@@ -1339,6 +1370,7 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
                 repos: null,
                 memories: [],
                 canSaveMemories: false,
+                maySplit: false,
                 outputs: [
                     {
                         key: 'triaged',
@@ -1410,7 +1442,40 @@ export function newWaitNode(
         ],
         fields: [],
         timerSeconds: DEFAULT_WAIT_TIMER_SECONDS,
+        subTicketsFrom: null,
     };
+}
+
+/** What a map may want to change, without keeping a ticket from starting. */
+export type PipelineWarningCode = 'splitWithoutWait';
+
+/** One warning of a map, with the block it is about. */
+export interface PipelineWarning {
+    readonly code: PipelineWarningCode;
+    readonly nodeId: string;
+}
+
+/**
+ * The map's warnings: an agent block that may split into sub-tickets with no Wait on
+ * sub-tickets after it (`splitWithoutWait`): its sub-tickets run, but nothing waits for them
+ * or merges their work.
+ */
+export function pipelineWarnings(graph: PipelineGraph): PipelineWarning[] {
+    const warnings: PipelineWarning[] = [];
+    const waits = graph.nodes.filter(
+        (node): node is WaitNode =>
+            node.kind === PipelineNodeKind.enum.wait && node.mode === 'subTickets',
+    );
+    for (const node of graph.nodes) {
+        if (node.kind !== PipelineNodeKind.enum.agent || !node.maySplit) continue;
+        const waited = waits.some(
+            (wait) =>
+                (wait.subTicketsFrom === null || wait.subTicketsFrom === node.id) &&
+                upstreamOf(graph, wait.id).has(node.id),
+        );
+        if (!waited) warnings.push({ code: 'splitWithoutWait', nodeId: node.id });
+    }
+    return warnings;
 }
 
 /**
@@ -1448,6 +1513,7 @@ export function codeCiPipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
         repos: null,
         memories: [],
         canSaveMemories: false,
+        maySplit: false,
         outputs,
     });
     const done = (summary: string) => [

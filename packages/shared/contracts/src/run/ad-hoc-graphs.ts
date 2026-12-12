@@ -89,6 +89,7 @@ export function taskGraphOf(input: {
             repos: null,
             memories: [],
             canSaveMemories: false,
+            maySplit: false,
         },
         { id: 'done', kind: PipelineNodeKind.enum.done, position: at(840, 0) },
     ];

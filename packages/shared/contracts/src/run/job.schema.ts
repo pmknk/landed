@@ -35,6 +35,7 @@ import { ExportSkillSpec } from './repo-skills.schema';
 import { JobWrite } from './write-spec.schema';
 import { ClaudeUsage, JobLiveUsage } from './usage.schema';
 import { OpenFolderSpec, TicketWorkspaceReport } from './ticket-worktree.schema';
+import { AgentJobSplit, MergeSubTicketsSpec } from './sub-tickets.schema';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
 // and reports on it. Every route is under `/api/worker-api/jobs` and takes the worker's token
@@ -123,6 +124,7 @@ export const JobKind = z.enum([
     'readItem',
     'removeWorktree',
     'openFolder',
+    'mergeSubTickets',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -316,6 +318,8 @@ export const AgentJobSpec = z.object({
      * block came from elsewhere or the comment was empty.
      */
     feedback: AgentFeedback.nullable().default(null),
+    /** "May split into sub-tickets": it gets `create_sub_tickets`; null when it may not. */
+    split: AgentJobSplit.nullable().default(null),
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 
@@ -444,6 +448,13 @@ export const WorkerJob = z.object({
     ciPoll: CiPollSpec.nullable().default(null),
     /** For `chat` jobs: one message of an "Ask AI" conversation. */
     chat: ChatJobSpec.nullable().default(null),
+    /**
+     * A sub-ticket an agent made: the branch its new ticket branch starts from (its parent's,
+     * `landed/WEB-12`) instead of the main branch; null otherwise.
+     */
+    branchFrom: z.string().nullable().default(null),
+    /** For `mergeSubTickets` jobs: the sub-tickets' branches to merge into the ticket's. */
+    mergeSubTickets: MergeSubTicketsSpec.nullable().default(null),
 });
 export type WorkerJob = z.infer<typeof WorkerJob>;
 
