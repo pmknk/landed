@@ -1,5 +1,4 @@
 import {
-    FAILED_OUTPUT_KEY,
     isTicketFinished,
     loopEdgeIds,
     type NodeRunView,
@@ -7,6 +6,7 @@ import {
     type TicketDetail,
     type TicketNode,
 } from '@landed/contracts';
+import { pathAheadOf, titleOnMap } from '../../../entities/ticket';
 
 /** One step of the run's path: a block's run, or a block the ticket is still to reach. */
 export interface RunStep {
@@ -59,7 +59,7 @@ export function stepsOf(ticket: TicketDetail): RunStep[] {
             key: `next:${id}`,
             run: null,
             nodeId: id,
-            title: titleOf(ticket, id),
+            title: titleOnMap(ticket, id),
             kind: node.kind,
             node: nodeOf(id),
             attempt: (tries.get(id) ?? 0) + 1,
@@ -67,7 +67,7 @@ export function stepsOf(ticket: TicketDetail): RunStep[] {
             ...(choices === undefined ? {} : { choices }),
         };
     };
-    for (const one of aheadOf(ticket)) {
+    for (const one of pathAheadOf(ticket)) {
         if (one.nodeId.startsWith('choice:')) {
             const id = one.nodeId.slice('choice:'.length);
             const node = ticket.graph.nodes.find((each) => each.id === id);
@@ -144,76 +144,4 @@ export function loopAfter(
         attempt: next?.attempt ?? tries + 1,
         max: edge.maxLoops === null ? null : edge.maxLoops + 1,
     };
-}
-
-/** A block's title on the ticket's map, else its id. */
-function titleOf(ticket: TicketDetail, id: string): string {
-    const node = ticket.nodes.find((one) => one.id === id);
-    if (node !== undefined) return node.title;
-    const graphNode = ticket.graph.nodes.find((one) => one.id === id);
-    return graphNode !== undefined && 'title' in graphNode ? graphNode.title : id;
-}
-
-/** A block still to come, or (`choices` without a block) the blocks a running one may go to. */
-interface Ahead {
-    readonly nodeId: string;
-    readonly choices?: readonly string[];
-}
-
-/**
- * The blocks the ticket is still to reach, from where it is: after the last run, along the
- * wire of the output it finished with (a loop's next try included), or, while a block runs or
- * waits, after that block. A block with one way on is followed; at a block whose outputs go to
- * different blocks the path stops — which one it takes is known only when it finishes — with
- * the blocks it may go to. Before any run: from the start.
- */
-function aheadOf(ticket: TicketDetail): Ahead[] {
-    const graph = ticket.graph;
-    const loops = loopEdgeIds(graph);
-    const forward = (id: string): string[] => [
-        ...new Set(
-            graph.edges
-                .filter(
-                    (edge) =>
-                        edge.source === id &&
-                        edge.sourceOutput !== FAILED_OUTPUT_KEY &&
-                        !loops.has(edge.id),
-                )
-                .map(({ target }) => target),
-        ),
-    ];
-    const titles = (ids: readonly string[]) => ids.map((id) => titleOf(ticket, id));
-    const last = ticket.runs.at(-1);
-    let next: string[];
-    if (last === undefined) {
-        const start = graph.nodes.find(({ kind }) => kind === 'start');
-        next = start === undefined ? [] : forward(start.id);
-    } else if (last.finishedAt !== null && last.output !== null) {
-        const edge = graph.edges.find(
-            (one) => one.source === last.nodeId && one.sourceOutput === last.output,
-        );
-        next = edge === undefined ? [] : [edge.target];
-    } else {
-        next = forward(last.nodeId);
-    }
-    const ahead: Ahead[] = [];
-    const seen = new Set<string>();
-    while (next.length > 0) {
-        if (next.length > 1) {
-            const from = ahead.at(-1);
-            if (from === undefined) {
-                // The block that runs now picks one of these when it finishes.
-                ahead.push({ nodeId: `choice:${last?.nodeId ?? ''}`, choices: titles(next) });
-            } else {
-                ahead[ahead.length - 1] = { nodeId: from.nodeId, choices: titles(next) };
-            }
-            break;
-        }
-        const [id] = next;
-        if (id === undefined || seen.has(id)) break;
-        seen.add(id);
-        ahead.push({ nodeId: id });
-        next = forward(id);
-    }
-    return ahead;
 }

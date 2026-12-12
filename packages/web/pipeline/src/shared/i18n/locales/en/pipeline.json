@@ -104,6 +104,8 @@
         "summaryCheck": "check",
         "skills": "Skills: {{list}}",
         "skillsNone": "none",
+        "skillsCount_one": "{{count}} skill",
+        "skillsCount_other": "{{count}} skills",
         "skillLanded": "{{name}} (Landed)",
         "skillRepo": "{{name}} ({{repository}} @ {{branch}})",
         "skillMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",

@@ -10,4 +10,5 @@ export { reasonText } from './model/reason-text';
 export { TicketStatusBadge, type TicketStatusBadgeProps } from './ui/TicketStatusBadge';
 export { TicketTags, type TicketTagsProps } from './ui/TicketTags';
 export { mainPathOf, type TitledNode } from './model/pipeline-path';
+export { pathAheadOf, titleOnMap, type PathAhead } from './model/path-ahead';
 export { useRunningTickets } from './model/useRunningTickets';

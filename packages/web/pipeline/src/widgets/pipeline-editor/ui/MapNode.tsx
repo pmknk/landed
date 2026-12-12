@@ -533,7 +533,6 @@ function Card({
                 node.kind === PipelineNodeKind.enum.wait) && <BuiltInSummary node={node} />}
             {node.kind === PipelineNodeKind.enum.agent && <Calls node={node} />}
             {node.kind === PipelineNodeKind.enum.agent && <AgentSummary node={node} />}
-            {node.kind === PipelineNodeKind.enum.agent && <RunSkills nodeId={node.id} />}
             {node.kind === PipelineNodeKind.enum.block && block?.kind === 'subpipeline' && (
                 <FlowSummary node={node} />
             )}
@@ -684,7 +683,10 @@ function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' 
     );
 }
 
-/** On the ticket map: "Skills: release-notes (Landed), review (hortus @ landed/THR-12)". */
+/**
+ * On the ticket map: "5 skills", with the list ("Skills: release-notes (Landed), review
+ * (hortus @ landed/THR-12)") as its tooltip.
+ */
 function RunSkills({ nodeId }: { readonly nodeId: string }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const event = useMap().trail?.skills?.get(nodeId);
@@ -701,15 +703,17 @@ function RunSkills({ nodeId }: { readonly nodeId: string }) {
         )
         .join(', ');
     const text = t('map.skills', { list: list || t('map.skillsNone') });
+    // One short line, so the card keeps the height the map was laid out with; the list is
+    // its tooltip and its words for screen readers.
     return (
-        <div className="flex items-start gap-1.5 border-t border-line px-3 py-2">
-            <BookOpen
-                aria-hidden="true"
-                className="mt-px size-3 flex-none text-warn-text"
-                strokeWidth={2}
-            />
-            <span className="min-w-0 text-[0.6875rem] leading-snug text-text-2">{text}</span>
-        </div>
+        <span
+            title={text}
+            className="inline-flex flex-none items-center gap-1 text-[0.6875rem] text-text-2"
+        >
+            <BookOpen aria-hidden="true" className="size-3 text-warn-text" strokeWidth={2} />
+            <span aria-hidden="true">{t('map.skillsCount', { count: event.skills.length })}</span>
+            <span className="sr-only">{text}</span>
+        </span>
     );
 }
 
@@ -729,6 +733,7 @@ function AgentSummary({ node }: { readonly node: Extract<PipelineNode, { kind: '
             <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground">
                 {parts.join(' · ')}
             </span>
+            <RunSkills nodeId={node.id} />
             {map.onToggleOpen && map.trail === undefined && (
                 <button
                     type="button"

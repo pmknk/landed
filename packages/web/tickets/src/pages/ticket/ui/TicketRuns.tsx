@@ -15,7 +15,7 @@ import { useApiClient } from '@landed/web-shell';
 import { Check, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { mainPathOf, reasonText, TicketStatusBadge } from '../../../entities/ticket';
+import { pathAheadOf, reasonText, TicketStatusBadge, titleOnMap } from '../../../entities/ticket';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, relativeTime } from '../../../shared/lib/time';
@@ -51,9 +51,13 @@ interface Step {
 
 const ACTIVE: readonly NodeRunRecord['status'][] = ['queued', 'running', 'waiting', 'stuck'];
 
+/** "Infra / Server / Web": the blocks a block that branches may go to. */
+const oneOf = (titles: readonly string[]) => titles.join(' / ');
+
 /**
  * The blocks a run went through, in the order it first reached them, each done, failed or
- * current; for the current run, then the blocks of the pipeline's main way it has not reached.
+ * current; for the current run, then the blocks it is still to reach as far as they are known,
+ * and at a block that branches the blocks it may go to ("Infra / Server / Web").
  * Start, Done and the blocks inside flows are left out.
  */
 function stepsOf(card: RunCard, ticket: TicketDetail): Step[] {
@@ -74,10 +78,22 @@ function stepsOf(card: RunCard, ticket: TicketDetail): Step[] {
                     ? 'failed'
                     : 'current',
     }));
-    if (card.current && card.status !== 'done') {
-        for (const node of mainPathOf(ticket.graph)) {
-            if (!last.has(node.id))
-                steps.push({ id: node.id, title: node.title, state: 'notReached' });
+    if (card.current && !isTicketFinished(card.status)) {
+        for (const ahead of pathAheadOf(ticket)) {
+            const choice = ahead.nodeId.startsWith('choice:');
+            const id = choice ? ahead.nodeId.slice('choice:'.length) : ahead.nodeId;
+            const node = ticket.graph.nodes.find((one) => one.id === id);
+            if (node === undefined || node.kind === 'done') continue;
+            if (!choice && !steps.some((step) => step.id === id)) {
+                steps.push({ id, title: titleOnMap(ticket, id), state: 'notReached' });
+            }
+            if (ahead.choices !== undefined) {
+                steps.push({
+                    id: `choice:${id}`,
+                    title: oneOf(ahead.choices),
+                    state: 'notReached',
+                });
+            }
         }
     }
     return steps;
