@@ -11,7 +11,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@landed/design-system';
-import { ApiError, useApiClient } from '@landed/web-shell';
+import { ApiError, TranslatedCodeEditor, useApiClient } from '@landed/web-shell';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PAGE_QUERY_ROOT, pageApiPath, pageQueries } from '../../../entities/page';
@@ -51,8 +51,6 @@ export function EditPageDialog({
             ),
         onSettled: () => queryClient.invalidateQueries({ queryKey: PAGE_QUERY_ROOT }),
     });
-    const area =
-        'min-h-48 w-full rounded-ctl border border-line bg-background p-2.5 font-mono text-mono-sm';
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent closeLabel={t('add.close')} className="max-w-[48rem] gap-0 p-0">
@@ -62,24 +60,35 @@ export function EditPageDialog({
                     </DialogTitle>
                 </DialogHeader>
                 <DialogBody className="flex flex-col gap-3 px-6 py-4">
-                    <label className="grid gap-1.5">
-                        <span className="text-small font-medium">index.html</span>
-                        <textarea
+                    <div className="grid gap-1.5">
+                        <span id="edit-page-html" className="text-small font-medium">
+                            index.html
+                        </span>
+                        <TranslatedCodeEditor
+                            fieldLabel="index.html"
+                            aria-labelledby="edit-page-html"
                             value={html}
-                            spellCheck={false}
-                            onChange={(event) => setHtml(event.target.value)}
-                            className={area}
+                            onValueChange={setHtml}
+                            language="plain"
+                            languageLabel="HTML"
+                            minHeight="12rem"
+                            maxHeight="24rem"
                         />
-                    </label>
-                    <label className="grid gap-1.5">
-                        <span className="text-small font-medium">page.json</span>
-                        <textarea
+                    </div>
+                    <div className="grid gap-1.5">
+                        <span id="edit-page-json" className="text-small font-medium">
+                            page.json
+                        </span>
+                        <TranslatedCodeEditor
+                            fieldLabel="page.json"
+                            aria-labelledby="edit-page-json"
                             value={pageJson}
-                            spellCheck={false}
-                            onChange={(event) => setPageJson(event.target.value)}
-                            className={`${area} min-h-24`}
+                            onValueChange={setPageJson}
+                            language="json"
+                            minHeight="6rem"
+                            maxHeight="14rem"
                         />
-                    </label>
+                    </div>
                     <p className="text-small text-muted-foreground">{t('edit.hint')}</p>
                     {failed && (
                         <Alert variant="err">

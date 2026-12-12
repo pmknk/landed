@@ -28,7 +28,7 @@ import {
 import { useCurrentSession } from '@landed/web-auth';
 import { useShownWorkspace } from '@landed/web-onboarding';
 import { ProjectTile, projectQueries, repositoryQueries } from '@landed/web-projects';
-import { ApiError, useApiClient } from '@landed/web-shell';
+import { ApiError, TranslatedCodeEditor, useApiClient } from '@landed/web-shell';
 import { isOnline, workerQueries } from '@landed/web-workers';
 import { FolderGit2, Folder, Info, Monitor, PanelsTopLeft, ShieldCheck, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
@@ -356,15 +356,21 @@ function AddPageSteps({
                                         { value: 'tickets', label: t('add.templateTickets') },
                                     ]}
                                 />
-                                <label className="grid gap-1.5">
-                                    <span className="text-small font-medium">index.html</span>
-                                    <textarea
+                                <div className="grid gap-1.5">
+                                    <span id="add-page-html" className="text-small font-medium">
+                                        index.html
+                                    </span>
+                                    <TranslatedCodeEditor
+                                        fieldLabel="index.html"
+                                        aria-labelledby="add-page-html"
                                         value={html}
-                                        spellCheck={false}
-                                        onChange={(event) => setHtml(event.target.value)}
-                                        className="min-h-40 rounded-ctl border border-line bg-background p-2.5 font-mono text-mono-sm"
+                                        onValueChange={setHtml}
+                                        language="plain"
+                                        languageLabel="HTML"
+                                        minHeight="10rem"
+                                        maxHeight="20rem"
                                     />
-                                </label>
+                                </div>
                             </div>
                         </SourceOption>
                     </fieldset>
