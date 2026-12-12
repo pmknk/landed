@@ -2,7 +2,15 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { isTicketFinished, type Project, type TicketDetail } from '@landed/contracts';
-import { Alert, AlertDescription, Button } from '@landed/design-system';
+import {
+    Alert,
+    AlertDescription,
+    Button,
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
+} from '@landed/design-system';
 import { projectQueries } from '@landed/web-projects';
 import {
     ApiError,
@@ -27,6 +35,7 @@ import {
     StartAgainButton,
     StartTicketButton,
 } from '../../../features/start-ticket';
+import { RunTab } from '../../../widgets/ticket-run';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
 import { TicketMemory } from './TicketMemory';
 import { TicketWorktreeCard } from '../../../widgets/ticket-worktree';
@@ -55,7 +64,16 @@ export interface TicketPageProps {
     readonly ticketNumber: number;
     /** The ticket's pipeline map, which the pipeline package draws (composed by the app). */
     readonly renderMap: (slot: TicketMapSlot) => ReactNode;
+    /** The tab open: the ticket's overview, or its Run tab (`?tab=run`). */
+    readonly tab?: TicketTab;
+    /** The Run tab's step (`?step=`): a run's id, or `all`. */
+    readonly step?: string;
+    readonly onTab?: (tab: TicketTab) => void;
+    readonly onStep?: (step: string | undefined) => void;
 }
+
+/** The ticket page's tabs. */
+export type TicketTab = 'overview' | 'run';
 
 /**
  * `/projects/$projectId/tickets/$ticketNumber`: the ticket's key and title, its type and labels,
@@ -67,7 +85,16 @@ export interface TicketPageProps {
  * and beside it its details, its repositories and description. Read again every few seconds until it is done
  * or stopped.
  */
-export function TicketPage({ workspaceId, projectId, ticketNumber, renderMap }: TicketPageProps) {
+export function TicketPage({
+    workspaceId,
+    projectId,
+    ticketNumber,
+    renderMap,
+    tab = 'overview',
+    step,
+    onTab,
+    onStep,
+}: TicketPageProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -102,6 +129,10 @@ export function TicketPage({ workspaceId, projectId, ticketNumber, renderMap }: 
                 ticket={ticket.data}
                 project={project.data}
                 renderMap={renderMap}
+                tab={tab}
+                step={step}
+                onTab={onTab ?? (() => undefined)}
+                onStep={onStep ?? (() => undefined)}
             />
         );
     }
@@ -131,11 +162,19 @@ function TicketView({
     ticket,
     project,
     renderMap,
+    tab,
+    step,
+    onTab,
+    onStep,
 }: {
     readonly workspaceId: string;
     readonly ticket: TicketDetail;
     readonly project: Project | undefined;
     readonly renderMap: (slot: TicketMapSlot) => ReactNode;
+    readonly tab: TicketTab;
+    readonly step: string | undefined;
+    readonly onTab: (tab: TicketTab) => void;
+    readonly onStep: (step: string | undefined) => void;
 }) {
     const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
     const now = useNow();
@@ -276,7 +315,8 @@ function TicketView({
                             />
                             <StartAgainButton workspaceId={workspaceId} ticket={ticket} />
                         </>
-                    ) : (
+                    ) : tab === 'run' ? null : (
+                        // The Run tab's strip has these.
                         <TicketActions workspaceId={workspaceId} ticket={ticket} />
                     )}
                     {!draft && <TicketMoreActions workspaceId={workspaceId} ticket={ticket} />}
@@ -292,65 +332,108 @@ function TicketView({
                     draft={ticket}
                 />
             )}
-            {draft && (
-                <Alert variant="info">
-                    <AlertDescription className="text-body">{t('draft.note')}</AlertDescription>
-                </Alert>
-            )}
-            {reason && (ticket.status === 'stuck' || ticket.status === 'stopped') && (
-                <Alert variant={ticket.status === 'stuck' ? 'err' : 'warn'}>
-                    <AlertDescription className="text-body">
-                        {reasonText(t, reason)}
-                    </AlertDescription>
-                </Alert>
-            )}
-            {!draft && ticket.workerWait !== null && <WorkerWaitNotice wait={ticket.workerWait} />}
-            {!draft && (
-                <section aria-labelledby="ticket-map" className="flex flex-col gap-2">
-                    <h2 id="ticket-map" className="text-h3">
-                        {again
-                            ? t('pipeline.headingRun', { number: ticket.runNumber })
-                            : t('pipeline.heading')}
-                    </h2>
-                    {renderMap({ ticket, onNodeClick })}
-                </section>
-            )}
-            {!draft && <TicketMemory workspaceId={workspaceId} ticket={ticket} />}
-            {ticket.kind === 'pipeline' && <TicketRuns workspaceId={workspaceId} ticket={ticket} />}
-            {ticket.kind === 'pipeline' && ticket.parentNumber === null && (
-                <SubTickets workspaceId={workspaceId} ticket={ticket} project={project} />
-            )}
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-                <section aria-labelledby="ticket-timeline" className="flex min-w-0 flex-col gap-3">
-                    <h2 id="ticket-timeline" className={again ? 'text-h3' : 'sr-only'}>
-                        {again
-                            ? t('ticket.timelineRun', { number: ticket.runNumber })
-                            : t('ticket.timeline')}
-                    </h2>
-                    {!draft && (
-                        <div data-timeline="current">
-                            <TicketTimeline workspaceId={workspaceId} ticket={ticket} />
-                        </div>
+            <Tabs
+                value={tab}
+                onValueChange={(value) => onTab(value === 'run' ? 'run' : 'overview')}
+                className="gap-5"
+            >
+                <TabsList aria-label={t('runTab.tabs.label')}>
+                    <TabsTrigger value="overview">{t('runTab.tabs.overview')}</TabsTrigger>
+                    <TabsTrigger value="run" className="gap-1.5">
+                        {t('runTab.tabs.run')}
+                        {(ticket.status === 'running' || ticket.status === 'waiting') && (
+                            <span className="relative flex size-2">
+                                <span
+                                    aria-hidden="true"
+                                    className="absolute inline-flex size-full rounded-full bg-ok opacity-60 motion-safe:animate-ping"
+                                />
+                                <span className="relative inline-flex size-2 rounded-full bg-ok" />
+                                <span className="sr-only">{t('runTab.tabs.live')}</span>
+                            </span>
+                        )}
+                    </TabsTrigger>
+                </TabsList>
+                <TabsContent value="overview" className="flex flex-col gap-6">
+                    {draft && (
+                        <Alert variant="info">
+                            <AlertDescription className="text-body">
+                                {t('draft.note')}
+                            </AlertDescription>
+                        </Alert>
                     )}
-                </section>
-                <aside className="flex flex-col gap-4" aria-label={t('ticket.about')}>
-                    <Details workspaceId={workspaceId} ticket={ticket} />
-                    <TicketWorktreeCard workspaceId={workspaceId} ticket={ticket} />
-                    <TicketRepositories ticket={ticket} />
-                    <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
-                        <h2 className="text-h3">{t('memory.about')}</h2>
-                        <p className="text-small text-text-2">{t('memory.aboutText')}</p>
-                    </section>
-                    {ticket.description !== '' && (
-                        <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
-                            <h2 className="text-h3">{t('ticket.description')}</h2>
-                            <TranslatedMarkdown className="text-text-2">
-                                {ticket.description}
-                            </TranslatedMarkdown>
+                    {reason && (ticket.status === 'stuck' || ticket.status === 'stopped') && (
+                        <Alert variant={ticket.status === 'stuck' ? 'err' : 'warn'}>
+                            <AlertDescription className="text-body">
+                                {reasonText(t, reason)}
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                    {!draft && ticket.workerWait !== null && (
+                        <WorkerWaitNotice wait={ticket.workerWait} />
+                    )}
+                    {!draft && (
+                        <section aria-labelledby="ticket-map" className="flex flex-col gap-2">
+                            <h2 id="ticket-map" className="text-h3">
+                                {again
+                                    ? t('pipeline.headingRun', { number: ticket.runNumber })
+                                    : t('pipeline.heading')}
+                            </h2>
+                            {renderMap({ ticket, onNodeClick })}
                         </section>
                     )}
-                </aside>
-            </div>
+                    {!draft && <TicketMemory workspaceId={workspaceId} ticket={ticket} />}
+                    {ticket.kind === 'pipeline' && (
+                        <TicketRuns workspaceId={workspaceId} ticket={ticket} />
+                    )}
+                    {ticket.kind === 'pipeline' && ticket.parentNumber === null && (
+                        <SubTickets workspaceId={workspaceId} ticket={ticket} project={project} />
+                    )}
+                    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+                        <section
+                            aria-labelledby="ticket-timeline"
+                            className="flex min-w-0 flex-col gap-3"
+                        >
+                            <h2 id="ticket-timeline" className={again ? 'text-h3' : 'sr-only'}>
+                                {again
+                                    ? t('ticket.timelineRun', { number: ticket.runNumber })
+                                    : t('ticket.timeline')}
+                            </h2>
+                            {!draft && (
+                                <div data-timeline="current">
+                                    <TicketTimeline workspaceId={workspaceId} ticket={ticket} />
+                                </div>
+                            )}
+                        </section>
+                        <aside className="flex flex-col gap-4" aria-label={t('ticket.about')}>
+                            <Details workspaceId={workspaceId} ticket={ticket} />
+                            <TicketWorktreeCard workspaceId={workspaceId} ticket={ticket} />
+                            <TicketRepositories ticket={ticket} />
+                            <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
+                                <h2 className="text-h3">{t('memory.about')}</h2>
+                                <p className="text-small text-text-2">{t('memory.aboutText')}</p>
+                            </section>
+                            {ticket.description !== '' && (
+                                <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
+                                    <h2 className="text-h3">{t('ticket.description')}</h2>
+                                    <TranslatedMarkdown className="text-text-2">
+                                        {ticket.description}
+                                    </TranslatedMarkdown>
+                                </section>
+                            )}
+                        </aside>
+                    </div>
+                </TabsContent>
+                <TabsContent value="run">
+                    {tab === 'run' && (
+                        <RunTab
+                            workspaceId={workspaceId}
+                            ticket={ticket}
+                            step={step}
+                            onStep={onStep}
+                        />
+                    )}
+                </TabsContent>
+            </Tabs>
         </div>
     );
 }
