@@ -171,6 +171,8 @@ export interface ClaudeRunFiles {
      * (`--add-dir`): it may read and edit them, and their `.claude/skills` load.
      */
     readonly addDirs?: readonly string[];
+    /** The allowed tools in place of the agent's own (a repository agent's). */
+    readonly allowedTools?: readonly string[];
 }
 
 /**
@@ -203,7 +205,7 @@ export function claudeCommandArgs(
         files.mcpConfig,
         '--strict-mcp-config',
         '--allowedTools',
-        allowedToolsOf(agent, toolNames).join(','),
+        (files.allowedTools ?? allowedToolsOf(agent, toolNames)).join(','),
         ...(agent.maxTurns === null ? [] : ['--max-turns', String(agent.maxTurns)]),
         ...(agent.maxSpendUsd === null ? [] : ['--max-budget-usd', budgetOf(agent.maxSpendUsd)]),
         '--json-schema',

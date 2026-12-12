@@ -79,6 +79,8 @@ export async function writeRunFolder(
     tools: { readonly endpoint: string; readonly key: string },
     servers: readonly RunMcpServer[],
     blobs: SkillBlobSource,
+    /** The allowed tools in place of the agent's own: a repository agent's. */
+    allowedTools?: readonly string[],
 ): Promise<RunFolder> {
     const pluginDir = join(path, 'plugin');
     await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true, mode: 0o700 });
@@ -104,7 +106,7 @@ export async function writeRunFolder(
         name: agentFileName(agent.name),
         description: agent.description || agent.name,
         model: agent.model,
-        tools: agentToolsOf(allowedToolsOf(agent, toolNames)).join(', '),
+        tools: agentToolsOf(allowedTools ?? allowedToolsOf(agent, toolNames)).join(', '),
     });
     await mkdir(join(pluginDir, 'agents'), { recursive: true });
     await writeFile(

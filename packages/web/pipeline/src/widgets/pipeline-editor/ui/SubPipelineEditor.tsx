@@ -216,6 +216,7 @@ function LoadedSubPipeline({
                 repositories={repositories}
                 readOnly={!canEdit}
                 writeHelp={{ workspaceId }}
+                repoAgentPlace={{ workspaceId, repositoryKeys: null }}
                 onReload={onReload}
                 saving={update.isPending}
                 labelledBy={headingId}

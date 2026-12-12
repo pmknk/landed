@@ -30,6 +30,7 @@ const BY_CODE: Partial<Record<PipelineProblem['code'], InspectorField>> = {
     duplicateTitle: 'title',
     agentMissing: 'agent',
     unknownAgent: 'agent',
+    unknownAgentRepository: 'agent',
     outputManyTargets: 'outputs',
     unknownOutput: 'outputs',
     loopMax: 'outputs',
@@ -52,6 +53,7 @@ const BY_CODE: Partial<Record<PipelineProblem['code'], InspectorField>> = {
 const BY_SETTING: Record<string, InspectorField> = {
     title: 'title',
     agentId: 'agent',
+    repoAgent: 'agent',
     instructions: 'instructions',
     inputs: 'inputs',
     outputs: 'outputs',

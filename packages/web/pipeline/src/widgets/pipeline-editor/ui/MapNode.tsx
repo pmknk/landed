@@ -582,9 +582,13 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
     let text: ReactNode = '';
     let warn = false;
     if (node.kind === PipelineNodeKind.enum.agent) {
-        const agent = node.agentId === null ? undefined : map.agents.get(node.agentId);
-        warn = agent === undefined;
-        text = t('map.agentEyebrow', { agent: agent?.name ?? t('map.pickAgent') });
+        if (node.repoAgent !== null) {
+            text = t('map.repoAgentEyebrow', { repository: node.repoAgent.repoKey });
+        } else {
+            const agent = node.agentId === null ? undefined : map.agents.get(node.agentId);
+            warn = agent === undefined;
+            text = t('map.agentEyebrow', { agent: agent?.name ?? t('map.pickAgent') });
+        }
     } else if (node.kind === PipelineNodeKind.enum.person) {
         text = node.who.trim()
             ? t('map.personEyebrow', { who: node.who.trim() })

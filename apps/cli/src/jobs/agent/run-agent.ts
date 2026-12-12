@@ -32,6 +32,7 @@ import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
 import { MaxTimeClock } from './max-time';
 import { agentToolNamesOf, writeRunFolder } from './run-folder';
+import { loadRepoAgent } from './repo-agent';
 import { ToolsEndpoint, type AskPersonInput, type ToolAnswer } from './tools-endpoint';
 
 // Runs an agent job: writes its run folder, serves its tools and milestones, runs `claude -p`
@@ -280,13 +281,24 @@ const resumeFailed = (result: ClaudeResult | null): boolean =>
 export async function runAgentJob(
     context: JobContext,
     job: WorkerJob,
-    spec: AgentJobSpec,
+    jobSpec: AgentJobSpec,
 ): Promise<JobOutcome> {
     const { reporter, signal, workspace } = context;
     // It starts in the primary repository's worktree, or the first chosen one (the ticket's
     // scratch folder without repositories), and may read and edit the other chosen ones
     // (`--add-dir`), whose `.claude/skills` load too.
     const repos = workspace.repos;
+    // A repository agent is read from the ticket's branch first; the run goes as a Landed
+    // agent's does, with the file's agent and the tools it may have.
+    let spec = jobSpec;
+    let allowedTools: readonly string[] | undefined;
+    if (jobSpec.repoAgent !== null) {
+        const loaded = await loadRepoAgent(jobSpec, repos);
+        if ('error' in loaded) return { kind: 'fail', failure: { error: loaded.error } };
+        spec = loaded.spec;
+        allowedTools = loaded.allowedTools;
+        reporter.log(loaded.summary);
+    }
     const home: RepoWorktree | undefined = repos[0];
     const cwd = home?.cwd ?? workspace.cwd;
     const addDirs = repos.slice(1).map((repo) => repo.cwd);
@@ -575,8 +587,14 @@ export async function runAgentJob(
                 ...resolved,
             });
         }
-        const folder = await writeRunFolder(runPath, job.id, spec, tools, servers, (sha256) =>
-            context.api.skillBlob(sha256, signal),
+        const folder = await writeRunFolder(
+            runPath,
+            job.id,
+            spec,
+            tools,
+            servers,
+            (sha256) => context.api.skillBlob(sha256, signal),
+            allowedTools,
         );
         await addRepoSkills(context, spec, repos, join(folder.pluginDir, 'skills'));
         await logInstructions(context, spec, repos);
@@ -596,6 +614,7 @@ export async function runAgentJob(
                     jsonSchema,
                     resumeSessionId,
                     addDirs,
+                    ...(allowedTools === undefined ? {} : { allowedTools }),
                 },
             );
             reporter.log(shownCommand(args, prompt));

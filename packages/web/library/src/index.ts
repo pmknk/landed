@@ -44,7 +44,14 @@ export {
     type BlockLook,
     type SubPipelineEditorSlotProps,
 } from './entities/block';
-export { SkillIcon, skillQueries, skillsPath, type SkillIconProps } from './entities/skill';
+export {
+    SkillIcon,
+    skillQueries,
+    skillsPath,
+    useFileItemCatalog,
+    type FileItemRow,
+    type SkillIconProps,
+} from './entities/skill';
 export {
     ItemJobFailed,
     RepoPicker,

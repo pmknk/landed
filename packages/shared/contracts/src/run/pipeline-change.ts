@@ -411,6 +411,7 @@ export function applyPipelineChange(
                         position,
                         title: op.title,
                         agentId: agent.id,
+                        repoAgent: null,
                         instructions: op.instructions ?? '',
                         inputs: (op.inputs ?? []).filter((ref) => /^@[^@.\r\n]+\.[a-z]/.test(ref)),
                         lastRunNotes: false,

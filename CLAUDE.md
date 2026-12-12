@@ -169,6 +169,23 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   agent's defaults), which creates the agent, puts it in the agent list's query data and picks
   it in the block (the map stays unsaved). web-pipeline only knows the `NewAgentSlot` the app
   routes pass (`PipelineEditor`/`SubPipelineEditor` `newAgent`, a React context inside).
+- **Repository agent as a step**: an agent block runs either a Landed agent (`agentId`) or a
+  repository's own agent file (`repoAgent: {repoKey, name}`, null on older graphs; contracts
+  `pipeline.schema.ts`). The picker's "From repository: <name>" groups list the project's
+  repositories' `.claude/agents/*.md` from the library index (main branch, scanned by workers;
+  "Worker offline: as of the last scan" when no online worker has the repository; flows list
+  every repository). The map and inspector say "Repository agent · <key>". Problems:
+  `agentMissing` only when neither is set; `unknownAgentRepository` on a project's pipeline when
+  the key is not one of its repositories (flows are not checked; flows agents call as tools
+  allow no agent blocks anyway). The engine sends a stand-in agent (a new agent's defaults
+  and limits) with `AgentJobSpec.repoAgent` and adds the repository to the step's
+  repositories; the worker (`apps/cli/src/jobs/agent/repo-agent.ts`) reads
+  `<repo>/.claude/agents/<name>.md` from the ticket's worktree (inside it, ≤ 256 KB) or fails
+  "web/.claude/agents/x.md is not in branch landed/WEB-142", and maps it as
+  `contracts/library/repo-agent.ts` documents: body = instructions (the task stays in the
+  prompt), model if it names opus/sonnet/haiku else the default, tools = file's tools ∩
+  Read/Grep/Glob/Edit/Write/Bash (all six without `tools`) + Skill, block tools, milestones,
+  `ask_person` and StructuredOutput; the rest is logged as left out.
 - The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
   `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
   sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer

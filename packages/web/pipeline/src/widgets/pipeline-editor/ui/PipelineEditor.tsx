@@ -125,6 +125,7 @@ import { openWidthOf } from './MapNode';
 import { shiftsFor, type OpenBlock, type Shift } from './open-shifts';
 import type { WaitHookPlace } from './WaitSettings';
 import { TemplateMenu } from './TemplateMenu';
+import type { RepoAgentPlace } from './RepoAgentGroups';
 import { NewAgentSlotContext, type NewAgentSlot } from '../model/new-agent-slot';
 import { wiresOf } from './wires';
 
@@ -212,6 +213,10 @@ export function PipelineEditor({
                         blocks={blocks.data.blocks}
                         repositories={all.map(({ key, name }) => ({ key, name }))}
                         workerId={primary?.locations[0]?.workerId ?? null}
+                        projectRepositoryKeys={project.data.repositoryIds.flatMap((id) => {
+                            const repository = all.find((one) => one.id === id);
+                            return repository ? [repository.key] : [];
+                        })}
                         onReload={() => {
                             void pipeline.refetch().then(() => {
                                 setTemplate(null);
@@ -279,6 +284,7 @@ function LoadedPipeline({
     blocks,
     repositories,
     workerId,
+    projectRepositoryKeys,
     fromTemplate,
     onTemplate,
     onReload,
@@ -296,6 +302,8 @@ function LoadedPipeline({
     readonly repositories: readonly MapRepository[];
     /** The worker "Help me write" tries first. */
     readonly workerId: string | null;
+    /** The project's repositories, by key: their agent files are offered to agent blocks. */
+    readonly projectRepositoryKeys: readonly string[];
     readonly onReload: () => void;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
@@ -313,6 +321,7 @@ function LoadedPipeline({
             readOnly={!canEdit}
             writeHelp={{ workspaceId, preferredWorkerId: workerId }}
             waitHooks={{ workspaceId, projectId }}
+            repoAgentPlace={{ workspaceId, repositoryKeys: projectRepositoryKeys }}
             startDirty={fromTemplate}
             aiPipelineId={pipeline.id}
             toolbarEnd={({ dirty }) => (
@@ -441,6 +450,8 @@ export interface MapEditorProps {
     readonly toolbarEnd?: (state: { readonly dirty: boolean }) => ReactNode;
     /** A project's pipeline: the id Ask AI hands its changes to this editor by. */
     readonly aiPipelineId?: string;
+    /** Where agent blocks' repository agents come from; without it none are offered. */
+    readonly repoAgentPlace?: RepoAgentPlace;
 }
 
 /** An Ask AI change applied to the map, not saved yet: the map before it, and what it did. */
@@ -476,6 +487,7 @@ export function MapEditor({
     writeHelp,
     waitHooks,
     aiPipelineId,
+    repoAgentPlace,
 }: MapEditorProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const announce = useAnnounce();
@@ -1043,6 +1055,7 @@ export function MapEditor({
                                     repositories={repositories}
                                     writeHelp={writeHelp}
                                     waitHooks={waitHooks}
+                                    repoAgentPlace={repoAgentPlace}
                                     outputs={outputsOf(selected)}
                                     outputsOf={outputsOf}
                                     loops={loops}

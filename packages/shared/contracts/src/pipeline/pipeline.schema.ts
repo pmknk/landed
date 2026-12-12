@@ -217,11 +217,32 @@ export type DoneNode = z.infer<typeof DoneNode>;
  * blocks it may call on top of the agent's own tools, and the outputs it picks one of when it
  * finishes. `agentId` is null until someone picks the agent.
  */
+/**
+ * A repository's own agent, `<repo>/.claude/agents/<name>.md`: the repository by key and the
+ * file's name without `.md` (the same rule as the library's `AgentFileName`).
+ */
+export const RepoAgentRef = z.object({
+    repoKey: RepositoryKey,
+    name: z
+        .string()
+        .min(1)
+        .max(100)
+        .regex(/^[A-Za-z0-9._-]+$/)
+        .refine((name) => !name.startsWith('.')),
+});
+export type RepoAgentRef = z.infer<typeof RepoAgentRef>;
+
 export const AgentNode = z.object({
     ...nodeShape,
     kind: z.literal(PipelineNodeKind.enum.agent),
     title: PipelineTitle,
+    /** The Landed agent it runs; null while none is picked or when it runs `repoAgent`. */
     agentId: AgentId.nullable(),
+    /**
+     * A repository agent it runs instead of a Landed agent, read from the ticket's branch when
+     * the step runs; null (blocks saved before) for a Landed agent.
+     */
+    repoAgent: RepoAgentRef.nullable().default(null),
     instructions: z.string().max(MAX_PIPELINE_TEXT_LENGTH),
     /** Upstream output fields it reads, as `@<title>.<field>`. */
     inputs: z.array(PipelineRef).max(MAX_PIPELINE_LIST_LENGTH),
@@ -714,6 +735,8 @@ export const PipelineProblemCode = z.enum([
     'agentMissing',
     /** An agent block whose agent the workspace does not have. */
     'unknownAgent',
+    /** A repository agent from a repository the pipeline cannot use. */
+    'unknownAgentRepository',
     /** A library block, or an extra tool, the workspace does not have. */
     'unknownBlock',
     /** Two blocks with one title, so references to them are ambiguous. */

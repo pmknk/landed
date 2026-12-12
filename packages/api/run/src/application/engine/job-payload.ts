@@ -1,5 +1,7 @@
 import {
+    agentDefaults,
     agentNodeRules,
+    MAX_AGENT_NAME_LENGTH,
     blockSecretsOf,
     blockToolNames,
     hasRepoChanges,
@@ -154,10 +156,24 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
         chat: null,
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
-        const agent = library.agents.find(({ id }) => id === node.agentId);
+        const repoAgent = node.repoAgent;
+        const agent =
+            repoAgent === null
+                ? library.agents.find(({ id }) => id === node.agentId)
+                : repoAgentStandIn(repoAgent.name);
         if (agent === undefined) return missing;
         const repos = reposOfNode(ticket, node, effect);
         if ('error' in repos) return { kind: 'fail', error: repos.error };
+        // A repository agent is read from its repository's worktree, so the step has it.
+        if (repoAgent !== null && !repos.keys.includes(repoAgent.repoKey)) {
+            if (!ticket.repositories.some(({ key }) => key === repoAgent.repoKey)) {
+                return {
+                    kind: 'fail',
+                    error: `"${node.title}" runs the agent ${repoAgent.name} of the repository "${repoAgent.repoKey}", which the workspace does not have.`,
+                };
+            }
+            repos.keys.push(repoAgent.repoKey);
+        }
         const toolIds = [...new Set([...agent.tools, ...node.extraTools])];
         const tools = toolIds
             .map((id) => blocksById.get(id))
@@ -191,6 +207,10 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
             node: { id: node.id, title: node.title },
             agent: {
                 agent,
+                repoAgent:
+                    repoAgent === null
+                        ? null
+                        : { repositoryKey: repoAgent.repoKey, name: repoAgent.name },
                 ...agentSkillsOf(agent, library),
                 ...agentInstructionsOf(agent, library),
                 tools: tools.map((block, index) => ({
@@ -297,6 +317,26 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
         return { kind: 'job', payload, needs };
     }
     return missing;
+}
+
+/** The id of a repository agent's stand-in: it is no agent of the library. */
+const REPO_AGENT_STAND_IN_ID = '00000000-0000-4000-8000-000000000000';
+
+/**
+ * What a repository agent's job carries as its agent until the worker reads the file: a new
+ * agent's defaults (limits, no skills or tools of its own) under the file's name.
+ */
+function repoAgentStandIn(name: string): Agent {
+    const at = new Date(0).toISOString();
+    return {
+        ...agentDefaults(),
+        name: name.slice(0, MAX_AGENT_NAME_LENGTH),
+        id: REPO_AGENT_STAND_IN_ID,
+        template: null,
+        version: 1,
+        createdAt: at,
+        updatedAt: at,
+    };
 }
 
 /**

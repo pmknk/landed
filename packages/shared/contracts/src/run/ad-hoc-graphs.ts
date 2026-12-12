@@ -65,6 +65,7 @@ export function taskGraphOf(input: {
             position: at(280, 0),
             title: TASK_AGENT_TITLE,
             agentId: input.agentId,
+            repoAgent: null,
             instructions: input.task,
             inputs: input.askBeforeFinish ? [comment] : [],
             lastRunNotes: false,

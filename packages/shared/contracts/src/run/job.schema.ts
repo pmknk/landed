@@ -238,8 +238,18 @@ export type JobRepoInstruction = z.infer<typeof JobRepoInstruction>;
 
 /** The work of an agent block. */
 export const AgentJobSpec = z.object({
-    /** The agent as the ticket started with it: model, access, instructions and limits. */
+    /**
+     * The agent as the ticket started with it: model, access, instructions and limits. For a
+     * repository agent, a stand-in with a new agent's defaults (its limits) that the worker
+     * fills from the file (`repoAgent`).
+     */
     agent: Agent,
+    /**
+     * A repository agent the step runs instead: the worker reads
+     * `<repositoryKey>/.claude/agents/<name>.md` from the ticket's worktree and fails the job
+     * when the ticket's branch does not have it (`library/repo-agent.ts` says what it maps).
+     */
+    repoAgent: z.object({ repositoryKey: z.string(), name: z.string() }).nullable().default(null),
     /** Its Landed skills, each a folder with SKILL.md (`body`) and its files. */
     skills: z.array(Skill),
     /**

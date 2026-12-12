@@ -48,6 +48,12 @@ import { NODE_LOOK } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { keyOf, uniqueKey } from '../model/editor-state';
 import { useNewAgentSlot } from '../model/new-agent-slot';
+import {
+    RepoAgentGroups,
+    repoAgentOfValue,
+    repoAgentValue,
+    type RepoAgentPlace,
+} from './RepoAgentGroups';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { OutputsSection } from './OutputsSection';
@@ -101,6 +107,8 @@ export interface InspectorProps {
     readonly waitHooks?: WaitHookPlace;
     /** Changes a Wait block, keeping the wires of the outputs it still has. */
     readonly onWait?: WaitChange;
+    /** Where an agent block's repository agents come from; without it none are offered. */
+    readonly repoAgentPlace?: RepoAgentPlace;
 }
 
 /** Where "Help me write" on a map's text fields runs. */
@@ -144,7 +152,9 @@ export function Inspector(props: InspectorProps) {
     const kindLabel =
         node.kind === PipelineNodeKind.enum.block
             ? t(`inspector.kind.${isFlow ? 'subpipeline' : (block?.kind ?? 'block')}`)
-            : t(`inspector.kind.${node.kind}`);
+            : node.kind === PipelineNodeKind.enum.agent && node.repoAgent !== null
+              ? t('map.repoAgentEyebrow', { repository: node.repoAgent.repoKey })
+              : t(`inspector.kind.${node.kind}`);
 
     return (
         <aside
@@ -456,6 +466,7 @@ function AgentSettings({
     repositories,
     writeHelp,
     problems,
+    repoAgentPlace,
 }: InspectorProps & { readonly node: AgentNode }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const agentId = useId();
@@ -473,25 +484,46 @@ function AgentSettings({
                 <Label htmlFor={agentId}>{t('inspector.agent')}</Label>
                 <div className="flex items-center gap-1.5">
                     <Select
-                        value={node.agentId ?? undefined}
+                        value={
+                            node.repoAgent !== null
+                                ? repoAgentValue(node.repoAgent)
+                                : (node.agentId ?? undefined)
+                        }
                         disabled={readOnly}
                         onValueChange={(value) => {
-                            if (value === NEW_AGENT_VALUE) setCreating(true);
-                            else change((one) => ({ ...one, agentId: value }));
+                            if (value === NEW_AGENT_VALUE) {
+                                setCreating(true);
+                                return;
+                            }
+                            const repoAgent = repoAgentOfValue(value);
+                            change((one) =>
+                                repoAgent === null
+                                    ? { ...one, agentId: value, repoAgent: null }
+                                    : { ...one, agentId: null, repoAgent },
+                            );
                         }}
                     >
                         <SelectTrigger
                             id={agentId}
                             inputSize="sm"
-                            className="min-w-0 flex-1"
+                            className="min-w-0 flex-1 [&>span]:truncate"
                             // Red only for an agent that is gone; an empty pick is shown on the map.
                             aria-invalid={
-                                (node.agentId !== null && agent === undefined) ||
+                                (node.repoAgent === null &&
+                                    node.agentId !== null &&
+                                    agent === undefined) ||
                                 agentError !== undefined
                             }
                             aria-describedby={agentError ? agentErrorId : undefined}
                         >
-                            <SelectValue placeholder={t('map.pickAgent')} />
+                            <SelectValue placeholder={t('map.pickAgent')}>
+                                {node.repoAgent !== null
+                                    ? t('inspector.repoAgentValue', {
+                                          name: node.repoAgent.name,
+                                          repository: node.repoAgent.repoKey,
+                                      })
+                                    : undefined}
+                            </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                             {agents.map((one) => (
@@ -502,9 +534,16 @@ function AgentSettings({
                                     })}
                                 </SelectItem>
                             ))}
+                            {repoAgentPlace && (
+                                <RepoAgentGroups
+                                    place={repoAgentPlace}
+                                    current={node.repoAgent}
+                                    separated={agents.length > 0}
+                                />
+                            )}
                             {canCreate && (
                                 <>
-                                    {agents.length > 0 && <SelectSeparator />}
+                                    {(agents.length > 0 || repoAgentPlace) && <SelectSeparator />}
                                     <SelectItem value={NEW_AGENT_VALUE} className="text-link">
                                         {t('inspector.newAgentItem')}
                                     </SelectItem>
@@ -527,13 +566,21 @@ function AgentSettings({
                     )}
                 </div>
                 {agentError && <FieldProblem id={agentErrorId} message={agentError} />}
+                {node.repoAgent !== null && (
+                    <p className="text-small text-muted-foreground">
+                        {t('inspector.repoAgentNote', {
+                            path: `${node.repoAgent.repoKey}/.claude/agents/${node.repoAgent.name}.md`,
+                        })}
+                    </p>
+                )}
             </div>
             {canCreate &&
                 newAgent({
                     open: creating,
                     onOpenChange: setCreating,
                     preferredWorkerId: writeHelp?.preferredWorkerId ?? null,
-                    onCreated: (created) => change((one) => ({ ...one, agentId: created.id })),
+                    onCreated: (created) =>
+                        change((one) => ({ ...one, agentId: created.id, repoAgent: null })),
                 })}
             {agents.length === 0 && (
                 <p className="text-small text-muted-foreground">

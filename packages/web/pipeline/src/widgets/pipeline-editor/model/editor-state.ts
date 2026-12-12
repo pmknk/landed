@@ -422,6 +422,7 @@ export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
         position,
         title,
         agentId: null,
+        repoAgent: null,
         instructions: '',
         inputs: [],
         lastRunNotes: false,

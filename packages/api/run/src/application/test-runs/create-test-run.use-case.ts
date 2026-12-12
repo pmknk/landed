@@ -366,6 +366,7 @@ export class CreateTestRun {
                     node: { id: 'test', title: request.agent.name },
                     inputs: {},
                     agent: {
+                        repoAgent: null,
                         agent: {
                             ...request.agent,
                             id: at.testRunId,

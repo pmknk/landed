@@ -200,7 +200,6 @@ function QuickAgentForm({
                             value={draft.name}
                             autoComplete="off"
                             // The first thing to fill in; the dialog opened for it.
-                            // eslint-disable-next-line jsx-a11y/no-autofocus
                             autoFocus
                             placeholder={t('quickAgent.namePlaceholder')}
                             onChange={(event) => change('name', event.target.value)}
