@@ -8,11 +8,15 @@ import {
     MAX_JOB_NOTES_LENGTH,
     milestoneRefsIn,
     MILESTONE_REF_PREFIX,
+    READ_MEMORY_TOOL,
     REPO_SKILLS_DIR,
+    SAVE_MEMORY_TOOL,
+    SEARCH_MEMORY_TOOL,
     repoPathOf,
     SKILL_FILE_NAME,
     type AgentJobSpec,
     type Block,
+    type JobMemoryContext,
     type JobMilestone,
     type JobRule,
     type JobTool,
@@ -33,7 +37,12 @@ import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
 import { MaxTimeClock } from './max-time';
 import { agentToolNamesOf, writeRunFolder } from './run-folder';
 import { loadRepoAgent } from './repo-agent';
-import { ToolsEndpoint, type AskPersonInput, type ToolAnswer } from './tools-endpoint';
+import {
+    ToolsEndpoint,
+    type AskPersonInput,
+    type MemoryHandlers,
+    type ToolAnswer,
+} from './tools-endpoint';
 
 // Runs an agent job: writes its run folder, serves its tools and milestones, runs `claude -p`
 // in the ticket's branch folder with no shell, streams what it does to the job's log, checks
@@ -564,12 +573,54 @@ export async function runAgentJob(
         return failures;
     };
 
+    // The memories in the job's scope: listed in the prompt, the pinned ones in full. Without
+    // them (an older API, a network error) the agent runs without its memory tools.
+    const memoryContext = await loadMemory(context, job);
+    const memoryHandlers: MemoryHandlers | null =
+        memoryContext === null
+            ? null
+            : {
+                  canSave: memoryContext.canSave,
+                  needsApproval: memoryContext.needsApproval,
+                  read: async (name) => {
+                      reporter.log(`Memory: opens ${name}`);
+                      return context.api.memoryLookup(job.id, 'read', name, signal);
+                  },
+                  search: async (query) => {
+                      reporter.log(`Memory: searches "${query}"`);
+                      return context.api.memoryLookup(job.id, 'search', query, signal);
+                  },
+                  save: async (input) => {
+                      const answer = await context.api.saveMemory(job.id, input, signal);
+                      reporter.log(
+                          answer.isError
+                              ? `Memory: could not save ${input.name}: ${answer.text}`
+                              : `Memory: saved ${input.name}${memoryContext.needsApproval ? ' (draft)' : ''}`,
+                      );
+                      return answer;
+                  },
+              };
+    const memoryToolNames =
+        memoryContext === null
+            ? []
+            : [
+                  READ_MEMORY_TOOL,
+                  SEARCH_MEMORY_TOOL,
+                  ...(memoryContext.canSave ? [SAVE_MEMORY_TOOL] : []),
+              ];
+    // A repository agent's own allowed tools, with the memory tools.
+    const runAllowedTools =
+        allowedTools === undefined
+            ? undefined
+            : [...allowedTools, ...memoryToolNames.filter((name) => !allowedTools?.includes(name))];
+
     // MCP tools are served by their own servers, which `claude` starts from tools.json.
     const servedTools: JobTool[] = spec.tools.filter(({ block }) => block.kind !== 'mcp');
     const endpoint = new ToolsEndpoint(servedTools, spec.milestones, {
         runBlock: (tool, args) => runLibraryBlock(tool.block, args, 'block tool'),
         askPerson,
         milestone,
+        memory: memoryHandlers,
     });
     try {
         const tools = await endpoint.start();
@@ -594,7 +645,8 @@ export async function runAgentJob(
             tools,
             servers,
             (sha256) => context.api.skillBlob(sha256, signal),
-            allowedTools,
+            runAllowedTools,
+            memoryToolNames,
         );
         await addRepoSkills(context, spec, repos, join(folder.pluginDir, 'skills'));
         await logInstructions(context, spec, repos);
@@ -607,14 +659,14 @@ export async function runAgentJob(
             const args = claudeCommandArgs(
                 { ...spec.agent, ...spec.limits },
                 onStdin ? null : prompt,
-                agentToolNamesOf(spec),
+                agentToolNamesOf(spec, memoryToolNames),
                 {
                     pluginDir: folder.pluginDir,
                     mcpConfig: folder.mcpConfig,
                     jsonSchema,
                     resumeSessionId,
                     addDirs,
-                    ...(allowedTools === undefined ? {} : { allowedTools }),
+                    ...(runAllowedTools === undefined ? {} : { allowedTools: runAllowedTools }),
                 },
             );
             reporter.log(shownCommand(args, prompt));
@@ -652,7 +704,9 @@ export async function runAgentJob(
         let sessionId: string | null = spec.resumeSessionId;
         let resuming = sessionId !== null;
         const where = { repos, cwd };
-        let prompt = resuming ? resumePrompt(job, spec, where) : agentPrompt(job, spec, where);
+        let prompt = resuming
+            ? resumePrompt(job, spec, where, memoryContext)
+            : agentPrompt(job, spec, where, memoryContext);
         let failedTries = 0;
         clock.start();
         if (clock.maxMinutes !== null) {
@@ -706,7 +760,7 @@ export async function runAgentJob(
                     reporter.log(`↺ ${message}`);
                     reporter.event({ type: 'resumeFallback', at: now(), message });
                     sessionId = null;
-                    prompt = agentPrompt(job, spec, where);
+                    prompt = agentPrompt(job, spec, where, memoryContext);
                     continue;
                 }
                 reporter.event({ type: 'resumed', at: now() });
@@ -778,6 +832,26 @@ export async function runAgentJob(
         clock.stop();
         await endpoint.close();
         await rm(runPath, { recursive: true, force: true });
+    }
+}
+
+/**
+ * The memories the job starts with, logged; null when the API could not give them (the agent
+ * then works without memory).
+ */
+async function loadMemory(context: JobContext, job: WorkerJob): Promise<JobMemoryContext | null> {
+    try {
+        const memory = await context.retry(() => context.api.memoryContext(job.id, context.signal));
+        const pinned = memory.pinned.map(({ name }) => name);
+        context.reporter.log(
+            `Memory: ${memory.index.length} in scope${pinned.length > 0 ? `; given in full: ${pinned.join(', ')}` : ''}${memory.canSave ? `; may save (${memory.needsApproval ? 'drafts' : 'directly'})` : ''}`,
+        );
+        return memory;
+    } catch (error) {
+        context.reporter.log(
+            `Memory: could not be read (${error instanceof Error ? error.message : String(error)}); the agent works without it`,
+        );
+        return null;
     }
 }
 

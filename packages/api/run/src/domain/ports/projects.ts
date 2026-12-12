@@ -10,6 +10,8 @@ export interface RunProject {
     readonly ticketTypes: readonly string[];
     /** "Max spend per ticket" in US dollars, which its tickets start with; null for none. */
     readonly maxSpendPerTicketUsd: number | null;
+    /** "Agent memories": drafts for approval, or saved directly. */
+    readonly agentMemories?: 'needApproval' | 'saveDirectly';
 }
 
 /** The projects, as the project context answers for them. */

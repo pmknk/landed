@@ -124,6 +124,15 @@ const READ_TOOLS: Readonly<
             "The workspace's open Inbox items (questions for people, stuck tickets) and its recent tasks.",
         inputSchema: noInput,
     },
+    list_memories: {
+        description:
+            "List the workspace's memories (what the team and its agents found out for later runs): id, name, description, scope (workspace, a project, a repository), status (approved, draft, outdated), source and how many tickets read it.",
+        inputSchema: noInput,
+    },
+    get_memory: {
+        description: 'One memory with its full Markdown text.',
+        inputSchema: oneId('memory', 'The memory id or name (from list_memories).'),
+    },
 };
 
 const SUGGEST_DESCRIPTION = [
@@ -275,6 +284,10 @@ function readPath(name: ChatReadTool, args: Record<string, unknown>): string | {
             return withId('tickets', 'ticket');
         case 'list_inbox':
             return 'inbox';
+        case 'list_memories':
+            return 'memories';
+        case 'get_memory':
+            return withId('memories', 'memory');
     }
 }
 

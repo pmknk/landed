@@ -300,3 +300,90 @@ export const indexedItems = pgTable(
         }),
     ],
 );
+
+/**
+ * A workspace's memories. A name is unique in its scope (`scope_key`: `workspace`,
+ * `project:<id>`, `repository:<key>`). People's names are kept as they were then.
+ */
+export const memories = pgTable(
+    'memories',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        name: text('name').notNull(),
+        description: text('description').notNull(),
+        /** Its Markdown text. */
+        body: text('body').notNull(),
+        /** `workspace`, `project` or `repository`. */
+        scopeKind: text('scope_kind').notNull(),
+        scopeProjectId: uuid('scope_project_id'),
+        scopeRepositoryKey: text('scope_repository_key'),
+        scopeKey: text('scope_key').notNull(),
+        /** `approved`, `draft` or `outdated`. */
+        status: text('status').notNull(),
+        sourcePersonId: uuid('source_person_id'),
+        sourcePersonName: text('source_person_name'),
+        sourceAgentName: text('source_agent_name'),
+        sourceNodeTitle: text('source_node_title'),
+        sourceTicketId: uuid('source_ticket_id'),
+        sourceTicketKey: text('source_ticket_key'),
+        sourceProjectId: uuid('source_project_id'),
+        sourceRun: integer('source_run'),
+        approvedById: uuid('approved_by_id'),
+        approvedByName: text('approved_by_name'),
+        approvedAt: instant('approved_at'),
+        updatedById: uuid('updated_by_id'),
+        updatedByName: text('updated_by_name'),
+        version: integer('version').notNull(),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [
+        uniqueIndex('memories_workspace_id_scope_key_name_unique').on(
+            table.workspaceId,
+            table.scopeKey,
+            table.name,
+        ),
+        index('memories_source_ticket_id_idx').on(table.sourceTicketId),
+    ],
+);
+
+/** Which job had which memory, and how: pinned, "Always reads" or opened. One row per job. */
+export const memoryUses = pgTable(
+    'memory_uses',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        memoryId: uuid('memory_id')
+            .notNull()
+            .references(() => memories.id, { onDelete: 'cascade' }),
+        jobId: uuid('job_id').notNull(),
+        /** `pinned`, `alwaysReads` or `opened`. */
+        how: text('how').notNull(),
+        ticketId: uuid('ticket_id'),
+        ticketKey: text('ticket_key'),
+        projectId: uuid('project_id'),
+        agentName: text('agent_name'),
+        nodeTitle: text('node_title'),
+        run: integer('run'),
+        at: instant('at').notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.memoryId, table.jobId] }),
+        index('memory_uses_ticket_id_idx').on(table.ticketId),
+    ],
+);
+
+/** The memories pinned on a ticket: its agents get them in full. */
+export const memoryPins = pgTable(
+    'memory_pins',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        ticketId: uuid('ticket_id').notNull(),
+        memoryId: uuid('memory_id')
+            .notNull()
+            .references(() => memories.id, { onDelete: 'cascade' }),
+        position: integer('position').notNull(),
+        pinnedAt: instant('pinned_at').notNull(),
+    },
+    (table) => [primaryKey({ columns: [table.ticketId, table.memoryId] })],
+);

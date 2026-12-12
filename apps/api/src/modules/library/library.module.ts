@@ -1,6 +1,9 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
+    AgentMemories,
+    GetMemory,
+    ListMemories,
     AGENT_REPOSITORY,
     BLOCK_REPOSITORY,
     CreateAgent,
@@ -76,6 +79,8 @@ import { AgentsController } from './http/agents.controller';
 import { BlocksController } from './http/blocks.controller';
 import { SkillsController } from './http/skills.controller';
 import { InstructionsController } from './http/instructions.controller';
+import { MemoriesController } from './http/memories.controller';
+import { MEMORY_PROVIDERS } from './memory.providers';
 import { LibraryIndexController } from './http/library-index.controller';
 
 /**
@@ -91,9 +96,11 @@ import { LibraryIndexController } from './http/library-index.controller';
         SkillsController,
         BlocksController,
         InstructionsController,
+        MemoriesController,
         LibraryIndexController,
     ],
     providers: [
+        ...MEMORY_PROVIDERS,
         {
             provide: AGENT_REPOSITORY,
             inject: [DATABASE],
@@ -517,6 +524,9 @@ import { LibraryIndexController } from './http/library-index.controller';
         },
     ],
     exports: [
+        AgentMemories,
+        ListMemories,
+        GetMemory,
         ListAgents,
         ListSkills,
         ListInstructions,
@@ -537,6 +547,7 @@ export class LibraryModule implements NestModule {
                 SkillsController,
                 BlocksController,
                 LibraryIndexController,
+                MemoriesController,
             );
     }
 }

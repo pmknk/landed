@@ -7,6 +7,7 @@ import {
     Milestone,
 } from '../library/agent.schema';
 import { BlockId, BlockName, SecretName } from '../library/block-base';
+import { MAX_PINNED_MEMORIES, MemoryId } from '../library/memory.schema';
 import { ProjectId } from '../project/project.schema';
 import { MAX_PROJECT_REPOSITORIES, RepositoryKey } from '../project/repository.schema';
 
@@ -267,6 +268,10 @@ export const AgentNode = z.object({
      * reads `repositories` (null: the project's defaults, else those keys).
      */
     repos: NodeRepos.nullable().default(null),
+    /** Memories it is given in full every time it runs ("Always reads"), by id. */
+    memories: z.array(MemoryId).max(MAX_PINNED_MEMORIES).default([]),
+    /** "Can save memories": its agent gets `save_memory`. */
+    canSaveMemories: z.boolean().default(false),
 });
 export type AgentNode = z.infer<typeof AgentNode>;
 

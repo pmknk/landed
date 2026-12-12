@@ -3,8 +3,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import {
     ASK_PERSON_TOOL,
+    JobMemorySaveInput,
     MAX_QUESTION_SUGGESTIONS,
     QuestionSuggestion,
+    READ_MEMORY_TOOL,
+    SAVE_MEMORY_TOOL,
+    SEARCH_MEMORY_TOOL,
     TOOLS_SERVER,
     type JobMilestone,
     type JobTool,
@@ -62,6 +66,71 @@ const AskPersonInput = z.object({
 });
 export type AskPersonInput = z.infer<typeof AskPersonInput>;
 
+/** An agent job's memory tools: reading and searching, and saving when its block may. */
+export interface MemoryHandlers {
+    readonly canSave: boolean;
+    readonly needsApproval: boolean;
+    readonly read: (name: string) => Promise<ToolAnswer>;
+    readonly search: (query: string) => Promise<ToolAnswer>;
+    readonly save: (input: JobMemorySaveInput) => Promise<ToolAnswer>;
+}
+
+/** The memory tools, as MCP lists them. */
+export function memoryToolDescriptions(memory: {
+    readonly canSave: boolean;
+    readonly needsApproval: boolean;
+}): ToolDescription[] {
+    const text = (description: string) => ({ type: 'string', description });
+    const tools: ToolDescription[] = [
+        {
+            name: serverToolName(READ_MEMORY_TOOL),
+            description:
+                "Open one of the workspace's memories by its name (from the list in your prompt or search_memory) and read its full text.",
+            inputSchema: {
+                type: 'object',
+                properties: { name: text('The memory name, e.g. payments-staging.') },
+                required: ['name'],
+                additionalProperties: false,
+            },
+        },
+        {
+            name: serverToolName(SEARCH_MEMORY_TOOL),
+            description:
+                "Search the workspace's memories by words in their name, description or text; answers with names and descriptions.",
+            inputSchema: {
+                type: 'object',
+                properties: { query: text('A few words to look for.') },
+                required: ['query'],
+                additionalProperties: false,
+            },
+        },
+    ];
+    if (memory.canSave) {
+        tools.push({
+            name: serverToolName(SAVE_MEMORY_TOOL),
+            description: `Save something you found out that later runs should know (how a system behaves, a decision and why, a pitfall and its fix) as a memory. Keep it short and factual; never put secrets in it.${memory.needsApproval ? ' It is saved as a draft a person approves.' : ''}`,
+            inputSchema: {
+                type: 'object',
+                properties: {
+                    name: text(
+                        'A short slug: lower-case words joined by "-", e.g. queue-retry-policy.',
+                    ),
+                    description: text(
+                        'One line, at most 200 characters: what is inside and when it helps. Agents decide by it whether to open the memory.',
+                    ),
+                    body: text('The memory itself, in Markdown.'),
+                    scope: text(
+                        'Who should see it: "project" (the default), "workspace", or "repository:<key>" of one of your repositories.',
+                    ),
+                },
+                required: ['name', 'description', 'body'],
+                additionalProperties: false,
+            },
+        });
+    }
+    return tools;
+}
+
 export interface ToolHandlers {
     /** Runs a block tool with the agent's arguments. */
     readonly runBlock: (tool: JobTool, args: Record<string, unknown>) => Promise<BlockResult>;
@@ -72,6 +141,8 @@ export interface ToolHandlers {
         milestone: JobMilestone,
         data: Readonly<Record<string, string>>,
     ) => Promise<ToolAnswer>;
+    /** Its memory tools; none when the API could not give its memory. */
+    readonly memory?: MemoryHandlers | null;
 }
 
 /** A milestone's tool, as MCP lists it: its fields are its parameters, all required. */
@@ -293,7 +364,11 @@ export class ToolsEndpoint extends LocalToolServer {
     }
 
     protected describe(): ToolDescription[] {
-        return toolDescriptions(this.tools, this.milestones);
+        const memory = this.handlers.memory;
+        return [
+            ...toolDescriptions(this.tools, this.milestones),
+            ...(memory ? memoryToolDescriptions(memory) : []),
+        ];
     }
 
     /** Runs one call; every failure is an answer the agent reads. */
@@ -305,6 +380,31 @@ export class ToolsEndpoint extends LocalToolServer {
                     return { text: 'ask_person needs a question.', isError: true };
                 }
                 return { text: await this.handlers.askPerson(input.data), isError: false };
+            }
+            const memory = this.handlers.memory;
+            if (memory) {
+                const text = (key: string) => (typeof args[key] === 'string' ? args[key] : '');
+                if (name === serverToolName(READ_MEMORY_TOOL)) {
+                    return await memory.read(text('name').trim());
+                }
+                if (name === serverToolName(SEARCH_MEMORY_TOOL)) {
+                    return await memory.search(text('query').trim());
+                }
+                if (name === serverToolName(SAVE_MEMORY_TOOL) && memory.canSave) {
+                    const input = JobMemorySaveInput.safeParse({
+                        name: text('name'),
+                        description: text('description'),
+                        body: text('body'),
+                        scope: text('scope').trim() || null,
+                    });
+                    if (!input.success) {
+                        return {
+                            text: 'save_memory needs a name (lower-case words joined by "-"), a description of at most 200 characters and a body.',
+                            isError: true,
+                        };
+                    }
+                    return await memory.save(input.data);
+                }
             }
             const milestone = this.milestones.find(
                 ({ toolName }) => serverToolName(toolName) === name,

@@ -23,6 +23,9 @@ export {
 export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-help.use-cases';
 export { ChatUseCases } from './application/chat/chat.use-cases';
 export { ChatReadModel, type ChatToolAnswer } from './application/chat/chat-read-model';
+export { JobMemoryTools, type MemoryCaller } from './application/memory/job-memory.use-cases';
+export type { Memories } from './domain/ports/memories';
+export { MemorySourceAcl } from './infrastructure/acl/memory-source.acl';
 export type { ChatRepository } from './domain/ports/chat.repository';
 export { DrizzleChatRepository } from './infrastructure/db/drizzle-chat.repository';
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';
@@ -115,6 +118,7 @@ export {
     INBOX_REPOSITORY,
     JOB_REPOSITORY,
     RUN_LIBRARY,
+    RUN_MEMORIES,
     RUN_PEOPLE,
     RUN_PIPELINES,
     RUN_PROJECTS,

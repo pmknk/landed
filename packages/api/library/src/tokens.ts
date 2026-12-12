@@ -11,3 +11,5 @@ export const SKILL_INDEX = Symbol('library.SkillIndexRepository');
 export const REPO_CHANGES = Symbol('library.RepoChangeStore');
 export const INDEXED_ITEMS = Symbol('library.IndexedItemStore');
 export const INSTRUCTION_REPOSITORY = Symbol('library.InstructionRepository');
+export const MEMORY_REPOSITORY = Symbol('library.MemoryRepository');
+export const MEMORY_USES = Symbol('library.MemoryUseStore');

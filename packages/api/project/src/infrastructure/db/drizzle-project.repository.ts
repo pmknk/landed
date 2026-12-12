@@ -1,4 +1,9 @@
-import { DEFAULT_TICKET_TYPES, ProjectRepositoryIds, TicketTypeList } from '@landed/contracts';
+import {
+    AgentMemoriesMode,
+    DEFAULT_TICKET_TYPES,
+    ProjectRepositoryIds,
+    TicketTypeList,
+} from '@landed/contracts';
 import { z } from 'zod';
 import { and, asc, eq } from 'drizzle-orm';
 import { ConcurrencyError, ProjectKeyTaken } from '../../domain/project.errors';
@@ -34,6 +39,9 @@ function toDomain(row: ProjectRow): Project {
             ],
             maxSpendPerTicketUsd:
                 row.maxSpendPerTicketCents === null ? null : row.maxSpendPerTicketCents / 100,
+            agentMemories:
+                AgentMemoriesMode.safeParse(row.agentMemories).data ??
+                AgentMemoriesMode.enum.needApproval,
         },
         version: row.version,
         createdAt: row.createdAt,

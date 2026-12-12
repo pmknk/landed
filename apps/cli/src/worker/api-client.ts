@@ -4,6 +4,8 @@ import {
     ChildRunStarted,
     ChildRunState,
     JobFinishAnswer,
+    JobMemoryAnswer,
+    JobMemoryContext,
     JobQuestionAnswer,
     WorkerHelloAnswer,
     WorkerJob,
@@ -11,6 +13,7 @@ import {
     type ChatSuggestionCheckInput,
     type JobFailInput,
     type JobFinishInput,
+    type JobMemorySaveInput,
     type JobProgressInput,
     type JobQuestionInput,
     type StartChildRunInput,
@@ -148,6 +151,39 @@ export class WorkerApiClient {
             signal,
         );
         return this.parse(ChatSuggestionCheck, body, 'the suggestion check');
+    }
+
+    /** What an agent job starts with of memory. */
+    async memoryContext(jobId: string, signal: AbortSignal): Promise<JobMemoryContext> {
+        const body = await this.call('GET', `/worker-api/jobs/${jobId}/memory`, undefined, signal);
+        return this.parse(JobMemoryContext, body, 'the memory');
+    }
+
+    /** `read_memory` / `search_memory` for an agent job. */
+    async memoryLookup(
+        jobId: string,
+        what: 'read' | 'search',
+        text: string,
+        signal: AbortSignal,
+    ): Promise<JobMemoryAnswer> {
+        const query = new URLSearchParams(what === 'read' ? { name: text } : { query: text });
+        const body = await this.call(
+            'GET',
+            `/worker-api/jobs/${jobId}/memory/${what}?${query.toString()}`,
+            undefined,
+            signal,
+        );
+        return this.parse(JobMemoryAnswer, body, 'the memory');
+    }
+
+    /** `save_memory` for an agent job. */
+    async saveMemory(
+        jobId: string,
+        input: JobMemorySaveInput,
+        signal: AbortSignal,
+    ): Promise<JobMemoryAnswer> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/memory`, input, signal);
+        return this.parse(JobMemoryAnswer, body, 'the memory');
     }
 
     /** Tells the API the job is still at work; the answer says whether it was stopped. */

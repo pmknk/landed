@@ -162,3 +162,24 @@ export class UnknownInstruction extends DomainError {
         super('The agent attaches an instruction the workspace does not have.');
     }
 }
+
+/**
+ * The memory is unknown, belongs to another workspace, or the caller is not a member of the
+ * workspace: one answer for all three, so a refusal does not tell that a workspace exists.
+ */
+export class MemoryNotFound extends DomainError {
+    override readonly name = 'MemoryNotFound';
+
+    constructor() {
+        super('The memory was not found.');
+    }
+}
+
+/** Another memory of the same scope already has this name. */
+export class MemoryNameTaken extends DomainError {
+    override readonly name = 'MemoryNameTaken';
+
+    constructor() {
+        super('Another memory of this scope has this name.');
+    }
+}

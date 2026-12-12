@@ -91,6 +91,8 @@ export const ChatReadTool = z.enum([
     'list_tickets',
     'get_ticket',
     'list_inbox',
+    'list_memories',
+    'get_memory',
 ]);
 export type ChatReadTool = z.infer<typeof ChatReadTool>;
 

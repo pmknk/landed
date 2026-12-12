@@ -136,6 +136,10 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.CONFLICT,
         code: LibraryErrorCode.enum.InstructionNameTaken,
     },
+    // A memory the workspace does not have, or a caller who is not its member.
+    MemoryNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.MemoryNotFound },
+    // Another memory of the same scope has the name.
+    MemoryNameTaken: { status: HttpStatus.CONFLICT, code: LibraryErrorCode.enum.MemoryNameTaken },
     // An agent that attaches an instruction the workspace does not have.
     UnknownInstruction: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,

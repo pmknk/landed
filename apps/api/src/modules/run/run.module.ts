@@ -9,8 +9,10 @@ import {
 import { GetCurrentSession } from '@landed/identity';
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
+    AgentMemories,
     ForgetGlobalSkills,
     ListAgents,
+    ListMemories,
     ListBlocks,
     ListInstructions,
     ListSkills,
@@ -44,6 +46,10 @@ import {
     type UsageReads,
     CHAT_REPOSITORY,
     ChatReadModel,
+    JobMemoryTools,
+    MemorySourceAcl,
+    RUN_MEMORIES,
+    type Memories,
     ChatUseCases,
     DrizzleChatRepository,
     type ChatRepository,
@@ -67,6 +73,7 @@ import {
     StartChildRun,
     StopChildRun,
     DrizzleTestRunRepository,
+    type TestRunRepository,
     RUN_WAIT_HOOKS,
     RUN_WORKERS,
     ReceiveWaitHook,
@@ -133,6 +140,7 @@ import { TestRunsController } from './http/test-runs.controller';
 import { WriteHelpController } from './http/write-help.controller';
 import { ChatController } from './http/chat.controller';
 import { WorkerChatController } from './http/worker-chat.controller';
+import { WorkerMemoryController } from './http/worker-memory.controller';
 import { TicketsController } from './http/tickets.controller';
 import { WaitHooksController } from './http/wait-hooks.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
@@ -177,6 +185,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         ChatController,
         WorkerJobsController,
         WorkerChatController,
+        WorkerMemoryController,
         ChildRunsController,
         SkillIndexController,
         WorkerSkillBlobsController,
@@ -303,6 +312,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 GetTicket,
                 ListInbox,
                 GetInboxItem,
+                RUN_MEMORIES,
             ],
             useFactory: (
                 jobs: JobRepository,
@@ -317,8 +327,10 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 getTicket: GetTicket,
                 listInbox: ListInbox,
                 getInboxItem: GetInboxItem,
+                memories: Memories,
             ) =>
                 new ChatReadModel({
+                    memories,
                     jobs,
                     chats,
                     library,
@@ -332,6 +344,29 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     listInbox,
                     getInboxItem,
                 }),
+        },
+        {
+            provide: RUN_MEMORIES,
+            inject: [ListMemories, AgentMemories],
+            useFactory: (list: ListMemories, agentMemories: AgentMemories) =>
+                new MemorySourceAcl(list, agentMemories),
+        },
+        {
+            provide: JobMemoryTools,
+            inject: [
+                JOB_REPOSITORY,
+                TICKET_REPOSITORY,
+                TEST_RUN_REPOSITORY,
+                RUN_PROJECTS,
+                RUN_MEMORIES,
+            ],
+            useFactory: (
+                jobs: JobRepository,
+                tickets: TicketRepository,
+                testRuns: TestRunRepository,
+                projects: Projects,
+                memories: Memories,
+            ) => new JobMemoryTools({ jobs, tickets, testRuns, projects, memories }),
         },
         {
             provide: RUN_WORKERS,
@@ -851,6 +886,7 @@ export class RunModule implements NestModule, OnModuleInit {
                 ChatController,
                 WorkerJobsController,
                 WorkerChatController,
+                WorkerMemoryController,
                 ChildRunsController,
                 SkillIndexController,
             );

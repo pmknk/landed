@@ -47,6 +47,7 @@ export class ProjectDirectoryAcl implements Projects {
             }),
             ticketTypes: project.ticketTypes.map(({ name }) => name),
             maxSpendPerTicketUsd: project.maxSpendPerTicketUsd,
+            agentMemories: project.agentMemories,
         };
     }
 }

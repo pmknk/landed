@@ -52,10 +52,14 @@ function toolsServerCommand(jobId: string, endpoint: string): { command: string;
     };
 }
 
-/** The agent's tools served by `landed mcp-tools`: its block tools, then its milestones. */
-export const agentToolNamesOf = (spec: AgentJobSpec): string[] => [
+/**
+ * The agent's tools served by `landed mcp-tools`: its block tools, its milestones, then
+ * `extra` (its memory tools).
+ */
+export const agentToolNamesOf = (spec: AgentJobSpec, extra: readonly string[] = []): string[] => [
     ...spec.tools.map(({ toolName }) => toolName),
     ...spec.milestones.map(({ toolName }) => toolName),
+    ...extra,
 ];
 
 /**
@@ -81,6 +85,8 @@ export async function writeRunFolder(
     blobs: SkillBlobSource,
     /** The allowed tools in place of the agent's own: a repository agent's. */
     allowedTools?: readonly string[],
+    /** Tools served besides its blocks and milestones: its memory tools. */
+    extraToolNames: readonly string[] = [],
 ): Promise<RunFolder> {
     const pluginDir = join(path, 'plugin');
     await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true, mode: 0o700 });
@@ -101,7 +107,7 @@ export async function writeRunFolder(
     for (const skill of spec.skills) await writeSkill(skillsDir, skill, 'run', blobs);
 
     const agent = spec.agent;
-    const toolNames = agentToolNamesOf(spec);
+    const toolNames = agentToolNamesOf(spec, extraToolNames);
     const agentHead = frontmatterOf({
         name: agentFileName(agent.name),
         description: agent.description || agent.name,

@@ -432,6 +432,8 @@ export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
         checks: [],
         repositories: null,
         repos: null,
+        memories: [],
+        canSaveMemories: false,
         outputs: [{ key: 'done', label: 'Done', fields: [{ name: 'summary', description: '' }] }],
     };
 }

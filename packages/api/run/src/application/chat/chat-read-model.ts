@@ -21,6 +21,7 @@ import { z } from 'zod';
 import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { Library } from '../../domain/ports/library';
+import type { Memories } from '../../domain/ports/memories';
 import type { Pipelines } from '../../domain/ports/pipelines';
 import type { Projects, RunProject } from '../../domain/ports/projects';
 import type { Repositories } from '../../domain/ports/repositories';
@@ -141,6 +142,7 @@ export class ChatReadModel {
             getTicket: GetTicket;
             listInbox: ListInbox;
             getInboxItem: GetInboxItem;
+            memories?: Memories;
         },
     ) {}
 
@@ -546,6 +548,37 @@ export class ChatReadModel {
             if (error instanceof TicketNotFound) return { error: `There is no ticket ${ticket}.` };
             throw error;
         }
+    }
+
+    /** The workspace's memories: name, description, scope, status and usage, no text. */
+    async listMemories(caller: Caller): Promise<ChatToolAnswer> {
+        const { userId, workspaceId } = await this.asker(caller);
+        const memories = (await this.deps.memories?.list(userId, workspaceId)) ?? [];
+        return {
+            memories: memories.map((memory) => ({
+                id: memory.id,
+                name: memory.name,
+                description: memory.description,
+                scope: memory.scope,
+                status: memory.status,
+                source: memory.source,
+                usedByTickets: memory.usage.tickets,
+                lastUsedAt: memory.usage.lastUsedAt,
+                updatedAt: memory.updatedAt,
+            })),
+        };
+    }
+
+    /** One memory with its text, by id or name; masked like ticket answers. */
+    async getMemory(caller: Caller, idOrName: string): Promise<ChatToolAnswer> {
+        const { userId, workspaceId } = await this.asker(caller);
+        const memories = (await this.deps.memories?.list(userId, workspaceId)) ?? [];
+        const wanted = idOrName.trim();
+        const memory =
+            memories.find(({ id }) => id === wanted) ??
+            memories.find(({ name }) => name === wanted.toLowerCase());
+        if (memory === undefined) return { error: `There is no memory ${idOrName}.` };
+        return masked({ memory });
     }
 
     async listInbox(caller: Caller): Promise<ChatToolAnswer> {

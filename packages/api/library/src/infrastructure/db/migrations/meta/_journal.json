@@ -78,6 +78,13 @@
             "when": 1796987243160,
             "tag": "0010_instructions",
             "breakpoints": true
+        },
+        {
+            "idx": 11,
+            "version": "7",
+            "when": 1797058030054,
+            "tag": "0011_memories",
+            "breakpoints": true
         }
     ]
 }

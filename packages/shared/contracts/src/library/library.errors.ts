@@ -11,7 +11,8 @@ import { z } from 'zod';
  * block; `VersionNotFound` (404) for a version an item never had; `InvalidSubPipeline` (422),
  * with `problems`, for a sub-pipeline whose map breaks the rules; `UnknownSkillBlob` (422) for a
  * skill file whose bytes were never uploaded to the workspace; `InstructionNotFound` (404),
- * `InstructionNameTaken` (409) and `UnknownInstruction` (422) as their skill counterparts. A Member who asks to change any of them is refused with
+ * `InstructionNameTaken` (409) and `UnknownInstruction` (422) as their skill counterparts;
+ * `MemoryNotFound` (404) and `MemoryNameTaken` (409, another memory of its scope has the name). A Member who asks to change any of them is refused with
  * `NotAllowedForRole` (403).
  */
 export const LibraryErrorCode = z.enum([
@@ -29,5 +30,7 @@ export const LibraryErrorCode = z.enum([
     'InstructionNotFound',
     'InstructionNameTaken',
     'UnknownInstruction',
+    'MemoryNotFound',
+    'MemoryNameTaken',
 ]);
 export type LibraryErrorCode = z.infer<typeof LibraryErrorCode>;

@@ -110,6 +110,10 @@ export const MAX_TICKET_BUDGET_USD = 100_000;
  */
 export const TicketBudgetUsd = z.number().min(0.01).max(MAX_TICKET_BUDGET_USD).multipleOf(0.01);
 
+/** What its agents' saved memories are: drafts for a person to approve, or approved at once. */
+export const AgentMemoriesMode = z.enum(['needApproval', 'saveDirectly']);
+export type AgentMemoriesMode = z.infer<typeof AgentMemoriesMode>;
+
 /** Everything a person sets on a project. */
 export const ProjectSettings = z.object({
     name: ProjectName,
@@ -125,6 +129,8 @@ export const ProjectSettings = z.object({
      * by it: it is checked between jobs.
      */
     maxSpendPerTicketUsd: TicketBudgetUsd.nullable().default(null),
+    /** "Agent memories": need approval (the default) or save directly. */
+    agentMemories: AgentMemoriesMode.default(AgentMemoriesMode.enum.needApproval),
 });
 export type ProjectSettings = z.infer<typeof ProjectSettings>;
 

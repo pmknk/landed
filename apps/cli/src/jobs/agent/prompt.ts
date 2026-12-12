@@ -1,4 +1,12 @@
-import { ASK_PERSON_TOOL, type AgentJobSpec, type WorkerJob } from '@landed/contracts';
+import {
+    ASK_PERSON_TOOL,
+    READ_MEMORY_TOOL,
+    SAVE_MEMORY_TOOL,
+    SEARCH_MEMORY_TOOL,
+    type AgentJobSpec,
+    type JobMemoryContext,
+    type WorkerJob,
+} from '@landed/contracts';
 import type { RepoWorktree } from '../workspace';
 
 // The prompt of an agent job: the ticket, the repositories it works in, the task with its inputs, the notes the agent left
@@ -29,7 +37,52 @@ function repositoryLines(where: AgentWhere): string {
         .join('\n');
 }
 
-export function agentPrompt(job: WorkerJob, spec: AgentJobSpec, where: AgentWhere): string {
+/** The most memories the prompt lists by name; the rest are found with `search_memory`. */
+const MAX_LISTED_MEMORIES = 60;
+
+/**
+ * The memory section: every approved memory in scope by name and description, the pinned ones
+ * in full, and how to open, search and save them. Empty when there is nothing to say.
+ */
+export function memorySection(memory: JobMemoryContext | null): string[] {
+    if (memory === null) return [];
+    const pinnedNames = new Set(memory.pinned.map(({ name }) => name));
+    const listed = memory.index.filter(({ name }) => !pinnedNames.has(name));
+    if (listed.length === 0 && memory.pinned.length === 0 && !memory.canSave) return [];
+    const parts = ['## Memory'];
+    parts.push(
+        'What the team and earlier runs found out and want later runs to know. It is background, not your task: what the ticket and the task say comes first.',
+    );
+    for (const pinned of memory.pinned) {
+        parts.push(
+            `### Memory: ${pinned.name}${pinned.how === 'pinned' ? ' (pinned on the ticket)' : ''}\n\n_${pinned.description}_\n\n${pinned.body.trim()}`,
+        );
+    }
+    if (listed.length > 0) {
+        const lines = listed
+            .slice(0, MAX_LISTED_MEMORIES)
+            .map(({ name, description }) => `- \`${name}\` — ${description}`);
+        if (listed.length > MAX_LISTED_MEMORIES) {
+            lines.push(`- …and ${listed.length - MAX_LISTED_MEMORIES} more (search_memory)`);
+        }
+        parts.push(
+            `${memory.pinned.length > 0 ? 'Other memories' : 'Memories'} you can open with \`${READ_MEMORY_TOOL}\` when one helps (\`${SEARCH_MEMORY_TOOL}\` finds others by words):\n\n${lines.join('\n')}`,
+        );
+    }
+    if (memory.canSave) {
+        parts.push(
+            `When you find out something later runs should know (how a system behaves, a decision and its reason, a pitfall and its fix), save it with \`${SAVE_MEMORY_TOOL}\`${memory.needsApproval ? '; a person approves it before others see it' : ''}. Keep it short; never save secrets.`,
+        );
+    }
+    return parts;
+}
+
+export function agentPrompt(
+    job: WorkerJob,
+    spec: AgentJobSpec,
+    where: AgentWhere,
+    memory: JobMemoryContext | null = null,
+): string {
     const parts: string[] = [];
     const several = where.repos.length > 1;
     const rule = `Never push, and never switch to or change another branch${several ? ' in any of them' : ''}.`;
@@ -57,6 +110,8 @@ export function agentPrompt(job: WorkerJob, spec: AgentJobSpec, where: AgentWher
             );
         }
     }
+
+    parts.push(...memorySection(memory));
 
     parts.push(`## Task: ${job.node.title}`, spec.task.trim() || '(No instructions.)');
 
@@ -133,10 +188,15 @@ function checkLines(spec: AgentJobSpec): string[] {
 }
 
 /** The prompt of a run that goes on in the session of the block's last run on the ticket. */
-export function resumePrompt(job: WorkerJob, spec: AgentJobSpec, where: AgentWhere): string {
+export function resumePrompt(
+    job: WorkerJob,
+    spec: AgentJobSpec,
+    where: AgentWhere,
+    memory: JobMemoryContext | null = null,
+): string {
     return [
         `The ticket ${job.ticket.key} came back to you at "${job.node.title}" (run ${job.attempt}). Go on in this session with what you know.`,
-        agentPrompt(job, spec, where),
+        agentPrompt(job, spec, where, memory),
     ].join('\n\n');
 }
 

@@ -1140,6 +1140,8 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 checks: [],
                 repositories: null,
                 repos: null,
+                memories: [],
+                canSaveMemories: false,
                 outputs: [
                     {
                         key: 'ready',
@@ -1165,6 +1167,8 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 checks: [],
                 repositories: null,
                 repos: null,
+                memories: [],
+                canSaveMemories: false,
                 outputs: [
                     {
                         key: 'done',
@@ -1193,6 +1197,8 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 checks: [],
                 repositories: null,
                 repos: null,
+                memories: [],
+                canSaveMemories: false,
                 outputs: [
                     {
                         key: 'needs_fixes',
@@ -1307,6 +1313,8 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
                 checks: [],
                 repositories: null,
                 repos: null,
+                memories: [],
+                canSaveMemories: false,
                 outputs: [
                     {
                         key: 'triaged',
@@ -1414,6 +1422,8 @@ export function codeCiPipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
         checks: [],
         repositories: null,
         repos: null,
+        memories: [],
+        canSaveMemories: false,
         outputs,
     });
     const done = (summary: string) => [

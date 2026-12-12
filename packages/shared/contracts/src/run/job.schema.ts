@@ -8,6 +8,7 @@ import {
 } from '../library/agent.schema';
 import { Block, McpServer } from '../library/block.schema';
 import { Instruction, InstructionFileName } from '../library/instruction.schema';
+import { AgentJobMemory } from '../library/memory.schema';
 import { ReadSkillTarget, SkillDirName } from '../library/skill-location.schema';
 import {
     PrStatusSpec,
@@ -295,6 +296,8 @@ export const AgentJobSpec = z.object({
      * that goes back says "Continue the same session"; null for a new run.
      */
     resumeSessionId: z.string().max(200).nullable().default(null),
+    /** The memories its block always reads, and whether it may save memories. */
+    memory: AgentJobMemory.default({ alwaysReads: [], canSave: false }),
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 

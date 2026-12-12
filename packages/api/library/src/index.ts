@@ -29,6 +29,23 @@ export {
     ListInstructions,
     UpdateInstruction,
 } from './application/instructions/instruction.use-cases';
+export {
+    CreateMemory,
+    DeleteMemory,
+    GetMemory,
+    GetTicketMemory,
+    ListMemories,
+    ListMemoryUses,
+    PinTicketMemories,
+    SetMemoryStatus,
+    UpdateMemory,
+} from './application/memory/memory.use-cases';
+export {
+    AgentMemories,
+    type JobMemory,
+    type MemoryJobScope,
+    type MemoryJobSource,
+} from './application/memory/agent-memories';
 export { ListVersions } from './application/versions/list-versions.query';
 export { RestoreVersion } from './application/versions/restore-version.use-case';
 export { Agent } from './domain/agent/agent.aggregate';
@@ -42,6 +59,8 @@ export {
     InstructionNameTaken,
     InstructionNotFound,
     InvalidAgentRule,
+    MemoryNameTaken,
+    MemoryNotFound,
     InvalidSubPipeline,
     NotAllowedToEditLibrary,
     SkillFolderTaken,
@@ -58,6 +77,7 @@ export type { SkillRepository } from './domain/ports/skill.repository';
 export type { SkillBlobStore } from './domain/ports/skill-blob-store';
 export type { SkillIndexRepository } from './domain/ports/skill-index';
 export type { RepoChangeStore } from './domain/ports/repo-change-store';
+export type { MemoryRepository, MemoryUseStore } from './domain/ports/memory.repository';
 export type { InstructionRepository } from './domain/ports/instruction.repository';
 export type { IndexedItemStore } from './domain/ports/indexed-item-store';
 export type { People } from './domain/ports/people';
@@ -71,6 +91,10 @@ export { DrizzleSkillRepository } from './infrastructure/db/drizzle-skill.reposi
 export { DrizzleSkillBlobStore } from './infrastructure/db/drizzle-skill-blob-store';
 export { DrizzleSkillIndex } from './infrastructure/db/drizzle-skill-index';
 export { DrizzleRepoChangeStore } from './infrastructure/db/drizzle-repo-change-store';
+export {
+    DrizzleMemoryRepository,
+    DrizzleMemoryUseStore,
+} from './infrastructure/db/drizzle-memory.repository';
 export { DrizzleInstructionRepository } from './infrastructure/db/drizzle-instruction.repository';
 export { DrizzleIndexedItemStore } from './infrastructure/db/drizzle-indexed-item-store';
 export { DrizzleVersionHistory } from './infrastructure/db/drizzle-version-history';
@@ -82,6 +106,8 @@ export {
     SKILL_BLOB_STORE,
     INDEXED_ITEMS,
     INSTRUCTION_REPOSITORY,
+    MEMORY_REPOSITORY,
+    MEMORY_USES,
     REPO_CHANGES,
     SKILL_INDEX,
     SKILL_REPOSITORY,

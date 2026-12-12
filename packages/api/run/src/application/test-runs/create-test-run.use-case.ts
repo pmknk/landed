@@ -401,6 +401,7 @@ export class CreateTestRun {
                         checks: [],
                         checkTries: request.agent.checkTries,
                         resumeSessionId: null,
+                        memory: { alwaysReads: [], canSave: false },
                     },
                     testRun,
                 };

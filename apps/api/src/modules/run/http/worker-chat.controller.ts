@@ -121,6 +121,21 @@ export class WorkerChatController {
         );
     }
 
+    @Get('memories')
+    listMemories(@CurrentWorker() worker: AuthenticatedWorker, @Param('jobId') jobId: string) {
+        return this.read.listMemories({ worker, jobId });
+    }
+
+    /** One memory with its text, by id or name. */
+    @Get('memories/:memory')
+    getMemory(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Param('memory') memory: string,
+    ): Promise<ChatToolAnswer> {
+        return this.read.getMemory({ worker, jobId }, memory.slice(0, 100));
+    }
+
     @Get('repositories')
     listRepositories(@CurrentWorker() worker: AuthenticatedWorker, @Param('jobId') jobId: string) {
         return this.read.listRepositories({ worker, jobId });

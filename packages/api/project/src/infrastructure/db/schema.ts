@@ -31,6 +31,8 @@ export const projects = pgTable(
             ),
         /** "Max spend per ticket" in US cents; null (the default) for no cap. */
         maxSpendPerTicketCents: integer('max_spend_per_ticket_cents'),
+        /** "Agent memories": `needApproval` (the default) or `saveDirectly`. */
+        agentMemories: text('agent_memories').notNull().default('needApproval'),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),
