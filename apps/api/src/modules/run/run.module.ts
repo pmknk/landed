@@ -16,6 +16,7 @@ import {
     ListBlocks,
     ListInstructions,
     ListSkills,
+    PinTicketMemories,
     RecordGlobalScan,
     RecordRepoScan,
     RepoChanges,
@@ -347,9 +348,12 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_MEMORIES,
-            inject: [ListMemories, AgentMemories],
-            useFactory: (list: ListMemories, agentMemories: AgentMemories) =>
-                new MemorySourceAcl(list, agentMemories),
+            inject: [ListMemories, AgentMemories, PinTicketMemories],
+            useFactory: (
+                list: ListMemories,
+                agentMemories: AgentMemories,
+                pinTicketMemories: PinTicketMemories,
+            ) => new MemorySourceAcl(list, agentMemories, pinTicketMemories),
         },
         {
             provide: JobMemoryTools,
@@ -426,6 +430,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 RUN_LIBRARY,
                 RUN_PEOPLE,
                 RUN_REPOSITORIES,
+                RUN_MEMORIES,
             ],
             useFactory: (
                 transaction: RunTransaction,
@@ -436,6 +441,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 library: Library,
                 people: People,
                 repositories: Repositories,
+                memories: Memories,
             ) =>
                 new CreateTicket({
                     ...engineOf(transaction, clock, ids),
@@ -444,6 +450,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     library,
                     people,
                     repositories,
+                    memories,
                 }),
         },
         {

@@ -19,13 +19,14 @@ import {
     UnknownTicketType,
 } from '../../domain/run.errors';
 import type { Library } from '../../domain/ports/library';
+import type { Memories } from '../../domain/ports/memories';
 import type { People } from '../../domain/ports/people';
 import type { Pipelines } from '../../domain/ports/pipelines';
 import type { Projects, RunProject } from '../../domain/ports/projects';
 import type { Repositories } from '../../domain/ports/repositories';
 import type { RunTransaction } from '../../domain/ports/run-transaction';
 import { Ticket, type TicketSnapshot } from '../../domain/ticket/ticket.aggregate';
-import { memberOf } from '../access/run-access';
+import { memberOf, type Member } from '../access/run-access';
 import { advance, type EngineDeps } from '../engine/carry-out';
 import { detailOf } from './ticket-view';
 
@@ -199,7 +200,9 @@ export async function chosenPipeline(
  * when none are chosen; `UnknownTicketRepository` for a key the workspace does not have). It
  * gets the project's next number and either starts at once — keeping the pipeline and the
  * library items it starts with — or is kept as a draft that a person starts later. Starting
- * needs a saved pipeline without problems (`PipelineNotReady`).
+ * needs a saved pipeline without problems (`PipelineNotReady`). The memories it pins are saved
+ * before the ticket is (and so before its first job can be claimed), and taken off again when
+ * it is not created.
  */
 export class CreateTicket {
     constructor(
@@ -208,6 +211,7 @@ export class CreateTicket {
                 transaction: RunTransaction;
                 projects: Projects;
                 people: People;
+                memories: Memories;
             },
     ) {}
 
@@ -235,7 +239,35 @@ export class CreateTicket {
         const snapshot = input.ticket.start
             ? await snapshotFor(this.deps, project, input, pipeline.id)
             : null;
+        const ticketId = this.deps.ids.next();
+        const memoryIds = input.ticket.memoryIds;
+        const chosen = { member, type, repos, pipeline, snapshot };
+        if (memoryIds.length === 0) return this.create(input, project, ticketId, catalog, chosen);
+        await this.deps.memories.pin(input.userId, input.workspaceId, ticketId, memoryIds);
+        try {
+            return await this.create(input, project, ticketId, catalog, chosen);
+        } catch (error) {
+            await this.deps.memories
+                .pin(input.userId, input.workspaceId, ticketId, [])
+                .catch(() => undefined);
+            throw error;
+        }
+    }
 
+    private create(
+        input: { userId: string; workspaceId: string; ticket: CreateTicketInput },
+        project: RunProject,
+        ticketId: string,
+        catalog: readonly TicketRepository[],
+        chosen: {
+            member: Member;
+            type: string | null;
+            repos: string[];
+            pipeline: { id: string; name: string };
+            snapshot: TicketSnapshot | null;
+        },
+    ): Promise<TicketDetail> {
+        const { member, type, repos, pipeline, snapshot } = chosen;
         return this.deps.transaction.runLocked(`project:${project.id}`, async (scope) => {
             const parentNumber = input.ticket.parentNumber;
             const parent =
@@ -253,7 +285,7 @@ export class CreateTicket {
                 parentNumber: parent?.number ?? null,
             };
             const fields = {
-                id: this.deps.ids.next(),
+                id: ticketId,
                 workspaceId: input.workspaceId,
                 projectId: project.id,
                 projectKey: project.key,

@@ -115,8 +115,7 @@
         "parentOf": "{{project}} · sub-ticket of {{key}} {{title}}",
         "memory": "Memory",
         "optional": "optional",
-        "memoryHint": "Agents always see every memory's name and description; pinned ones are given in full.",
-        "pinFailed": "{{key}} was created, but its memories could not be pinned. Pin them on the ticket."
+        "memoryHint": "Agents always see every memory's name and description; pinned ones are given in full."
     },
     "errors": {
         "title": {

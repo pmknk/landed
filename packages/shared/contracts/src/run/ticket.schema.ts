@@ -3,6 +3,7 @@ import { StoredAgent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { Instruction } from '../library/instruction.schema';
+import { MAX_PINNED_MEMORIES, MemoryId } from '../library/memory.schema';
 import { PipelineGraph, PipelineNodeKind, RunNodeId, WaitMode } from '../pipeline/pipeline.schema';
 import { ProjectId, TicketTypeName } from '../project/project.schema';
 import { MAX_PROJECT_REPOSITORIES, RepositoryKey } from '../project/repository.schema';
@@ -481,6 +482,12 @@ export const CreateTicketInput = z.object({
      * sub-ticket itself); `422` `UnknownParentTicket` otherwise.
      */
     parentNumber: z.number().int().positive().nullable().default(null),
+    /**
+     * The memories pinned on it (its agents get them in full), saved before it starts so its
+     * first job has them; ids the workspace does not have are left out. Later pins go through
+     * `PUT …/memories/tickets/:ticketId/pins`.
+     */
+    memoryIds: z.array(MemoryId).max(MAX_PINNED_MEMORIES).default([]),
 });
 export type CreateTicketInput = z.infer<typeof CreateTicketInput>;
 

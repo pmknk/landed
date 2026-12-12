@@ -1,5 +1,5 @@
 import type { JobMemorySaveInput, Memory } from '@landed/contracts';
-import type { AgentMemories, ListMemories } from '@landed/library';
+import type { AgentMemories, ListMemories, PinTicketMemories } from '@landed/library';
 import type {
     Memories,
     MemoryForJob,
@@ -7,11 +7,12 @@ import type {
     MemoryUseOfJob,
 } from '../../domain/ports/memories';
 
-/** Run's `Memories` port on library's public `ListMemories` and `AgentMemories`. */
+/** Run's `Memories` port on library's public `ListMemories`, `AgentMemories` and `PinTicketMemories`. */
 export class MemorySourceAcl implements Memories {
     constructor(
         private readonly listMemories: ListMemories,
         private readonly agentMemories: AgentMemories,
+        private readonly pinTicketMemories: PinTicketMemories,
     ) {}
 
     async list(userId: string, workspaceId: string): Promise<readonly Memory[]> {
@@ -50,5 +51,19 @@ export class MemorySourceAcl implements Memories {
 
     recordUse(use: MemoryUseOfJob): Promise<void> {
         return this.agentMemories.recordUse(use);
+    }
+
+    async pin(
+        userId: string,
+        workspaceId: string,
+        ticketId: string,
+        memoryIds: readonly string[],
+    ): Promise<void> {
+        await this.pinTicketMemories.execute({
+            userId,
+            workspaceId,
+            ticketId,
+            pins: { memoryIds: [...memoryIds] },
+        });
     }
 }

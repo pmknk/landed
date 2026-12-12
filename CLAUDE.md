@@ -169,7 +169,8 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   Drafts get a possible `conflict` (same name, or much the same description). Web:
   `/memory` and `/memory/$memoryId` (web-library; "Promote to rule…" writes CLAUDE.md or a
   `.claude/rules/` file through the `writeRepo` job), the New ticket dialog's Memory picker
-  (pins via `PUT memories/tickets/:ticketId/pins` after create), the ticket page's Memory
+  (`CreateTicketInput.memoryIds`: `CreateTicket` pins them before the ticket is saved, so its
+  first job has them; "Pin memory" on a ticket uses `PUT memories/tickets/:ticketId/pins`), the ticket page's Memory
   section and "Save as memory" on an agent run, the inspector's Memory section, Inbox's Memory
   tab with Compare. The shared pieces are web-library `entities/memory` exports. Ask AI reads
   them with `list_memories` / `get_memory`. A body that looks like a key or token is warned

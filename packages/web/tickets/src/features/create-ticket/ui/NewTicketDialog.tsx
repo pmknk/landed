@@ -31,7 +31,7 @@ import {
     SelectValue,
     SegmentedControl,
 } from '@landed/design-system';
-import { HelpMeWrite, MemoryPicker, useMemoryMutations } from '@landed/web-library';
+import { HelpMeWrite, MemoryPicker } from '@landed/web-library';
 import { PipelineIcon, PipelineMiniMap, mapLabelOf, pipelineQueries } from '@landed/web-pipeline';
 import { RepositoryPicker, repositoryQueries, TICKET_TYPE_TONE } from '@landed/web-projects';
 import {
@@ -187,9 +187,9 @@ function TicketForm({
     const [refusal, setRefusal] = useState<Refusal | null>(null);
     const memoryLabelId = useId();
     const memoryHintId = useId();
-    // The memories pinned on the new ticket: its agents get them in full.
+    // The memories pinned on the new ticket: its agents get them in full. They go with the
+    // create request, so they are saved before the ticket's first job can start.
     const [memoryIds, setMemoryIds] = useState<string[]>([]);
-    const { pin } = useMemoryMutations(workspaceId);
     const [startMode, setStartMode] = useState<StartMode>(() => storedStartMode(project.id));
     const form = useForm<TicketFormValues, unknown, CreateTicketInput>({
         resolver: zodResolver(CreateTicketInput),
@@ -235,16 +235,8 @@ function TicketForm({
                     repos:
                         repoKeys === null || sameKeys(repoKeys, defaultKeys) ? null : [...repoKeys],
                     start,
+                    memoryIds,
                 });
-                if (memoryIds.length > 0) {
-                    try {
-                        await pin.mutateAsync({ ticketId: ticket.id, memoryIds });
-                    } catch {
-                        announce(t('newTicket.pinFailed', { key: ticket.key }), {
-                            snackbar: 'err',
-                        });
-                    }
-                }
                 announce(
                     t(start ? 'newTicket.created' : 'newTicket.createdDraft', {
                         key: ticket.key,

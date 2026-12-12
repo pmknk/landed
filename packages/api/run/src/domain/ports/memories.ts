@@ -70,4 +70,15 @@ export interface Memories {
 
     /** Records that a job had a memory (once per job and memory). */
     recordUse(use: MemoryUseOfJob): Promise<void>;
+
+    /**
+     * Pins exactly these memories on a ticket, for its member `userId`; ids the workspace does
+     * not have are left out.
+     */
+    pin(
+        userId: string,
+        workspaceId: string,
+        ticketId: string,
+        memoryIds: readonly string[],
+    ): Promise<void>;
 }
