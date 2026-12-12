@@ -53,8 +53,8 @@ export type CommandPattern = z.infer<typeof CommandPattern>;
 /**
  * Which shell commands the agent may run: only its listed patterns (`listed`), or any command
  * (`all`, plain `Bash`), which only an Owner or an Admin may turn on. The listed patterns are
- * kept while it is `all`, unused. Either way the guard rails of `GUARD_RAIL_COMMANDS` are
- * refused (best effort: deny patterns are not a sandbox).
+ * kept while it is `all`, unused. `all` means every command, pushing, `gh` and `sudo`
+ * included; with `listed`, the guard rails of `GUARD_RAIL_COMMANDS` are refused too.
  */
 export const CommandsMode = z.enum(['listed', 'all']);
 export type CommandsMode = z.infer<typeof CommandsMode>;

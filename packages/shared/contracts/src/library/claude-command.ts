@@ -119,8 +119,8 @@ export function blockToolNames(blocks: readonly ToolNameSource[]): string[] {
 }
 
 /**
- * The commands no agent may run, whatever its access (`--disallowedTools`, which wins over
- * `--allowedTools`, also over plain `Bash`): pushing (Landed pushes only `landed/*` branches,
+ * The commands an agent with listed commands, or a repository agent, may not run
+ * (`--disallowedTools`, which wins over `--allowedTools`): pushing (Landed pushes only `landed/*` branches,
  * through its Push & PR block), changing remotes or git config, `gh`, and becoming another
  * user. BEST EFFORT, NOT A SANDBOX: Claude Code matches these patterns against the command it
  * is asked to run, so an agent with every command can still get round them (another binary, a
@@ -136,8 +136,16 @@ export const GUARD_RAIL_COMMANDS = [
     'gh *',
 ] as const;
 
-/** The tools every agent run is refused, in `--disallowedTools` order: the guard rails. */
-export function disallowedToolsOf(): string[] {
+/**
+ * The tools a run is refused, in `--disallowedTools` order: the guard rails — none for an agent
+ * with "All commands", which means every command (pushing, `gh` and `sudo` included); a
+ * repository agent, which brings its own `allowedTools`, keeps them.
+ */
+export function disallowedToolsOf(
+    agent?: Pick<AgentCommandSettings, 'commandsMode'>,
+    ownTools = false,
+): string[] {
+    if (!ownTools && agent?.commandsMode === 'all') return [];
     return GUARD_RAIL_COMMANDS.map((command) => `Bash(${command})`);
 }
 
@@ -208,7 +216,7 @@ export interface ClaudeRunFiles {
  * print mode with the prompt (null when it goes on stdin), the agent from the run plugin, the
  * model, `--permission-mode dontAsk` (anything not allowed is refused, never asked), the MCP
  * config of the tools server and no other MCP server, the allowed tools, the guard rails
- * (`--disallowedTools`, in every run), the limits (a limit
+ * (`--disallowedTools`, except with "All commands"), the limits (a limit
  * that is null, "no limit", has no flag; max time is kept by the worker), the answer's JSON Schema, streamed JSON output and the other repositories' worktrees
  * (`--add-dir`). `toolNames` are the agent's block tools,
  * from `blockToolNames`.
@@ -219,6 +227,7 @@ export function claudeCommandArgs(
     toolNames: readonly string[],
     files: ClaudeRunFiles,
 ): string[] {
+    const denied = disallowedToolsOf(agent, files.allowedTools !== undefined);
     return [
         '-p',
         ...(prompt === null ? [] : [prompt]),
@@ -235,9 +244,8 @@ export function claudeCommandArgs(
         '--strict-mcp-config',
         '--allowedTools',
         (files.allowedTools ?? allowedToolsOf(agent, toolNames)).join(','),
-        // Every run, whatever it is allowed: best effort, not a sandbox.
-        '--disallowedTools',
-        disallowedToolsOf().join(','),
+        // The guard rails, best effort, not a sandbox: none with "All commands".
+        ...(denied.length === 0 ? [] : ['--disallowedTools', denied.join(',')]),
         ...(agent.maxTurns === null ? [] : ['--max-turns', String(agent.maxTurns)]),
         ...(agent.maxSpendUsd === null ? [] : ['--max-budget-usd', budgetOf(agent.maxSpendUsd)]),
         ...(files.jsonSchema === null ? [] : ['--json-schema', files.jsonSchema]),

@@ -80,7 +80,7 @@ export function AgentCommandsField({
                 <Alert variant="warn">
                     <AlertDescription className="flex flex-col gap-1.5">
                         <span>{t('agent.commandsAllWarning')}</span>
-                        <span>{t('agent.commandsGuardRails', { commands: guardRails })}</span>
+                        <span>{t('agent.commandsAllEverything')}</span>
                         <span>
                             {allowed === null
                                 ? t('agent.commandsAllUnsaved')
@@ -132,7 +132,7 @@ export function AgentCommandsField({
                         <li>{t('agent.commandsAllRiskRead')}</li>
                         <li>{t('agent.commandsAllRiskLogins')}</li>
                         <li>{t('agent.commandsAllRiskNetwork')}</li>
-                        <li>{t('agent.commandsAllStill', { commands: guardRails })}</li>
+                        <li>{t('agent.commandsAllRiskGit')}</li>
                     </ul>
                     <AlertDialogFooter>
                         <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
