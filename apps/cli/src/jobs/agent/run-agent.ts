@@ -2,6 +2,8 @@ import { rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
     CHECK_ANSWER_INPUT,
+    CHECKPOINT_COMMIT_MESSAGE,
+    CREATE_SUB_TICKETS_TOOL,
     claudeCommandArgs,
     FAILED_OUTPUT_KEY,
     jobOutputJsonSchema,
@@ -16,6 +18,7 @@ import {
     SKILL_FILE_NAME,
     type AgentJobSpec,
     type Block,
+    type CreateSubTicketsInput,
     type JobMemoryContext,
     type JobMilestone,
     type JobRule,
@@ -26,6 +29,7 @@ import {
 import { childEnv, runChild } from '../../shared/child-process';
 import type { BlockResult, ScriptRun } from '../block-result';
 import { failedResult } from '../block-result';
+import { commitPending } from '../commit';
 import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
 import { missingSecretMessage, resolveServer, runMcpBlock } from '../mcp-block';
@@ -602,14 +606,60 @@ export async function runAgentJob(
                       return answer;
                   },
               };
-    const memoryToolNames =
-        memoryContext === null
+    /**
+     * `create_sub_tickets`: what the ticket's worktrees hold is committed first on its branch
+     * ("Landed: checkpoint before sub-tickets"), so the sub-tickets' branches start from it.
+     */
+    const createSubTickets = async (input: CreateSubTicketsInput): Promise<ToolAnswer> => {
+        reporter.log(
+            `⑂ Splits the ticket into ${input.tickets.length} sub-ticket${input.tickets.length === 1 ? '' : 's'}: ${input.tickets.map(({ title }) => title).join(' · ')}`,
+        );
+        for (const repo of repos) {
+            if (await commitPending(repo.worktree, CHECKPOINT_COMMIT_MESSAGE)) {
+                reporter.log(
+                    `${repo.repository.key}: committed the work so far on ${repo.branch} — "${CHECKPOINT_COMMIT_MESSAGE}"`,
+                );
+            }
+        }
+        const answer = await context.retry(() =>
+            context.api.createSubTickets(job.id, input, signal),
+        );
+        if (answer.error !== null) {
+            reporter.log(`✗ No sub-tickets: ${answer.error}`);
+            return { text: answer.error, isError: true };
+        }
+        for (const made of answer.tickets) {
+            reporter.log(
+                `  ${made.key} ${made.title} · ${made.agentName ?? made.pipelineName ?? ''} · ${made.branch}${made.budgetUsd === null ? '' : ` · max $${made.budgetUsd.toFixed(2)}`}`,
+            );
+        }
+        await reporter.flush();
+        return {
+            text: JSON.stringify(
+                {
+                    created: answer.tickets.map(({ key, title, branch }) => ({
+                        key,
+                        title,
+                        branch,
+                    })),
+                    note: 'They run now, in parallel. Finish your step; a later step waits for them and merges their branches into this ticket.',
+                },
+                null,
+                2,
+            ),
+            isError: false,
+        };
+    };
+    const memoryToolNames = [
+        ...(memoryContext === null
             ? []
             : [
                   READ_MEMORY_TOOL,
                   SEARCH_MEMORY_TOOL,
                   ...(memoryContext.canSave ? [SAVE_MEMORY_TOOL] : []),
-              ];
+              ]),
+        ...(spec.split === null ? [] : [CREATE_SUB_TICKETS_TOOL]),
+    ];
     // A repository agent's own allowed tools, with the memory tools.
     const runAllowedTools =
         allowedTools === undefined
@@ -623,6 +673,10 @@ export async function runAgentJob(
         askPerson,
         milestone,
         memory: memoryHandlers,
+        subTickets:
+            spec.split === null
+                ? null
+                : { remaining: spec.split.remaining, create: createSubTickets },
     });
     try {
         const tools = await endpoint.start();

@@ -1,5 +1,6 @@
 import {
     ASK_PERSON_TOOL,
+    CREATE_SUB_TICKETS_TOOL,
     READ_MEMORY_TOOL,
     SAVE_MEMORY_TOOL,
     SEARCH_MEMORY_TOOL,
@@ -157,6 +158,13 @@ export function agentPrompt(
         );
         parts.push(
             'Report each milestone as soon as it happens; the tool may answer with the result of a block Landed runs for it. Then go on: a milestone does not finish your work.',
+        );
+    }
+
+    if (spec.split !== null) {
+        parts.push(
+            '## Splitting into sub-tickets',
+            `This step may split the ticket into sub-tickets that run in parallel: call \`${CREATE_SUB_TICKETS_TOOL}\` with one item per independent piece of work (a title and a self-contained description each; a pipeline or an agent by name when not the default). Each gets its own branch made from this ticket's branch as it is now. Split only work that can be done independently; then finish your step without doing their work.`,
         );
     }
 

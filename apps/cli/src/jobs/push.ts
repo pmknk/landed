@@ -18,6 +18,7 @@ import {
     type GitHubRepo,
 } from './github';
 import type { JobContext, JobOutcome } from './job-context';
+import { commitPending, isDirty } from './commit';
 import { git, succeeds, type RepoWorktree } from './workspace';
 
 // "Push & PR": the only place Landed pushes. Per repository it commits what is uncommitted on
@@ -66,13 +67,9 @@ async function reposToPush(
     if (spec.repositories === 'all') return repos;
     const changed: RepoWorktree[] = [];
     for (const repo of repos) {
-        if ((await isDirty(repo)) || (await aheadOfMain(repo)) > 0) changed.push(repo);
+        if ((await isDirty(repo.worktree)) || (await aheadOfMain(repo)) > 0) changed.push(repo);
     }
     return changed;
-}
-
-async function isDirty(repo: RepoWorktree): Promise<boolean> {
-    return (await git(repo.worktree, ['status', '--porcelain'])) !== '';
 }
 
 async function aheadOfMain(repo: RepoWorktree): Promise<number> {
@@ -86,13 +83,10 @@ async function aheadOfMain(repo: RepoWorktree): Promise<number> {
 
 /** Commits everything uncommitted as `<KEY>-<n>: <title>`; Landed's name when git has none. */
 async function commitChanges(context: JobContext, repo: RepoWorktree, message: string) {
-    if (!(await isDirty(repo))) return;
-    const key = repo.repository.key;
-    await git(repo.worktree, ['add', '--all']);
-    const named = (await git(repo.worktree, ['config', 'user.email']).catch(() => '')) !== '';
-    const identity = named ? [] : ['-c', 'user.name=Landed', '-c', 'user.email=landed@localhost'];
-    await git(repo.worktree, [...identity, 'commit', '--no-verify', '--quiet', '-m', message]);
-    context.reporter.log(`${key}: committed the uncommitted changes — "${message}"`);
+    if (!(await commitPending(repo.worktree, message))) return;
+    context.reporter.log(
+        `${repo.repository.key}: committed the uncommitted changes — "${message}"`,
+    );
 }
 
 /**

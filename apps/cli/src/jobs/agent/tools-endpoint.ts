@@ -3,6 +3,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import {
     ASK_PERSON_TOOL,
+    CREATE_SUB_TICKETS_TOOL,
+    CreateSubTicketsInput,
+    MAX_SUB_TICKETS_PER_CALL,
     JobMemorySaveInput,
     MAX_QUESTION_SUGGESTIONS,
     QuestionSuggestion,
@@ -131,6 +134,53 @@ export function memoryToolDescriptions(memory: {
     return tools;
 }
 
+/** `create_sub_tickets`, as MCP lists it, for an agent that may split its ticket. */
+export function subTicketsToolDescription(remaining: number): ToolDescription {
+    const text = (description: string) => ({ type: 'string', description });
+    return {
+        name: serverToolName(CREATE_SUB_TICKETS_TOOL),
+        description: `Split this ticket into sub-tickets that run in parallel, each on its own branch made from this ticket's branch as it is now (your changes so far are committed first, so they see them). Give each a clear, self-contained title and description. They start at once; a later step of this ticket waits for them and merges their branches. Do not do their work yourself. At most ${MAX_SUB_TICKETS_PER_CALL} per call; this ticket may have ${remaining} more.`,
+        inputSchema: {
+            type: 'object',
+            properties: {
+                tickets: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: Math.max(1, Math.min(MAX_SUB_TICKETS_PER_CALL, remaining)),
+                    items: {
+                        type: 'object',
+                        properties: {
+                            title: text('A short title.'),
+                            description: text('What to do, with everything it needs to know.'),
+                            pipeline: text(
+                                "The project's pipeline it runs, by name; leave out for the default.",
+                            ),
+                            agent: text(
+                                'Instead of a pipeline: one agent of the workspace, by name, that does it as a single task.',
+                            ),
+                            repositories: {
+                                type: 'array',
+                                items: { type: 'string' },
+                                description:
+                                    "Its repositories, by key; leave out for this ticket's.",
+                            },
+                            memoryIds: {
+                                type: 'array',
+                                items: { type: 'string' },
+                                description: 'Memories to pin on it, by id.',
+                            },
+                        },
+                        required: ['title', 'description'],
+                        additionalProperties: false,
+                    },
+                },
+            },
+            required: ['tickets'],
+            additionalProperties: false,
+        },
+    };
+}
+
 export interface ToolHandlers {
     /** Runs a block tool with the agent's arguments. */
     readonly runBlock: (tool: JobTool, args: Record<string, unknown>) => Promise<BlockResult>;
@@ -143,6 +193,11 @@ export interface ToolHandlers {
     ) => Promise<ToolAnswer>;
     /** Its memory tools; none when the API could not give its memory. */
     readonly memory?: MemoryHandlers | null;
+    /** `create_sub_tickets`, when its block may split the ticket. */
+    readonly subTickets?: {
+        readonly remaining: number;
+        readonly create: (input: CreateSubTicketsInput) => Promise<ToolAnswer>;
+    } | null;
 }
 
 /** A milestone's tool, as MCP lists it: its fields are its parameters, all required. */
@@ -365,9 +420,11 @@ export class ToolsEndpoint extends LocalToolServer {
 
     protected describe(): ToolDescription[] {
         const memory = this.handlers.memory;
+        const split = this.handlers.subTickets;
         return [
             ...toolDescriptions(this.tools, this.milestones),
             ...(memory ? memoryToolDescriptions(memory) : []),
+            ...(split ? [subTicketsToolDescription(split.remaining)] : []),
         ];
     }
 
@@ -380,6 +437,17 @@ export class ToolsEndpoint extends LocalToolServer {
                     return { text: 'ask_person needs a question.', isError: true };
                 }
                 return { text: await this.handlers.askPerson(input.data), isError: false };
+            }
+            const split = this.handlers.subTickets;
+            if (split && name === serverToolName(CREATE_SUB_TICKETS_TOOL)) {
+                const input = CreateSubTicketsInput.safeParse(args);
+                if (!input.success) {
+                    return {
+                        text: `create_sub_tickets needs "tickets": 1 to ${MAX_SUB_TICKETS_PER_CALL} items, each with a title and a description.`,
+                        isError: true,
+                    };
+                }
+                return await split.create(input.data);
             }
             const memory = this.handlers.memory;
             if (memory) {

@@ -3,6 +3,8 @@ import {
     ChatSuggestionCheck,
     ChildRunStarted,
     ChildRunState,
+    CreateSubTicketsAnswer,
+    type CreateSubTicketsInput,
     JobFinishAnswer,
     JobMemoryAnswer,
     JobMemoryContext,
@@ -199,6 +201,16 @@ export class WorkerApiClient {
     ): Promise<JobMemoryAnswer> {
         const body = await this.post(`/worker-api/jobs/${jobId}/memory`, input, signal);
         return this.parse(JobMemoryAnswer, body, 'the memory');
+    }
+
+    /** `create_sub_tickets` for an agent job that may split its ticket. */
+    async createSubTickets(
+        jobId: string,
+        input: CreateSubTicketsInput,
+        signal: AbortSignal,
+    ): Promise<CreateSubTicketsAnswer> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/sub-tickets`, input, signal);
+        return this.parse(CreateSubTicketsAnswer, body, 'the sub-tickets');
     }
 
     /** Tells the API the job is still at work; the answer says whether it was stopped. */

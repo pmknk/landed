@@ -309,7 +309,7 @@ export function workspaceEnv(workspace: Workspace): Record<string, string> {
  * or the ticket's scratch folder when the job needs none.
  */
 export async function prepareWorkspace(
-    job: Pick<WorkerJob, 'project' | 'branch' | 'testRun'>,
+    job: Pick<WorkerJob, 'project' | 'branch' | 'testRun'> & Partial<Pick<WorkerJob, 'branchFrom'>>,
     log: (line: string) => void,
 ): Promise<Workspace> {
     if (job.testRun?.folder === 'none') {
@@ -345,7 +345,14 @@ export async function prepareWorkspace(
     await mkdir(ticketDir, { recursive: true });
     try {
         for (const repository of ordered) {
-            const made = await repoWorktree(repository, ticketDir, branch, log, !test);
+            const made = await repoWorktree(
+                repository,
+                ticketDir,
+                branch,
+                log,
+                !test,
+                test ? null : (job.branchFrom ?? null),
+            );
             repos.push(made.repo);
             created ||= made.created;
         }
@@ -395,6 +402,7 @@ async function repoWorktree(
     branch: string,
     log: (line: string) => void,
     fetchMain: boolean,
+    branchFrom: string | null,
 ): Promise<{ repo: RepoWorktree; created: boolean }> {
     const { folder, mainBranch, key } = repository;
     const named = `The repository "${key}"`;
@@ -460,10 +468,25 @@ async function repoWorktree(
         await git(folder, ['worktree', 'add', worktree, branch]);
         log(`${key}: checked out ${branch} in a new worktree at ${worktree}`);
     } else {
-        // A test run's throwaway branch starts from the local main branch, without a fetch.
-        const { base, said } = fetchMain
-            ? await freshBaseOf(repository, log)
-            : { base: mainBranch, said: `from ${mainBranch}` };
+        // A sub-ticket's branch starts from its parent's (as this machine has it); a test
+        // run's throwaway branch from the local main branch, without a fetch.
+        const parentHere =
+            branchFrom !== null &&
+            isLandedBranch(branchFrom) &&
+            (await succeeds(folder, [
+                'show-ref',
+                '--verify',
+                '--quiet',
+                `refs/heads/${branchFrom}`,
+            ]));
+        if (branchFrom !== null && !parentHere) {
+            log(`${key}: the parent's branch ${branchFrom} is not on this machine`);
+        }
+        const { base, said } = parentHere
+            ? { base: branchFrom, said: `from ${branchFrom} (its parent's branch)` }
+            : fetchMain
+              ? await freshBaseOf(repository, log)
+              : { base: mainBranch, said: `from ${mainBranch}` };
         // `--no-track`: the ticket branch never follows the main branch upstream.
         await git(folder, ['worktree', 'add', '--no-track', '-b', branch, worktree, base]);
         log(`${key}: made ${branch} ${said} in a new worktree at ${worktree}`);

@@ -1,3 +1,4 @@
+import { runMergeSubTicketsJob } from './merge-sub-tickets';
 import { runPrStatus, runWriteRepo } from './repo-write';
 import { runWriteGlobal } from './global-write';
 import { runOpenFolder, runRemoveWorktree } from './ticket-folder';
@@ -161,7 +162,11 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
     let outcome: JobOutcome;
     let workspace: Workspace | undefined;
     let before: RepoStates | null = null;
-    const reportsChanges = job.kind === 'agent' || job.kind === 'script' || job.kind === 'push';
+    const reportsChanges =
+        job.kind === 'agent' ||
+        job.kind === 'script' ||
+        job.kind === 'push' ||
+        job.kind === 'mergeSubTickets';
     try {
         // A chat message makes no worktree: it runs in its conversation's folder, or reads
         // the project's primary repository folder as it is.
@@ -330,6 +335,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
     if (job.kind === 'chat') return runChatJob(context, job);
     if (job.kind === 'push') return runPushJob(context, job);
     if (job.kind === 'ciPoll') return runCiPollJob(context, job);
+    if (job.kind === 'mergeSubTickets') return runMergeSubTicketsJob(context, job);
     if (job.kind === 'scanRepo') return runScanRepo(context, job);
     if (job.kind === 'scanGlobal') return runScanGlobal(context);
     if (job.kind === 'readSkill') return runReadSkill(context, job);
