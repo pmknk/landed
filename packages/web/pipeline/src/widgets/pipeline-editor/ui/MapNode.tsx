@@ -19,7 +19,7 @@ import {
 } from '@landed/design-system';
 import { subPipelineBlockCount } from '@landed/web-library';
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
-import { BookOpen, CircleAlert, Maximize2 } from 'lucide-react';
+import { BookOpen, CircleAlert, Maximize2, TerminalSquare } from 'lucide-react';
 import { memo, useEffect, useId, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
@@ -733,6 +733,15 @@ function AgentSummary({ node }: { readonly node: Extract<PipelineNode, { kind: '
             <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground">
                 {parts.join(' · ')}
             </span>
+            {agent?.commandsMode === 'all' && (
+                <span
+                    title={t('map.allCommandsTitle')}
+                    className="inline-flex h-5 flex-none items-center gap-1 rounded-full bg-warn-bg px-1.5 text-[0.6875rem] font-semibold whitespace-nowrap text-warn-text"
+                >
+                    <TerminalSquare aria-hidden="true" className="size-3" strokeWidth={2} />
+                    {t('map.allCommands')}
+                </span>
+            )}
             <RunSkills nodeId={node.id} />
             {map.onToggleOpen && map.trail === undefined && (
                 <button

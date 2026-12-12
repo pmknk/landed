@@ -17,6 +17,14 @@ interface AgentState {
     readonly version: number;
     readonly createdAt: Date;
     readonly updatedAt: Date;
+    /** While it may run every command: who turned that on (their name then), and when. */
+    readonly commandsAllowed: CommandsAllowed | null;
+}
+
+/** Who turned "All commands" on, by name as they were then, and when. */
+export interface CommandsAllowed {
+    readonly by: string;
+    readonly at: Date;
 }
 
 /** A deep copy, so no caller can change an agent's lists behind its back. */
@@ -71,6 +79,7 @@ export class Agent {
     private _version: number;
     private readonly createdAtMs: number;
     private updatedAtMs: number;
+    private _commandsAllowed: CommandsAllowed | null;
 
     private constructor(state: AgentState) {
         this.id = state.id;
@@ -80,6 +89,8 @@ export class Agent {
         this._version = state.version;
         this.createdAtMs = state.createdAt.getTime();
         this.updatedAtMs = state.updatedAt.getTime();
+        this._commandsAllowed =
+            state.settings.commandsMode === 'all' ? state.commandsAllowed : null;
     }
 
     /** A new agent of the workspace, at version 1. */
@@ -89,6 +100,8 @@ export class Agent {
         settings: AgentSettings;
         template: AgentTemplate | null;
         clock: Clock;
+        /** The name of who creates it, recorded when it may run every command. */
+        by: string;
     }): Agent {
         const now = props.clock.now();
         return new Agent({
@@ -99,6 +112,7 @@ export class Agent {
             version: 1,
             createdAt: now,
             updatedAt: now,
+            commandsAllowed: { by: props.by, at: now },
         });
     }
 
@@ -123,11 +137,31 @@ export class Agent {
         return new Date(this.updatedAtMs);
     }
 
-    /** New settings, as the next version. */
-    update(settings: AgentSettings, clock: Clock): void {
+    /** While it may run every command: who turned that on, and when; null otherwise. */
+    get commandsAllowed(): CommandsAllowed | null {
+        return this._commandsAllowed === null
+            ? null
+            : { by: this._commandsAllowed.by, at: new Date(this._commandsAllowed.at) };
+    }
+
+    /** Whether these settings would turn "All commands" on: it is off now, on in them. */
+    turnsOnAllCommands(settings: AgentSettings): boolean {
+        return this._settings.commandsMode !== 'all' && settings.commandsMode === 'all';
+    }
+
+    /**
+     * New settings, as the next version. Turning "All commands" on records `by` and the time;
+     * turning it off forgets them; keeping it on keeps who turned it on.
+     */
+    update(settings: AgentSettings, clock: Clock, by: string | null = null): void {
+        const now = clock.now();
+        if (settings.commandsMode !== 'all') this._commandsAllowed = null;
+        else if (this.turnsOnAllCommands(settings)) {
+            this._commandsAllowed = { by: by ?? 'unknown', at: now };
+        }
         this._settings = normalized(settings);
         this._version += 1;
-        this.updatedAtMs = clock.now().getTime();
+        this.updatedAtMs = now.getTime();
     }
 
     /** Whether it lists the skill. */

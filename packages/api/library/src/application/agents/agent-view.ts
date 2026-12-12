@@ -10,5 +10,7 @@ export function viewOf(agent: Agent): AgentView {
         version: agent.version,
         createdAt: agent.createdAt.toISOString(),
         updatedAt: agent.updatedAt.toISOString(),
+        commandsAllowedBy: agent.commandsAllowed?.by ?? null,
+        commandsAllowedAt: agent.commandsAllowed?.at.toISOString() ?? null,
     };
 }

@@ -1,6 +1,5 @@
 import {
     AgentModel,
-    CommandPattern,
     DEFAULT_AGENT_MINUTES,
     DEFAULT_AGENT_SPEND_USD,
     DEFAULT_AGENT_TURNS,
@@ -26,7 +25,13 @@ import { ApiError, TranslatedMarkdownEditor, useAnnounce } from '@landed/web-she
 import { UserRound } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { AgentIcon, ChecksField, MilestonesField, RulesField } from '../../../entities/agent';
+import {
+    AgentIcon,
+    AllCommandsBadge,
+    ChecksField,
+    MilestonesField,
+    RulesField,
+} from '../../../entities/agent';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { fieldErrorsOf, fieldMessage, type FieldErrors } from '../../../shared/lib/issue';
 import { ChipListEditor } from '../../../shared/ui/ChipListEditor';
@@ -39,6 +44,7 @@ import { AgentTestPanel } from '../../../entities/test-run';
 import { useUpdateAgent } from '../api/update-agent.mutation';
 import { draftOf, limitText, previewOf, updateOf, type AgentDraft } from '../model/agent-draft';
 import { AgentCommandPreview } from './AgentCommandPreview';
+import { AgentCommandsField } from './AgentCommandsField';
 import { AgentInstructionsField } from './AgentInstructionsField';
 import { AgentSkillsField } from './AgentSkillsField';
 import { AgentToolsField } from './AgentToolsField';
@@ -204,6 +210,7 @@ export function AgentEditor({
                             {saved.name}
                         </h1>
                         <Badge>{t('agent.version', { version: saved.version })}</Badge>
+                        {saved.commandsMode === 'all' && <AllCommandsBadge />}
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -394,28 +401,23 @@ export function AgentEditor({
                         title={t('agent.commands')}
                         text={t('agent.commandsText')}
                     >
-                        <ChipListEditor
-                            label={t('agent.commands')}
-                            items={draft.commands}
-                            onChange={(commands) => change('commands', commands)}
-                            schema={CommandPattern}
-                            addLabel={t('agent.addCommand')}
-                            newLabel={t('agent.newCommand')}
-                            cancelLabel={t('cancel')}
-                            removeLabel={(command) => t('remove', { name: command })}
-                            issueMessage={(code) => fieldMessage('commands', code)}
-                            emptyText={t('agent.noCommands')}
-                            placeholder="git diff *"
+                        <AgentCommandsField
+                            labelledBy={ids.commands}
+                            mode={draft.commandsMode}
+                            commands={draft.commands}
+                            onModeChange={(mode) => change('commandsMode', mode)}
+                            onCommandsChange={(commands) => change('commands', commands)}
                             readOnly={readOnly}
                             error={errors['commands']}
+                            allowed={
+                                saved.commandsMode === 'all' &&
+                                draft.commandsMode === 'all' &&
+                                saved.commandsAllowedBy !== null &&
+                                saved.commandsAllowedAt !== null
+                                    ? { by: saved.commandsAllowedBy, at: saved.commandsAllowedAt }
+                                    : null
+                            }
                         />
-                        <p className="text-small text-muted-foreground">
-                            <Trans
-                                t={t}
-                                i18nKey="agent.commandsNote"
-                                components={{ code: <Code /> }}
-                            />
-                        </p>
                     </CanUseGroup>
 
                     <CanUseGroup

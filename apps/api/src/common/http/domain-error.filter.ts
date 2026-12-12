@@ -128,6 +128,11 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.FORBIDDEN,
         code: WorkspaceErrorCode.enum.NotAllowedForRole,
     },
+    // A Member asked to let an agent run every command: only an Owner or an Admin may.
+    NotAllowedToAllowAllCommands: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkspaceErrorCode.enum.NotAllowedForRole,
+    },
     // Another skill of the workspace has the folder name.
     SkillFolderTaken: { status: HttpStatus.CONFLICT, code: LibraryErrorCode.enum.SkillFolderTaken },
     // An instruction the workspace does not have, or a caller who is not its member.

@@ -749,6 +749,8 @@
         },
         "panel": {
             "label": "About {{step}}",
+            "allCommands": "All commands",
+            "allCommandsTitle": "This step's agent may run any shell command on the worker (as the ticket started with it).",
             "step": "Step",
             "inputs": "Inputs",
             "outputs": "Outputs",

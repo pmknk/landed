@@ -131,6 +131,7 @@ export function detailOf(
             })),
             agentName: agentOf(node)?.name ?? null,
             agentVersion: agentOf(node)?.version ?? null,
+            agentCommandsMode: agentOf(node)?.commandsMode ?? null,
         })),
         graph: ticket.graph,
         flows: runGraph.nodes.reduce<TicketFlow[]>((flows, node) => {

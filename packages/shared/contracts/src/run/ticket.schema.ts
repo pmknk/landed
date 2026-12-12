@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { StoredAgent } from '../library/agent.schema';
+import { CommandsMode, StoredAgent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { Instruction } from '../library/instruction.schema';
@@ -599,6 +599,8 @@ export const TicketNode = z.object({
     /** Agent blocks: the agent and its version as the ticket started with them. */
     agentName: z.string().nullable().default(null),
     agentVersion: z.number().int().positive().nullable().default(null),
+    /** Agent blocks: which commands that agent may run (`all`: every command); null otherwise. */
+    agentCommandsMode: CommandsMode.nullable().default(null),
 });
 export type TicketNode = z.infer<typeof TicketNode>;
 

@@ -34,6 +34,7 @@ export function draftOf(agent: Agent): AgentDraft {
         instructions: agent.instructions,
         filesAccess: agent.filesAccess,
         commands: [...agent.commands],
+        commandsMode: agent.commandsMode,
         internet: agent.internet,
         sites: [...agent.sites],
         subAgents: agent.subAgents,

@@ -421,6 +421,8 @@ export class AgentChatUseCases {
                 version: 1,
                 createdAt: stamp,
                 updatedAt: stamp,
+                commandsAllowedBy: null,
+                commandsAllowedAt: null,
             };
         }
         const agent = contents.agents.find(({ id }) => id === agentId);
@@ -433,7 +435,11 @@ export class AgentChatUseCases {
      * folder: it may edit files, or run commands, which could change them.
      */
     private worksInScratch(agent: Agent): boolean {
-        return agent.filesAccess === 'edit' || agent.commands.length > 0;
+        return (
+            agent.filesAccess === 'edit' ||
+            agent.commandsMode === 'all' ||
+            agent.commands.length > 0
+        );
     }
 
     /** The oldest online worker (with every repository of the project, when there is one). */

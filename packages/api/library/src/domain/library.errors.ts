@@ -34,6 +34,15 @@ export class NotAllowedToEditLibrary extends DomainError {
     }
 }
 
+/** Only an Owner or an Admin may let an agent run every command. */
+export class NotAllowedToAllowAllCommands extends DomainError {
+    override readonly name = 'NotAllowedToAllowAllCommands';
+
+    constructor() {
+        super('Only an Owner or an Admin may let an agent run every command.');
+    }
+}
+
 /** Another skill of the workspace already has this folder name. */
 export class SkillFolderTaken extends DomainError {
     override readonly name = 'SkillFolderTaken';

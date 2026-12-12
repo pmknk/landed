@@ -16,6 +16,7 @@ export type AgentCommandSettings = Pick<
     | 'model'
     | 'filesAccess'
     | 'commands'
+    | 'commandsMode'
     | 'internet'
     | 'sites'
     | 'subAgents'
@@ -118,8 +119,32 @@ export function blockToolNames(blocks: readonly ToolNameSource[]): string[] {
 }
 
 /**
+ * The commands no agent may run, whatever its access (`--disallowedTools`, which wins over
+ * `--allowedTools`, also over plain `Bash`): pushing (Landed pushes only `landed/*` branches,
+ * through its Push & PR block), changing remotes or git config, `gh`, and becoming another
+ * user. BEST EFFORT, NOT A SANDBOX: Claude Code matches these patterns against the command it
+ * is asked to run, so an agent with every command can still get round them (another binary, a
+ * script, `sh -c`, an alias). They stop mistakes, not a determined agent.
+ */
+export const GUARD_RAIL_COMMANDS = [
+    'git push *',
+    'git push',
+    'sudo *',
+    'su *',
+    'git remote *',
+    'git config *',
+    'gh *',
+] as const;
+
+/** The tools every agent run is refused, in `--disallowedTools` order: the guard rails. */
+export function disallowedToolsOf(): string[] {
+    return GUARD_RAIL_COMMANDS.map((command) => `Bash(${command})`);
+}
+
+/**
  * The tools the agent may use without asking, in `--allowedTools` order: reading files, and
- * editing them with `edit` access; the tools every agent has; each command as `Bash(<command>)`;
+ * editing them with `edit` access; the tools every agent has; each command as `Bash(<command>)`,
+ * or plain `Bash` when it may run every command (its listed ones are then unused);
  * then the web, all of it or `WebFetch(domain:<host>)` per site; then `Agent` for helper agents;
  * then its block tools (`mcp__landed__<name>`) and "Ask a person".
  */
@@ -130,7 +155,8 @@ export function allowedToolsOf(
     const tools: string[] = ['Read', 'Grep', 'Glob'];
     if (agent.filesAccess === 'edit') tools.push('Edit', 'Write');
     tools.push(...ALWAYS_ALLOWED);
-    tools.push(...agent.commands.map((command) => `Bash(${command})`));
+    if (agent.commandsMode === 'all') tools.push('Bash');
+    else tools.push(...agent.commands.map((command) => `Bash(${command})`));
     if (agent.internet === 'any') tools.push('WebSearch', 'WebFetch');
     if (agent.internet === 'sites') {
         tools.push(...agent.sites.map((site) => `WebFetch(domain:${site})`));
@@ -181,7 +207,8 @@ export interface ClaudeRunFiles {
  * The arguments of `claude` for one job of this agent, in order, with no shell in between:
  * print mode with the prompt (null when it goes on stdin), the agent from the run plugin, the
  * model, `--permission-mode dontAsk` (anything not allowed is refused, never asked), the MCP
- * config of the tools server and no other MCP server, the allowed tools, the limits (a limit
+ * config of the tools server and no other MCP server, the allowed tools, the guard rails
+ * (`--disallowedTools`, in every run), the limits (a limit
  * that is null, "no limit", has no flag; max time is kept by the worker), the answer's JSON Schema, streamed JSON output and the other repositories' worktrees
  * (`--add-dir`). `toolNames` are the agent's block tools,
  * from `blockToolNames`.
@@ -208,6 +235,9 @@ export function claudeCommandArgs(
         '--strict-mcp-config',
         '--allowedTools',
         (files.allowedTools ?? allowedToolsOf(agent, toolNames)).join(','),
+        // Every run, whatever it is allowed: best effort, not a sandbox.
+        '--disallowedTools',
+        disallowedToolsOf().join(','),
         ...(agent.maxTurns === null ? [] : ['--max-turns', String(agent.maxTurns)]),
         ...(agent.maxSpendUsd === null ? [] : ['--max-budget-usd', budgetOf(agent.maxSpendUsd)]),
         ...(files.jsonSchema === null ? [] : ['--json-schema', files.jsonSchema]),

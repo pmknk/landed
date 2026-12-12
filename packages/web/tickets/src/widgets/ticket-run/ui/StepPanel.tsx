@@ -24,6 +24,7 @@ import {
     KeyRound,
     Lock,
     Repeat,
+    TerminalSquare,
     Ticket,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -97,6 +98,15 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                     {t('runTab.panel.step')}{' '}
                     <strong className="font-medium text-foreground">{step.title}</strong>
                     {step.node?.agentName ? ` · ${step.node.agentName}` : ''}
+                    {step.node?.agentCommandsMode === 'all' && (
+                        <span
+                            title={t('runTab.panel.allCommandsTitle')}
+                            className="ms-2 inline-flex items-center gap-1 rounded-full bg-warn-bg px-1.5 py-0.5 text-caption whitespace-nowrap text-warn-text"
+                        >
+                            <TerminalSquare aria-hidden="true" className="size-3" />
+                            {t('runTab.panel.allCommands')}
+                        </span>
+                    )}
                 </p>
                 {troubled && run !== null && <AnalyzeWithAiButton ticket={ticket} run={run} />}
             </div>

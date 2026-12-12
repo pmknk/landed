@@ -29,7 +29,9 @@ const COMMON: Pick<
     | 'rules'
     | 'checks'
     | 'checkTries'
+    | 'commandsMode'
 > = {
+    commandsMode: 'listed',
     sites: [],
     internet: InternetAccess.enum.off,
     subAgents: false,

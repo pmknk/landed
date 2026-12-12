@@ -45,6 +45,15 @@ export class NotAllowedToUseRepository extends DomainError {
     }
 }
 
+/** A Member asked to test an agent that may run every command: only an Owner or an Admin may. */
+export class NotAllowedToAllowAllCommands extends DomainError {
+    override readonly name = 'NotAllowedToAllowAllCommands';
+
+    constructor() {
+        super('Only an Owner or an Admin may run an agent that may run every command.');
+    }
+}
+
 /** Retry asked of a ticket that is not stuck. */
 export class TicketNotStuck extends DomainError {
     override readonly name = 'TicketNotStuck';

@@ -3,6 +3,7 @@ import {
     AgentModel,
     AgentRule,
     AgentTemplate,
+    CommandsMode,
     FilesAccess,
     InstructionRef,
     InternetAccess,
@@ -30,6 +31,7 @@ function toDomain(row: AgentRow): Agent {
             instructions: row.instructions,
             filesAccess: FilesAccess.parse(row.filesAccess),
             commands: row.commands,
+            commandsMode: CommandsMode.parse(row.commandsMode),
             internet: InternetAccess.parse(row.internet),
             sites: row.sites,
             subAgents: row.subAgents,
@@ -49,6 +51,10 @@ function toDomain(row: AgentRow): Agent {
         version: row.version,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
+        commandsAllowed:
+            row.commandsAllowedBy === null || row.commandsAllowedAt === null
+                ? null
+                : { by: row.commandsAllowedBy, at: row.commandsAllowedAt },
     });
 }
 
@@ -62,6 +68,9 @@ function settingsRow(agent: Agent) {
         instructions: settings.instructions,
         filesAccess: settings.filesAccess,
         commands: settings.commands,
+        commandsMode: settings.commandsMode,
+        commandsAllowedBy: agent.commandsAllowed?.by ?? null,
+        commandsAllowedAt: agent.commandsAllowed?.at ?? null,
         internet: settings.internet,
         sites: settings.sites,
         subAgents: settings.subAgents,

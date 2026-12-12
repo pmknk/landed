@@ -338,6 +338,8 @@ function repoAgentStandIn(name: string): Agent {
         version: 1,
         createdAt: at,
         updatedAt: at,
+        commandsAllowedBy: null,
+        commandsAllowedAt: null,
     };
 }
 

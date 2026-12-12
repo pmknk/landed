@@ -102,6 +102,8 @@
         "summaryRules_one": "{{count}} rule",
         "summaryRules_other": "{{count}} rules",
         "summaryCheck": "check",
+        "allCommands": "All commands",
+        "allCommandsTitle": "This agent may run any shell command on the worker.",
         "skills": "Skills: {{list}}",
         "skillsNone": "none",
         "skillsCount_one": "{{count}} skill",

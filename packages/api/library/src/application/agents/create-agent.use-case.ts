@@ -9,15 +9,21 @@ import type { SkillRepository } from '../../domain/ports/skill.repository';
 import type { People } from '../../domain/ports/people';
 import type { VersionHistory } from '../../domain/ports/version-history';
 import type { Workspaces } from '../../domain/ports/workspaces';
-import { assertEditor } from '../access/library-access';
+import { assertEditor, assertMayAllowAllCommands } from '../access/library-access';
 import { recordVersion } from '../versions/record-version';
 import { assertAgentFits } from './agent-lookup';
 import { viewOf } from './agent-view';
 
+/** A person's name as an agent records it; their id when it is not known. */
+export async function nameOf(deps: { people?: People }, userId: string): Promise<string> {
+    return (await deps.people?.nameOf(userId)) ?? userId;
+}
+
 /**
  * An Owner or an Admin adds an agent to the workspace, blank or copied from a Landed agent. A
  * skill or a tool block the workspace does not have is refused with `UnknownSkill` or
- * `UnknownBlock`.
+ * `UnknownBlock`. An agent that may run every command is refused with
+ * `NotAllowedToAllowAllCommands` unless the caller is an Owner or an Admin, and records who.
  */
 export class CreateAgent {
     constructor(
@@ -41,6 +47,9 @@ export class CreateAgent {
     }): Promise<AgentView> {
         await assertEditor(this.deps.workspaces, input, () => new AgentNotFound());
         const { template, ...settings } = input.agent;
+        if (settings.commandsMode === 'all') {
+            await assertMayAllowAllCommands(this.deps.workspaces, input);
+        }
         await assertAgentFits(this.deps, input.workspaceId, settings);
         const agent = Agent.create({
             id: this.deps.ids.next(),
@@ -48,6 +57,7 @@ export class CreateAgent {
             settings,
             template,
             clock: this.deps.clock,
+            by: await nameOf(this.deps, input.userId),
         });
         await this.deps.agents.add(agent);
         const view = viewOf(agent);

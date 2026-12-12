@@ -6,7 +6,7 @@ import { COMMON_NAMESPACE, LoadFailed, useApiClient, useDocumentTitle } from '@l
 import { BookOpen, Files, Plus } from 'lucide-react';
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AgentIcon, agentQueries } from '../../../entities/agent';
+import { AgentIcon, AllCommandsBadge, agentQueries } from '../../../entities/agent';
 import {
     useFileItemCatalog,
     useSkillCatalog,
@@ -317,9 +317,12 @@ function AgentCard({ agent, skillOf, steps, duplicates, mergeName }: AgentCardPr
                         })}
                     </span>
                 </div>
-                <Badge className="border-line">
-                    {agent.template === null ? t('agents.custom') : t('agents.fromLanded')}
-                </Badge>
+                <div className="flex flex-col items-end gap-1.5">
+                    <Badge className="border-line">
+                        {agent.template === null ? t('agents.custom') : t('agents.fromLanded')}
+                    </Badge>
+                    {agent.commandsMode === 'all' && <AllCommandsBadge />}
+                </div>
             </div>
             <PlaceLine
                 location="landed"

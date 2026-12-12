@@ -23,6 +23,7 @@ import type { RunTransaction } from '../../domain/ports/run-transaction';
 import type { Workers } from '../../domain/ports/workers';
 import {
     GlobalSkillsNotShown,
+    NotAllowedToAllowAllCommands,
     NotAllowedToUseRepository,
     RepositoryNotOnWorker,
     TestRunNotFound,
@@ -79,7 +80,8 @@ export function testRepoKeysOf(request: CreateTestRunInput, project: RunProject)
  * is not online is refused with `WorkerOffline`; one without a folder of a repository the test
  * needs with `RepositoryNotOnWorker`. Reading skills (`scanRepo`, `scanGlobal`, `readSkill`)
  * is for any member; saving one to a repository (`exportSkill`) or changing an item there
- * through its branch (`writeRepo`) only for an Owner or an Admin (`NotAllowedToUseRepository`). A machine's own skills are read only on a worker that opted
+ * through its branch (`writeRepo`) only for an Owner or an Admin (`NotAllowedToUseRepository`),
+ * and so is testing an agent that may run every command (`NotAllowedToAllowAllCommands`). A machine's own skills are read only on a worker that opted
  * in (`GlobalSkillsNotShown`).
  */
 export class CreateTestRun {
@@ -112,6 +114,14 @@ export class CreateTestRun {
             !(await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId))
         ) {
             throw new NotAllowedToUseRepository();
+        }
+        // A test of settings that may run every command: only who may turn that on.
+        if (
+            request.kind === TestRunKind.enum.agent &&
+            request.agent.commandsMode === 'all' &&
+            !(await this.deps.people.isOwnerOrAdmin(input.userId, input.workspaceId))
+        ) {
+            throw new NotAllowedToAllowAllCommands();
         }
         const online = await this.deps.workers.isOnline(
             input.userId,
@@ -374,6 +384,8 @@ export class CreateTestRun {
                             version: 1,
                             createdAt: stamp,
                             updatedAt: stamp,
+                            commandsAllowedBy: null,
+                            commandsAllowedAt: null,
                         },
                         ...agentSkillsOf(request.agent, contents),
                         ...agentInstructionsOf(request.agent, contents),

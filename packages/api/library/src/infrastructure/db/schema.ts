@@ -49,6 +49,11 @@ export const agents = pgTable(
         /** `read` or `edit`. */
         filesAccess: text('files_access').notNull(),
         commands: stringList('commands'),
+        /** `listed` (only `commands`) or `all` (every command; `commands` kept, unused). */
+        commandsMode: text('commands_mode').notNull().default('listed'),
+        /** While `commands_mode` is `all`: who turned it on (their name then), and when. */
+        commandsAllowedBy: text('commands_allowed_by'),
+        commandsAllowedAt: instant('commands_allowed_at'),
         /** `off`, `any` or `sites`. */
         internet: text('internet').notNull(),
         sites: stringList('sites'),

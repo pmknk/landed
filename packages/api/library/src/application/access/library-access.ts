@@ -1,6 +1,6 @@
 import { Role, WorkspaceId } from '@landed/contracts';
 import type { DomainError } from '@landed/kernel';
-import { NotAllowedToEditLibrary } from '../../domain/library.errors';
+import { NotAllowedToAllowAllCommands, NotAllowedToEditLibrary } from '../../domain/library.errors';
 import type { Workspaces } from '../../domain/ports/workspaces';
 
 /** The roles that may create, edit or delete agents and skills; every member may read them. */
@@ -34,4 +34,24 @@ export async function assertEditor(
     const role = await workspaces.roleOf(input.userId, input.workspaceId);
     if (role === null) throw notFound();
     if (!EDITING_ROLES.includes(role)) throw new NotAllowedToEditLibrary();
+}
+
+/**
+ * The roles that may let an agent run every command (its "All commands" access): it can then
+ * do anything the worker's user can on the worker's machine.
+ */
+const ALL_COMMANDS_ROLES: readonly Role[] = [Role.enum.Owner, Role.enum.Admin];
+
+/**
+ * Throws `NotAllowedToAllowAllCommands` unless the user may turn an agent's "All commands" on:
+ * an Owner or an Admin. Checked on its own, so it holds even if editing agents opens up.
+ */
+export async function assertMayAllowAllCommands(
+    workspaces: Workspaces,
+    input: { userId: string; workspaceId: string },
+): Promise<void> {
+    const role = await workspaces.roleOf(input.userId, input.workspaceId);
+    if (role === null || !ALL_COMMANDS_ROLES.includes(role)) {
+        throw new NotAllowedToAllowAllCommands();
+    }
 }

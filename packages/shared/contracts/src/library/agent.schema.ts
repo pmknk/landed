@@ -50,6 +50,15 @@ export const CommandPattern = z
     .regex(/^[^"'`()\r\n\\]+$/);
 export type CommandPattern = z.infer<typeof CommandPattern>;
 
+/**
+ * Which shell commands the agent may run: only its listed patterns (`listed`), or any command
+ * (`all`, plain `Bash`), which only an Owner or an Admin may turn on. The listed patterns are
+ * kept while it is `all`, unused. Either way the guard rails of `GUARD_RAIL_COMMANDS` are
+ * refused (best effort: deny patterns are not a sandbox).
+ */
+export const CommandsMode = z.enum(['listed', 'all']);
+export type CommandsMode = z.infer<typeof CommandsMode>;
+
 /** A site the agent may read when its internet access is `sites`: a host name, lower case. */
 export const SiteHost = z
     .string()
@@ -279,6 +288,8 @@ export const AgentSettings = z.object({
     instructions: z.string().max(MAX_AGENT_INSTRUCTIONS_LENGTH),
     filesAccess: FilesAccess,
     commands: z.array(CommandPattern).max(MAX_AGENT_LIST_LENGTH),
+    /** Only the listed commands, or every command; agents saved before it had `listed`. */
+    commandsMode: CommandsMode.default('listed'),
     internet: InternetAccess,
     /** The sites it may read; used only while `internet` is `sites`. */
     sites: z.array(SiteHost).max(MAX_AGENT_LIST_LENGTH),
@@ -352,6 +363,7 @@ export function agentDefaults(): Omit<AgentSettings, 'name'> {
         instructions: '',
         filesAccess: FilesAccess.enum.read,
         commands: [],
+        commandsMode: CommandsMode.enum.listed,
         internet: InternetAccess.enum.off,
         sites: [],
         subAgents: false,
@@ -378,6 +390,10 @@ export const Agent = AgentSettings.extend({
     version: z.number().int().positive(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
+    /** Who turned "All commands" on (their name then), while it is on; null otherwise. */
+    commandsAllowedBy: z.string().nullable().default(null),
+    /** When "All commands" was turned on, while it is on; null otherwise. */
+    commandsAllowedAt: z.iso.datetime().nullable().default(null),
 });
 export type Agent = z.infer<typeof Agent>;
 
