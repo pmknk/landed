@@ -324,6 +324,15 @@ export class AgentChatUseCases {
             if (request.workerId !== undefined) {
                 const messages = await scope.chats.listMessages(conversation.id);
                 if (messages.some((message) => !message.over)) throw new ChatBusy();
+                const projectId = conversation.agentChat?.projectId ?? null;
+                // The new worker needs a folder of every repository the chat reads.
+                if (projectId !== null) {
+                    this.jobProjectOf(
+                        await this.deps.projects.get(input.userId, input.workspaceId, projectId),
+                        await this.deps.repositories.list(input.workspaceId),
+                        request.workerId,
+                    );
+                }
                 conversation.moveTo(request.workerId, now);
             }
             conversation.changeAgentChat(

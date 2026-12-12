@@ -12,6 +12,7 @@ import {
     Inbox,
     Layers,
     Menu,
+    MessagesSquare,
     Monitor,
     Moon,
     ScrollText,
@@ -104,6 +105,7 @@ export interface AppLayoutProps {
 const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Home]: House,
     [WorkspacePath.Inbox]: Inbox,
+    [WorkspacePath.Chats]: MessagesSquare,
     [WorkspacePath.Projects]: FolderGit2,
     [WorkspacePath.Agents]: Bot,
     [WorkspacePath.Skills]: BookOpen,

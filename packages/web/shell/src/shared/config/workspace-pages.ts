@@ -6,6 +6,8 @@ export const WorkspacePath = {
     Home: '/',
     // What waits on a person: questions and stuck tickets.
     Inbox: '/inbox',
+    // Conversations with an agent: questions, research and code reading outside a ticket.
+    Chats: '/chats',
     Projects: '/projects',
     // The roles pipeline steps run, the know-how they pick up, and the pieces pipelines and
     // agents call.
@@ -48,6 +50,7 @@ export const NAVIGATION_GROUPS = [
 export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Home, label: 'workspaceNav.home', group: NavigationGroup.Main },
     { path: WorkspacePath.Inbox, label: 'workspaceNav.inbox', group: NavigationGroup.Main },
+    { path: WorkspacePath.Chats, label: 'workspaceNav.chats', group: NavigationGroup.Main },
     { path: WorkspacePath.Agents, label: 'workspaceNav.agents', group: NavigationGroup.Library },
     { path: WorkspacePath.Skills, label: 'workspaceNav.skills', group: NavigationGroup.Library },
     {

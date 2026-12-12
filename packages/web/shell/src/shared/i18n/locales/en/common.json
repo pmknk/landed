@@ -42,6 +42,7 @@
         "label": "Workspace",
         "home": "Home",
         "inbox": "Inbox",
+        "chats": "Chats",
         "projects": "Projects",
         "agents": "Agents",
         "skills": "Skills",

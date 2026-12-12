@@ -22,6 +22,9 @@ import { Route as AuthenticatedWorkspaceAgentsIndexRouteImport } from './routes/
 import { Route as AuthenticatedWorkspaceAgentsAgentIdRouteImport } from './routes/_authenticated/_workspace/agents.$agentId'
 import { Route as AuthenticatedWorkspaceBlocksIndexRouteImport } from './routes/_authenticated/_workspace/blocks.index'
 import { Route as AuthenticatedWorkspaceBlocksBlockIdRouteImport } from './routes/_authenticated/_workspace/blocks.$blockId'
+import { Route as AuthenticatedWorkspaceChatsIndexRouteImport } from './routes/_authenticated/_workspace/chats.index'
+import { Route as AuthenticatedWorkspaceChatsChatIdRouteImport } from './routes/_authenticated/_workspace/chats.$chatId'
+import { Route as AuthenticatedWorkspaceChatsNewRouteImport } from './routes/_authenticated/_workspace/chats.new'
 import { Route as AuthenticatedWorkspaceFlowsIndexRouteImport } from './routes/_authenticated/_workspace/flows.index'
 import { Route as AuthenticatedWorkspaceFlowsFlowIdRouteImport } from './routes/_authenticated/_workspace/flows.$flowId'
 import { Route as AuthenticatedWorkspaceInstructionsIndexRouteImport } from './routes/_authenticated/_workspace/instructions.index'
@@ -123,6 +126,24 @@ const AuthenticatedWorkspaceBlocksBlockIdRoute =
   AuthenticatedWorkspaceBlocksBlockIdRouteImport.update({
     id: '/blocks/$blockId',
     path: '/blocks/$blockId',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceChatsIndexRoute =
+  AuthenticatedWorkspaceChatsIndexRouteImport.update({
+    id: '/chats/',
+    path: '/chats/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceChatsChatIdRoute =
+  AuthenticatedWorkspaceChatsChatIdRouteImport.update({
+    id: '/chats/$chatId',
+    path: '/chats/$chatId',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceChatsNewRoute =
+  AuthenticatedWorkspaceChatsNewRouteImport.update({
+    id: '/chats/new',
+    path: '/chats/new',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
 const AuthenticatedWorkspaceFlowsIndexRoute =
@@ -316,6 +337,8 @@ export interface FileRoutesByFullPath {
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
+  '/chats/$chatId': typeof AuthenticatedWorkspaceChatsChatIdRoute
+  '/chats/new': typeof AuthenticatedWorkspaceChatsNewRoute
   '/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   '/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   '/memory/$memoryId': typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
@@ -324,6 +347,7 @@ export interface FileRoutesByFullPath {
   '/terminal/$workerId/$sessionId': typeof AuthenticatedTerminalWorkerIdSessionIdRoute
   '/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/blocks/': typeof AuthenticatedWorkspaceBlocksIndexRoute
+  '/chats/': typeof AuthenticatedWorkspaceChatsIndexRoute
   '/flows/': typeof AuthenticatedWorkspaceFlowsIndexRoute
   '/instructions/': typeof AuthenticatedWorkspaceInstructionsIndexRoute
   '/memory/': typeof AuthenticatedWorkspaceMemoryIndexRoute
@@ -359,6 +383,8 @@ export interface FileRoutesByTo {
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
+  '/chats/$chatId': typeof AuthenticatedWorkspaceChatsChatIdRoute
+  '/chats/new': typeof AuthenticatedWorkspaceChatsNewRoute
   '/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   '/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   '/memory/$memoryId': typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
@@ -367,6 +393,7 @@ export interface FileRoutesByTo {
   '/terminal/$workerId/$sessionId': typeof AuthenticatedTerminalWorkerIdSessionIdRoute
   '/agents': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/blocks': typeof AuthenticatedWorkspaceBlocksIndexRoute
+  '/chats': typeof AuthenticatedWorkspaceChatsIndexRoute
   '/flows': typeof AuthenticatedWorkspaceFlowsIndexRoute
   '/instructions': typeof AuthenticatedWorkspaceInstructionsIndexRoute
   '/memory': typeof AuthenticatedWorkspaceMemoryIndexRoute
@@ -405,6 +432,8 @@ export interface FileRoutesById {
   '/_authenticated/_workspace/': typeof AuthenticatedWorkspaceIndexRoute
   '/_authenticated/_workspace/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/_authenticated/_workspace/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
+  '/_authenticated/_workspace/chats/$chatId': typeof AuthenticatedWorkspaceChatsChatIdRoute
+  '/_authenticated/_workspace/chats/new': typeof AuthenticatedWorkspaceChatsNewRoute
   '/_authenticated/_workspace/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   '/_authenticated/_workspace/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   '/_authenticated/_workspace/memory/$memoryId': typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
@@ -413,6 +442,7 @@ export interface FileRoutesById {
   '/_authenticated/terminal/$workerId/$sessionId': typeof AuthenticatedTerminalWorkerIdSessionIdRoute
   '/_authenticated/_workspace/agents/': typeof AuthenticatedWorkspaceAgentsIndexRoute
   '/_authenticated/_workspace/blocks/': typeof AuthenticatedWorkspaceBlocksIndexRoute
+  '/_authenticated/_workspace/chats/': typeof AuthenticatedWorkspaceChatsIndexRoute
   '/_authenticated/_workspace/flows/': typeof AuthenticatedWorkspaceFlowsIndexRoute
   '/_authenticated/_workspace/instructions/': typeof AuthenticatedWorkspaceInstructionsIndexRoute
   '/_authenticated/_workspace/memory/': typeof AuthenticatedWorkspaceMemoryIndexRoute
@@ -450,6 +480,8 @@ export interface FileRouteTypes {
     | '/onboarding/workspace'
     | '/agents/$agentId'
     | '/blocks/$blockId'
+    | '/chats/$chatId'
+    | '/chats/new'
     | '/flows/$flowId'
     | '/instructions/$instructionId'
     | '/memory/$memoryId'
@@ -458,6 +490,7 @@ export interface FileRouteTypes {
     | '/terminal/$workerId/$sessionId'
     | '/agents/'
     | '/blocks/'
+    | '/chats/'
     | '/flows/'
     | '/instructions/'
     | '/memory/'
@@ -493,6 +526,8 @@ export interface FileRouteTypes {
     | '/onboarding/workspace'
     | '/agents/$agentId'
     | '/blocks/$blockId'
+    | '/chats/$chatId'
+    | '/chats/new'
     | '/flows/$flowId'
     | '/instructions/$instructionId'
     | '/memory/$memoryId'
@@ -501,6 +536,7 @@ export interface FileRouteTypes {
     | '/terminal/$workerId/$sessionId'
     | '/agents'
     | '/blocks'
+    | '/chats'
     | '/flows'
     | '/instructions'
     | '/memory'
@@ -538,6 +574,8 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace/'
     | '/_authenticated/_workspace/agents/$agentId'
     | '/_authenticated/_workspace/blocks/$blockId'
+    | '/_authenticated/_workspace/chats/$chatId'
+    | '/_authenticated/_workspace/chats/new'
     | '/_authenticated/_workspace/flows/$flowId'
     | '/_authenticated/_workspace/instructions/$instructionId'
     | '/_authenticated/_workspace/memory/$memoryId'
@@ -546,6 +584,7 @@ export interface FileRouteTypes {
     | '/_authenticated/terminal/$workerId/$sessionId'
     | '/_authenticated/_workspace/agents/'
     | '/_authenticated/_workspace/blocks/'
+    | '/_authenticated/_workspace/chats/'
     | '/_authenticated/_workspace/flows/'
     | '/_authenticated/_workspace/instructions/'
     | '/_authenticated/_workspace/memory/'
@@ -669,6 +708,27 @@ declare module '@tanstack/react-router' {
       path: '/blocks/$blockId'
       fullPath: '/blocks/$blockId'
       preLoaderRoute: typeof AuthenticatedWorkspaceBlocksBlockIdRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/chats/': {
+      id: '/_authenticated/_workspace/chats/'
+      path: '/chats'
+      fullPath: '/chats/'
+      preLoaderRoute: typeof AuthenticatedWorkspaceChatsIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/chats/$chatId': {
+      id: '/_authenticated/_workspace/chats/$chatId'
+      path: '/chats/$chatId'
+      fullPath: '/chats/$chatId'
+      preLoaderRoute: typeof AuthenticatedWorkspaceChatsChatIdRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/chats/new': {
+      id: '/_authenticated/_workspace/chats/new'
+      path: '/chats/new'
+      fullPath: '/chats/new'
+      preLoaderRoute: typeof AuthenticatedWorkspaceChatsNewRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
     '/_authenticated/_workspace/flows/': {
@@ -891,6 +951,8 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceIndexRoute: typeof AuthenticatedWorkspaceIndexRoute
   AuthenticatedWorkspaceAgentsAgentIdRoute: typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   AuthenticatedWorkspaceBlocksBlockIdRoute: typeof AuthenticatedWorkspaceBlocksBlockIdRoute
+  AuthenticatedWorkspaceChatsChatIdRoute: typeof AuthenticatedWorkspaceChatsChatIdRoute
+  AuthenticatedWorkspaceChatsNewRoute: typeof AuthenticatedWorkspaceChatsNewRoute
   AuthenticatedWorkspaceFlowsFlowIdRoute: typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   AuthenticatedWorkspaceInstructionsInstructionIdRoute: typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
   AuthenticatedWorkspaceMemoryMemoryIdRoute: typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
@@ -898,6 +960,7 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceSkillsSkillIdRoute: typeof AuthenticatedWorkspaceSkillsSkillIdRoute
   AuthenticatedWorkspaceAgentsIndexRoute: typeof AuthenticatedWorkspaceAgentsIndexRoute
   AuthenticatedWorkspaceBlocksIndexRoute: typeof AuthenticatedWorkspaceBlocksIndexRoute
+  AuthenticatedWorkspaceChatsIndexRoute: typeof AuthenticatedWorkspaceChatsIndexRoute
   AuthenticatedWorkspaceFlowsIndexRoute: typeof AuthenticatedWorkspaceFlowsIndexRoute
   AuthenticatedWorkspaceInstructionsIndexRoute: typeof AuthenticatedWorkspaceInstructionsIndexRoute
   AuthenticatedWorkspaceMemoryIndexRoute: typeof AuthenticatedWorkspaceMemoryIndexRoute
@@ -934,6 +997,9 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceAgentsAgentIdRoute,
     AuthenticatedWorkspaceBlocksBlockIdRoute:
       AuthenticatedWorkspaceBlocksBlockIdRoute,
+    AuthenticatedWorkspaceChatsChatIdRoute:
+      AuthenticatedWorkspaceChatsChatIdRoute,
+    AuthenticatedWorkspaceChatsNewRoute: AuthenticatedWorkspaceChatsNewRoute,
     AuthenticatedWorkspaceFlowsFlowIdRoute:
       AuthenticatedWorkspaceFlowsFlowIdRoute,
     AuthenticatedWorkspaceInstructionsInstructionIdRoute:
@@ -948,6 +1014,8 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceAgentsIndexRoute,
     AuthenticatedWorkspaceBlocksIndexRoute:
       AuthenticatedWorkspaceBlocksIndexRoute,
+    AuthenticatedWorkspaceChatsIndexRoute:
+      AuthenticatedWorkspaceChatsIndexRoute,
     AuthenticatedWorkspaceFlowsIndexRoute:
       AuthenticatedWorkspaceFlowsIndexRoute,
     AuthenticatedWorkspaceInstructionsIndexRoute:

@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
-import { useAskAiDock } from '@landed/web-assistant';
+import { useAskAiDock, useChatsBadge } from '@landed/web-assistant';
 import { sessionQueries, SignOutButton, SignOutButtonVariant } from '@landed/web-auth';
 import { OnboardingPath, shownWorkspace } from '@landed/web-onboarding';
 import { useProjectNavigation } from '@landed/web-projects';
@@ -12,7 +12,8 @@ import { WorkspaceFrame } from '@landed/web-workspace';
  * `/agents`, `/skills`, `/blocks`, `/workers` and `/settings` and the pages below them, drawn
  * once. Sign out belongs to web-auth and reaches the frame's account menu through its account
  * slot, as a menu item, web-projects' "Your projects" reaches its navigation as a section, and
- * web-tickets' count of open Inbox items its Inbox link as a badge (ADR 0017). The shown workspace goes
+ * web-tickets' count of open Inbox items its Inbox link as a badge, web-assistant's count of
+ * chats waiting for their person its Chats link (ADR 0017). The shown workspace goes
  * into the route context, so every page of the frame reads it from there. web-assistant's "Ask AI"
  * docks in the frame, and reads the shown page's context, which domain pages register with the
  * shell's page context.
@@ -34,13 +35,17 @@ function WorkspaceLayout() {
     const { workspace } = Route.useRouteContext();
     const projects = useProjectNavigation(workspace.workspace.id);
     const inbox = useInboxBadge(workspace.workspace.id);
+    const chats = useChatsBadge(workspace.workspace.id);
     const askAi = useAskAiDock(workspace.workspace.id, workspace.role);
     return (
         <PageContextProvider>
             <WorkspaceFrame
                 accountActions={<SignOutButton variant={SignOutButtonVariant.MenuItem} />}
                 navigationSections={projects ? [projects] : undefined}
-                pageBadges={inbox ? { '/inbox': inbox } : undefined}
+                pageBadges={{
+                    ...(inbox ? { '/inbox': inbox } : {}),
+                    ...(chats ? { '/chats': chats } : {}),
+                }}
                 dock={askAi}
             >
                 <Outlet />
