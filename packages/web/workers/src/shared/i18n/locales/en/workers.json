@@ -146,7 +146,8 @@
         "tabs": "Worker",
         "tab": {
             "overview": "Overview",
-            "terminal": "Terminal"
+            "terminal": "Terminal",
+            "pages": "Pages"
         },
         "terminalCount_one": "{{count}} terminal",
         "terminalCount_other": "{{count}} terminals",

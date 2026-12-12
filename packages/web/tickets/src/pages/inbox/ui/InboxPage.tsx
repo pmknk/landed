@@ -16,7 +16,7 @@ import {
 } from '@landed/web-shell';
 import { Bot, CircleAlert, Inbox, MessageSquare, Plus, RotateCcw, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { inboxQueries, isTaskReview, itemKindText, itemTitle } from '../../../entities/inbox';
 import { TicketStatusBadge, reasonText } from '../../../entities/ticket';
@@ -29,7 +29,7 @@ import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { relativeTime } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
 
-const FILTERS = ['all', 'question', 'stuck', 'memory'] as const;
+const FILTERS = ['all', 'question', 'stuck', 'approvals', 'memory'] as const;
 type Filter = (typeof FILTERS)[number];
 
 export interface InboxPageProps {
@@ -38,6 +38,11 @@ export interface InboxPageProps {
     readonly itemId?: string;
     /** Shows another item (or none), e.g. by changing `?item=`. */
     readonly onSelect: (itemId: string | undefined) => void;
+    /**
+     * Another domain's approvals (ADR 0017), e.g. web-pages' pages waiting for an Owner or an
+     * Admin: a tab with their count; without it there is no Approvals tab.
+     */
+    readonly approvals?: { readonly count: number | undefined; readonly panel: ReactNode };
 }
 
 /**
@@ -46,7 +51,7 @@ export interface InboxPageProps {
  * counts. Each item names its project and ticket; the one picked shows beside the list with
  * its answer form or its "What now?". Anyone in the workspace may answer; who did is kept.
  */
-export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
+export function InboxPage({ workspaceId, itemId, onSelect, approvals }: InboxPageProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     const api = useApiClient();
@@ -54,12 +59,14 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
     const [filter, setFilter] = useState<Filter>('all');
     const [newTask, setNewTask] = useState(false);
     const type: InboxItemType | undefined =
-        filter === 'all' || filter === 'memory' ? undefined : filter;
+        filter === 'all' || filter === 'memory' || filter === 'approvals' ? undefined : filter;
     const memories = useQuery(memoryQueries.list(api, workspaceId));
     const drafts = (memories.data?.memories ?? [])
         .filter((memory) => memory.status === 'draft')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const onMemory = filter === 'memory';
+    const onApprovals = filter === 'approvals';
+    // Memory and Approvals take the page's width; the other tabs show an item beside the list.
+    const onMemory = filter === 'memory' || onApprovals;
     const list = useQuery(inboxQueries.list(api, workspaceId, type));
     const projects = useQuery(projectQueries.list(api, workspaceId));
     useDocumentTitle(t('inbox.title.page'));
@@ -93,26 +100,53 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
                     legend={t('inbox.filter')}
                     legendHidden
                     className="self-start"
-                    options={FILTERS.map((value) => ({
-                        value,
-                        label: t(`inbox.filters.${value}`),
-                        count:
-                            value === 'memory'
-                                ? memories.data && drafts.length
-                                : list.data?.counts[value],
-                    }))}
+                    options={FILTERS.filter((value) => value !== 'approvals' || approvals).map(
+                        (value) => ({
+                            value,
+                            label: t(`inbox.filters.${value}`),
+                            count:
+                                value === 'memory'
+                                    ? memories.data && drafts.length
+                                    : value === 'approvals'
+                                      ? approvals?.count
+                                      : value === 'all' && list.data
+                                        ? list.data.counts.all + (approvals?.count ?? 0)
+                                        : list.data?.counts[value],
+                        }),
+                    )}
                     value={filter}
                     onValueChange={(value) => setFilter(value as Filter)}
                 />
-                {onMemory ? (
+                {filter === 'all' && (approvals?.count ?? 0) > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setFilter('approvals')}
+                        className="flex items-center justify-between gap-3 rounded-box border border-line bg-warn-bg px-4 py-3 text-start text-warn-text hover:border-line-3"
+                    >
+                        <span className="font-medium">
+                            {t('inbox.approvalsWaiting', { count: approvals?.count ?? 0 })}
+                        </span>
+                        <span className="text-small">{t('inbox.openApprovals')}</span>
+                    </button>
+                )}
+                {onApprovals ? (
+                    approvals?.panel
+                ) : onMemory ? (
                     <InboxMemory workspaceId={workspaceId} drafts={drafts} />
                 ) : list.data ? (
                     items.length === 0 ? (
-                        <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-3 px-6 py-12 text-center">
-                            <Inbox aria-hidden="true" className="size-6 text-muted-foreground" />
-                            <p className="text-h3">{t('inbox.empty')}</p>
-                            <p className="max-w-80 text-muted-foreground">{t('inbox.emptyText')}</p>
-                        </div>
+                        filter === 'all' && (approvals?.count ?? 0) > 0 ? null : (
+                            <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-3 px-6 py-12 text-center">
+                                <Inbox
+                                    aria-hidden="true"
+                                    className="size-6 text-muted-foreground"
+                                />
+                                <p className="text-h3">{t('inbox.empty')}</p>
+                                <p className="max-w-80 text-muted-foreground">
+                                    {t('inbox.emptyText')}
+                                </p>
+                            </div>
+                        )
                     ) : (
                         <ul className="flex flex-col gap-1">
                             {items.map((item) => (

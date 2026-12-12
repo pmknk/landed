@@ -3,6 +3,7 @@ import { assistantMessages } from '@landed/web-assistant';
 import { authMessages } from '@landed/web-auth';
 import { libraryMessages } from '@landed/web-library';
 import { onboardingMessages } from '@landed/web-onboarding';
+import { pagesMessages } from '@landed/web-pages';
 import { pipelineMessages } from '@landed/web-pipeline';
 import { projectsMessages } from '@landed/web-projects';
 import { commonMessages, type MessageBundle } from '@landed/web-shell';
@@ -23,4 +24,5 @@ export const APP_MESSAGES: readonly MessageBundle[] = [
     ticketsMessages,
     assistantMessages,
     usageMessages,
+    pagesMessages,
 ];

@@ -27,6 +27,8 @@ export interface WorkerNavigationOptions {
     readonly pagesOf?: (workerId: string) => readonly NavigationSubItem[];
     /** Where a worker's "Pages" leads; without it there is no "Pages" entry. */
     readonly pagesPath?: (workerId: string) => string;
+    /** How many pages the worker's Pages tab lists; without it, how many `pagesOf` gives. */
+    readonly pagesCountOf?: (workerId: string) => number;
 }
 
 /**
@@ -41,6 +43,7 @@ export function useWorkerNavigation({
     currentUserId,
     pagesOf,
     pagesPath,
+    pagesCountOf,
 }: WorkerNavigationOptions): NavigationSection | undefined {
     const { t } = useTranslation(WORKERS_NAMESPACE);
     const api = useApiClient();
@@ -75,7 +78,7 @@ export function useWorkerNavigation({
                         label: t('nav.pages'),
                         icon: FolderOpen,
                         to: pagesPath(worker.id),
-                        count: pages.length,
+                        count: pagesCountOf?.(worker.id) ?? pages.length,
                     });
                 }
                 subItems.push(...pages);
@@ -90,5 +93,5 @@ export function useWorkerNavigation({
             }),
             footer: { label: t('nav.all'), to: WorkspacePath.Workers, count: workers.length },
         };
-    }, [currentUserId, pagesOf, pagesPath, t, workers, workspaceId]);
+    }, [currentUserId, pagesCountOf, pagesOf, pagesPath, t, workers, workspaceId]);
 }

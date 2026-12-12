@@ -382,6 +382,20 @@ home>/tickets/<KEY>/<repoKey>` or the ticket folder, `home`). Starts: `claude`, 
   pages, "All workers" footer, "+" opens the add-worker dialog), "Your projects" and "Workspace
   pages" (`hideWhenEmpty`). Folded groups are kept in `localStorage` `landed.navigation.folded`,
   opened items in `landed.navigation.expanded` (`<section>:<item>`).
+- **Pages** (`packages/web/pages`, `@landed/web-pages`; API in the worker context, migration
+  `worker/0004_pages`): custom HTML pages from a repo's `.landed/pages/<name>/` (default branch,
+  read by the worker with `git ls-tree`/`git show`), from a worker folder allowed only by
+  `landed worker --pages-dir <path>` (repeatable; the API never takes a path it did not get from
+  the worker), or written in Landed. The worker syncs every 15 s and on file changes
+  (`worker-api/pages/sync` + `/bundle`); the server keeps the copy (≤ 2 MB, text and images), so
+  pages open while the worker is offline (Stale). `page.json` lists permissions (`tickets:read`,
+  `runs:read`, `worker:http`); a new page or a version that adds one waits for an Owner/Admin in
+  Inbox → Approvals and is hidden from others until approved. The frame is served from a public,
+  HMAC-signed, short-lived address `/api/page-frames/<token>/<path>` (key `LANDED_PAGE_FRAME_KEY`,
+  random per start if unset) with a strict CSP (`connect-src 'none'`), in an iframe with
+  `sandbox="allow-scripts"` only; data reaches it only through the postMessage bridge
+  (`features/page-frame/lib/bridge.ts`), which checks the approved permissions and the viewer's
+  own access. `worker:http` is checked but not served yet.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
   `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.

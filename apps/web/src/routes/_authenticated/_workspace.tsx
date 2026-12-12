@@ -7,6 +7,7 @@ import {
     useCurrentSession,
 } from '@landed/web-auth';
 import { OnboardingPath, shownWorkspace } from '@landed/web-onboarding';
+import { usePageNavigation } from '@landed/web-pages';
 import { useQuery } from '@tanstack/react-query';
 import { projectQueries, repositoryQueries, useProjectNavigation } from '@landed/web-projects';
 import { PageContextProvider, useApiClient, type NavigationSection } from '@landed/web-shell';
@@ -42,8 +43,15 @@ function WorkspaceLayout() {
     const { workspace } = Route.useRouteContext();
     const workspaceId = workspace.workspace.id;
     const { data: session } = useCurrentSession();
-    const projects = useProjectNavigation(workspaceId);
-    const workers = useWorkerNavigation({ workspaceId, currentUserId: session.user.id });
+    const pages = usePageNavigation(workspaceId);
+    const projects = useProjectNavigation(workspaceId, pages.projectPages);
+    const workers = useWorkerNavigation({
+        workspaceId,
+        currentUserId: session.user.id,
+        pagesOf: pages.workerPages,
+        pagesPath: pages.workerPagesPath,
+        pagesCountOf: pages.workerPagesCount,
+    });
     const menuCounts = useMenuCounts(workspaceId);
     const inbox = useInboxBadge(workspaceId);
     const chats = useChatsBadge(workspaceId);
@@ -52,7 +60,7 @@ function WorkspaceLayout() {
         <PageContextProvider>
             <WorkspaceFrame
                 accountActions={<SignOutButton variant={SignOutButtonVariant.MenuItem} />}
-                navigationSections={[workers, projects].filter(
+                navigationSections={[workers, projects, pages.workspaceSection].filter(
                     (section): section is NavigationSection => section !== undefined,
                 )}
                 menuCounts={menuCounts}

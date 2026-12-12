@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useApiClient, type NavigationSection } from '@landed/web-shell';
+import { useApiClient, type NavigationSection, type NavigationSubItem } from '@landed/web-shell';
 import { Settings, Ticket, Workflow } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +15,11 @@ import { useCanEditProjects } from '../../../shared/lib/useCanEditProjects';
  * the heading's + for an Owner or an Admin. Undefined until the projects are read, so the
  * navigation does not flash an empty section.
  */
-export function useProjectNavigation(workspaceId: string): NavigationSection | undefined {
+export function useProjectNavigation(
+    workspaceId: string,
+    /** Another domain's pages pinned to a project, after its own (ADR 0017), e.g. web-pages'. */
+    pagesOf?: (projectId: string) => readonly NavigationSubItem[],
+): NavigationSection | undefined {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const api = useApiClient();
     const canEdit = useCanEditProjects();
@@ -51,8 +55,9 @@ export function useProjectNavigation(workspaceId: string): NavigationSection | u
                         icon: Settings,
                         to: projectPagePath(project.id, ProjectSection.Settings),
                     },
+                    ...(pagesOf?.(project.id) ?? []),
                 ],
             })),
         };
-    }, [canEdit, list, t, workspaceId]);
+    }, [canEdit, list, pagesOf, t, workspaceId]);
 }

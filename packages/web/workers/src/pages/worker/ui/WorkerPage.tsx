@@ -43,7 +43,7 @@ import { WorkerCard } from '../../../widgets/worker-card';
 const REFRESH_INTERVAL_MS = 10_000;
 
 /** The worker page's tabs. */
-export const WorkerTab = { Overview: 'overview', Terminal: 'terminal' } as const;
+export const WorkerTab = { Overview: 'overview', Terminal: 'terminal', Pages: 'pages' } as const;
 export type WorkerTab = (typeof WorkerTab)[keyof typeof WorkerTab];
 
 /** The dot of each kind of terminal in "Your terminals". */
@@ -54,7 +54,7 @@ const START_DOT: Record<TerminalStart, string> = {
 };
 
 export const workerPagePath = (workerId: string, tab: WorkerTab = WorkerTab.Overview): string =>
-    `${WorkspacePath.Workers}/${encodeURIComponent(workerId)}${tab === WorkerTab.Terminal ? '/terminal' : ''}`;
+    `${WorkspacePath.Workers}/${encodeURIComponent(workerId)}${tab === WorkerTab.Overview ? '' : `/${tab}`}`;
 
 export interface WorkerPageProps {
     readonly workspaceId: string;
@@ -65,6 +65,11 @@ export interface WorkerPageProps {
     /** The terminal shown on the Terminal tab; the newest when absent. */
     readonly sessionId?: string | undefined;
     readonly onSelectSession: (sessionId: string | undefined) => void;
+    /**
+     * Another domain's Pages tab (ADR 0017), e.g. web-pages' pages from this worker's folders;
+     * without it there is no Pages tab.
+     */
+    readonly pages?: { readonly count: number; readonly panel: ReactNode };
 }
 
 /**
@@ -80,6 +85,7 @@ export function WorkerPage({
     tab,
     sessionId,
     onSelectSession,
+    pages,
 }: WorkerPageProps) {
     const { t } = useTranslation(WORKERS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
@@ -166,8 +172,14 @@ export function WorkerPage({
                     </>
                 }
             />
-            <WorkerTabs workerId={worker.id} terminalCount={sessions.length} />
-            {tab === WorkerTab.Overview ? (
+            <WorkerTabs
+                workerId={worker.id}
+                terminalCount={sessions.length}
+                pageCount={pages?.count}
+            />
+            {tab === WorkerTab.Pages ? (
+                pages?.panel
+            ) : tab === WorkerTab.Overview ? (
                 <div className="flex flex-col gap-5">
                     <WorkerCard
                         workspaceId={workspaceId}
@@ -246,9 +258,11 @@ function WorkerHeader({
 function WorkerTabs({
     workerId,
     terminalCount,
+    pageCount,
 }: {
     readonly workerId: string;
     readonly terminalCount: number;
+    readonly pageCount: number | undefined;
 }) {
     const { t } = useTranslation(WORKERS_NAMESPACE);
     const linkClass =
@@ -282,6 +296,22 @@ function WorkerTabs({
                         )}
                     </Link>
                 </li>
+                {pageCount !== undefined && (
+                    <li>
+                        <Link
+                            to={workerPagePath(workerId, WorkerTab.Pages)}
+                            activeOptions={{ exact: true }}
+                            className={linkClass}
+                        >
+                            {t('worker.tab.pages')}
+                            {pageCount > 0 && (
+                                <span className="rounded-full bg-muted-bg px-1.5 text-[0.6875rem] leading-[1.125rem] font-semibold">
+                                    {pageCount}
+                                </span>
+                            )}
+                        </Link>
+                    </li>
+                )}
             </ul>
         </nav>
     );

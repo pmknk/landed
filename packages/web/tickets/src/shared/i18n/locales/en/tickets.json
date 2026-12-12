@@ -317,8 +317,12 @@
             "all": "All",
             "question": "Questions",
             "stuck": "Stuck",
-            "memory": "Memory"
+            "memory": "Memory",
+            "approvals": "Approvals"
         },
+        "approvalsWaiting_one": "{{count}} approval waits on you",
+        "approvalsWaiting_other": "{{count}} approvals wait on you",
+        "openApprovals": "Open Approvals",
         "empty": "Nothing waits on you",
         "emptyText": "Questions from agents and person blocks, and tickets that got stuck, show up here.",
         "kind": {
