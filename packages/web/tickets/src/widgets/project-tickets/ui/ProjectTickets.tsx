@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { TicketStatus, type TicketSummary, type TicketType } from '@landed/contracts';
+import {
+    TicketPriority,
+    TicketStatus,
+    type TicketSummary,
+    type TicketType,
+} from '@landed/contracts';
 import {
     Badge,
     Button,
@@ -24,7 +29,13 @@ import { COMMON_NAMESPACE, LoadFailed, useApiClient } from '@landed/web-shell';
 import { CornerDownRight, ListTree, Plus, Ticket } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TicketStatusBadge, TicketTags, ticketQueries } from '../../../entities/ticket';
+import {
+    PRIORITY_ORDER,
+    PriorityChip,
+    TicketStatusBadge,
+    TicketTags,
+    ticketQueries,
+} from '../../../entities/ticket';
 import { NewTicketDialog } from '../../../features/create-ticket';
 import { StartTicketButton } from '../../../features/start-ticket';
 import { ticketPagePath } from '../../../shared/config/ticket-paths';
@@ -43,8 +54,12 @@ const FILTERS = [
     TicketStatus.enum.stopped,
 ] as const;
 type Filter = (typeof FILTERS)[number];
-/** The type and label selects' value for "any". */
+/** The type, label and priority selects' value for "any". */
 const ANY = '__any';
+/** How the list is sorted: newest first, or most urgent first (then newest). */
+type Sort = 'newest' | 'priority';
+const rankOf = (ticket: TicketSummary) =>
+    ticket.priority === null ? PRIORITY_ORDER.length : PRIORITY_ORDER.indexOf(ticket.priority);
 
 export interface ProjectTicketsProps {
     readonly workspaceId: string;
@@ -66,8 +81,12 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
     const [filter, setFilter] = useState<Filter>('all');
     const [type, setType] = useState<string>(ANY);
     const [label, setLabel] = useState<string>(ANY);
+    const [priority, setPriority] = useState<string>(ANY);
+    const [sort, setSort] = useState<Sort>('newest');
     const typeId = useId();
     const labelId = useId();
+    const priorityId = useId();
+    const sortId = useId();
     const [creating, setCreating] = useState(false);
     const tickets = useQuery(ticketQueries.list(api, workspaceId, projectId));
     const project = useQuery(projectQueries.detail(api, workspaceId, projectId));
@@ -78,9 +97,14 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
     const list = all.filter(
         (ticket) =>
             (type === ANY || (ticket.type !== null && sameText(ticket.type, type))) &&
-            (label === ANY || ticket.labels.some((one) => sameText(one, label))),
+            (label === ANY || ticket.labels.some((one) => sameText(one, label))) &&
+            (priority === ANY || ticket.priority === priority),
     );
-    const shown = filter === 'all' ? list : list.filter(({ status }) => status === filter);
+    const filtered = filter === 'all' ? list : list.filter(({ status }) => status === filter);
+    const shown =
+        sort === 'priority'
+            ? [...filtered].sort((a, b) => rankOf(a) - rankOf(b) || b.number - a.number)
+            : filtered;
     const countOf = (value: Filter) =>
         value === 'all' ? list.length : list.filter(({ status }) => status === value).length;
     const types = project.data?.ticketTypes ?? [];
@@ -147,6 +171,38 @@ export function ProjectTickets({ workspaceId, projectId }: ProjectTicketsProps) 
                                         {one}
                                     </SelectItem>
                                 ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <label htmlFor={priorityId} className="text-small text-muted-foreground">
+                            {t('list.priority')}
+                        </label>
+                        <Select value={priority} onValueChange={setPriority}>
+                            <SelectTrigger id={priorityId} inputSize="sm" className="w-36">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ANY}>{t('list.anyPriority')}</SelectItem>
+                                {TicketPriority.options.map((one) => (
+                                    <SelectItem key={one} value={one}>
+                                        {t(`priority.${one}`)}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <label htmlFor={sortId} className="text-small text-muted-foreground">
+                            {t('list.sort')}
+                        </label>
+                        <Select value={sort} onValueChange={(value) => setSort(value as Sort)}>
+                            <SelectTrigger id={sortId} inputSize="sm" className="w-36">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="newest">{t('list.sortNewest')}</SelectItem>
+                                <SelectItem value="priority">{t('list.sortPriority')}</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -267,8 +323,11 @@ function TicketTable({
                                     </span>
                                 )}
                             </span>
-                            {(ticket.type !== null || ticket.labels.length > 0) && (
-                                <span className="mt-1 flex">
+                            {(ticket.type !== null ||
+                                ticket.labels.length > 0 ||
+                                ticket.priority !== null) && (
+                                <span className="mt-1 flex flex-wrap items-center gap-1">
+                                    <PriorityChip priority={ticket.priority} />
                                     <TicketTags
                                         type={ticket.type}
                                         labels={ticket.labels}

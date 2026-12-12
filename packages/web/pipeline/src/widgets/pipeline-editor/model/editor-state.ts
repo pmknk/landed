@@ -491,6 +491,7 @@ export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
         memories: [],
         canSaveMemories: false,
         maySplit: false,
+        mayUpdateTicket: false,
         outputs: [{ key: 'done', label: 'Done', fields: [{ name: 'summary', description: '' }] }],
     };
 }

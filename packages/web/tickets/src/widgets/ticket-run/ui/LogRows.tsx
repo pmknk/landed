@@ -28,6 +28,7 @@ import {
     SquareTerminal,
     UserRound,
     type LucideIcon,
+    NotebookPen,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
@@ -227,6 +228,16 @@ export function EventLine({ event }: { readonly event: RunEvent }) {
             return (
                 <Band tone="warn" icon={History}>
                     {event.message}
+                </Band>
+            );
+        case 'ticketUpdated':
+            return (
+                <Band tone="ok" icon={NotebookPen}>
+                    {t('runTab.event.ticketUpdated', {
+                        agent: event.agentName,
+                        block: event.blockTitle,
+                    })}{' '}
+                    <strong className="font-medium">{event.changes.join('; ')}</strong>
                 </Band>
             );
     }

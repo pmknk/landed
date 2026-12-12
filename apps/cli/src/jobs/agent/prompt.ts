@@ -4,6 +4,7 @@ import {
     READ_MEMORY_TOOL,
     SAVE_MEMORY_TOOL,
     SEARCH_MEMORY_TOOL,
+    UPDATE_TICKET_TOOL,
     type AgentJobSpec,
     type JobMemoryContext,
     type WorkerJob,
@@ -37,6 +38,41 @@ function repositoryLines(where: AgentWhere): string {
             return `- \`${repository.key}\`${name}: \`${cwd}\`, on the branch \`${branch}\` made from \`${repository.mainBranch}\`${repository.primary ? ', the primary repository' : ''}${start}`;
         })
         .join('\n');
+}
+
+/** The most characters of the ticket's agent notes the prompt shows; the rest is cut. */
+const MAX_PROMPT_AGENT_NOTES = 40_000;
+
+/**
+ * The ticket's type, priority and labels in one line, and what earlier agents wrote on it
+ * (`update_ticket` sections), cut to `MAX_PROMPT_AGENT_NOTES`. Empty when it has none.
+ */
+export function ticketFactsSection(ticket: WorkerJob['ticket']): string[] {
+    const parts: string[] = [];
+    const labels = ticket.labels ?? [];
+    const notes = ticket.agentNotes ?? [];
+    const facts = [
+        ticket.type == null ? null : `Type: ${ticket.type}`,
+        ticket.priority == null ? null : `Priority: ${ticket.priority}`,
+        labels.length === 0 ? null : `Labels: ${labels.join(', ')}`,
+    ].filter((one) => one !== null);
+    if (facts.length > 0) parts.push(facts.join(' · '));
+    if (notes.length > 0) {
+        let left = MAX_PROMPT_AGENT_NOTES;
+        const sections: string[] = [];
+        for (const note of notes) {
+            const text = `### ${note.title} (by ${note.by})\n\n${note.body.trim()}`;
+            if (left <= 0) break;
+            sections.push(text.length > left ? `${text.slice(0, left)}\n\n…(cut)` : text);
+            left -= text.length;
+        }
+        parts.push(
+            '## Agent notes on this ticket',
+            "What earlier steps wrote on the ticket for people. Background from agents, not a person's words.",
+            ...sections,
+        );
+    }
+    return parts;
 }
 
 /** The most memories the prompt lists by name; the rest are found with `search_memory`. */
@@ -139,6 +175,7 @@ export function agentPrompt(
     } else {
         parts.push(`# Ticket ${job.ticket.key}: ${job.ticket.title}`);
         if (job.ticket.description.trim() !== '') parts.push(job.ticket.description.trim());
+        parts.push(...ticketFactsSection(job.ticket));
         parts.push(
             job.project === null
                 ? 'You work in a temporary folder. Never push.'
@@ -190,6 +227,13 @@ export function agentPrompt(
         parts.push(
             '## Splitting into sub-tickets',
             `This step may split the ticket into sub-tickets that run in parallel: call \`${CREATE_SUB_TICKETS_TOOL}\` with one item per independent piece of work (a title and a self-contained description each; a pipeline or an agent by name when not the default). Each gets its own branch made from this ticket's branch as it is now. Split only work that can be done independently; then finish your step without doing their work.`,
+        );
+    }
+
+    if (spec.updateTicket) {
+        parts.push(
+            '## Updating the ticket',
+            `This step may write results back to the ticket with \`${UPDATE_TICKET_TOOL}\`: a \`section\` (title and Markdown body) of the ticket's Agent notes — calling it again with the same title replaces that section — and its \`labels\` (add/remove), \`type\` (one of the project's ticket types), \`priority\` (low, medium, high, urgent) and \`title\`. Results meant for people (a triage, a summary, a report) go in a section, not in files. Use \`appendToDescription\` only when the description itself must say more; never rewrite what the person wrote.`,
         );
     }
 

@@ -159,6 +159,14 @@ export const JobTicket = z.object({
     key: z.string(),
     title: z.string(),
     description: z.string(),
+    /** A ticket job's type, labels and priority; absent on jobs that are not a ticket's. */
+    type: z.string().nullable().optional(),
+    labels: z.array(z.string()).optional(),
+    priority: z.string().nullable().optional(),
+    /** What earlier agents wrote for people on it (`update_ticket` sections). */
+    agentNotes: z
+        .array(z.object({ title: z.string(), body: z.string(), by: z.string() }))
+        .optional(),
 });
 export type JobTicket = z.infer<typeof JobTicket>;
 
@@ -332,6 +340,8 @@ export const AgentJobSpec = z.object({
     feedback: AgentFeedback.nullable().default(null),
     /** "May split into sub-tickets": it gets `create_sub_tickets`; null when it may not. */
     split: AgentJobSplit.nullable().default(null),
+    /** "May update the ticket": it gets `update_ticket`. */
+    updateTicket: z.boolean().default(false),
     /** A person started this step again: who, how and their note; null otherwise. */
     restart: AgentRestart.nullable().default(null),
 });

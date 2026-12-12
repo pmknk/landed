@@ -277,6 +277,11 @@ export const AgentNode = z.object({
      * of the ticket that run in parallel; a Wait block on sub-tickets after it waits for them.
      */
     maySplit: z.boolean().default(false),
+    /**
+     * "May update the ticket": its agent gets `update_ticket`, which writes sections of the
+     * ticket's agent notes and sets its labels, type, priority and title.
+     */
+    mayUpdateTicket: z.boolean().default(false),
 });
 export type AgentNode = z.infer<typeof AgentNode>;
 

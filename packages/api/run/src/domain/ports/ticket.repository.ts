@@ -1,9 +1,10 @@
-import type { TicketStatus } from '@landed/contracts';
+import type { TicketPriority, TicketStatus } from '@landed/contracts';
 import type { Ticket } from '../ticket/ticket.aggregate';
 
 /** Which of a project's tickets a list keeps; every one when a field is absent. */
 export interface TicketFilter {
     readonly status?: TicketStatus | undefined;
+    readonly priority?: TicketPriority | undefined;
     /** Of this type, without regard to case. */
     readonly type?: string | undefined;
     /** With this label, without regard to case. */

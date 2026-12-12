@@ -1,4 +1,5 @@
 import {
+    MAX_RUN_EVENTS,
     TicketStatus,
     advanceTicket,
     catalogOfLibrary,
@@ -12,11 +13,15 @@ import {
     type NodeRunRecord,
     type PipelineCatalog,
     type PipelineGraph,
+    type AgentNoteSection,
     type TicketEarlierRun,
+    type TicketPriority,
+    type UpdateTicketToolInput,
     type TicketLibrary,
     type TicketRepository,
     type TicketRunState,
 } from '@landed/contracts';
+import { applyAgentTicketUpdate, type AgentTicketAuthor } from './agent-ticket-update';
 
 /**
  * What a ticket is: a run through its project's pipeline, an ad-hoc `task` from the Inbox, or
@@ -88,6 +93,10 @@ export interface TicketState {
     /** One of its project's ticket types, or none. */
     readonly type: string | null;
     readonly labels: readonly string[];
+    /** How urgent it is; null for none (set by agents' `update_ticket`). */
+    readonly priority: TicketPriority | null;
+    /** What its agents wrote for people (`update_ticket` sections), oldest first. */
+    readonly agentNotes: readonly AgentNoteSection[];
     readonly createdBy: string;
     readonly createdByName: string;
     /**
@@ -192,10 +201,13 @@ export class Ticket {
             | 'parentNumber'
             | 'origin'
             | 'pinAgents'
+            | 'priority'
+            | 'agentNotes'
         > &
             Partial<
                 Pick<
                     TicketState,
+                    | 'priority'
                     | 'type'
                     | 'labels'
                     | 'pipelineId'
@@ -210,6 +222,8 @@ export class Ticket {
         return new Ticket({
             ...props,
             pinAgents: props.pinAgents ?? false,
+            priority: props.priority ?? null,
+            agentNotes: [],
             type: props.type ?? null,
             labels: props.labels ?? [],
             pipelineId: props.pipelineId ?? null,
@@ -251,12 +265,18 @@ export class Ticket {
             | 'parentNumber'
             | 'origin'
             | 'pinAgents'
+            | 'priority'
+            | 'agentNotes'
         > &
-            Partial<Pick<TicketState, 'parentTicketId' | 'parentNumber' | 'pinAgents'>>,
+            Partial<
+                Pick<TicketState, 'parentTicketId' | 'parentNumber' | 'pinAgents' | 'priority'>
+            >,
     ): Ticket {
         return new Ticket({
             ...props,
             pinAgents: props.pinAgents ?? false,
+            priority: props.priority ?? null,
+            agentNotes: [],
             kind: 'pipeline',
             parent: null,
             pipelineVersion: 0,
@@ -313,6 +333,12 @@ export class Ticket {
     }
     get labels(): readonly string[] {
         return this.props.labels;
+    }
+    get priority(): TicketPriority | null {
+        return this.props.priority;
+    }
+    get agentNotes(): readonly AgentNoteSection[] {
+        return this.props.agentNotes;
     }
     get earlierRuns(): readonly TicketEarlierRun[] {
         return this.props.earlierRuns;
@@ -582,6 +608,43 @@ export class Ticket {
             run.id === runId ? { ...run, ...agentFieldsOf(agent) } : run,
         );
         this.touch({ ...this.props.run, runs }, now);
+    }
+
+    /**
+     * An agent's `update_ticket` from the run `author.runId`: changes what it asked for and
+     * notes a `ticketUpdated` event on that run (the timeline and the Run tab show it). Returns
+     * each change in words, none when nothing changed. Throws `AgentTicketUpdateRefused` when
+     * a limit or rule says no; then nothing changed.
+     */
+    updateByAgent(
+        input: UpdateTicketToolInput,
+        author: AgentTicketAuthor,
+        projectTypes: readonly string[],
+        now: Date,
+    ): string[] {
+        const { fields, changes } = applyAgentTicketUpdate(
+            this.props,
+            input,
+            author,
+            projectTypes,
+            now,
+        );
+        if (changes.length === 0) return changes;
+        const event = {
+            type: 'ticketUpdated' as const,
+            at: now.toISOString(),
+            agentName: author.agentName,
+            blockTitle: author.blockTitle,
+            changes: changes.map((one) => one.slice(0, 2000)),
+        };
+        const runs = this.props.run.runs.map((run) =>
+            run.id === author.runId
+                ? { ...run, events: [...run.events, event].slice(-MAX_RUN_EVENTS) }
+                : run,
+        );
+        this.props = { ...this.props, ...fields };
+        this.touch({ ...this.props.run, runs }, now);
+        return changes;
     }
 
     private touch(run: TicketRunState, now: Date): void {

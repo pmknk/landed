@@ -54,7 +54,12 @@
         "created": "Created",
         "run": "run {{number}}",
         "subTicketOf": "Sub-ticket of {{key}}",
-        "subTickets": "{{done}}/{{count}} sub-tickets done"
+        "subTickets": "{{done}}/{{count}} sub-tickets done",
+        "priority": "Priority",
+        "anyPriority": "Any priority",
+        "sort": "Sort",
+        "sortNewest": "Newest first",
+        "sortPriority": "Priority"
     },
     "newTicket": {
         "advanced": "Advanced",
@@ -234,7 +239,8 @@
             "instructions": "Instructions: {{list}}",
             "instructionLanded": "{{name}} (Landed)",
             "instructionRepo": "{{name}} ({{repository}} @ {{branch}}, loaded by Claude Code)",
-            "instructionMissing": "{{name}} ({{repository}} @ {{branch}}, not found)"
+            "instructionMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",
+            "ticketUpdated": "{{agent}} updated the ticket: {{changes}}"
         },
         "flow": "Flow",
         "flowOutput": "→ {{output}}",
@@ -734,7 +740,8 @@
             "milestone": "Milestone",
             "checkRetried": "Check failed (try {{count}}), sent back to the agent: {{message}}",
             "checkGaveUp": "Check failed (try {{count}}), no tries left: {{message}}",
-            "resumed": "Continued the same session as its last run."
+            "resumed": "Continued the same session as its last run.",
+            "ticketUpdated": "{{agent}} ({{block}}) updated the ticket:"
         },
         "start": {
             "started": "started",
@@ -939,5 +946,19 @@
         "stepActions": "Actions for {{step}}",
         "hung": "No activity for {{minutes}} min",
         "hungText": "“{{step}}” has written nothing to its log for a while. It may be stuck: you can restart it."
+    },
+    "priority": {
+        "label": "Priority:",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "urgent": "Urgent"
+    },
+    "agentNotes": {
+        "heading": "Agent notes",
+        "about": "Written by agents for people; kept apart from the description.",
+        "by": "By {{agent}}{{version}}",
+        "updated": "updated {{when}}",
+        "duringStep": "during step {{step}}"
     }
 }

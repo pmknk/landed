@@ -86,6 +86,7 @@ const ticketSummary = (ticket: TicketSummary) => ({
     currentBlock: ticket.currentNodeTitle,
     type: ticket.type,
     labels: ticket.labels,
+    priority: ticket.priority,
     createdBy: ticket.createdByName,
     updatedAt: ticket.updatedAt,
 });
@@ -94,6 +95,13 @@ const ticketSummary = (ticket: TicketSummary) => ({
 const ticketForChat = (ticket: TicketDetail) => ({
     ...ticketSummary(ticket),
     description: ticket.description,
+    /** What its agents wrote for people (`update_ticket`), by section. */
+    agentNotes: ticket.agentNotes.map(({ title, body, agentName, blockTitle, updatedAt }) => ({
+        title,
+        body,
+        by: `${agentName} (${blockTitle})`,
+        updatedAt,
+    })),
     branch: ticket.branch,
     repos: ticket.repos,
     costUsd: ticket.costUsd,

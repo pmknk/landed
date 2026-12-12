@@ -13,6 +13,11 @@ import {
     SAVE_MEMORY_TOOL,
     SEARCH_MEMORY_TOOL,
     TOOLS_SERVER,
+    UPDATE_TICKET_TOOL,
+    UpdateTicketToolInput,
+    MAX_AGENT_NOTE_BODY_LENGTH,
+    MAX_AGENT_NOTE_SECTIONS,
+    MAX_DESCRIPTION_APPEND_LENGTH,
     type JobMilestone,
     type JobTool,
 } from '@landed/contracts';
@@ -181,6 +186,68 @@ export function subTicketsToolDescription(remaining: number): ToolDescription {
     };
 }
 
+/** `update_ticket`, as MCP lists it, for an agent whose block may update its ticket. */
+export function updateTicketToolDescription(): ToolDescription {
+    const text = (description: string) => ({ type: 'string', description });
+    const labelList = (description: string) => ({
+        type: 'array',
+        items: { type: 'string' },
+        description,
+    });
+    return {
+        name: serverToolName(UPDATE_TICKET_TOOL),
+        description: `Write results back to this ticket; every field is optional, give only what changes. \`section\` adds a named section to the ticket's Agent notes, shown on the ticket page apart from the person's description; calling again with the same title replaces that section (at most ${MAX_AGENT_NOTE_SECTIONS} sections, ${MAX_AGENT_NOTE_BODY_LENGTH} characters each). Put results meant for people (a triage, a summary, a report) in a section, not in files. Every change is recorded in the ticket's history with your name and step.`,
+        inputSchema: {
+            type: 'object',
+            properties: {
+                section: {
+                    type: 'object',
+                    description: 'A section of the Agent notes.',
+                    properties: {
+                        title: text('Its title, e.g. "Triage". The same title replaces it.'),
+                        body: text('Its content, in Markdown.'),
+                    },
+                    required: ['title', 'body'],
+                    additionalProperties: false,
+                },
+                appendToDescription: text(
+                    `Markdown added at the end of the description under a divider with your name (at most ${MAX_DESCRIPTION_APPEND_LENGTH} characters). Prefer a section.`,
+                ),
+                labels: {
+                    type: 'object',
+                    properties: {
+                        add: labelList('Labels to add (short, no commas).'),
+                        remove: labelList('Labels to remove.'),
+                    },
+                    additionalProperties: false,
+                },
+                type: {
+                    type: ['string', 'null'],
+                    description: "One of the project's ticket types; null clears it.",
+                },
+                priority: {
+                    type: ['string', 'null'],
+                    enum: ['low', 'medium', 'high', 'urgent', null],
+                    description: 'How urgent the ticket is; null clears it.',
+                },
+                title: text(
+                    "A new title for the ticket (the old one stays in the ticket's history).",
+                ),
+            },
+            additionalProperties: false,
+        },
+    };
+}
+
+/** Why an `update_ticket` call's arguments are refused, in words the agent reads. */
+function updateTicketProblem(error: z.ZodError): string {
+    const lines = error.issues.slice(0, 5).map((issue) => {
+        const path = issue.path.join('.') || 'input';
+        return `- ${path}: ${issue.message}`;
+    });
+    return `update_ticket was not done; fix these and call again:\n${lines.join('\n')}`;
+}
+
 export interface ToolHandlers {
     /** Runs a block tool with the agent's arguments. */
     readonly runBlock: (tool: JobTool, args: Record<string, unknown>) => Promise<BlockResult>;
@@ -198,6 +265,8 @@ export interface ToolHandlers {
         readonly remaining: number;
         readonly create: (input: CreateSubTicketsInput) => Promise<ToolAnswer>;
     } | null;
+    /** `update_ticket`, when its block may update the ticket. */
+    readonly updateTicket?: ((input: UpdateTicketToolInput) => Promise<ToolAnswer>) | null;
 }
 
 /** A milestone's tool, as MCP lists it: its fields are its parameters, all required. */
@@ -434,6 +503,7 @@ export class ToolsEndpoint extends LocalToolServer {
             ...toolDescriptions(this.tools, this.milestones),
             ...(memory ? memoryToolDescriptions(memory) : []),
             ...(split ? [subTicketsToolDescription(split.remaining)] : []),
+            ...(this.handlers.updateTicket ? [updateTicketToolDescription()] : []),
         ];
     }
 
@@ -457,6 +527,13 @@ export class ToolsEndpoint extends LocalToolServer {
                     };
                 }
                 return await split.create(input.data);
+            }
+            const updateTicket = this.handlers.updateTicket;
+            if (updateTicket && name === serverToolName(UPDATE_TICKET_TOOL)) {
+                const input = UpdateTicketToolInput.safeParse(args);
+                if (!input.success)
+                    return { text: updateTicketProblem(input.error), isError: true };
+                return await updateTicket(input.data);
             }
             const memory = this.handlers.memory;
             if (memory) {

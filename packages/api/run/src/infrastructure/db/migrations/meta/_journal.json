@@ -134,6 +134,13 @@
             "when": 1797105249928,
             "tag": "0018_pin-agents",
             "breakpoints": true
+        },
+        {
+            "idx": 19,
+            "version": "7",
+            "when": 1797117572226,
+            "tag": "0019_agent-notes-priority",
+            "breakpoints": true
         }
     ]
 }

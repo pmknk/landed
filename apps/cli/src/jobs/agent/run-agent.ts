@@ -16,9 +16,11 @@ import {
     SEARCH_MEMORY_TOOL,
     repoPathOf,
     SKILL_FILE_NAME,
+    UPDATE_TICKET_TOOL,
     type AgentJobSpec,
     type Block,
     type CreateSubTicketsInput,
+    type UpdateTicketToolInput,
     type JobAgentUpdate,
     type JobMemoryContext,
     type JobMilestone,
@@ -671,6 +673,35 @@ export async function runAgentJob(
             isError: false,
         };
     };
+    /**
+     * `update_ticket`: the API changes the ticket and notes the change on this step's run (the
+     * timeline); the run log gets the same event, so the Run tab shows it where it happened.
+     */
+    const updateTicket = async (input: UpdateTicketToolInput): Promise<ToolAnswer> => {
+        const answer = await context.retry(() => context.api.updateTicket(job.id, input, signal));
+        if (answer.error !== null) {
+            reporter.log(`✗ Ticket not updated: ${answer.error}`);
+            reporter.note('warn', `Ticket not updated: ${answer.error}`);
+            return { text: answer.error, isError: true };
+        }
+        if (answer.changes.length === 0) {
+            reporter.log('Ticket update: nothing changed');
+            return { text: 'Nothing changed: the ticket already says that.', isError: false };
+        }
+        reporter.log(`✎ Updated the ticket: ${answer.changes.join('; ')}`);
+        reporter.record({
+            kind: 'event',
+            at: new Date().toISOString(),
+            event: {
+                type: 'ticketUpdated',
+                at: new Date().toISOString(),
+                agentName: spec.agent.name,
+                blockTitle: job.node.title,
+                changes: answer.changes,
+            },
+        });
+        return { text: `Updated the ticket: ${answer.changes.join('; ')}.`, isError: false };
+    };
     const memoryToolNames = [
         ...(memoryContext === null
             ? []
@@ -680,6 +711,7 @@ export async function runAgentJob(
                   ...(memoryContext.canSave ? [SAVE_MEMORY_TOOL] : []),
               ]),
         ...(spec.split === null ? [] : [CREATE_SUB_TICKETS_TOOL]),
+        ...(spec.updateTicket ? [UPDATE_TICKET_TOOL] : []),
     ];
     // A repository agent's own allowed tools, with the memory tools.
     const runAllowedTools =
@@ -698,6 +730,7 @@ export async function runAgentJob(
             spec.split === null
                 ? null
                 : { remaining: spec.split.remaining, create: createSubTickets },
+        updateTicket: spec.updateTicket ? updateTicket : null,
     });
     try {
         const tools = await endpoint.start();

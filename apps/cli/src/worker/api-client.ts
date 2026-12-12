@@ -4,6 +4,8 @@ import {
     ChildRunStarted,
     ChildRunState,
     CreateSubTicketsAnswer,
+    UpdateTicketToolAnswer,
+    type UpdateTicketToolInput,
     type CreateSubTicketsInput,
     JobFinishAnswer,
     JobMemoryAnswer,
@@ -211,6 +213,16 @@ export class WorkerApiClient {
     ): Promise<CreateSubTicketsAnswer> {
         const body = await this.post(`/worker-api/jobs/${jobId}/sub-tickets`, input, signal);
         return this.parse(CreateSubTicketsAnswer, body, 'the sub-tickets');
+    }
+
+    /** `update_ticket` for an agent job whose block may update its ticket. */
+    async updateTicket(
+        jobId: string,
+        input: UpdateTicketToolInput,
+        signal: AbortSignal,
+    ): Promise<UpdateTicketToolAnswer> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/ticket`, input, signal);
+        return this.parse(UpdateTicketToolAnswer, body, 'the ticket update');
     }
 
     /** Tells the API the job is still at work; the answer says whether it was stopped. */

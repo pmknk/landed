@@ -274,6 +274,22 @@ create-sub-tickets.use-case.ts`, `POST /api/worker-api/jobs/:jobId/sub-tickets`,
   list a Wait's sub-tickets with live status; the sub-ticket table says "Created by <block>".
   Merging needs the sub-tickets' branches in the same repository folder: they run on the
   parent's worker (any of its processes).
+- **Agents update their ticket** (contracts `run/ticket-update.schema.ts`, `AgentNoteSection` /
+  `TicketPriority` in `run/ticket.schema.ts`, domain `ticket/agent-ticket-update.ts`, API
+  `application/tickets/update-ticket-by-agent.use-case.ts`, `POST /api/worker-api/jobs/:jobId/ticket`
+  (the running job of the calling worker, its own ticket only; not a child run's step); run migration
+  0019: `tickets.priority`, `tickets.agent_notes`): an agent block with `mayUpdateTicket` ("May update
+  the ticket" in the Inspector, off by default) gets `update_ticket` (`AgentJobSpec.updateTicket`) and a
+  "## Updating the ticket" prompt section. Input, all optional: `section {title, body}` (an Agent notes
+  section keyed by title, case aside, replaced when written again, keeps its first spelling; author
+  agent/version/block/run, created/updated; ≤ 20 sections, body ≤ 20k), `appendToDescription` (≤ 5k,
+  under a "— from <agent> (<block>)" divider, description cap 20k), `labels {add, remove}` (ticket label
+  rules, ≤ 20), `type` (one of the project's, else refused with the list), `priority`
+  (`low|medium|high|urgent|null`), `title`. A refusal is tool-error text; nothing changes. Each change is
+  a `ticketUpdated` run event (timeline) recorded in the same transaction; the worker adds the same event
+  to the run log (Run tab). The ticket page shows a priority chip and an "Agent notes" card (collapsible,
+  "during step X" opens the Run tab); the list filters/sorts by priority (`?priority=` on the API too).
+  Later agents get type/priority/labels and the notes in their prompt (`JobTicket`), Ask AI in `get_ticket`.
 - **Person comments**: the Inbox answer to a person block has an optional "Comment for the next
   step" (`AnswerInboxItemInput.text`). `personAnswered` carries it as `note`; the run's data
   always gets the built-in fields `note` (empty when none) and `answeredBy`

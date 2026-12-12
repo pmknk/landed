@@ -35,6 +35,7 @@ export { RerunStep } from './application/tickets/rerun-step.use-case';
 export { CreateTask } from './application/tickets/create-task.use-case';
 export { CreateTicket } from './application/tickets/create-ticket.use-case';
 export { CreateSubTickets } from './application/sub-tickets/create-sub-tickets.use-case';
+export { UpdateTicketByAgent } from './application/tickets/update-ticket-by-agent.use-case';
 export {
     DeleteDraft,
     EditDraft,

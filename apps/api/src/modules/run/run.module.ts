@@ -68,6 +68,7 @@ import {
     type SkillIndexSink,
     CreateTicket,
     CreateSubTickets,
+    UpdateTicketByAgent,
     DeleteDraft,
     EditDraft,
     StartTicket,
@@ -154,6 +155,7 @@ import { AgentChatController } from './http/agent-chat.controller';
 import { WorkerChatController } from './http/worker-chat.controller';
 import { WorkerMemoryController } from './http/worker-memory.controller';
 import { WorkerSubTicketsController } from './http/worker-sub-tickets.controller';
+import { WorkerTicketUpdateController } from './http/worker-ticket-update.controller';
 import { TicketsController } from './http/tickets.controller';
 import { WaitHooksController } from './http/wait-hooks.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
@@ -204,6 +206,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         WorkerChatController,
         WorkerMemoryController,
         WorkerSubTicketsController,
+        WorkerTicketUpdateController,
         ChildRunsController,
         SkillIndexController,
         WorkerSkillBlobsController,
@@ -569,6 +572,17 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     repositories,
                     memories,
                 }),
+        },
+        {
+            provide: UpdateTicketByAgent,
+            inject: [...ENGINE, JOB_REPOSITORY, RUN_PROJECTS],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                _ids: IdGenerator,
+                jobs: JobRepository,
+                projects: Projects,
+            ) => new UpdateTicketByAgent({ transaction, clock, jobs, projects }),
         },
         {
             provide: CreateTask,

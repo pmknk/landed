@@ -38,6 +38,7 @@ export function summaryOf(ticket: Ticket, subTickets?: SubTicketCount): TicketSu
         agentName: ticket.library.agents.find(({ id }) => id === taskAgentId)?.name ?? null,
         type: ticket.type,
         labels: [...ticket.labels],
+        priority: ticket.priority,
         pipelineId: ticket.kind === 'pipeline' ? ticket.pipelineId : null,
         pipelineName: ticket.kind === 'pipeline' ? ticket.pipelineName : null,
         parentNumber: ticket.parentNumber,
@@ -187,5 +188,6 @@ export function detailOf(
         subTickets: [],
         chat: null,
         pinAgents: ticket.pinAgents,
+        agentNotes: [...ticket.agentNotes],
     };
 }

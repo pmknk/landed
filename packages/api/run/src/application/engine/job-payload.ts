@@ -273,6 +273,14 @@ export function jobPayloadOf(
             key: ticket.key,
             title: ticket.title,
             description: ticket.description,
+            type: ticket.type,
+            labels: [...ticket.labels],
+            priority: ticket.priority,
+            agentNotes: ticket.agentNotes.map(({ title, body, agentName, blockTitle }) => ({
+                title,
+                body,
+                by: `${agentName} (${blockTitle})`,
+            })),
         },
         // A child run of a test run in a temporary folder has no project. The repositories'
         // folders are filled in when a worker claims the job.
@@ -334,6 +342,8 @@ export function jobPayloadOf(
                 memory: { alwaysReads: [...node.memories], canSave: node.canSaveMemories },
                 feedback: effect.feedback ?? null,
                 split: node.maySplit ? split : null,
+                // A child run's step would change the child, which nobody sees.
+                updateTicket: node.mayUpdateTicket && ticket.kind !== 'child',
                 restart: effect.restart ?? null,
             },
             block: null,

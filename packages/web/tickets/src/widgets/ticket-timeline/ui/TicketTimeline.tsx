@@ -26,6 +26,7 @@ import {
     Undo2,
     UserRound,
     X,
+    NotebookPen,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { TFunction } from 'i18next';
@@ -621,6 +622,8 @@ function EventIcon({ event }: { readonly event: RunEvent }) {
             return <BookOpen aria-hidden="true" className={`${className} text-warn-text`} />;
         case 'instructions':
             return <ScrollText aria-hidden="true" className={`${className} text-ok-text`} />;
+        case 'ticketUpdated':
+            return <NotebookPen aria-hidden="true" className={`${className} text-link`} />;
     }
 }
 
@@ -680,6 +683,11 @@ function eventText(event: RunEvent, t: TFunction<typeof TICKETS_NAMESPACE>): str
                 .join(', ');
             return t('run.event.instructions', { list });
         }
+        case 'ticketUpdated':
+            return t('run.event.ticketUpdated', {
+                agent: event.agentName,
+                changes: event.changes.join('; '),
+            });
     }
 }
 

@@ -1,5 +1,7 @@
 import {
+    AgentNoteSection,
     PipelineGraph,
+    TicketPriority,
     TicketEarlierRun,
     TicketLibrary,
     TicketRepository as TicketRepositorySchema,
@@ -47,6 +49,7 @@ const StoredLabels = z.array(z.string());
 const StoredEarlierRuns = z.array(TicketEarlierRun);
 const StoredRepositories = z.array(TicketRepositorySchema);
 const StoredKeys = z.array(z.string());
+const StoredAgentNotes = z.array(AgentNoteSection);
 
 function toDomain(row: TicketRow): Ticket {
     const parent: TicketParent | null = row.parent === null ? null : StoredParent.parse(row.parent);
@@ -62,6 +65,8 @@ function toDomain(row: TicketRow): Ticket {
         description: row.description,
         type: row.ticketType,
         labels: StoredLabels.parse(row.labels),
+        priority: TicketPriority.safeParse(row.priority).data ?? null,
+        agentNotes: StoredAgentNotes.parse(row.agentNotes),
         createdBy: row.createdBy,
         createdByName: row.createdByName,
         workerId: row.workerId,
@@ -105,6 +110,8 @@ function changedRow(ticket: Ticket) {
         description: ticket.description,
         ticketType: ticket.type,
         labels: [...ticket.labels],
+        priority: ticket.priority,
+        agentNotes: [...ticket.agentNotes],
         workerId: ticket.workerId,
         repositories: ticket.repositories,
         defaultRepos: [...ticket.defaultRepos],
@@ -279,7 +286,7 @@ export class DrizzleTicketRepository implements TicketRepository {
         projectId: string,
         filter: TicketFilter,
     ): Promise<Ticket[]> {
-        const { status, type, label } = filter;
+        const { status, type, label, priority } = filter;
         const rows = await this.db
             .select()
             .from(tickets)
@@ -289,6 +296,7 @@ export class DrizzleTicketRepository implements TicketRepository {
                     eq(tickets.projectId, projectId),
                     ne(tickets.kind, 'child'),
                     status === undefined ? undefined : eq(tickets.status, status),
+                    priority === undefined ? undefined : eq(tickets.priority, priority),
                     type === undefined
                         ? undefined
                         : sql`lower(${tickets.ticketType}) = lower(${type})`,

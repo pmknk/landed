@@ -424,6 +424,7 @@ export function applyPipelineChange(
                         memories: [],
                         canSaveMemories: false,
                         maySplit: false,
+                        mayUpdateTicket: false,
                         outputs: outputsOf(op.outputs ?? [{ label: 'Done', fields: ['summary'] }]),
                     };
                     node = agentNode;

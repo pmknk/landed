@@ -43,3 +43,4 @@ export * from './run/json-path';
 export * from './run/worker-runs.schema';
 export * from './run/run-log.schema';
 export * from './run/sub-tickets.schema';
+export * from './run/ticket-update.schema';

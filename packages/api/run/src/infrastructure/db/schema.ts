@@ -44,6 +44,12 @@ export const tickets = pgTable(
         labels: jsonb('labels')
             .notNull()
             .default(sql`'[]'::jsonb`),
+        /** `low` | `medium` | `high` | `urgent`, or null for none. */
+        priority: text('priority'),
+        /** What its agents wrote for people (`update_ticket` sections), oldest first. */
+        agentNotes: jsonb('agent_notes')
+            .notNull()
+            .default(sql`'[]'::jsonb`),
         createdBy: uuid('created_by').notNull(),
         createdByName: text('created_by_name').notNull(),
         /**

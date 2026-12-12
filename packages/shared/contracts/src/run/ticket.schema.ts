@@ -203,6 +203,17 @@ export const RunEvent = z.discriminatedUnion('type', [
     }),
     z.object({ type: z.literal('resumed'), at: z.iso.datetime() }),
     z.object({ type: z.literal('resumeFallback'), at: z.iso.datetime(), message: eventText }),
+    z.object({
+        /**
+         * The agent changed its ticket (`update_ticket`): by whom (the agent, the block) and
+         * each change in words ("labels +bug, +web", "priority → high", "section “Triage”").
+         */
+        type: z.literal('ticketUpdated'),
+        at: z.iso.datetime(),
+        agentName: eventText,
+        blockTitle: eventText,
+        changes: z.array(eventText).max(20),
+    }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
 
@@ -489,6 +500,35 @@ export const TicketLabels = z
         ),
     );
 
+/** How urgent a ticket is; tickets without one have null. */
+export const TicketPriority = z.enum(['low', 'medium', 'high', 'urgent']);
+export type TicketPriority = z.infer<typeof TicketPriority>;
+
+/** The longest title of an agent note section, and its longest body (Markdown). */
+export const MAX_AGENT_NOTE_TITLE_LENGTH = 100;
+export const MAX_AGENT_NOTE_BODY_LENGTH = 20_000;
+/** How many sections a ticket's agent notes hold at most. */
+export const MAX_AGENT_NOTE_SECTIONS = 20;
+
+/**
+ * One section of a ticket's "Agent notes" (`update_ticket`): what an agent wrote for people
+ * (a triage, a summary, a report), kept apart from the person's description. Sections are keyed
+ * by title, without regard to case: writing one again replaces it. Each keeps who wrote it last
+ * (the agent and its version, the block and the run of it) and when.
+ */
+export const AgentNoteSection = z.object({
+    title: z.string().trim().min(1).max(MAX_AGENT_NOTE_TITLE_LENGTH),
+    body: z.string().max(MAX_AGENT_NOTE_BODY_LENGTH),
+    agentName: z.string(),
+    agentVersion: z.number().int().positive().nullable(),
+    nodeId: z.string(),
+    blockTitle: z.string(),
+    runId: z.uuid(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+});
+export type AgentNoteSection = z.infer<typeof AgentNoteSection>;
+
 /**
  * What a ticket is: one run through its project's `pipeline`, or a `task` — one agent given an
  * ad-hoc task from the Inbox, outside the pipeline.
@@ -626,6 +666,8 @@ export const TicketSummary = z.object({
     /** One of its project's ticket types, or none. */
     type: z.string().nullable().default(null),
     labels: z.array(z.string()).default([]),
+    /** How urgent it is (set by an agent's `update_ticket`); null for none. */
+    priority: TicketPriority.nullable().default(null),
     /** The project's pipeline it runs and its name then; null for tasks. */
     pipelineId: z.uuid().nullable().default(null),
     pipelineName: z.string().nullable().default(null),
@@ -660,11 +702,12 @@ export const TicketList = z.object({ tickets: z.array(TicketSummary) });
 export type TicketList = z.infer<typeof TicketList>;
 
 /**
- * `?status=`, `?type=` and `?label=` of the ticket list: the tickets with that status, of that
- * type and with that label; every ticket when absent.
+ * `?status=`, `?priority=`, `?type=` and `?label=` of the ticket list: the tickets with that
+ * status, priority, of that type and with that label; every ticket when absent.
  */
 export const TicketListQuery = z.object({
     status: TicketStatus.optional(),
+    priority: TicketPriority.optional(),
     type: TicketTypeName.optional(),
     label: TicketLabel.optional(),
 });
@@ -835,6 +878,8 @@ export const TicketDetail = TicketSummary.extend({
      * step takes the library's agent as it is when the step begins.
      */
     pinAgents: z.boolean().default(false),
+    /** What its agents wrote for people (`update_ticket` sections), oldest first. */
+    agentNotes: z.array(AgentNoteSection).default([]),
 });
 export type TicketDetail = z.infer<typeof TicketDetail>;
 

@@ -13,3 +13,4 @@ export { mainPathOf, type TitledNode } from './model/pipeline-path';
 export { pathAheadOf, titleOnMap, type PathAhead } from './model/path-ahead';
 export { useRunningTickets } from './model/useRunningTickets';
 export { runAgentOf, type RunAgent } from './model/agent-version';
+export { PriorityChip, PRIORITY_ORDER } from './ui/PriorityChip';

@@ -26,7 +26,13 @@ import {
 import { workerQueries } from '@landed/web-workers';
 import { useTranslation } from 'react-i18next';
 import { CornerDownRight, MessagesSquare, Pencil } from 'lucide-react';
-import { reasonText, TicketStatusBadge, TicketTags, ticketQueries } from '../../../entities/ticket';
+import {
+    PriorityChip,
+    reasonText,
+    TicketStatusBadge,
+    TicketTags,
+    ticketQueries,
+} from '../../../entities/ticket';
 import { TicketActions } from '../../../features/act-on-ticket';
 import { NewTicketDialog } from '../../../features/create-ticket';
 import {
@@ -44,6 +50,7 @@ import {
 import { RunTab } from '../../../widgets/ticket-run';
 import { AnalyzeWithAiButton } from '../../../features/analyze-with-ai';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
+import { AgentNotes } from './AgentNotes';
 import { TicketMemory } from './TicketMemory';
 import { TicketWorktreeCard } from '../../../widgets/ticket-worktree';
 import { TicketMoreActions } from './TicketMoreActions';
@@ -272,11 +279,18 @@ function TicketView({
                     <h1 className="text-h1 tracking-[-0.015em] [overflow-wrap:anywhere]">
                         {ticket.title}
                     </h1>
-                    <TicketTags
-                        type={ticket.type}
-                        labels={ticket.labels}
-                        types={project?.ticketTypes ?? []}
-                    />
+                    {(ticket.priority !== null ||
+                        ticket.type !== null ||
+                        ticket.labels.length > 0) && (
+                        <span className="flex flex-wrap items-center gap-1">
+                            <PriorityChip priority={ticket.priority} />
+                            <TicketTags
+                                type={ticket.type}
+                                labels={ticket.labels}
+                                types={project?.ticketTypes ?? []}
+                            />
+                        </span>
+                    )}
                     <p className="text-text-2">
                         {[
                             t('ticket.createdBy', { name: ticket.createdByName }),
@@ -430,6 +444,7 @@ function TicketView({
                             {renderMap({ ticket, onNodeClick, onNodeContextMenu })}
                         </section>
                     )}
+                    <AgentNotes ticket={ticket} onOpenStep={(runId) => onStep(runId)} />
                     {!draft && <TicketMemory workspaceId={workspaceId} ticket={ticket} />}
                     {ticket.kind === 'pipeline' && (
                         <TicketRuns workspaceId={workspaceId} ticket={ticket} />

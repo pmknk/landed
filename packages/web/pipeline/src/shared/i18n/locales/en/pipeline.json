@@ -710,6 +710,11 @@
         "text": "Its agent gets the Landed tool create_sub_tickets: each sub-ticket runs in parallel on a branch made from this ticket's. Up to 10 per call and 20 per ticket.",
         "noWait": "No Wait on sub-tickets comes after this block: its sub-tickets run, but nothing waits for them or merges their work."
     },
+    "updateTicket": {
+        "heading": "The ticket",
+        "mayUpdate": "May update the ticket",
+        "text": "Its agent gets the Landed tool update_ticket: it writes named sections of the ticket's Agent notes (a triage, a summary) and sets its labels, type, priority and title. Every change shows in the ticket's history with the agent and this block."
+    },
     "warnings": {
         "title_one": "{{count}} warning",
         "title_other": "{{count}} warnings",
