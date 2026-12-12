@@ -58,6 +58,7 @@ import {
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { AgentMemorySection } from './AgentMemorySection';
+import { AgentSplitSection } from './AgentSplitSection';
 import { OutputsSection } from './OutputsSection';
 import { PushSettings } from './PushSettings';
 import { NodeReposField, RunInField, type MapRepository } from './RepositoryFields';
@@ -354,6 +355,7 @@ export function Inspector(props: InspectorProps) {
             {node.kind === PipelineNodeKind.enum.wait && props.onWait && (
                 <WaitSettings
                     node={node}
+                    graph={graph}
                     readOnly={readOnly}
                     place={props.waitHooks}
                     onWait={props.onWait}
@@ -671,6 +673,7 @@ function AgentSettings({
                 readOnly={readOnly}
                 onChange={change}
             />
+            <AgentSplitSection node={node} graph={graph} readOnly={readOnly} onChange={change} />
             {writeHelp && (
                 <AgentMemorySection
                     node={node}

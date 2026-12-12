@@ -12,7 +12,8 @@
         "waiting_ci": "Waits for CI",
         "waiting_webhook": "Waits for a webhook",
         "waiting_timer": "Waits for a timer",
-        "withPipeline": "{{status}} · {{pipeline}}"
+        "withPipeline": "{{status}} · {{pipeline}}",
+        "waiting_subTickets": "Waits for sub-tickets"
     },
     "kind": {
         "start": "When · Ticket created",
@@ -226,7 +227,8 @@
         "waitingOn": {
             "ci": "Waits for CI",
             "webhook": "Waits for a webhook",
-            "timer": "Waits"
+            "timer": "Waits",
+            "subTickets": "Waits for sub-tickets"
         },
         "wait": {
             "ci_one": "Waiting for CI on {{repos}} ({{done}} of {{count}} run done)",
@@ -236,7 +238,12 @@
             "timer": "Goes on {{at}}",
             "offline": "Worker offline — polls paused",
             "error": "The last look at CI failed: {{message}}",
-            "timeout": "Times out {{at}}"
+            "timeout": "Times out {{at}}",
+            "subTickets_one": "Waiting for {{done}} of {{count}} sub-ticket",
+            "subTickets_other": "Waiting for sub-tickets: {{done}} of {{count}} done",
+            "subTicketsNone": "Looking for sub-tickets",
+            "merging": "Merging the sub-tickets into this ticket’s branch",
+            "subTicketsList": "Sub-tickets"
         },
         "pr": "{{repo}} · PR #{{number}}",
         "pushedBranch": "{{repo}} · {{branch}}",
@@ -258,7 +265,8 @@
         "stoppedByNobody": "Stopped.",
         "noBlocks": "The pipeline has no blocks after When.",
         "waitFailed": "{{node}} stopped waiting: {{message}}",
-        "ticketBudget": "This ticket spent {{spent}} of its {{budget}} limit."
+        "ticketBudget": "This ticket spent {{spent}} of its {{budget}} limit.",
+        "mergeConflict": "{{subTicket}}'s branch conflicts with this ticket's in {{repo}}: {{files}}. The merge was undone."
     },
     "question": {
         "agentAsks": "{{agent}} asks",
@@ -363,7 +371,8 @@
             "taskReview": "Task result",
             "noBlocks": "Stopped",
             "waitFailed": "Wait failed",
-            "ticketBudget": "Spend limit"
+            "ticketBudget": "Spend limit",
+            "mergeConflict": "Merge conflict"
         },
         "title": {
             "page": "Inbox",
@@ -378,7 +387,9 @@
             "stoppedByPerson": "{{node}} was stopped",
             "taskReview": "Check the task’s result",
             "noBlocks": "The pipeline has no blocks after When",
-            "ticketBudget": "The ticket reached its spend limit before {{node}}"
+            "ticketBudget": "The ticket reached its spend limit before {{node}}",
+            "mergeConflict": "{{subTicket}} conflicts with {{key}}",
+            "waitFailed": "{{node}} stopped waiting"
         },
         "atBlock": "at {{node}}",
         "resolvedBy": "{{name}} answered this.",
@@ -573,7 +584,9 @@
         "noRepos": "None",
         "of": "Sub-ticket of",
         "notDone_one": "{{count}} sub-ticket is not done yet. You can still run a pipeline.",
-        "notDone_other": "{{count}} sub-tickets are not done yet. You can still run a pipeline."
+        "notDone_other": "{{count}} sub-tickets are not done yet. You can still run a pipeline.",
+        "createdBy": "Created by {{block}}",
+        "createdByPerson": "Added by a person"
     },
     "memory": {
         "heading": "Memory",
@@ -821,6 +834,15 @@
             "queued": "{{pipeline}} starts as soon as a worker picks the ticket up. Its log will stream here as the agents work.",
             "thePipeline": "The pipeline",
             "viewPipeline": "View the pipeline"
+        },
+        "subTickets": {
+            "heading": "Sub-tickets",
+            "progress": "{{done}} of {{count}} done",
+            "none": "No sub-tickets yet.",
+            "merging": "Merging their branches into {{branch}}",
+            "merged": "merged",
+            "skipped": "skipped",
+            "createdBy": "by {{block}}"
         }
     },
     "analyze": {
@@ -839,5 +861,16 @@
     "nav": {
         "running_one": "{{count}} ticket running",
         "running_other": "{{count}} tickets running"
+    },
+    "merge": {
+        "files_one": "Merging {{subTicket}} into this ticket conflicts in {{repo}}, in {{count}} file:",
+        "files_other": "Merging {{subTicket}} into this ticket conflicts in {{repo}}, in {{count}} files:",
+        "retry": "Retry the merge",
+        "retryHint": "After you fixed the branches (for example merged this ticket's branch into the sub-ticket's and resolved the files), Landed merges again; what is merged already stays.",
+        "skip": "Skip {{subTicket}}",
+        "skipHint": "Merges the other sub-tickets and goes on without {{subTicket}}'s work; its branch stays.",
+        "retryDone": "{{key}} merges again.",
+        "skipSubTicketDone": "{{key}} goes on without {{subTicket}}.",
+        "stopDone": "{{key}} is stopped."
     }
 }

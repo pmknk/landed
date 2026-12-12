@@ -16,6 +16,11 @@ export function reasonText(t: TFunction, reason: TicketReason): string {
         by: reason.by ?? '',
         spent: `$${(reason.spentUsd ?? 0).toFixed(2)}`,
         budget: `$${(reason.budgetUsd ?? 0).toFixed(2)}`,
+        subTicket: reason.subTicket ?? '',
+        repo: reason.repo ?? '',
+        files:
+            reason.files.slice(0, 5).join(', ') +
+            (reason.files.length > 5 ? ` (+${reason.files.length - 5})` : ''),
     };
     if (reason.code === 'stoppedByPerson' && reason.by === null) {
         return t('reason.stoppedByNobody');

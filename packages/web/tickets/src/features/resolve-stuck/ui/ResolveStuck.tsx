@@ -9,6 +9,7 @@ import { dataOf, missingFieldsOf, OutputFields } from '../../../shared/ui/Output
 import { CHOICE_CARD } from '../../../shared/ui/text-styles';
 import { useActOnInboxItem } from '../api/act.mutation';
 import { ResolveBudget } from './ResolveBudget';
+import { ResolveMerge } from './ResolveMerge';
 
 export interface ResolveStuckProps {
     readonly workspaceId: string;
@@ -27,6 +28,7 @@ type Choice = 'retry' | 'continue';
  */
 export function ResolveStuck(props: ResolveStuckProps) {
     if (props.item.reason?.code === 'ticketBudget') return <ResolveBudget {...props} />;
+    if (props.item.reason?.code === 'mergeConflict') return <ResolveMerge {...props} />;
     return <ResolveRun {...props} />;
 }
 

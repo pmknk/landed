@@ -7,6 +7,8 @@ import {
     WAIT_HOOK_SIGNATURE_HEADER,
     WAIT_OUTPUT_TIMED_OUT,
     WaitMode,
+    PipelineNodeKind,
+    type PipelineGraph,
     type WaitHook,
     type WaitHookBranch,
     type WaitNode,
@@ -19,6 +21,11 @@ import {
     Field,
     Input,
     SegmentedControl,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
 } from '@landed/design-system';
 import { Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -54,11 +61,14 @@ const secondsOf = (minutes: number): number =>
  */
 export function WaitSettings({
     node,
+    graph,
     readOnly,
     place,
     onWait,
 }: {
     readonly node: WaitNode;
+    /** The map, for the agent blocks a Wait on sub-tickets may wait for. */
+    readonly graph?: PipelineGraph;
     readonly readOnly: boolean;
     /** Undefined where no webhook can be made (a flow's map). */
     readonly place: WaitHookPlace | undefined;
@@ -87,7 +97,10 @@ export function WaitSettings({
             {node.mode === WaitMode.enum.webhook && (
                 <WebhookFields node={node} readOnly={readOnly} place={place} onWait={onWait} />
             )}
-            {node.mode === WaitMode.enum.timer ? (
+            {node.mode === WaitMode.enum.subTickets && (
+                <SubTicketsFields node={node} graph={graph} readOnly={readOnly} set={set} />
+            )}
+            {node.mode === WaitMode.enum.subTickets ? null : node.mode === WaitMode.enum.timer ? (
                 <Field label={t('inspector.wait.timer')}>
                     <Input
                         inputSize="sm"
@@ -120,6 +133,66 @@ export function WaitSettings({
                 </Field>
             )}
         </>
+    );
+}
+
+/** The value "every sub-ticket" has in the block picker. */
+const ANY_BLOCK = '__any__';
+
+/**
+ * Sub-tickets: whose sub-tickets it waits for — every sub-ticket of the ticket, or those one
+ * agent block that may split made.
+ */
+function SubTicketsFields({
+    node,
+    graph,
+    readOnly,
+    set,
+}: {
+    readonly node: WaitNode;
+    readonly graph: PipelineGraph | undefined;
+    readonly readOnly: boolean;
+    readonly set: (change: Partial<WaitNode>) => void;
+}) {
+    const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const id = useId();
+    const splitters = (graph?.nodes ?? []).flatMap((one) =>
+        one.kind === PipelineNodeKind.enum.agent && one.maySplit ? [one] : [],
+    );
+    return (
+        <div className="flex flex-col gap-1.5">
+            <label htmlFor={id} className="font-medium">
+                {t('inspector.wait.subTicketsFrom')}
+            </label>
+            <Select
+                value={node.subTicketsFrom ?? ANY_BLOCK}
+                disabled={readOnly}
+                onValueChange={(value) =>
+                    set({ subTicketsFrom: value === ANY_BLOCK ? null : value })
+                }
+            >
+                <SelectTrigger id={id} inputSize="sm" aria-describedby={`${id}-text`}>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value={ANY_BLOCK}>{t('inspector.wait.anySubTicket')}</SelectItem>
+                    {splitters.map((one) => (
+                        <SelectItem key={one.id} value={one.id}>
+                            {one.title}
+                        </SelectItem>
+                    ))}
+                    {node.subTicketsFrom !== null &&
+                        !splitters.some(({ id: nodeId }) => nodeId === node.subTicketsFrom) && (
+                            <SelectItem value={node.subTicketsFrom}>
+                                {t('inspector.wait.missingBlock')}
+                            </SelectItem>
+                        )}
+                </SelectContent>
+            </Select>
+            <p id={`${id}-text`} className="text-small text-muted-foreground">
+                {t('inspector.wait.subTicketsFromText')}
+            </p>
+        </div>
     );
 }
 

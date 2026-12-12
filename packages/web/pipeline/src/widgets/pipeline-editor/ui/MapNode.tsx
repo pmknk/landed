@@ -636,6 +636,7 @@ function BuiltInSummary({
     readonly node: Extract<PipelineNode, { kind: 'push' | 'wait' }>;
 }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
+    const map = useMap();
     let text: string;
     if (node.kind === PipelineNodeKind.enum.push) {
         const which = t(`map.pushRepos.${node.repositories}`, {
@@ -644,6 +645,15 @@ function BuiltInSummary({
         text = `${which} · ${
             node.openPr ? t(node.draft ? 'map.pushDraftPr' : 'map.pushPr') : t('map.pushNoPr')
         }`;
+    } else if (node.mode === 'subTickets') {
+        const from =
+            node.subTicketsFrom === null
+                ? undefined
+                : map.graph.nodes.find(({ id }) => id === node.subTicketsFrom);
+        text =
+            from === undefined
+                ? t('map.waitSubTickets')
+                : t('map.waitSubTicketsOf', { block: nodeTitle(from) ?? from.id });
     } else if (node.mode === 'timer') {
         text = t('map.waitTimer', { minutes: minutesOf(node.timerSeconds) });
     } else {
@@ -653,12 +663,51 @@ function BuiltInSummary({
                 ? `${t('map.waitPoll', { seconds: node.pollSeconds })} · ${timeout}`
                 : `${node.matchPath} · ${timeout}`;
     }
+    const subs =
+        node.kind === PipelineNodeKind.enum.wait ? map.trail?.subTickets?.get(node.id) : undefined;
     return (
         <div className="px-3 pb-2">
             <span className="block truncate text-[0.6875rem] text-muted-foreground">{text}</span>
+            {subs !== undefined && subs.length > 0 && (
+                <ul
+                    aria-label={t('map.subTicketsList')}
+                    className="mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5"
+                >
+                    {subs.map((sub) => (
+                        <li
+                            key={sub.key}
+                            className="flex items-center gap-1.5 text-[0.6875rem]"
+                            title={sub.title}
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={`size-1.5 flex-none rounded-full ${SUB_TICKET_DOT[sub.status] ?? 'bg-line-3'}`}
+                            />
+                            <span className="font-mono">{sub.key}</span>
+                            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                                {sub.title}
+                            </span>
+                            <span className="text-muted-foreground">
+                                {t(`map.subTicketStatus.${sub.status}`, {
+                                    defaultValue: sub.status,
+                                })}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </div>
     );
 }
+
+/** The dot of a sub-ticket's status under its Wait block on the ticket map. */
+const SUB_TICKET_DOT: Readonly<Record<string, string>> = {
+    running: 'bg-link animate-pulse',
+    waiting: 'bg-warn',
+    done: 'bg-ok',
+    stuck: 'bg-err',
+    stopped: 'bg-err',
+};
 
 /** "calls": the agent's own tools, the extra ones and "Ask a person", as chips. */
 function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' }> }) {

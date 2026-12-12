@@ -97,14 +97,26 @@ export function SubTickets({ workspaceId, ticket, project }: SubTicketsProps) {
                                             >
                                                 {sub.key}
                                             </span>
-                                            <TableRowLink asChild>
-                                                <Link
-                                                    to={ticketPagePath(sub.projectId, sub.number)}
-                                                >
-                                                    <span className="sr-only">{sub.key} </span>
-                                                    {sub.title}
-                                                </Link>
-                                            </TableRowLink>
+                                            <span className="flex min-w-0 flex-col">
+                                                <TableRowLink asChild>
+                                                    <Link
+                                                        to={ticketPagePath(
+                                                            sub.projectId,
+                                                            sub.number,
+                                                        )}
+                                                    >
+                                                        <span className="sr-only">{sub.key} </span>
+                                                        {sub.title}
+                                                    </Link>
+                                                </TableRowLink>
+                                                <span className="text-small text-muted-foreground">
+                                                    {sub.createdByNodeTitle !== null
+                                                        ? t('subTickets.createdBy', {
+                                                              block: sub.createdByNodeTitle,
+                                                          })
+                                                        : t('subTickets.createdByPerson')}
+                                                </span>
+                                            </span>
                                         </span>
                                     </TableCell>
                                     <TableCell label={t('subTickets.pipeline')}>

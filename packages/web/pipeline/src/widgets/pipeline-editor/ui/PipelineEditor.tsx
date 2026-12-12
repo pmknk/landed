@@ -21,6 +21,7 @@ import {
     newWaitNode,
     nodeOutputs,
     pipelineProblems,
+    pipelineWarnings,
     type Agent,
     type AgentNode,
     type Block,
@@ -659,6 +660,8 @@ export function MapEditor({
         },
         [graph, labelOf, outputsOf, outputLabels, t],
     );
+    // What the map may want to change, without keeping a ticket from starting.
+    const warnings = useMemo(() => pipelineWarnings(graph), [graph]);
     const problemsByNode = useMemo(() => {
         const byNode = new Map<string, string[]>();
         for (const problem of problems) {
@@ -966,6 +969,24 @@ export function MapEditor({
             {failure === SaveFailure.Failed && (
                 <Alert variant="err" ref={bannerRef} tabIndex={-1}>
                     <AlertDescription>{t('failed')}</AlertDescription>
+                </Alert>
+            )}
+            {warnings.length > 0 && problems.length === 0 && (
+                <Alert variant="warn">
+                    <AlertTitle>{t('warnings.title', { count: warnings.length })}</AlertTitle>
+                    <AlertDescription>
+                        <ul className="mt-1 flex list-disc flex-col gap-0.5 ps-4">
+                            {warnings.map((warning) => (
+                                <li key={`${warning.code}:${warning.nodeId}`}>
+                                    {t(`warnings.${warning.code}`, {
+                                        node: labelOf(
+                                            graph.nodes.find(({ id }) => id === warning.nodeId),
+                                        ),
+                                    })}
+                                </li>
+                            ))}
+                        </ul>
+                    </AlertDescription>
                 </Alert>
             )}
             {problems.length > 0 && (

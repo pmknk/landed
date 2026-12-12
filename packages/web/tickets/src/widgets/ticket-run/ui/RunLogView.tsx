@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { inboxQueries } from '../../../entities/inbox';
 import { AnswerQuestion } from '../../../features/answer-question';
 import { ResolveStuck } from '../../../features/resolve-stuck';
+import { SubTicketsWait } from './SubTicketsWait';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, usd } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
@@ -514,6 +515,11 @@ function StepLog({
                     <p className="rounded-ctl bg-err-bg px-2.5 py-1.5 text-small text-err-text">
                         {run.error}
                     </p>
+                </Row>
+            )}
+            {run.wait?.mode === 'subTickets' && (
+                <Row time={run.status === 'waiting' ? t('runTab.log.now') : ''}>
+                    <SubTicketsWait ticket={ticket} run={run} />
                 </Row>
             )}
             {openItem !== null && (

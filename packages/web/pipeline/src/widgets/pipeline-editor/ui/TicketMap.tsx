@@ -32,6 +32,7 @@ import {
     type MapContextValue,
     type MapFlow,
     type MapTrail,
+    type TrailSubTicket,
 } from '../model/map-context';
 import { MapCanvas } from './MapCanvas';
 import { type MapWire } from './MapEdge';
@@ -302,6 +303,30 @@ function trailOf(ticket: TicketDetail, onNodeClick: (nodeId: string) => void): M
         outputs,
         loopCounts: new Map(ticket.loops.map((loop) => [loop.edgeId, loop.count])),
         skills: skillsOf(lastRun.values()),
+        subTickets: subTicketsOf(ticket, lastRun.values()),
         onNodeClick,
     };
+}
+
+/** Each Wait on sub-tickets' sub-tickets, live from the ticket's own list. */
+function subTicketsOf(
+    ticket: TicketDetail,
+    runs: Iterable<TicketDetail['runs'][number]>,
+): Map<string, TrailSubTicket[]> {
+    const byNode = new Map<string, TrailSubTicket[]>();
+    for (const run of runs) {
+        if (run.wait?.mode !== 'subTickets') continue;
+        const node = ticket.graph.nodes.find(({ id }) => id === run.nodeId);
+        const from = node?.kind === PipelineNodeKind.enum.wait ? node.subTicketsFrom : null;
+        byNode.set(
+            run.nodeId,
+            ticket.subTickets
+                .filter(
+                    (sub) =>
+                        sub.status !== 'draft' && (from === null || sub.createdByNodeId === from),
+                )
+                .map(({ key, title, status }) => ({ key, title, status })),
+        );
+    }
+    return byNode;
 }

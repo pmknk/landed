@@ -61,7 +61,8 @@
         "unknownRepository": "{{node}} uses the repository {{ref}}, which the project doesn't have.",
         "waitNeedsPush": "{{node}} waits for CI on what a Push & PR block pushed, but no Push & PR block comes before it.",
         "waitHook": "{{node}}: make its webhook URL, and check its JSONPaths and conditions.",
-        "pushNoRepositories": "{{node}}: pick at least one repository to push."
+        "pushNoRepositories": "{{node}}: pick at least one repository to push.",
+        "waitSubTickets": "{{node}} waits for the sub-tickets of a block that is not an agent block that may split."
     },
     "map": {
         "label": "Pipeline map",
@@ -137,7 +138,8 @@
         "waitEyebrow": {
             "ci": "Wait · CI",
             "webhook": "Wait · Webhook",
-            "timer": "Wait · Timer"
+            "timer": "Wait · Timer",
+            "subTickets": "Wait · Sub-tickets"
         },
         "pushRepos": {
             "changed": "Changed repositories",
@@ -150,7 +152,17 @@
         "pushNoPr": "no PR",
         "waitTimer": "waits {{minutes}} min",
         "waitTimeout": "times out after {{minutes}} min",
-        "waitPoll": "checks every {{seconds}} s"
+        "waitPoll": "checks every {{seconds}} s",
+        "waitSubTickets": "every sub-ticket · then merges",
+        "waitSubTicketsOf": "sub-tickets of {{block}} · then merges",
+        "subTicketsList": "Sub-tickets",
+        "subTicketStatus": {
+            "running": "running",
+            "waiting": "waiting",
+            "done": "done",
+            "stuck": "stuck",
+            "stopped": "stopped"
+        }
     },
     "kind": {
         "person": "Person",
@@ -366,12 +378,14 @@
             "modes": {
                 "ci": "CI",
                 "webhook": "Webhook",
-                "timer": "Timer"
+                "timer": "Timer",
+                "subTickets": "Sub-tickets"
             },
             "modeText": {
                 "ci": "Waits for the GitHub Actions runs on the commits a Push & PR block pushed. Landed checks with a short job on the worker; nothing runs in between.",
                 "webhook": "Waits for a signed call to this block's URL that names the ticket, e.g. from a CI step.",
-                "timer": "Waits some time, then goes on with Done."
+                "timer": "Waits some time, then goes on with Done.",
+                "subTickets": "Waits until every sub-ticket an agent made is done, stopped or stuck. When all are done, Landed merges their branches into this ticket's branch and goes on with All done; else Some failed. A merge conflict leaves the ticket stuck."
             },
             "workflows": "Workflows",
             "workflowsText": "Their names, separated by commas. Leave empty to wait for every run on the commit.",
@@ -401,7 +415,11 @@
             "fieldsText": "Read from the payload and handed on with every output, with the whole payload.",
             "fieldName": "Field {{index}} name",
             "fieldPath": "Field {{index}} JSONPath",
-            "removeField": "Remove field {{index}}"
+            "removeField": "Remove field {{index}}",
+            "subTicketsFrom": "Sub-tickets of",
+            "subTicketsFromText": "Every sub-ticket of the ticket, or only those one agent block made.",
+            "anySubTicket": "Every sub-ticket",
+            "missingBlock": "A block that may no longer split"
         },
         "repos": {
             "label": "Repositories",
@@ -685,5 +703,16 @@
         "savedAsDrafts": "Saved as drafts for approval in Inbox.",
         "savedDirectly": "Saved directly: other agents see them from the next run.",
         "projectSetting": "Project setting"
+    },
+    "split": {
+        "heading": "Sub-tickets",
+        "maySplit": "May split into sub-tickets",
+        "text": "Its agent gets the Landed tool create_sub_tickets: each sub-ticket runs in parallel on a branch made from this ticket's. Up to 10 per call and 20 per ticket.",
+        "noWait": "No Wait on sub-tickets comes after this block: its sub-tickets run, but nothing waits for them or merges their work."
+    },
+    "warnings": {
+        "title_one": "{{count}} warning",
+        "title_other": "{{count}} warnings",
+        "splitWithoutWait": "{{node}} may split into sub-tickets, but no Wait on sub-tickets comes after it."
     }
 }

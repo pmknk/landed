@@ -42,6 +42,8 @@ export function itemTitle(t: TFunction, item: InboxItem): string {
         node: reason?.nodeTitle ?? item.nodeTitle,
         target: reason?.targetTitle ?? item.nodeTitle,
         count: reason?.count ?? 0,
+        subTicket: reason?.subTicket ?? '',
+        key: item.ticketKey,
         ns: 'tickets',
     });
 }

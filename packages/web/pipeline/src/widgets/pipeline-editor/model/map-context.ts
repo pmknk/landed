@@ -75,6 +75,15 @@ export interface MapTrail {
     readonly skills?: ReadonlyMap<string, Extract<RunEvent, { type: 'skills' }>>;
     /** A click on a block: the ticket page scrolls to its runs. */
     readonly onNodeClick?: (nodeId: string) => void;
+    /** A Wait on sub-tickets that ran: the sub-tickets it waits for, by the block's id. */
+    readonly subTickets?: ReadonlyMap<string, readonly TrailSubTicket[]>;
+}
+
+/** A sub-ticket as the ticket map shows it under its Wait block. */
+export interface TrailSubTicket {
+    readonly key: string;
+    readonly title: string;
+    readonly status: string;
 }
 
 export const MapContext = createContext<MapContextValue | null>(null);
