@@ -467,7 +467,11 @@ function ToolDetail({
         const command = String(input['command'] ?? call.summary);
         return (
             <Terminal
-                text={`$ ${command}\n${result?.text ?? ''}`}
+                text={
+                    result?.text.startsWith(`$ ${command}`)
+                        ? result.text
+                        : `$ ${command}\n${result?.text ?? ''}`
+                }
                 failed={result?.isError === true}
                 truncated={result?.truncated === true}
                 bytes={result?.bytes ?? 0}
@@ -549,9 +553,10 @@ export function Terminal({
     const lines = text.replace(/\n$/, '').split('\n');
     const long = lines.length > SHOWN_LINES + 2;
     return (
-        <div className="bg-code-bg text-code-text">
+        // A terminal is dark in both themes.
+        <div className="bg-[#0b0c10] text-[#e5e7eb]">
             <pre
-                className={`max-h-[32rem] overflow-auto px-3 py-2 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] ${failed ? '' : ''}`}
+                className={`max-h-[32rem] overflow-auto px-3 py-2 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] `}
             >
                 {(all || !long ? lines : lines.slice(0, SHOWN_LINES)).map((line, index) => (
                     <span
@@ -651,7 +656,7 @@ export function ResultBand({
             </Band>
         );
     }
-    const tone = output?.tone === 'passed' ? 'ok' : output?.tone === 'failed' ? 'err' : 'warn';
+    const tone = output?.tone === 'failed' ? 'err' : 'ok';
     const parts = [
         output !== undefined && output.fields.length > 0
             ? t('runTab.result.fields', { count: output.fields.length })

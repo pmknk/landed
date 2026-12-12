@@ -68,6 +68,11 @@ export function rowsOf(items: readonly RunLogItem[]): LogRow[] {
                 rows.push({ type: entry.kind, id, entry } as LogRow);
         }
     }
+    // The session's start opens the step, ahead of what the worker loaded for it.
+    const start = rows.findIndex(({ type }) => type === 'start');
+    if (start > 0 && rows.slice(0, start).every(({ type }) => type === 'event')) {
+        rows.unshift(...rows.splice(start, 1));
+    }
     return rows;
 }
 

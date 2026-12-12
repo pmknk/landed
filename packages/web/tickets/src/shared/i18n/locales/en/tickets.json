@@ -760,8 +760,7 @@
             "copyPrompt": "Copy prompt",
             "promptNote": "The final prompt the agent got, with every reference filled · about {{tokens}} tokens.",
             "preamble": "Start",
-            "tokens_one": "~{{count}} token",
-            "tokens_other": "~{{count}} tokens"
+            "tokens": "~{{tokens}} tokens"
         },
         "summary": {
             "label": "The run so far",

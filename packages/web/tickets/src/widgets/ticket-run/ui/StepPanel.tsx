@@ -89,7 +89,7 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
             <Tabs
                 value={tab}
                 onValueChange={(value) => setTab(value as PanelTab)}
-                className="gap-0"
+                className="grid-cols-[minmax(0,1fr)] gap-0"
             >
                 <TabsList className="px-2.5 pt-1">
                     <TabsTrigger value={PanelTab.Inputs}>
@@ -102,7 +102,10 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                     </TabsTrigger>
                     <TabsTrigger value={PanelTab.Prompt}>{t('runTab.panel.prompt')}</TabsTrigger>
                 </TabsList>
-                <TabsContent value={PanelTab.Inputs} className="gap-0 px-4 py-3">
+                <TabsContent
+                    value={PanelTab.Inputs}
+                    className="grid-cols-[minmax(0,1fr)] gap-0 px-4 py-3"
+                >
                     <Inputs
                         ticket={ticket}
                         step={step}
@@ -111,10 +114,16 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                         workerName={workerName}
                     />
                 </TabsContent>
-                <TabsContent value={PanelTab.Outputs} className="gap-0 px-4 py-3">
+                <TabsContent
+                    value={PanelTab.Outputs}
+                    className="grid-cols-[minmax(0,1fr)] gap-0 px-4 py-3"
+                >
                     <Outputs ticket={ticket} step={step} entries={entries} />
                 </TabsContent>
-                <TabsContent value={PanelTab.Prompt} className="gap-0 px-4 py-3">
+                <TabsContent
+                    value={PanelTab.Prompt}
+                    className="grid-cols-[minmax(0,1fr)] gap-0 px-4 py-3"
+                >
                     <Prompt step={step} context={context} />
                 </TabsContent>
             </Tabs>
@@ -593,7 +602,7 @@ function Prompt({
     const number = new Intl.NumberFormat(i18n.language);
     return (
         <div className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
                     role="group"
                     aria-label={t('runTab.panel.promptView')}
@@ -679,7 +688,7 @@ function PromptPart({
                     </span>
                 )}
                 <span className="ml-auto shrink-0 text-[0.75rem] text-muted-foreground">
-                    {t('runTab.panel.tokens', { count: tokens })}
+                    {t('runTab.panel.tokens', { tokens })}
                 </span>
             </button>
             {open && section.body !== '' && (

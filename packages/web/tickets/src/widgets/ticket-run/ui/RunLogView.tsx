@@ -64,7 +64,8 @@ export function RunLogView({
     const [search, setSearch] = useState('');
     const searchRef = useRef<HTMLInputElement>(null);
     const scroller = useRef<HTMLDivElement>(null);
-    const [following, setFollowing] = useState(true);
+    // A finished run opens at its start; a live one follows its end.
+    const [following, setFollowing] = useState(live);
     const [seen, setSeen] = useState(0);
 
     const all = selected === ALL_STEPS;
@@ -121,8 +122,9 @@ export function RunLogView({
         }
     }, [total, following, selected]);
     useEffect(() => {
-        setFollowing(true);
-    }, [selected]);
+        setFollowing(live);
+        if (!live && scroller.current) scroller.current.scrollTop = 0;
+    }, [selected, live]);
 
     const onScroll = () => {
         const element = scroller.current;
@@ -135,7 +137,7 @@ export function RunLogView({
         const element = scroller.current;
         if (element) element.scrollTop = element.scrollHeight;
     };
-    const fresh = Math.max(0, total - seen);
+    const fresh = live ? Math.max(0, total - seen) : 0;
     const toggle = (filter: LogFilter) =>
         setFilters((previous) => {
             const next = new Set(previous);

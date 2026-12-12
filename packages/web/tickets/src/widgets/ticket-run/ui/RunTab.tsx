@@ -95,8 +95,8 @@ export function RunTab({ workspaceId, ticket, step, onStep }: RunTabProps) {
         <div className="flex flex-col gap-4">
             {header}
             {offline && <OfflineNotice workerName={worker.name} since={worker.lastSeenAt} />}
-            <div className="grid items-start gap-4 lg:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[13.5rem_minmax(0,1fr)_21rem]">
-                <div className="lg:sticky lg:top-4">
+            <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_21rem]">
+                <div className="min-w-0 lg:sticky lg:top-4">
                     <StepList ticket={ticket} steps={steps} selected={open} onSelect={onStep} />
                 </div>
                 <RunLogView
@@ -110,7 +110,7 @@ export function RunTab({ workspaceId, ticket, step, onStep }: RunTabProps) {
                     onSelect={onStep}
                 />
                 {picked !== undefined && picked.kind !== 'start' && picked.kind !== 'done' ? (
-                    <div className="lg:col-span-2 xl:sticky xl:top-4 xl:col-span-1">
+                    <div className="min-w-0 lg:col-span-2 xl:sticky xl:top-4 xl:col-span-1">
                         <StepPanel
                             workspaceId={workspaceId}
                             ticket={ticket}
