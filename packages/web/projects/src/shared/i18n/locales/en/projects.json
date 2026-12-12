@@ -110,7 +110,13 @@
         "spendingText": "What one ticket may spend on agents, tasks from the Inbox included.",
         "ticketBudget": "Max spend per ticket",
         "ticketBudgetHelp": "When a ticket has spent this much, it waits in the Inbox before its next job, where you can raise its limit, continue once or stop it. It is checked between jobs: a job that is running is never stopped. Applies to tickets started after you save.",
-        "ticketBudgetAmount": "Amount (USD)"
+        "ticketBudgetAmount": "Amount (USD)",
+        "agentMemories": "Agent memories",
+        "agentMemoriesText": "What happens when an agent block that can save memories saves one.",
+        "agentMemoriesNeedApproval": "Need approval",
+        "agentMemoriesNeedApprovalText": "They are drafts until someone approves them in Inbox. Other agents don't see them yet.",
+        "agentMemoriesSaveDirectly": "Save directly",
+        "agentMemoriesSaveDirectlyText": "They are approved as they are saved; every agent in their scope sees them from the next run."
     },
     "errors": {
         "maxSpendPerTicketUsd": {

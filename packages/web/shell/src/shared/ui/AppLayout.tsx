@@ -2,6 +2,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { Button, ResizeHandle, Theme, ThemePreference, useTheme } from '@landed/design-system';
 import {
     BookOpen,
+    Brain,
     Bot,
     ChartColumn,
     ChevronsUpDown,
@@ -107,6 +108,7 @@ const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Skills]: BookOpen,
     [WorkspacePath.Instructions]: ScrollText,
     [WorkspacePath.Blocks]: Layers,
+    [WorkspacePath.Memory]: Brain,
     [WorkspacePath.Flows]: Workflow,
     [WorkspacePath.Workers]: Monitor,
     [WorkspacePath.Repositories]: GitBranch,

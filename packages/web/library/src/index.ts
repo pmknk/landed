@@ -9,6 +9,8 @@ export { FlowEditorPage, type FlowEditorPageProps } from './pages/flow-editor';
 export { FlowsPage, type FlowProject, type FlowsPageProps } from './pages/flows';
 export { InstructionEditorPage, type InstructionEditorPageProps } from './pages/instruction-editor';
 export { InstructionsPage, type InstructionsPageProps } from './pages/instructions';
+export { MemoryPage, type MemoryPageProps } from './pages/memory';
+export { MemoryEditorPage, type MemoryEditorPageProps } from './pages/memory-editor';
 export {
     LiveFileItemPage,
     type FileItemTarget,
@@ -61,6 +63,22 @@ export {
     type RepoPickerProps,
     type RepoPlace,
 } from './entities/test-run';
+export {
+    MEMORY_QUERY_ROOT,
+    MemoryIcon,
+    MemoryScopeSelect,
+    MemoryStatusBadge,
+    memoryQueries,
+    memoryShortDate,
+    memoryTimeAgo,
+    ticketNumberOf,
+    useMemoryMutations,
+    useMemoryScopes,
+    type MemoryIconProps,
+    type MemoryScopeOption,
+    type MemoryScopeSelectProps,
+    type MemoryStatusBadgeProps,
+} from './entities/memory';
 export { HelpMeWrite, type HelpMeWriteProps } from './entities/write-help';
 export { QuickAgentDialog, type QuickAgentDialogProps } from './widgets/quick-agent';
 export { LIBRARY_NAMESPACE, libraryMessages } from './shared/i18n/library-messages';

@@ -1,4 +1,9 @@
-import { MAX_TICKET_TYPES, TicketTypeColor, type Project } from '@landed/contracts';
+import {
+    AgentMemoriesMode,
+    MAX_TICKET_TYPES,
+    TicketTypeColor,
+    type Project,
+} from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -30,6 +35,16 @@ const CONFLICT = 409;
 /** The colour select's value for a type without a colour. */
 const NO_COLOR = 'none';
 const GENERIC_CONFLICT = 'Conflict';
+/** The "Agent memories" heading's id: a pipeline's agent block links to it. */
+const AGENT_MEMORIES_HEADING = 'agent-memories';
+const MODE_LABEL = {
+    needApproval: 'settings.agentMemoriesNeedApproval',
+    saveDirectly: 'settings.agentMemoriesSaveDirectly',
+} as const;
+const MODE_TEXT = {
+    needApproval: 'settings.agentMemoriesNeedApprovalText',
+    saveDirectly: 'settings.agentMemoriesSaveDirectlyText',
+} as const;
 
 /** What went wrong with the last save, beyond a marked field. */
 const SaveProblem = { None: 'none', Conflict: 'conflict', Failed: 'failed' } as const;
@@ -70,6 +85,7 @@ export function ProjectSettingsForm({
         description: project.description,
         ticketTypes: project.ticketTypes.map((type) => ({ ...type })),
         maxSpendPerTicketUsd: project.maxSpendPerTicketUsd,
+        agentMemories: project.agentMemories,
     });
     const types = useFieldArray({ control: form.control, name: 'ticketTypes' });
     const { errors } = form.formState;
@@ -218,6 +234,48 @@ export function ProjectSettingsForm({
                                         field.onChange(value);
                                     }}
                                 />
+                            )}
+                        />
+                    </SettingsSectionBody>
+                </SettingsSection>
+                <SettingsSection
+                    title={t('settings.agentMemories')}
+                    description={t('settings.agentMemoriesText')}
+                    headingId={AGENT_MEMORIES_HEADING}
+                >
+                    <SettingsSectionBody>
+                        <Controller
+                            control={form.control}
+                            name="agentMemories"
+                            render={({ field }) => (
+                                <fieldset className="flex flex-col gap-3">
+                                    <legend className="sr-only">
+                                        {t('settings.agentMemories')}
+                                    </legend>
+                                    {AgentMemoriesMode.options.map((mode) => (
+                                        <label key={mode} className="flex items-start gap-2.5">
+                                            <input
+                                                type="radio"
+                                                name={field.name}
+                                                value={mode}
+                                                checked={(field.value ?? 'needApproval') === mode}
+                                                className="mt-0.5 size-4 shrink-0 accent-primary disabled:opacity-50"
+                                                onChange={() => {
+                                                    clear();
+                                                    field.onChange(mode);
+                                                }}
+                                            />
+                                            <span className="flex flex-col">
+                                                <span className="font-medium">
+                                                    {t(MODE_LABEL[mode])}
+                                                </span>
+                                                <span className="text-small text-muted-foreground">
+                                                    {t(MODE_TEXT[mode])}
+                                                </span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </fieldset>
                             )}
                         />
                     </SettingsSectionBody>
