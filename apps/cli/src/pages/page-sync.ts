@@ -96,6 +96,7 @@ function entryOf(folder: string, files: readonly PageFile[], error: string | nul
         hasIndex,
         hasManifest: manifestText !== null,
         title: manifestText !== null && manifest.error === null ? manifest.manifest.title : null,
+        permissions: manifest.manifest.permissions,
         error: error ?? manifest.error,
         hash: hasIndex ? hashOf(files) : null,
     } satisfies PageFolderEntry;

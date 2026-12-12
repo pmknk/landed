@@ -270,6 +270,8 @@ export const PageFolderEntry = z.object({
     hasIndex: z.boolean(),
     hasManifest: z.boolean(),
     title: z.string().nullable(),
+    /** What its page.json asks for. */
+    permissions: z.array(PagePermission).max(60).default([]),
     error: z.string().nullable(),
     /** A hash of its files, to tell when it changed; null without an index.html. */
     hash: z.string().max(100).nullable(),
