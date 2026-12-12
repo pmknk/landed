@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type {
+    NodeRunView,
     RunLogContext,
     RunLogEntry,
     RunLogInput,
@@ -31,6 +32,7 @@ import { useTranslation } from 'react-i18next';
 import { runLogQueries } from '../../../entities/run-log';
 import { runAgentOf } from '../../../entities/ticket';
 import { AnalyzeWithAiButton } from '../../../features/analyze-with-ai';
+import { RestartStepButton, RunFromStepButton, rerunOf } from '../../../features/rerun-step';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { dataText } from '../../../shared/lib/data-text';
 import { clockOf, lineCount } from '../model/log';
@@ -80,6 +82,7 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
         entry.kind === 'event' && entry.event.type === 'milestone' ? [entry.event] : [],
     );
     const outputCount = (run?.data ? Object.keys(run.data).length : 0) + milestones.length;
+    const action = run === null ? null : rerunOf(ticket, run);
     const failedOutput =
         step.node?.outputs.find(({ key }) => key === run?.output)?.tone === 'failed';
     // A step that went wrong (or needed a loop's next try) offers its analysis.
@@ -130,8 +133,22 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                         </span>
                     )}
                 </p>
-                {troubled && run !== null && <AnalyzeWithAiButton ticket={ticket} run={run} />}
+                <span className="flex flex-wrap items-center gap-2">
+                    {troubled && run !== null && <AnalyzeWithAiButton ticket={ticket} run={run} />}
+                    {action === 'restart' && (
+                        <RestartStepButton workspaceId={workspaceId} ticket={ticket} size="sm" />
+                    )}
+                    {action === 'runFrom' && (
+                        <RunFromStepButton
+                            workspaceId={workspaceId}
+                            ticket={ticket}
+                            nodeId={step.nodeId}
+                            size="sm"
+                        />
+                    )}
+                </span>
             </div>
+            {run !== null && <RerunInfo run={run} title={step.title} />}
             <Tabs
                 value={tab}
                 onValueChange={(value) => setTab(value as PanelTab)}
@@ -174,6 +191,55 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                 </TabsContent>
             </Tabs>
         </section>
+    );
+}
+
+/**
+ * How a person's restart touched this run: it was started again (who, the session, their
+ * note), stopped by a restart or a jump, or left behind by a jump (superseded).
+ */
+function RerunInfo({ run, title }: { readonly run: NodeRunView; readonly title: string }) {
+    const { t } = useTranslation(TICKETS_NAMESPACE);
+    const lines: string[] = [];
+    if (run.rerun !== null) {
+        lines.push(
+            [
+                run.rerun.kind === 'restart'
+                    ? t('rerun.restartedBy', { name: run.rerun.by })
+                    : t('rerun.jump', { step: title, name: run.rerun.by }),
+                run.kind === 'agent'
+                    ? t(run.rerun.fresh ? 'rerun.newSession' : 'rerun.sameSession')
+                    : null,
+            ]
+                .filter(Boolean)
+                .join(' · '),
+        );
+    }
+    if (run.stoppedBy !== null) {
+        lines.push(
+            run.stoppedBy.kind === 'restart'
+                ? t('rerun.restartedBy', { name: run.stoppedBy.by })
+                : t('rerun.stoppedByJump', { name: run.stoppedBy.by }),
+        );
+    }
+    if (run.superseded) lines.push(t('rerun.supersededText'));
+    if (lines.length === 0) return null;
+    return (
+        <div className="mx-4 mt-2 flex flex-col gap-1.5 rounded-box border border-info-line bg-info-bg/50 px-3 py-2 text-small text-info-text">
+            {lines.map((line) => (
+                <p key={line}>{line}</p>
+            ))}
+            {run.rerun?.note && (
+                <figure className="flex flex-col gap-1">
+                    <figcaption className="text-text-2">
+                        {t('rerun.noteBy', { name: run.rerun.by })}
+                    </figcaption>
+                    <blockquote className="rounded-box border-s-2 border-line-3 bg-background px-2.5 py-1.5 whitespace-pre-wrap text-foreground">
+                        {run.rerun.note}
+                    </blockquote>
+                </figure>
+            )}
+        </div>
     );
 }
 

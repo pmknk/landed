@@ -11,6 +11,7 @@ import {
     GitBranch,
     Hourglass,
     ListTree,
+    PauseCircle,
     Timer,
     WifiOff,
     Workflow,
@@ -20,6 +21,7 @@ import { useRunLog } from '../../../entities/run-log';
 import { TicketStatusBadge } from '../../../entities/ticket';
 import { TicketActions } from '../../../features/act-on-ticket';
 import { AnalyzeWithAiButton } from '../../../features/analyze-with-ai';
+import { RestartStepButton, restartableRun } from '../../../features/rerun-step';
 import { StartTicketButton } from '../../../features/start-ticket';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
@@ -98,9 +100,18 @@ export function RunTab({ workspaceId, ticket, step, entry, onStep }: RunTabProps
         <div className="flex flex-col gap-4">
             {header}
             {offline && <OfflineNotice workerName={worker.name} since={worker.lastSeenAt} />}
+            {live && !offline && (
+                <HungNotice workspaceId={workspaceId} ticket={ticket} items={log.items} />
+            )}
             <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_21rem]">
                 <div className="min-w-0 lg:sticky lg:top-4">
-                    <StepList ticket={ticket} steps={steps} selected={open} onSelect={onStep} />
+                    <StepList
+                        workspaceId={workspaceId}
+                        ticket={ticket}
+                        steps={steps}
+                        selected={open}
+                        onSelect={onStep}
+                    />
                 </div>
                 <RunLogView
                     workspaceId={workspaceId}
@@ -242,9 +253,61 @@ function RunHeader({
             </div>
             <div className="flex flex-wrap items-center gap-2">
                 <AnalyzeWithAiButton ticket={ticket} />
+                <RestartStepButton workspaceId={workspaceId} ticket={ticket} />
                 {!finished && <TicketActions workspaceId={workspaceId} ticket={ticket} />}
             </div>
         </section>
+    );
+}
+
+/** How long a running agent step may write nothing to its log before the tab says so. */
+const HUNG_AFTER_MS = 10 * 60_000;
+
+/**
+ * A running agent step that has written nothing to its log (no message, tool call or note)
+ * for ten minutes: "No activity for 12 min", with "Restart step".
+ */
+function HungNotice({
+    workspaceId,
+    ticket,
+    items,
+}: {
+    readonly workspaceId: string;
+    readonly ticket: TicketDetail;
+    readonly items: readonly { readonly runId: string; readonly entry: RunLogEntry }[];
+}) {
+    const { t } = useTranslation(TICKETS_NAMESPACE);
+    const now = useNow(15_000);
+    const run = restartableRun(ticket);
+    if (run === null || run.kind !== 'agent' || run.status !== 'running') return null;
+    let last = Date.parse(run.startedAt);
+    for (const { runId, entry } of items) {
+        if (runId !== run.id) continue;
+        last = Math.max(last, Date.parse(entry.at));
+    }
+    const idle = now - last;
+    if (idle < HUNG_AFTER_MS) return null;
+    return (
+        <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-warn-line bg-warn-bg/50 px-4 py-3"
+        >
+            <div className="flex items-start gap-3">
+                <PauseCircle
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 flex-none text-warn-text"
+                />
+                <div className="flex flex-col gap-0.5">
+                    <p className="font-medium">
+                        {t('rerun.hung', { minutes: Math.floor(idle / 60_000) })}
+                    </p>
+                    <p className="text-small text-text-2">
+                        {t('rerun.hungText', { step: run.title })}
+                    </p>
+                </div>
+            </div>
+            <RestartStepButton workspaceId={workspaceId} ticket={ticket} />
+        </div>
     );
 }
 

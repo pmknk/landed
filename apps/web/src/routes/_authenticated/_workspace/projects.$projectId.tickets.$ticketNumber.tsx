@@ -63,12 +63,13 @@ function TicketRoute() {
                     replace: true,
                 })
             }
-            renderMap={({ ticket, onNodeClick }) => (
+            renderMap={({ ticket, onNodeClick, onNodeContextMenu }) => (
                 <TicketMap
                     workspaceId={workspace.workspace.id}
                     projectId={projectId}
                     ticket={ticket}
                     onNodeClick={onNodeClick}
+                    onNodeContextMenu={onNodeContextMenu}
                 />
             )}
         />

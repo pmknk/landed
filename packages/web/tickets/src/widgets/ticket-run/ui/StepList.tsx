@@ -1,18 +1,30 @@
+import { useRef, useState } from 'react';
 import type { TicketDetail } from '@landed/contracts';
-import { Spinner } from '@landed/design-system';
+import {
+    Button,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+    Spinner,
+} from '@landed/design-system';
 import {
     Check,
     CircleSlash,
+    Ellipsis,
     GitFork,
     Hourglass,
     ListTree,
     Repeat,
+    RotateCcw,
+    Undo2,
     UserRound,
     X,
     Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { runAgentOf } from '../../../entities/ticket';
+import { RerunStepDialog, rerunOf, type RerunKind } from '../../../features/rerun-step';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, usd } from '../../../shared/lib/time';
 import { clockOf } from '../model/log';
@@ -96,16 +108,24 @@ export function StepMark({
 }
 
 export interface StepListProps {
+    readonly workspaceId: string;
     readonly ticket: TicketDetail;
     readonly steps: readonly RunStep[];
     readonly selected: string;
     readonly onSelect: (key: string) => void;
 }
 
-/** "Path of this run": "All steps", then every step with its status, time and cost. */
-export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
+/**
+ * "Path of this run": "All steps", then every step with its status, time and cost. A step's ⋯
+ * menu offers "Restart step" (the step the ticket is at) or "Run from this step" (an earlier
+ * one). Runs a jump left behind are greyed after the "Ran again from …" marker.
+ */
+export function StepList({ workspaceId, ticket, steps, selected, onSelect }: StepListProps) {
     const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
     const now = Date.now();
+    const [rerun, setRerun] = useState<{ nodeId: string; kind: RerunKind } | null>(null);
+    // A choice opens its dialog once the menu closed, so the dialog gets focus.
+    const chosen = useRef<{ nodeId: string; kind: RerunKind } | null>(null);
     return (
         <nav aria-label={t('runTab.steps.label')} className="flex flex-col gap-1">
             <h3 className="px-2 pb-1 text-[0.6875rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
@@ -148,8 +168,18 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                                   : step.kind === 'done'
                                     ? ''
                                     : t(`runTab.kind.${step.kind}`, { defaultValue: '' })));
+                    const stoppedBy = run?.stoppedBy ?? null;
                     const sub = [
                         by,
+                        stoppedBy === null
+                            ? null
+                            : stoppedBy.kind === 'restart'
+                              ? t('rerun.restartedBy', { name: stoppedBy.by })
+                              : t('rerun.stoppedByJump', { name: stoppedBy.by }),
+                        run?.superseded ? t('rerun.superseded') : null,
+                        run?.rerun != null && run.kind === 'agent'
+                            ? t(run.rerun.fresh ? 'rerun.newSession' : 'rerun.sameSession')
+                            : null,
 
                         run === null || step.kind === 'start' || step.kind === 'done'
                             ? null
@@ -233,10 +263,27 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                             </li>
                         );
                     }
-                    return (
-                        <li key={step.key}>
+                    const action = run === null ? null : rerunOf(ticket, run);
+                    const jump =
+                        run?.rerun?.kind === 'runFrom' ? (
+                            <li
+                                key={`jump:${step.key}`}
+                                className="my-1 flex items-center gap-2 rounded-box border border-dashed border-info-line bg-info-bg/50 px-2.5 py-1.5 text-[0.75rem] text-info-text"
+                            >
+                                <Undo2 aria-hidden="true" className="size-3.5 flex-none" />
+                                <span>
+                                    {t('rerun.jump', { step: step.title, name: run.rerun.by })}
+                                </span>
+                            </li>
+                        ) : null;
+                    return [
+                        jump,
+                        <li
+                            key={step.key}
+                            className={`flex items-start gap-1 ${run?.superseded ? 'opacity-55' : ''}`}
+                        >
                             {upcoming ? (
-                                <div className="flex items-start gap-2.5 px-2.5 py-2">
+                                <div className="flex flex-1 items-start gap-2.5 px-2.5 py-2">
                                     {content}
                                 </div>
                             ) : (
@@ -244,15 +291,72 @@ export function StepList({ ticket, steps, selected, onSelect }: StepListProps) {
                                     type="button"
                                     aria-current={current ? 'step' : undefined}
                                     onClick={() => onSelect(step.key)}
-                                    className="flex w-full items-start gap-2.5 rounded-box border-l-2 border-transparent px-2.5 py-2 text-left hover:bg-muted-bg aria-[current]:border-primary aria-[current]:bg-info-bg"
+                                    className="flex min-w-0 flex-1 items-start gap-2.5 rounded-box border-l-2 border-transparent px-2.5 py-2 text-left hover:bg-muted-bg aria-[current]:border-primary aria-[current]:bg-info-bg"
                                 >
                                     {content}
                                 </button>
                             )}
-                        </li>
-                    );
+                            {action !== null && (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="mt-1 flex-none"
+                                            aria-label={t('rerun.stepActions', {
+                                                step: step.title,
+                                            })}
+                                        >
+                                            <Ellipsis aria-hidden="true" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent
+                                        align="end"
+                                        onCloseAutoFocus={(event) => {
+                                            const picked = chosen.current;
+                                            if (picked === null) return;
+                                            chosen.current = null;
+                                            event.preventDefault();
+                                            setRerun(picked);
+                                        }}
+                                    >
+                                        <DropdownMenuItem
+                                            onSelect={() => {
+                                                chosen.current = {
+                                                    nodeId: step.nodeId,
+                                                    kind: action,
+                                                };
+                                            }}
+                                        >
+                                            {action === 'restart' ? (
+                                                <RotateCcw aria-hidden="true" />
+                                            ) : (
+                                                <Undo2 aria-hidden="true" />
+                                            )}
+                                            {action === 'restart'
+                                                ? t('rerun.restart.button')
+                                                : t('rerun.runFrom.menu')}
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
+                        </li>,
+                    ];
                 })}
             </ol>
+            {rerun !== null && (
+                <RerunStepDialog
+                    workspaceId={workspaceId}
+                    ticket={ticket}
+                    nodeId={rerun.nodeId}
+                    kind={rerun.kind}
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) setRerun(null);
+                    }}
+                />
+            )}
         </nav>
     );
 }

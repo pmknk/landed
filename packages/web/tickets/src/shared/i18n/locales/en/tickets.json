@@ -895,5 +895,49 @@
         "retryDone": "{{key}} merges again.",
         "skipSubTicketDone": "{{key}} goes on without {{subTicket}}.",
         "stopDone": "{{key}} is stopped."
+    },
+    "rerun": {
+        "restart": {
+            "button": "Restart step",
+            "title": "Restart “{{step}}”?",
+            "body": "What it is doing now stops — the worker ends its process and what it spent so far is kept — and “{{step}}” starts a new try with the same inputs. Its open Inbox items close.",
+            "confirm": "Restart step",
+            "done": "“{{step}}” starts again."
+        },
+        "runFrom": {
+            "button": "Run from this step",
+            "menu": "Run from this step…",
+            "title": "Run again from “{{step}}”?",
+            "body": "What runs now stops, and the ticket goes back to “{{step}}”, which runs again with what the steps before it gave. The later steps stay in the history, marked superseded. Loop limits are not used up by this.",
+            "reopens": "The finished run reopens.",
+            "branch": "Files on the branch stay as they are: nothing is reset or reverted.",
+            "confirm": "Run from here",
+            "done": "The ticket runs again from “{{step}}”."
+        },
+        "session": {
+            "legend": "The agent's session",
+            "resume": "Continue the agent's session",
+            "resumeText": "It keeps its context and goes on where it was.",
+            "noSession": "No session to continue: this run has none yet.",
+            "fresh": "Start fresh",
+            "freshText": "A new session; it reads the notes from its last run, as on a retry."
+        },
+        "note": {
+            "label": "Note for the agent (optional)",
+            "hint": "It goes into the agent's prompt as your words.",
+            "placeholder": "Why restart, what to do differently…"
+        },
+        "failed": "That did not work. The ticket may have moved on; try again.",
+        "restartedBy": "Restarted by {{name}}",
+        "stoppedByJump": "Stopped: {{name}} ran again from an earlier step",
+        "jump": "Ran again from {{step}} by {{name}}",
+        "superseded": "Superseded",
+        "supersededText": "The ticket ran again from an earlier step: this run stays in the history, and its outputs no longer feed later steps.",
+        "sameSession": "continues its session",
+        "newSession": "new session",
+        "noteBy": "{{name}}'s note",
+        "stepActions": "Actions for {{step}}",
+        "hung": "No activity for {{minutes}} min",
+        "hungText": "“{{step}}” has written nothing to its log for a while. It may be stuck: you can restart it."
     }
 }

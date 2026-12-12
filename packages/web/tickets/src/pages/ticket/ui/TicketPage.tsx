@@ -30,6 +30,12 @@ import { reasonText, TicketStatusBadge, TicketTags, ticketQueries } from '../../
 import { TicketActions } from '../../../features/act-on-ticket';
 import { NewTicketDialog } from '../../../features/create-ticket';
 import {
+    latestRunOf,
+    RerunStepDialog,
+    rerunOf,
+    type RerunKind,
+} from '../../../features/rerun-step';
+import {
     DeleteDraftButton,
     RunPipelineButton,
     StartAgainButton,
@@ -57,6 +63,11 @@ export interface TicketMapSlot {
     readonly ticket: TicketDetail;
     /** Scrolls the timeline to the block's last run. */
     readonly onNodeClick: (nodeId: string) => void;
+    /**
+     * A block's context menu on the map: "Restart step" or "Run from this step" when the block
+     * may run again (true), else nothing (false).
+     */
+    readonly onNodeContextMenu: (nodeId: string) => boolean;
 }
 
 export interface TicketPageProps {
@@ -187,6 +198,7 @@ function TicketView({
     const now = useNow();
     const navigate = useNavigate();
     const [editing, setEditing] = useState(false);
+    const [rerun, setRerun] = useState<{ nodeId: string; kind: RerunKind } | null>(null);
     const reason = ticket.reason;
     const draft = ticket.status === 'draft';
     const again = ticket.earlierRuns.length > 0;
@@ -204,8 +216,28 @@ function TicketView({
         item.dataset['flash'] = 'true';
         window.setTimeout(() => delete item.dataset['flash'], 1200);
     }, []);
+    // A block's context menu on the map: run it again when it may.
+    const onNodeContextMenu = (nodeId: string): boolean => {
+        const run = latestRunOf(ticket, nodeId);
+        const kind = run === undefined ? null : rerunOf(ticket, run);
+        if (kind === null) return false;
+        setRerun({ nodeId, kind });
+        return true;
+    };
     return (
         <div className="flex flex-col gap-6">
+            {rerun !== null && (
+                <RerunStepDialog
+                    workspaceId={workspaceId}
+                    ticket={ticket}
+                    nodeId={rerun.nodeId}
+                    kind={rerun.kind}
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) setRerun(null);
+                    }}
+                />
+            )}
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex min-w-0 flex-col gap-1.5">
                     <p className="flex flex-wrap items-center gap-2 font-mono text-mono-sm text-muted-foreground">
@@ -395,7 +427,7 @@ function TicketView({
                                     ? t('pipeline.headingRun', { number: ticket.runNumber })
                                     : t('pipeline.heading')}
                             </h2>
-                            {renderMap({ ticket, onNodeClick })}
+                            {renderMap({ ticket, onNodeClick, onNodeContextMenu })}
                         </section>
                     )}
                     {!draft && <TicketMemory workspaceId={workspaceId} ticket={ticket} />}

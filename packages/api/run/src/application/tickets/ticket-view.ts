@@ -162,6 +162,8 @@ export function detailOf(
             const job = record.jobId === null ? undefined : jobsById.get(record.jobId);
             return {
                 ...record,
+                // A run in progress has no session on its record yet: its job's, once reported.
+                sessionId: record.sessionId ?? job?.sessionId ?? null,
                 statusLine: job?.statusLine ?? null,
                 logTail: job?.logTail(LOG_TAIL_LINES) ?? [],
             };

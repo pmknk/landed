@@ -39,6 +39,11 @@ export interface MapCanvasProps {
     readonly onSelect: (nodeId: string | null) => void;
     /** A hint on the canvas, under the blocks (e.g. on a map with only its entry point). */
     readonly hint?: string | null;
+    /**
+     * A block's context menu (right click): true when the page handled it (its own menu or
+     * dialog), so the browser's menu does not open.
+     */
+    readonly onNodeContextMenu?: (nodeId: string) => boolean;
 }
 
 /**
@@ -57,6 +62,7 @@ export function MapCanvas({
     onReconnect,
     onSelect,
     hint = null,
+    onNodeContextMenu,
 }: MapCanvasProps) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const valid: IsValidConnection<MapWire> = (connection) =>
@@ -87,6 +93,13 @@ export function MapCanvas({
                 }
             }}
             onEdgeClick={(_, edge) => onSelect(edge.source)}
+            {...(onNodeContextMenu === undefined
+                ? {}
+                : {
+                      onNodeContextMenu: (event, node) => {
+                          if (onNodeContextMenu(node.id)) event.preventDefault();
+                      },
+                  })}
             onPaneClick={() => onSelect(null)}
             nodesDraggable={!readOnly}
             nodesConnectable={!readOnly}

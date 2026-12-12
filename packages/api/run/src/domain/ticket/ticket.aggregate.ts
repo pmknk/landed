@@ -585,13 +585,15 @@ export class Ticket {
     }
 
     private touch(run: TicketRunState, now: Date): void {
-        const finishing = isTicketFinished(run.status) && this.props.finishedAt === null;
+        const finished = isTicketFinished(run.status);
+        const finishing = finished && this.props.finishedAt === null;
         this.props = {
             ...this.props,
             run,
             version: this.props.version + 1,
             updatedAt: now,
-            finishedAt: finishing ? now : this.props.finishedAt,
+            // A run a person reopened ("Run from this step" on a done ticket) is not over.
+            finishedAt: finishing ? now : finished ? this.props.finishedAt : null,
         };
     }
 }

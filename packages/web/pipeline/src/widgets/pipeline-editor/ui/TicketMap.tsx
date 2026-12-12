@@ -56,6 +56,8 @@ export interface TicketMapProps {
     readonly ticket: TicketDetail;
     /** A click on a block: the ticket page scrolls its timeline to the block's runs. */
     readonly onNodeClick: (nodeId: string) => void;
+    /** A block's context menu (right click): true when the page handled it. */
+    readonly onNodeContextMenu?: (nodeId: string) => boolean;
 }
 
 /**
@@ -85,6 +87,7 @@ function LoadedTicketMap({
     projectId,
     ticket,
     onNodeClick,
+    onNodeContextMenu,
     agents,
     blocks,
 }: TicketMapProps & {
@@ -254,6 +257,7 @@ function LoadedTicketMap({
                             onSelect={(id) => {
                                 if (id !== null) onNodeClick(id);
                             }}
+                            {...(onNodeContextMenu === undefined ? {} : { onNodeContextMenu })}
                         />
                     </MapContext.Provider>
                 </div>

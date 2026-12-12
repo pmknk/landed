@@ -17,6 +17,7 @@ import {
     EditDraft,
     GetTicket,
     ListTickets,
+    RerunStep,
     SetPinAgents,
     StartMode,
     StartTicket,
@@ -24,6 +25,8 @@ import {
 } from '@landed/run';
 import {
     CreateTicketInput,
+    RestartStepInput,
+    RunFromStepInput,
     RunTicketPipelineInput,
     SetPinAgentsInput,
     TicketListQuery,
@@ -33,6 +36,7 @@ import {
 } from '@landed/contracts';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
+import { RunLogSignals } from '../run-log-signals';
 
 /**
  * A project's tickets, for any member of its workspace: list, create (started at once, or kept
@@ -51,6 +55,8 @@ export class TicketsController {
         private readonly deleteDraft: DeleteDraft,
         private readonly startTicket: StartTicket,
         private readonly setPinAgents: SetPinAgents,
+        private readonly rerunStep: RerunStep,
+        private readonly signals: RunLogSignals,
     ) {}
 
     /** The project's tickets, newest first; `?status=`, `?type=` and `?label=` filter them. */
@@ -125,6 +131,63 @@ export class TicketsController {
             number,
             action: TicketAction.Retry,
         });
+    }
+
+    /**
+     * "Restart step": runs the block the ticket is at again (its job is cancelled, its Inbox
+     * items closed), resuming an agent's session or in a new one, with an optional note for
+     * the agent. Also on a stuck or stopped ticket. `409` `StepCannotRun` when it cannot.
+     */
+    @Post(':number/restart-step')
+    @HttpCode(HttpStatus.OK)
+    async restart(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+        @Body(new ZodValidationPipe(RestartStepInput)) body: RestartStepInput,
+    ): Promise<TicketDetail> {
+        const parsed = RestartStepInput.parse(body);
+        const detail = await this.rerunStep.execute({
+            userId,
+            workspaceId,
+            projectId,
+            number,
+            nodeId: null,
+            mode: parsed.mode,
+            note: parsed.note,
+        });
+        this.signals.notify(detail.id);
+        return detail;
+    }
+
+    /**
+     * "Run from this step": stops what runs now and runs the ticket again from an earlier block
+     * of its run (`nodeId`), with the inputs the blocks before it give now; the later runs stay
+     * as superseded and the branch is not reset. Also reopens a stuck, stopped or done ticket.
+     * `409` `StepCannotRun` when the block cannot run again.
+     */
+    @Post(':number/run-from')
+    @HttpCode(HttpStatus.OK)
+    async runFrom(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('projectId') projectId: string,
+        @Param('number') number: string,
+        @Body(new ZodValidationPipe(RunFromStepInput)) body: RunFromStepInput,
+    ): Promise<TicketDetail> {
+        const parsed = RunFromStepInput.parse(body);
+        const detail = await this.rerunStep.execute({
+            userId,
+            workspaceId,
+            projectId,
+            number,
+            nodeId: parsed.nodeId,
+            mode: parsed.mode,
+            note: parsed.note,
+        });
+        this.signals.notify(detail.id);
+        return detail;
     }
 
     /** A draft's new title, description, type and labels; `409` `TicketNotDraft` otherwise. */

@@ -30,6 +30,8 @@ export class JobReporter {
     private liveUsage: JobLiveUsage | null = null;
     private usageChanged = false;
     private workspaceReport: TicketWorkspaceReport | null = null;
+    private sessionId: string | null = null;
+    private sessionChanged = false;
     private sending: Promise<void> | null = null;
     private timer: NodeJS.Timeout | null = null;
     private over = false;
@@ -109,6 +111,13 @@ export class JobReporter {
         this.usageChanged = true;
     }
 
+    /** Tells Landed the `claude` session the job runs in, with the next report. */
+    session(sessionId: string): void {
+        if (sessionId === this.sessionId) return;
+        this.sessionId = sessionId;
+        this.sessionChanged = true;
+    }
+
     /** Tells Landed where the ticket's folder and worktrees are, with the next report. */
     workspace(report: TicketWorkspaceReport): void {
         this.workspaceReport = report;
@@ -140,6 +149,7 @@ export class JobReporter {
             this.events.length > 0 ||
             this.statusChanged ||
             this.usageChanged ||
+            this.sessionChanged ||
             this.workspaceReport !== null
         );
     }
@@ -153,6 +163,8 @@ export class JobReporter {
             this.usageChanged = false;
             const workspace = this.workspaceReport;
             this.workspaceReport = null;
+            const sessionId = this.sessionChanged ? this.sessionId : null;
+            this.sessionChanged = false;
             try {
                 await this.api.jobProgress(
                     this.jobId,
@@ -162,6 +174,7 @@ export class JobReporter {
                         ...(statusChanged ? { statusLine: this.statusLine } : {}),
                         ...(usage !== null ? { usage } : {}),
                         ...(workspace !== null ? { workspace } : {}),
+                        ...(sessionId !== null ? { sessionId } : {}),
                     },
                     AbortSignal.timeout(30_000),
                 );
@@ -175,6 +188,7 @@ export class JobReporter {
                     if (workspace !== null && this.workspaceReport === null) {
                         this.workspaceReport = workspace;
                     }
+                    if (sessionId !== null) this.sessionChanged = true;
                 }
                 return;
             }

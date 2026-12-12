@@ -283,6 +283,22 @@ create-sub-tickets.use-case.ts`, `POST /api/worker-api/jobs/:jobId/sub-tickets`,
   comment is not empty; the worker's prompt shows it as "## Feedback from <name> (<block>,
   answered “<output>”)", fenced as the person's words — in a new session's prompt after Inputs, in
   a resumed session's message right after "came back to you". Old runs without `note` read empty.
+- **Restart step / Run from this step** (engine event `rerun` in `contracts/run/run-engine.ts`,
+  `canRerun`; `RerunStep` use case; `POST …/tickets/:number/restart-step` {mode, note} and
+  `…/run-from` {nodeId, mode, note}, `409` `StepCannotRun`; any member who may stop the ticket;
+  web-tickets `features/rerun-step`): what runs now is stopped (`cancelJobs`, partial usage as
+  for a stop; open Inbox items resolved as `restart`), its run gets `stoppedBy {by, kind}`. Restart
+  runs the block the ticket is at again with the same inputs; run-from moves back to an earlier
+  block on the map itself (not inside a flow) and marks every run after that block's last run
+  `superseded` (kept in history, skipped by `@refs`, `lastRunOf`); the new run has `rerun`
+  (kind, by, fresh, note, at). Wires back are not counted; the branch is not reset. Works on running,
+  waiting, stuck, stopped and done tickets (reopens; `finishedAt` goes back to null). An agent
+  resumes the block's last session (`mode: resume`; a running job's session comes from the
+  worker's progress `sessionId`, `jobs.session_id`) or starts fresh with last-run notes as on a
+  retry; `AgentJobSpec.restart` puts "## Restarted by …" and the fenced note into the prompt.
+  Landed writes "Restarted by …" notes into both jobs' run logs. The Run tab shows "No activity
+  for N min" (10 min without a run log entry) with Restart step; the step list's ⋯ menu, the step
+  panel, the Overview's current step and a right click on a map block offer the actions.
 - The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
   `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
   sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer

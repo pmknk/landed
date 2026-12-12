@@ -1021,7 +1021,14 @@ function newStream(context: JobContext): ClaudeStream {
     return new ClaudeStream({
         log: (line) => context.reporter.log(line),
         status: (line) => context.reporter.status(line),
-        message: (message) => context.usage.message(message),
+        message: (message) => {
+            context.usage.message(message);
+            const sessionId = message['session_id'];
+            // Landed keeps it, so a person's restart can resume a run it stopped.
+            if (typeof sessionId === 'string' && sessionId !== '') {
+                context.reporter.session(sessionId);
+            }
+        },
         entry: (entry) => context.reporter.record(entry),
     });
 }

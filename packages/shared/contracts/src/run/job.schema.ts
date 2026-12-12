@@ -251,6 +251,18 @@ export const AgentFeedback = z.object({
 });
 export type AgentFeedback = z.infer<typeof AgentFeedback>;
 
+/**
+ * A step a person started again ("Restart step", "Run from this step"): who, whether the agent
+ * goes on in its session, and their note (empty for none), which the prompt shows as theirs.
+ */
+export const AgentRestart = z.object({
+    kind: z.enum(['restart', 'runFrom']),
+    by: z.string().max(500),
+    resumed: z.boolean(),
+    note: z.string().max(20_000),
+});
+export type AgentRestart = z.infer<typeof AgentRestart>;
+
 /** The work of an agent block. */
 export const AgentJobSpec = z.object({
     /**
@@ -320,6 +332,8 @@ export const AgentJobSpec = z.object({
     feedback: AgentFeedback.nullable().default(null),
     /** "May split into sub-tickets": it gets `create_sub_tickets`; null when it may not. */
     split: AgentJobSplit.nullable().default(null),
+    /** A person started this step again: who, how and their note; null otherwise. */
+    restart: AgentRestart.nullable().default(null),
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 
@@ -565,6 +579,8 @@ export const JobProgressInput = z.object({
     usage: JobLiveUsage.optional(),
     /** A ticket's job: its ticket folder and the worktrees it used, once they are ready. */
     workspace: TicketWorkspaceReport.optional(),
+    /** Agents: the `claude` session the job runs in, once it is known (a restart resumes it). */
+    sessionId: z.string().min(1).max(200).optional(),
 });
 export type JobProgressInput = z.input<typeof JobProgressInput>;
 

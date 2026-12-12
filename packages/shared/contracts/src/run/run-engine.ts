@@ -35,7 +35,7 @@ import {
     type PipelineNode,
     type WaitNode,
 } from '../pipeline/pipeline.schema';
-import { CiPollResult, type AgentFeedback } from './job.schema';
+import { CiPollResult, type AgentFeedback, type AgentRestart } from './job.schema';
 import { evaluateJsonCondition, evaluateJsonPath } from './json-path';
 import {
     ConditionExpressionError,
@@ -59,6 +59,7 @@ import {
     type NodeRunRecord,
     MAX_RUN_EVENTS,
     type RepoChange,
+    type RerunKind,
     type WaitState,
     type WaitSubTicket,
     type WaitTarget,
@@ -276,7 +277,25 @@ export type EngineEvent =
      */
     | { readonly type: 'skipSubTicket'; readonly key: string; readonly by: string }
     /** A signed webhook call named the ticket, which waits on a webhook. */
-    | { readonly type: 'hookReceived'; readonly payload: unknown };
+    | { readonly type: 'hookReceived'; readonly payload: unknown }
+    /**
+     * A person runs a block again: the block the ticket is at ("Restart step") or an earlier
+     * block of the run ("Run from this step"). What runs now is stopped (its job cancelled, its
+     * Inbox items closed); the block starts a new try with the inputs the blocks before it give
+     * now. Moving back marks the runs after the block's last run superseded (kept, but no longer
+     * read by `@refs`); wires back are not counted. It also reopens a stuck, stopped or done
+     * ticket. An agent resumes the session of the block's last run unless `fresh` (or it has
+     * none); `note` goes into its prompt.
+     */
+    | {
+          readonly type: 'rerun';
+          readonly nodeId: string;
+          readonly by: string;
+          readonly fresh: boolean;
+          readonly note: string | null;
+          /** The session of the job that runs now, when its worker reported it. */
+          readonly sessionId?: string | null;
+      };
 
 /** How many polls of a CI wait may fail in a row before the ticket is stuck. */
 export const MAX_WAIT_POLL_FAILURES = 3;
@@ -309,6 +328,8 @@ export interface CreateJobEffect {
     readonly reposValue?: ExpressionValue;
     /** A Wait on sub-tickets: the sub-tickets' branches to merge into the ticket's. */
     readonly mergeSubTickets?: readonly MergeSubTicket[];
+    /** Agents a person started again: who, how, and their note for the agent. */
+    readonly restart?: AgentRestart | null;
 }
 
 /** An Inbox item to open. */
@@ -391,6 +412,39 @@ export const textOf = (value: ExpressionValue | undefined): string =>
           ? value
           : JSON.stringify(value);
 
+/** The kinds of block a person may run again ("Restart step", "Run from this step"). */
+const RERUNNABLE_KINDS: ReadonlySet<PipelineNodeKind> = new Set([
+    PipelineNodeKind.enum.agent,
+    PipelineNodeKind.enum.block,
+    PipelineNodeKind.enum.person,
+    PipelineNodeKind.enum.condition,
+    PipelineNodeKind.enum.push,
+    PipelineNodeKind.enum.wait,
+]);
+
+/**
+ * Whether a person may run the block again now: the ticket has started and is not a draft;
+ * the block is one that runs (not Start, Done or a flow's Input and Output); and it is the
+ * block the ticket is at, or a block on the map itself (not inside a flow) that ran in this
+ * run and was not left behind by an earlier jump.
+ */
+export function canRerun(
+    state: {
+        readonly status: TicketStatus;
+        readonly currentNodeId: string | null;
+        readonly runs: readonly { readonly nodeId: string; readonly superseded: boolean }[];
+    },
+    nodes: readonly { readonly id: string; readonly kind: PipelineNodeKind }[],
+    nodeId: string,
+): boolean {
+    if (state.status === TicketStatus.enum.draft || state.runs.length === 0) return false;
+    const node = nodes.find(({ id }) => id === nodeId);
+    if (node === undefined || !RERUNNABLE_KINDS.has(node.kind)) return false;
+    if (nodeId === state.currentNodeId) return true;
+    if (parentNodeIdOf(nodeId) !== null) return false;
+    return state.runs.some((run) => run.nodeId === nodeId && !run.superseded);
+}
+
 /** Whether a run still waits for something to happen. */
 export const isRunActive = (status: NodeRunRecord['status']): boolean =>
     status === NodeRunStatus.enum.queued ||
@@ -432,6 +486,15 @@ class Engine {
     private steps = 0;
     /** The next job starts whatever the ticket spent: a person said "Continue once". */
     private budgetWaived = false;
+    /** A person runs this block again: the next run of it notes how (`rerun`). */
+    private rerunning: {
+        readonly nodeId: string;
+        readonly kind: RerunKind;
+        readonly by: string;
+        readonly fresh: boolean;
+        readonly note: string | null;
+        readonly sessionId: string | null;
+    } | null = null;
 
     private readonly graph: PipelineGraph;
 
@@ -462,6 +525,8 @@ class Engine {
 
     /** Carries the event out; false when it does not apply to the ticket as it is. */
     private dispatch(event: EngineEvent): boolean {
+        // A person may run a block again on a ticket that is over too: it reopens the run.
+        if (event.type === 'rerun') return this.rerun(event);
         const finished =
             this.state.status === TicketStatus.enum.done ||
             this.state.status === TicketStatus.enum.stopped ||
@@ -649,6 +714,76 @@ class Engine {
                 return true;
             }
         }
+    }
+
+    /** "Restart step" and "Run from this step" (see the `rerun` event). */
+    private rerun(event: Extract<EngineEvent, { type: 'rerun' }>): boolean {
+        const node = this.nodes.get(event.nodeId);
+        if (node === undefined || !canRerun(this.state, this.graph.nodes, event.nodeId))
+            return false;
+        const kind: RerunKind = event.nodeId === this.state.currentNodeId ? 'restart' : 'runFrom';
+        const current = this.currentRun();
+        let from: NodeRunRecord | undefined;
+        let fromIndex = -1;
+        if (kind === 'runFrom') {
+            let index = this.state.runs.length - 1;
+            while (index >= 0) {
+                const run = this.state.runs[index];
+                if (run !== undefined && run.nodeId === node.id && !run.superseded) break;
+                index -= 1;
+            }
+            from = this.state.runs[index];
+            if (from === undefined) return false;
+            fromIndex = index;
+        }
+        const stopped = { by: event.by, kind };
+        if (current !== null && (isRunActive(current.status) || current.status === 'stuck')) {
+            current.status = NodeRunStatus.enum.stopped;
+            current.finishedAt = this.context.now;
+            current.stoppedBy = stopped;
+            if (event.sessionId) current.sessionId = event.sessionId;
+            if (current.wait !== null) current.wait = { ...current.wait, pollOut: false };
+        }
+        // Leaving a flow (or running a flow's block again from outside it) stops the flow too.
+        const keep = new Set(kind === 'restart' ? ancestorNodeIdsOf(node.id) : []);
+        for (const parentId of ancestorNodeIdsOf(this.state.currentNodeId ?? '')) {
+            const parent = this.lastRunOf(parentId);
+            if (keep.has(parentId)) {
+                // A flow stopped with its ticket runs again with its block.
+                if (parent?.status === NodeRunStatus.enum.stopped) {
+                    parent.status = NodeRunStatus.enum.running;
+                    parent.finishedAt = null;
+                }
+                continue;
+            }
+            if (parent !== undefined && isRunActive(parent.status)) {
+                parent.status = NodeRunStatus.enum.stopped;
+                parent.finishedAt = this.context.now;
+                parent.stoppedBy = stopped;
+            }
+        }
+        // The runs after the block's last run are left behind: kept, never read again.
+        if (fromIndex !== -1) {
+            for (const later of this.state.runs.slice(fromIndex + 1)) later.superseded = true;
+        }
+        this.effects.push({ type: 'closeInbox' }, { type: 'cancelJobs' });
+        this.state.reason = null;
+        const sessionId =
+            kind === 'restart'
+                ? (event.sessionId ?? current?.sessionId ?? null)
+                : (from?.sessionId ?? null);
+        const fresh = event.fresh || sessionId === null;
+        this.rerunning = {
+            nodeId: node.id,
+            kind,
+            by: event.by,
+            fresh,
+            note: event.note?.trim() ? event.note.trim() : null,
+            sessionId: fresh ? null : sessionId,
+        };
+        this.enter(node);
+        this.rerunning = null;
+        return true;
     }
 
     private jobFinished(event: Extract<EngineEvent, { type: 'jobFinished' }>): boolean {
@@ -890,7 +1025,20 @@ class Engine {
             agentVersion: null,
             agentCommandsMode: null,
             agentSource: null,
+            rerun: null,
+            stoppedBy: null,
+            superseded: false,
         };
+        const rerun = this.rerunning;
+        if (rerun !== null && rerun.nodeId === node.id) {
+            run.rerun = {
+                kind: rerun.kind,
+                by: rerun.by,
+                fresh: rerun.fresh,
+                note: rerun.note,
+                at: this.context.now,
+            };
+        }
         this.state.runs.push(run);
         this.state.currentNodeId = node.id;
         return run;
@@ -999,6 +1147,7 @@ class Engine {
                 if (this.stuckOnBudget(node)) return;
                 const back = via !== undefined && this.loopIds.has(via.id);
                 const last = this.lastRunOf(node.id);
+                const rerun = this.rerunning?.nodeId === node.id ? this.rerunning : null;
                 const run = this.newRun(node, NodeRunStatus.enum.queued);
                 this.setStatus(TicketStatus.enum.waiting, TicketWaitingOn.enum.worker);
                 this.effects.push({
@@ -1012,8 +1161,21 @@ class Engine {
                     task: this.fill(node.instructions, node.id),
                     lastRunNotes: node.lastRunNotes || back ? this.lastNotesOf(node, run) : null,
                     resumeSessionId:
-                        back && via.returnMode === 'resume' ? (last?.sessionId ?? null) : null,
+                        rerun !== null
+                            ? rerun.sessionId
+                            : back && via.returnMode === 'resume'
+                              ? (last?.sessionId ?? null)
+                              : null,
                     feedback: this.feedbackVia(via),
+                    restart:
+                        rerun === null
+                            ? null
+                            : {
+                                  kind: rerun.kind,
+                                  by: rerun.by,
+                                  resumed: rerun.sessionId !== null,
+                                  note: rerun.note ?? '',
+                              },
                     ...this.reposValueOf(node),
                 });
                 return;
@@ -1635,9 +1797,9 @@ class Engine {
         };
     }
 
-    /** The block's latest run on the ticket, if any. */
+    /** The block's latest run on the ticket that was not left behind by a jump, if any. */
     private lastRunOf(nodeId: string): NodeRunRecord | undefined {
-        return this.state.runs.filter((run) => run.nodeId === nodeId).at(-1);
+        return this.state.runs.filter((run) => run.nodeId === nodeId && !run.superseded).at(-1);
     }
 
     /** The notes of the block's last run on the ticket before `current`, if any. */
@@ -1671,7 +1833,7 @@ class Engine {
         }
         for (let index = this.state.runs.length - 1; index >= 0; index -= 1) {
             const run = this.state.runs[index];
-            if (run === undefined) continue;
+            if (run === undefined || run.superseded) continue;
             if (parentNodeIdOf(run.nodeId) !== scope) continue;
             if (run.title.trim().toLowerCase() !== wanted) continue;
             if (field === CHANGED_REPOS_FIELD && run.repoChanges !== null) {

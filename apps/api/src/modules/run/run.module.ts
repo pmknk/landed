@@ -37,6 +37,7 @@ import {
 import {
     ActOnInboxItem,
     ActOnTicket,
+    RerunStep,
     CleanUpTicketWorktrees,
     GetTicketWorktree,
     OpenTicketFolder,
@@ -706,6 +707,26 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     tickets,
                     projects,
                     people,
+                }),
+        },
+        {
+            provide: RerunStep,
+            inject: [...ENGINE, TICKET_REPOSITORY, RUN_PROJECTS, RUN_PEOPLE, RUN_LOG_REPOSITORY],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                tickets: TicketRepository,
+                projects: Projects,
+                people: People,
+                runLogs: RunLogRepository,
+            ) =>
+                new RerunStep({
+                    ...engineOf(transaction, clock, ids),
+                    tickets,
+                    projects,
+                    people,
+                    runLogs,
                 }),
         },
         {

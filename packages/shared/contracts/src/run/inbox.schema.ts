@@ -69,6 +69,8 @@ export const InboxResolution = z.object({
         'raiseBudget',
         'continueOnce',
         'skipSubTicket',
+        /** A person restarted the step, or ran the ticket again from an earlier one. */
+        'restart',
     ]),
     output: z.string().nullable(),
     data: OutputData.nullable(),

@@ -553,6 +553,7 @@ export class AgentChatUseCases {
             memory: { alwaysReads: [...chat.memoryIds], canSave: true },
             feedback: null,
             split: null,
+            restart: null,
         };
         const answers = earlier.filter((message) => message.role === 'assistant').length;
         const payload: WorkerJob = {

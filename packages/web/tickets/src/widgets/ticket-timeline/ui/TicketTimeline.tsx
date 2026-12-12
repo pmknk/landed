@@ -23,6 +23,7 @@ import {
     RotateCcw,
     ShieldAlert,
     Square,
+    Undo2,
     UserRound,
     X,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ import { inboxQueries } from '../../../entities/inbox';
 import { runAgentOf } from '../../../entities/ticket';
 import { AnswerQuestion } from '../../../features/answer-question';
 import { ResolveStuck } from '../../../features/resolve-stuck';
+import { RestartStepButton, restartableRun } from '../../../features/rerun-step';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { dataText } from '../../../shared/lib/data-text';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
@@ -141,13 +143,18 @@ function EntryList({
         <ol aria-label={label} className="flex flex-col gap-3">
             {entries.map((entry, index) =>
                 entry.kind === 'run' ? (
-                    <RunItem
-                        key={entry.run.id}
-                        workspaceId={workspaceId}
-                        ticket={ticket}
-                        run={entry.run}
-                        last={index === entries.length - 1}
-                    />
+                    [
+                        entry.run.rerun?.kind === 'runFrom' ? (
+                            <JumpMarker key={`jump:${entry.run.id}`} run={entry.run} />
+                        ) : null,
+                        <RunItem
+                            key={entry.run.id}
+                            workspaceId={workspaceId}
+                            ticket={ticket}
+                            run={entry.run}
+                            last={index === entries.length - 1}
+                        />,
+                    ]
                 ) : (
                     <FlowItem
                         key={entry.run.id}
@@ -159,6 +166,24 @@ function EntryList({
                 ),
             )}
         </ol>
+    );
+}
+
+/** "Ran again from <block> by <name>": a person moved the ticket back to this run's block. */
+function JumpMarker({ run }: { readonly run: NodeRunView }) {
+    const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
+    const now = useNow();
+    if (run.rerun === null) return null;
+    return (
+        <li className="flex items-center gap-2 rounded-card border border-dashed border-info-line bg-info-bg/50 px-3.5 py-2 text-small text-info-text">
+            <Undo2 aria-hidden="true" className="size-4 flex-none" />
+            <span className="flex-1">
+                {t('rerun.jump', { step: run.title, name: run.rerun.by })}
+            </span>
+            <span className="text-muted-foreground">
+                {relativeTime(run.rerun.at, now, i18n.language)}
+            </span>
+        </li>
     );
 }
 
@@ -260,7 +285,13 @@ function RunItem({
             ? answeredByValue
             : run.decidedBy;
     const agent = run.kind === 'agent' ? runAgentOf(ticket, run, node) : null;
+    const restartable = restartableRun(ticket)?.id === run.id;
     const meta = [
+        run.superseded ? t('rerun.superseded') : null,
+        run.rerun?.kind === 'restart' ? t('rerun.restartedBy', { name: run.rerun.by }) : null,
+        run.rerun != null && run.kind === 'agent'
+            ? t(run.rerun.fresh ? 'rerun.newSession' : 'rerun.sameSession')
+            : null,
         durationBetween(run.startedAt, run.finishedAt, now, i18n.language),
         run.attempt > 1 ||
         ticket.runs.some((other) => other.nodeId === run.nodeId && other.attempt > 1)
@@ -280,7 +311,7 @@ function RunItem({
         <li
             id={`run-item-${run.id}`}
             data-node-id={run.nodeId}
-            className="relative flex scroll-mt-20 gap-3.5 rounded-card transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)]"
+            className={`relative flex scroll-mt-20 gap-3.5 rounded-card transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)] ${run.superseded ? 'opacity-55' : ''}`}
         >
             {!last && (
                 <span
@@ -316,7 +347,11 @@ function RunItem({
                         <span className={`text-small font-medium ${look.text}`}>
                             {waiting !== null
                                 ? t(`run.waitingOn.${waiting.mode}`)
-                                : t(`run.status.${run.status}`)}
+                                : run.stoppedBy !== null
+                                  ? run.stoppedBy.kind === 'restart'
+                                      ? t('rerun.restartedBy', { name: run.stoppedBy.by })
+                                      : t('rerun.stoppedByJump', { name: run.stoppedBy.by })
+                                  : t(`run.status.${run.status}`)}
                         </span>
                         <span className="sr-only">{t(`kind.${run.kind}`)}</span>
                     </h3>
@@ -325,9 +360,26 @@ function RunItem({
                         {run.kind === 'agent' && run.status === 'passed' && data.length > 0 && (
                             <SaveRunAsMemory workspaceId={workspaceId} ticket={ticket} run={run} />
                         )}
+                        {restartable && (
+                            <RestartStepButton
+                                workspaceId={workspaceId}
+                                ticket={ticket}
+                                size="sm"
+                            />
+                        )}
                     </span>
                 </header>
                 {waiting !== null && <WaitLine wait={waiting} now={now} />}
+                {run.rerun?.note && (
+                    <figure className="flex flex-col gap-1.5">
+                        <figcaption className="text-small text-text-2">
+                            {t('rerun.noteBy', { name: run.rerun.by })}
+                        </figcaption>
+                        <blockquote className="rounded-box border-s-2 border-line-3 bg-surface px-3 py-2 whitespace-pre-wrap">
+                            {run.rerun.note}
+                        </blockquote>
+                    </figure>
+                )}
                 {run.statusLine && live && (
                     <p className="text-text-2" aria-live="off">
                         {run.statusLine}

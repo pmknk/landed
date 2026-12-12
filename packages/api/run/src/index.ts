@@ -31,6 +31,7 @@ export { MemorySourceAcl } from './infrastructure/acl/memory-source.acl';
 export type { ChatRepository } from './domain/ports/chat.repository';
 export { DrizzleChatRepository } from './infrastructure/db/drizzle-chat.repository';
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';
+export { RerunStep } from './application/tickets/rerun-step.use-case';
 export { CreateTask } from './application/tickets/create-task.use-case';
 export { CreateTicket } from './application/tickets/create-ticket.use-case';
 export { CreateSubTickets } from './application/sub-tickets/create-sub-tickets.use-case';
@@ -82,6 +83,7 @@ export {
     RepositoryNotOnWorker,
     UnknownTicketRepository,
     TicketFinished,
+    StepCannotRun,
     TicketNotDraft,
     TicketNotFinished,
     UnknownTicketType,

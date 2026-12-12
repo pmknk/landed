@@ -334,6 +334,7 @@ export function jobPayloadOf(
                 memory: { alwaysReads: [...node.memories], canSave: node.canSaveMemories },
                 feedback: effect.feedback ?? null,
                 split: node.maySplit ? split : null,
+                restart: effect.restart ?? null,
             },
             block: null,
         };

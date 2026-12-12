@@ -213,6 +213,13 @@ export class Job {
         this.props = { ...this.props, liveUsage: usage };
     }
 
+    /** The worker reported the `claude` session the job runs in. */
+    noteSession(sessionId: string | undefined): void {
+        if (sessionId === undefined || sessionId === this.props.sessionId) return;
+        this.assertNotOver();
+        this.props = { ...this.props, sessionId };
+    }
+
     /** The agent asked a person: it waits for the answer. */
     ask(question: JobQuestion, sessionId: string | null, now: Date): void {
         this.beat(now);

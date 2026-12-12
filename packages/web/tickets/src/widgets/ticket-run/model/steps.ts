@@ -111,7 +111,7 @@ export const hasTries = (ticket: TicketDetail, nodeId: string): boolean =>
 /** The step to open first: the one that runs or waits, else the last that ran. */
 export function currentStep(steps: readonly RunStep[]): RunStep | undefined {
     const ran = steps.filter(
-        ({ run }) => run !== null && run.kind !== 'start' && run.kind !== 'done',
+        ({ run }) => run !== null && run.kind !== 'start' && run.kind !== 'done' && !run.superseded,
     );
     return (
         ran.find(({ run }) => run?.status === 'running' || run?.status === 'waiting') ??

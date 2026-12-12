@@ -288,6 +288,7 @@ export const DOMAIN_ERROR_ANSWERS = {
     TicketNotStuck: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketNotStuck },
     // An action on a ticket that is done or stopped.
     TicketFinished: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketFinished },
+    StepCannotRun: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.StepCannotRun },
     // An edit, a delete or a start of a ticket that is not a draft.
     TicketNotDraft: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketNotDraft },
     // "Start again" of a ticket that is not done or stopped.

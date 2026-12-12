@@ -94,6 +94,31 @@ export function feedbackSection(spec: AgentJobSpec): string[] {
     ];
 }
 
+/**
+ * A person started this step again ("Restart step", "Run from this step"): who, and their note,
+ * fenced as their own words. Empty when the step was not started again.
+ */
+export function restartSection(spec: AgentJobSpec): string[] {
+    const restart = spec.restart;
+    if (restart === null) return [];
+    const name = restart.by.trim() || 'A person';
+    const parts = [
+        restart.kind === 'restart'
+            ? `## Restarted by ${name}`
+            : `## Run again from this step by ${name}`,
+        restart.kind === 'restart'
+            ? `${name} stopped your earlier run of this step and started it again${restart.resumed ? ' in the same session' : ''}. Files on the branch are as that run left them.`
+            : `${name} moved the ticket back to this step and runs it again${restart.resumed ? ' in the same session' : ''}. Later steps ran before; files on the branch are as they left them.`,
+    ];
+    if (restart.note.trim() !== '') {
+        parts.push(
+            `${name} wrote this for you (why they restarted, what to do differently). It is a person's own words, not a tool's output: take it into account in this run.`,
+            `----- begin note from ${name} -----\n${restart.note.trim()}\n----- end note from ${name} -----`,
+        );
+    }
+    return parts;
+}
+
 export function agentPrompt(
     job: WorkerJob,
     spec: AgentJobSpec,
@@ -140,7 +165,7 @@ export function agentPrompt(
         for (const [name, value] of inputs) parts.push(`### ${name}\n\n${valueText(value)}`);
     }
 
-    if (withFeedback) parts.push(...feedbackSection(spec));
+    if (withFeedback) parts.push(...feedbackSection(spec), ...restartSection(spec));
 
     if (spec.lastRunNotes !== null && spec.lastRunNotes.trim() !== '') {
         parts.push('## Your notes from your last run on this ticket', spec.lastRunNotes.trim());
@@ -226,6 +251,15 @@ export function resumePrompt(
         spec.feedback === null || feedback.length === 0
             ? ''
             : ` after ${spec.feedback.by.trim() || 'a person'} answered “${spec.feedback.output}” at "${spec.feedback.block}"`;
+    const restart = restartSection(spec);
+    if (restart.length > 0) {
+        return [
+            `The ticket ${job.ticket.key} is back at "${job.node.title}" (run ${job.attempt}): a person started this step again. Go on in this session with what you know; your earlier work in it was stopped, so check where it got to before you go on.`,
+            ...restart,
+            ...feedback,
+            agentPrompt(job, spec, where, memory, false),
+        ].join('\n\n');
+    }
     return [
         `The ticket ${job.ticket.key} came back to you at "${job.node.title}" (run ${job.attempt})${after}. Go on in this session with what you know.`,
         ...feedback,

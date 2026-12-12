@@ -418,6 +418,7 @@ export class CreateTestRun {
                         memory: { alwaysReads: [], canSave: false },
                         feedback: null,
                         split: null,
+                        restart: null,
                     },
                     testRun,
                 };

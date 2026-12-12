@@ -141,6 +141,7 @@ export class ReportJobProgress {
         return onJob(this.deps, input.worker, input.jobId, async (scope, job, ticket) => {
             job.report(progress.lines, progress.statusLine, this.deps.clock.now());
             job.reportUsage(progress.usage);
+            job.noteSession(progress.sessionId);
             await scope.jobs.save(job);
             if (ticket !== null && progress.workspace !== undefined && job.workerId !== null) {
                 // A child run works in its parent's folder: the record is the top ticket's.

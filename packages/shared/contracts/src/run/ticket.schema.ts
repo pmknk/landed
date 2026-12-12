@@ -344,6 +344,30 @@ export type WaitState = z.infer<typeof WaitState>;
 export const AgentSource = z.enum(['live', 'pinned', 'removed', 'copy']);
 export type AgentSource = z.infer<typeof AgentSource>;
 
+/**
+ * What a person did to make a block run again: `restart` runs the block the ticket is at again
+ * ("Restart step"), `runFrom` moves the ticket back to an earlier block of the run and runs it
+ * from there ("Run from this step").
+ */
+export const RerunKind = z.enum(['restart', 'runFrom']);
+export type RerunKind = z.infer<typeof RerunKind>;
+
+/** The longest note a person gives the agent when they restart a step. */
+export const MAX_RERUN_NOTE_LENGTH = 4_000;
+
+/**
+ * How a run that a person started again began: who, whether the agent went on in its session
+ * (`fresh` false) or started a new one, and their note for the agent (null for none).
+ */
+export const RunRerun = z.object({
+    kind: RerunKind,
+    by: z.string(),
+    fresh: z.boolean(),
+    note: z.string().max(MAX_RERUN_NOTE_LENGTH).nullable(),
+    at: z.iso.datetime(),
+});
+export type RunRerun = z.infer<typeof RunRerun>;
+
 /** One run of one block on a ticket, as the engine keeps it. */
 export const NodeRunRecord = z.object({
     id: z.uuid(),
@@ -390,6 +414,15 @@ export const NodeRunRecord = z.object({
     agentVersion: z.number().int().positive().nullable().default(null),
     agentCommandsMode: CommandsMode.nullable().default(null),
     agentSource: AgentSource.nullable().default(null),
+    /** A run a person started again ("Restart step", "Run from this step"); null otherwise. */
+    rerun: RunRerun.nullable().default(null),
+    /** A run a person's restart or run-from stopped: who, and which of the two. */
+    stoppedBy: z.object({ by: z.string(), kind: RerunKind }).nullable().default(null),
+    /**
+     * A run left behind when a person ran the ticket again from an earlier block: it stays in
+     * the history, but its outputs no longer feed later blocks.
+     */
+    superseded: z.boolean().default(false),
 });
 export type NodeRunRecord = z.infer<typeof NodeRunRecord>;
 
@@ -831,5 +864,31 @@ export const TicketErrorCode = z.enum([
     'UnknownPipeline',
     /** A parent the project does not have, or one that is a sub-ticket itself (422). */
     'UnknownParentTicket',
+    /** "Restart step" or "Run from this step" of a block that cannot run again now (409). */
+    'StepCannotRun',
 ]);
 export type TicketErrorCode = z.infer<typeof TicketErrorCode>;
+
+/** How a restarted step's agent goes on: in its session (keeps its context), or a new one. */
+export const RerunMode = z.enum(['resume', 'fresh']);
+export type RerunMode = z.infer<typeof RerunMode>;
+
+/**
+ * `POST …/tickets/:number/restart-step`: runs the block the ticket is at again — its job (if
+ * any) is cancelled, its open Inbox items are closed, the run is marked stopped and a new try
+ * of the block starts with the same inputs. `mode` says whether an agent resumes its session;
+ * `note` goes into its prompt or next message.
+ */
+export const RestartStepInput = z.object({
+    mode: RerunMode.default('fresh'),
+    note: z.string().trim().max(MAX_RERUN_NOTE_LENGTH).default(''),
+});
+export type RestartStepInput = z.input<typeof RestartStepInput>;
+
+/**
+ * `POST …/tickets/:number/run-from`: stops what runs now and moves the ticket back to an
+ * earlier block of the run (`nodeId`), which runs again with the inputs the blocks before it
+ * give now. The later runs stay in the history as superseded; the branch is not reset.
+ */
+export const RunFromStepInput = RestartStepInput.extend({ nodeId: RunNodeId });
+export type RunFromStepInput = z.input<typeof RunFromStepInput>;

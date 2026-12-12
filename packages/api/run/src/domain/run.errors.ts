@@ -63,6 +63,15 @@ export class TicketNotStuck extends DomainError {
     }
 }
 
+/** "Restart step" or "Run from this step" of a block that cannot run again now. */
+export class StepCannotRun extends DomainError {
+    override readonly name = 'StepCannotRun';
+
+    constructor() {
+        super('This step cannot run again now.');
+    }
+}
+
 /** An action on a ticket that is done or stopped. */
 export class TicketFinished extends DomainError {
     override readonly name = 'TicketFinished';
