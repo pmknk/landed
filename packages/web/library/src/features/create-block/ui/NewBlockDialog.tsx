@@ -11,7 +11,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@landed/design-system';
-import { useAnnounce } from '@landed/web-shell';
+import { TranslatedCodeEditor, useAnnounce } from '@landed/web-shell';
 import { CircleAlert, KeyRound } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -19,7 +19,6 @@ import { BLOCK_LOOK, shortUrl } from '../../../entities/block';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { ChoiceCard } from '../../../shared/ui/ChoiceCard';
 import { Code } from '../../../shared/ui/Code';
-import { CODE_TEXTAREA } from '../../../shared/ui/text-styles';
 import { useCreateBlock } from '../api/create-block.mutation';
 import { newHttpBlock, newMcpBlock, newScriptBlock } from '../model/new-block';
 
@@ -171,17 +170,18 @@ function NewBlockForm({
                                 {t('newBlock.optional')}
                             </span>
                         </label>
-                        <textarea
+                        <TranslatedCodeEditor
+                            fieldLabel={t('newBlock.curl')}
                             id={curlId}
-                            rows={4}
+                            language="bash"
+                            chrome={false}
+                            minHeight="6rem"
+                            maxHeight="14rem"
                             value={curl}
-                            spellCheck={false}
-                            autoComplete="off"
                             placeholder={t('newBlock.curlPlaceholder')}
                             aria-describedby={`${curlHintId} ${curlReadId}`}
-                            aria-invalid={parsed !== null && !parsed.ok ? true : undefined}
-                            className={CODE_TEXTAREA}
-                            onChange={(event) => setCurl(event.target.value)}
+                            invalid={parsed !== null && !parsed.ok}
+                            onValueChange={setCurl}
                         />
                         <p id={curlHintId} className="text-small text-muted-foreground">
                             {t('newBlock.curlHint')}

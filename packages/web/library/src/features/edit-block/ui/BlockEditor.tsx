@@ -5,6 +5,7 @@ import {
     blockToolName,
     mcpToolNameOf,
     placeholdersOf,
+    scriptInputVariable,
     secretsOf,
     Block,
     type Agent,
@@ -18,6 +19,7 @@ import {
     Checkbox,
     Field,
     Input,
+    jsonProblemsOf,
     SegmentedControl,
     Select,
     SelectContent,
@@ -25,7 +27,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
-import { ApiError, useAnnounce } from '@landed/web-shell';
+import { ApiError, TranslatedCodeEditor, useAnnounce } from '@landed/web-shell';
 import { Bot, ShieldAlert } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -36,7 +38,7 @@ import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
 import { SecretAvailability } from './SecretAvailability';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
-import { CODE_TEXTAREA, TEXTAREA } from '../../../shared/ui/text-styles';
+import { TEXTAREA } from '../../../shared/ui/text-styles';
 import { BlockTestPanel } from '../../../entities/test-run';
 import { useUpdateBlock } from '../../../entities/block';
 import {
@@ -68,6 +70,30 @@ const FAILURE_MESSAGE: Record<Failure, string> = {
     notAllowed: 'readOnly',
     failed: 'failed',
 };
+
+/** An HTTP body's `{name}` placeholders, filled from the inputs. */
+const BODY_TOKENS = /\{[a-z][a-z0-9_]*\}/g;
+
+/** The code editor's language of each script language. */
+const SCRIPT_EDITOR_LANGUAGE = {
+    bash: 'bash',
+    node: 'javascript',
+    python: 'python',
+} as const;
+
+/** How a script of each language reads an input's environment variable. */
+const SCRIPT_INPUT_READ: Record<keyof typeof SCRIPT_EDITOR_LANGUAGE, (name: string) => string> = {
+    bash: (variable) => `"$${variable}"`,
+    node: (variable) => `process.env.${variable}`,
+    python: (variable) => `os.environ["${variable}"]`,
+};
+
+/** Whether an HTTP body is meant as JSON: a JSON content type, or it starts like JSON. */
+function isJsonBody(body: string, headers: BlockDraft['request']['headers']): boolean {
+    const type = headers.find(({ name }) => name.trim().toLowerCase() === 'content-type');
+    if (type && typeof type.value === 'string') return type.value.toLowerCase().includes('json');
+    return /^\s*[[{]/.test(body);
+}
 
 /** The methods that send no body. */
 const NO_BODY: readonly HttpMethod[] = [HttpMethod.enum.GET, HttpMethod.enum.DELETE];
@@ -184,6 +210,22 @@ export function BlockEditor({
               ),
           ].filter((name) => !inputNames.has(name))
         : [];
+    const jsonBody =
+        http &&
+        !NO_BODY.includes(draft.request.method) &&
+        isJsonBody(draft.request.body, draft.request.headers);
+    const bodyProblems = jsonBody
+        ? jsonProblemsOf(draft.request.body, { tokens: BODY_TOKENS })
+        : [];
+    const firstBodyProblem = bodyProblems[0];
+    const scriptLanguage = draft.script.language === 'repo-file' ? 'bash' : draft.script.language;
+    const outputFields = draft.outputs.flatMap((output) =>
+        output.fields.map((field) => ({
+            name: field.name,
+            type: output.label,
+            description: field.source,
+        })),
+    );
     const settings = settingsOf(draft);
     const secrets = (
         http
@@ -235,12 +277,18 @@ export function BlockEditor({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {headerActions}
+                    {canEdit && bodyProblems.length > 0 && (
+                        <p role="status" className="text-small text-err-text">
+                            {t('block.fixProblems', { count: bodyProblems.length })}
+                        </p>
+                    )}
                     <Button type="button" variant="secondary" onClick={onCancel}>
                         {t('block.cancel')}
                     </Button>
                     {canEdit && (
                         <Button
                             type="submit"
+                            disabled={bodyProblems.length > 0}
                             loading={update.isPending}
                             loadingLabel={t('block.saving')}
                         >
@@ -461,18 +509,31 @@ export function BlockEditor({
                                 {t('block.noBody', { method: draft.request.method })}
                             </p>
                         ) : (
-                            <Field label={t('block.body')} error={errors['request.body']}>
-                                <textarea
-                                    rows={6}
+                            <Field
+                                label={t('block.body')}
+                                description={t('block.bodyHint')}
+                                error={
+                                    errors['request.body'] ??
+                                    (firstBodyProblem
+                                        ? t('block.bodyInvalid', { line: firstBodyProblem.line })
+                                        : undefined)
+                                }
+                            >
+                                <TranslatedCodeEditor
+                                    fieldLabel={t('block.body')}
+                                    language={jsonBody ? 'json' : 'plain'}
                                     value={draft.request.body}
                                     readOnly={readOnly}
-                                    spellCheck={false}
-                                    className={CODE_TEXTAREA}
-                                    onChange={(event) =>
-                                        change('request', {
-                                            ...draft.request,
-                                            body: event.target.value,
-                                        })
+                                    tokens={BODY_TOKENS}
+                                    minHeight="8rem"
+                                    title={draft.name}
+                                    subtitle={t('block.body')}
+                                    insertables={draft.inputs.map((input) => ({
+                                        insert: `{${input.name}}`,
+                                        description: input.description,
+                                    }))}
+                                    onValueChange={(body) =>
+                                        change('request', { ...draft.request, body })
                                     }
                                 />
                             </Field>
@@ -524,17 +585,26 @@ export function BlockEditor({
                                 labelHidden
                                 error={errors['script.code']}
                             >
-                                <textarea
-                                    rows={14}
+                                <TranslatedCodeEditor
+                                    fieldLabel={t('block.code')}
+                                    language={SCRIPT_EDITOR_LANGUAGE[scriptLanguage]}
                                     value={draft.script.code}
                                     readOnly={readOnly}
-                                    spellCheck={false}
-                                    className={CODE_TEXTAREA}
-                                    onChange={(event) =>
-                                        change('script', {
-                                            ...draft.script,
-                                            code: event.target.value,
-                                        })
+                                    minHeight="16rem"
+                                    maxHeight="36rem"
+                                    title={draft.name}
+                                    subtitle={t('block.script')}
+                                    insertables={draft.inputs.map((input) => ({
+                                        insert: SCRIPT_INPUT_READ[scriptLanguage](
+                                            scriptInputVariable(input.name),
+                                        ),
+                                        label: scriptInputVariable(input.name),
+                                        description: input.description,
+                                    }))}
+                                    outputs={outputFields}
+                                    outputsText={t('block.outputsInEditor')}
+                                    onValueChange={(code) =>
+                                        change('script', { ...draft.script, code })
                                     }
                                 />
                             </Field>

@@ -505,6 +505,10 @@
         "timeLimit": "Time limit (s)",
         "retries": "Retries",
         "body": "Body",
+        "bodyHint": "Values in braces, like {name}, are filled in from the inputs when the block runs.",
+        "bodyInvalid": "The body is not valid JSON. Fix line {{line}} to save.",
+        "fixProblems_one": "Fix {{count}} problem before saving",
+        "fixProblems_other": "Fix {{count}} problems before saving",
         "noBody": "No body for {{method}}.",
         "script": "Script",
         "scriptText": "Runs on the worker, in the ticket's branch folder.",
@@ -518,6 +522,7 @@
         "repoPath": "File in the repository",
         "repoPathHint": "From the repository root. The worker runs it as it is, so it needs its #! line.",
         "code": "Code",
+        "outputsInEditor": "Write them as JSON to $LANDED_OUTPUT.",
         "runsIn": "Runs in",
         "branchFolder": "The ticket's branch folder",
         "outputNote": "Inputs are environment variables, like <code>$LANDED_IN_FILE</code> for an input named file. JSON the script writes to <code>$LANDED_OUTPUT</code> fills the output's fields.",
@@ -1117,9 +1122,7 @@
         "replace": "Replace file",
         "skipped": "Left out: {{files}}.",
         "uploadFailed": "Could not upload the files. Try again.",
-        "tooLarge": "That file is too large for a skill.",
-        "highlighted": "{{path}}, highlighted",
-        "highlightedLabel": "Preview"
+        "tooLarge": "That file is too large for a skill."
     },
     "skip": {
         "tooLarge": "too large",

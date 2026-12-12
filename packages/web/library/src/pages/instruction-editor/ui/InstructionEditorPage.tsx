@@ -401,6 +401,7 @@ function InstructionEditor({
                         }
                     >
                         <TranslatedMarkdownEditor
+                            editor="code"
                             kind="instruction-body"
                             defaultMode="split"
                             fieldLabel={t('instruction.body')}

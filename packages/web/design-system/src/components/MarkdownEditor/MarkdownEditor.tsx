@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { cn } from '../../lib/cn';
 import { Markdown } from '../Markdown/Markdown';
+import { CodeEditor } from '../CodeEditor/CodeEditor';
+import type { CodeEditorLabels } from '../CodeEditor/code-language';
 
 // A Markdown text field with Write, Preview and Split (side by side when the field is wide, one above
 // the other on narrow ones). The three are tabs (the WAI-ARIA tabs pattern: arrow keys, Home
@@ -86,6 +88,15 @@ export interface MarkdownEditorProps
     readonly defaultMode?: MarkdownMode;
     /** Classes of the textarea. */
     readonly textareaClassName?: string;
+    /**
+     * `code` writes in the code editor (line numbers, Markdown and front matter highlighted,
+     * full screen) instead of a plain textarea: for instructions and skill files, not prose.
+     */
+    readonly editor?: 'textarea' | 'code';
+    /** The code editor's words, when `editor` is `code`. */
+    readonly codeLabels?: Partial<CodeEditorLabels>;
+    /** The full-screen code editor's title, e.g. "SKILL.md". */
+    readonly codeTitle?: string;
 }
 
 /**
@@ -105,6 +116,9 @@ export function MarkdownEditor({
     textareaClassName,
     rows = 10,
     fieldAction,
+    editor = 'textarea',
+    codeLabels,
+    codeTitle,
     ...textareaProps
 }: MarkdownEditorProps) {
     const labels = { ...DEFAULT_LABELS, ...labelsProp };
@@ -192,15 +206,45 @@ export function MarkdownEditor({
                 tabIndex={mode === MarkdownMode.Preview ? 0 : undefined}
                 className={cn('grid min-w-0 gap-3', split && '@min-[46rem]:grid-cols-2')}
             >
-                <textarea
-                    rows={rows}
-                    value={value}
-                    hidden={!showWrite}
-                    spellCheck={false}
-                    onChange={(event) => onValueChange(event.target.value)}
-                    className={cn(TEXTAREA, textareaClassName)}
-                    {...textareaProps}
-                />
+                {editor === 'code' ? (
+                    <div hidden={!showWrite} className="min-w-0">
+                        <CodeEditor
+                            value={value}
+                            onValueChange={textareaProps.readOnly ? undefined : onValueChange}
+                            language="markdown"
+                            frontmatter={frontmatter}
+                            languageLabel={
+                                frontmatter && value.startsWith('---')
+                                    ? `${codeLabels?.languages?.markdown ?? 'Markdown'} + YAML`
+                                    : undefined
+                            }
+                            id={textareaProps.id}
+                            aria-label={textareaProps['aria-label']}
+                            aria-describedby={textareaProps['aria-describedby']}
+                            aria-invalid={
+                                textareaProps['aria-invalid'] === true ||
+                                textareaProps['aria-invalid'] === 'true'
+                            }
+                            required={textareaProps.required}
+                            placeholder={textareaProps.placeholder}
+                            minHeight={`${Number(rows) * 1.25 + 0.75}rem`}
+                            maxHeight={split ? '40rem' : '36rem'}
+                            labels={codeLabels}
+                            title={codeTitle}
+                            className={textareaClassName}
+                        />
+                    </div>
+                ) : (
+                    <textarea
+                        rows={rows}
+                        value={value}
+                        hidden={!showWrite}
+                        spellCheck={false}
+                        onChange={(event) => onValueChange(event.target.value)}
+                        className={cn(TEXTAREA, textareaClassName)}
+                        {...textareaProps}
+                    />
+                )}
                 {showPreview && (
                     <div
                         className={cn(

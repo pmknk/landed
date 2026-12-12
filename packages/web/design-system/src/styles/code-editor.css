@@ -1,0 +1,25 @@
+/*
+ * The code editor's syntax colours (CodeMirror), per theme like the tokens: dark on :root and
+ * [data-theme='dark'], light on [data-theme='light']. Everything else in the editor uses the
+ * tokens directly.
+ */
+:root,
+[data-theme='dark'] {
+    --code-keyword: #d98cc2;
+    --code-string: #6fd6a3;
+    --code-function: #a9b2ff;
+    --code-number: #f5a46a;
+    --code-property: #e8c35a;
+    --code-type: #f5a46a;
+    --code-heading: #a9b2ff;
+}
+
+[data-theme='light'] {
+    --code-keyword: #8a3fa0;
+    --code-string: #2d7a46;
+    --code-function: #3d48b8;
+    --code-number: #b0560c;
+    --code-property: #7a5a00;
+    --code-type: #9a5b00;
+    --code-heading: #3d48b8;
+}

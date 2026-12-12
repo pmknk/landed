@@ -141,3 +141,18 @@ export {
     PopoverContent,
     PopoverTrigger,
 } from './components/Popover/Popover';
+export { CodeEditor, type CodeEditorProps } from './components/CodeEditor/CodeEditor';
+export {
+    CodeLanguage,
+    DEFAULT_CODE_EDITOR_LABELS,
+    DOUBLE_BRACE_TOKENS,
+    type CodeEditorLabels,
+    type CodeInsertable,
+    type CodeOutputField,
+} from './components/CodeEditor/code-language';
+export {
+    formatJson,
+    jsonProblemsOf,
+    type CodeFix,
+    type CodeProblem,
+} from './components/CodeEditor/json-problems';

@@ -6,6 +6,7 @@ import {
 } from '@landed/design-system';
 import { useTranslation } from 'react-i18next';
 import { COMMON_NAMESPACE } from '../i18n/common-messages';
+import { useCodeEditorLabels } from './TranslatedCodeEditor';
 
 export interface TranslatedMarkdownEditorProps extends Omit<MarkdownEditorProps, 'labels'> {
     /** The field's name, for the tab row's name ("Instructions: view"). */
@@ -15,9 +16,12 @@ export interface TranslatedMarkdownEditorProps extends Omit<MarkdownEditorProps,
 /** The design system's Markdown field, its tabs named in the reader's language. */
 export function TranslatedMarkdownEditor({ fieldLabel, ...props }: TranslatedMarkdownEditorProps) {
     const { t } = useTranslation(COMMON_NAMESPACE);
+    const codeLabels = useCodeEditorLabels(fieldLabel);
     return (
         <MarkdownEditor
             {...props}
+            codeLabels={props.editor === 'code' ? codeLabels : undefined}
+            codeTitle={props.codeTitle ?? fieldLabel}
             labels={{
                 write: t('markdown.write'),
                 preview: t('markdown.preview'),

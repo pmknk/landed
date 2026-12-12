@@ -17,6 +17,7 @@ import {
     type ReturnMode,
 } from '@landed/contracts';
 import {
+    CodeEditor,
     Button,
     Checkbox,
     DropdownMenu,
@@ -63,6 +64,9 @@ import { NodeReposField, RunInField, type MapRepository } from './RepositoryFiel
 import type { InspectorField, InspectorProblem } from '../model/problem-fields';
 import { FieldProblem } from './FieldProblem';
 import { WaitSettings, type WaitChange, type WaitHookPlace } from './WaitSettings';
+
+/** An expression's references, e.g. `@Write code.files`, highlighted in the field. */
+const EXPRESSION_REFS = /@[^@.\s][^@.\r\n]*?\.[a-z][A-Za-z0-9_]*/g;
 
 /** The agent picker's "New agent…" item: it opens the dialog and picks nothing itself. */
 const NEW_AGENT_VALUE = '__new-agent__';
@@ -311,18 +315,17 @@ export function Inspector(props: InspectorProps) {
                     label={t('inspector.expression')}
                     description={t('inspector.expressionText')}
                 >
-                    <Input
-                        inputSize="sm"
+                    <CodeEditor
+                        singleLine
+                        language="plain"
+                        tokens={EXPRESSION_REFS}
                         value={node.expression}
-                        maxLength={500}
-                        spellCheck={false}
                         readOnly={readOnly}
                         placeholder="@Write code.files > 20"
-                        className="font-mono"
-                        onChange={(event) =>
+                        onValueChange={(expression) =>
                             onChange((one) =>
                                 one.kind === PipelineNodeKind.enum.condition
-                                    ? { ...one, expression: event.target.value }
+                                    ? { ...one, expression: expression.slice(0, 500) }
                                     : one,
                             )
                         }
@@ -1212,16 +1215,17 @@ function BranchesField({
                             </Button>
                         )}
                     </div>
-                    <Input
-                        inputSize="sm"
+                    <CodeEditor
+                        singleLine
+                        language="plain"
+                        tokens={EXPRESSION_REFS}
                         value={branch.expression}
-                        maxLength={500}
-                        spellCheck={false}
                         readOnly={readOnly}
                         placeholder='@Ticket.type == "Bug"'
-                        className="font-mono"
                         aria-label={t('inspector.branchExpression', { name: branch.label })}
-                        onChange={(event) => update(index, { expression: event.target.value })}
+                        onValueChange={(expression) =>
+                            update(index, { expression: expression.slice(0, 500) })
+                        }
                     />
                 </div>
             ))}

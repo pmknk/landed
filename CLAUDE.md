@@ -177,7 +177,13 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   about (`looksLikeSecret`), never refused.
 - Markdown: `Markdown` / `MarkdownEditor` in the design system (react-markdown + GFM, raw HTML
   skipped, only http(s)/mailto links, images shown as links, lowlight highlighting loaded
-  lazily); `TranslatedMarkdownEditor` / `TranslatedMarkdown` in the shell. Dialogs size to
+  lazily); `TranslatedMarkdownEditor` / `TranslatedMarkdown` in the shell. Code: the design
+  system's `CodeEditor` (CodeMirror 6 in a lazy chunk, `components/CodeEditor`; languages
+  bash/javascript/python/json/yaml/markdown/plain, `tokens` placeholders, JSON problems from
+  the page-loaded `jsonProblemsOf` so forms can refuse Save, `singleLine` for expressions,
+  full screen with insertables/outputs; colours in `styles/code-editor.css`), shell
+  `TranslatedCodeEditor`; `MarkdownEditor editor="code"` for instructions and skill files,
+  never for prose (tickets, memory). Dialogs size to
   their content (max 85dvh): header and footer stay, one `DialogBody` scrolls; nothing inside
   a dialog sets its own max-height.
 - Page height: the window scrolls for long pages; a page that should fill the window (the

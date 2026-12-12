@@ -83,3 +83,7 @@ export {
     TranslatedMarkdownEditor,
     type TranslatedMarkdownEditorProps,
 } from './shared/ui/TranslatedMarkdown';
+export {
+    TranslatedCodeEditor,
+    type TranslatedCodeEditorProps,
+} from './shared/ui/TranslatedCodeEditor';

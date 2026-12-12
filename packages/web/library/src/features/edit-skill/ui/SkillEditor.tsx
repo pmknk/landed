@@ -343,6 +343,7 @@ export function SkillEditor({
                         }
                     >
                         <TranslatedMarkdownEditor
+                            editor="code"
                             kind={readOnly ? 'skill-body-read' : 'skill-body'}
                             defaultMode={readOnly ? 'preview' : 'write'}
                             fieldLabel={t('skill.instructions')}

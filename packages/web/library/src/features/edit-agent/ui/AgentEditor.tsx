@@ -342,6 +342,7 @@ export function AgentEditor({
                         }
                     >
                         <TranslatedMarkdownEditor
+                            editor="code"
                             kind="agent-instructions"
                             fieldLabel={t('agent.instructions')}
                             rows={10}

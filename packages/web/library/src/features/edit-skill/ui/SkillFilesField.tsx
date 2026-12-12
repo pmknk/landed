@@ -1,7 +1,7 @@
 import { SKILL_FILE_NAME, type SkillFile } from '@landed/contracts';
 import {
     Button,
-    CodeView,
+    type CodeLanguage,
     Field,
     Input,
     Select,
@@ -10,7 +10,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
-import { TranslatedMarkdownEditor, useApiClient } from '@landed/web-shell';
+import { TranslatedCodeEditor, TranslatedMarkdownEditor, useApiClient } from '@landed/web-shell';
 import { FilePlus, FolderPlus, FolderUp, Replace, Trash2, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,14 +24,14 @@ import {
     textBytes,
 } from '../../../shared/lib/skill-files';
 import { freeName } from '../../../shared/lib/slug';
-import { BinaryFileView, CODE_EXTENSIONS } from '../../../shared/ui/SkillFilePreview';
+import { BinaryFileView } from '../../../shared/ui/SkillFilePreview';
 import {
     foldersOf,
     SkillFileTree,
     type TreeFile,
     type TreeSelection,
 } from '../../../shared/ui/SkillFileTree';
-import { CODE_TEXTAREA, NATIVE_CHOICE } from '../../../shared/ui/text-styles';
+import { NATIVE_CHOICE } from '../../../shared/ui/text-styles';
 
 export interface SkillFilesFieldProps {
     readonly workspaceId: string;
@@ -56,6 +56,17 @@ const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 /** The Select's value for the skill's own folder, which has no path. */
 const ROOT_VALUE = '/';
+
+/** The code editor's language for a file's extension. */
+function codeLanguageOf(extension: string): CodeLanguage {
+    if (['sh', 'bash', 'zsh'].includes(extension)) return 'bash';
+    if (['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx'].includes(extension)) return 'javascript';
+    if (extension === 'py') return 'python';
+    if (extension === 'json') return 'json';
+    if (extension === 'yaml' || extension === 'yml') return 'yaml';
+    if (extension === 'md') return 'markdown';
+    return 'plain';
+}
 
 /**
  * The skill folder's files as a tree beside the selected file. "New file", "New folder",
@@ -464,9 +475,8 @@ export function SkillFilesField({
 }
 
 /**
- * One text file's contents: Markdown (`.md`) in the Write / Preview / Split field; code in a
- * plain mono field with its highlighted preview below (only the preview when read-only);
- * anything else as plain mono text.
+ * One text file's contents: Markdown (`.md`) in the Write / Preview / Split field; anything else in the
+ * code editor, highlighted by its extension.
  */
 function FileContent({
     file,
@@ -479,12 +489,12 @@ function FileContent({
     readonly label: string;
     readonly onChange: (content: string) => void;
 }) {
-    const { t } = useTranslation(LIBRARY_NAMESPACE);
     const extension = extensionOf(file.path);
     if (extension === 'md') {
         return (
             <Field label={label}>
                 <TranslatedMarkdownEditor
+                    editor="code"
                     kind="skill-file"
                     fieldLabel={label}
                     rows={12}
@@ -495,32 +505,18 @@ function FileContent({
             </Field>
         );
     }
-    const code = CODE_EXTENSIONS.has(extension);
     return (
-        <div className="flex flex-col gap-3">
-            {!(readOnly && code) && (
-                <Field label={label}>
-                    <textarea
-                        rows={12}
-                        value={file.content}
-                        readOnly={readOnly}
-                        spellCheck={false}
-                        className={CODE_TEXTAREA}
-                        onChange={(event) => onChange(event.target.value)}
-                    />
-                </Field>
-            )}
-            {code && file.content !== '' && (
-                <section
-                    aria-label={t('tree.highlighted', { path: file.path })}
-                    className="flex flex-col gap-1.5"
-                >
-                    <span aria-hidden="true" className="text-label">
-                        {t('tree.highlightedLabel')}
-                    </span>
-                    <CodeView code={file.content} language={extension} className="max-h-[24rem]" />
-                </section>
-            )}
-        </div>
+        <Field label={label}>
+            <TranslatedCodeEditor
+                fieldLabel={label}
+                title={file.path}
+                language={codeLanguageOf(extension)}
+                value={file.content}
+                readOnly={readOnly}
+                minHeight="15rem"
+                maxHeight="36rem"
+                onValueChange={onChange}
+            />
+        </Field>
     );
 }

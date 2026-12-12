@@ -211,6 +211,7 @@ export function RepoFileEditor({
                         }
                     >
                         <TranslatedMarkdownEditor
+                            editor="code"
                             kind={item.kind === 'agent' ? 'agent-file' : 'instruction-file'}
                             defaultMode="write"
                             fieldLabel={path}

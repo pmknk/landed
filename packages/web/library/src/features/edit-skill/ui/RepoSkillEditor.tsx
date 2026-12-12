@@ -207,6 +207,7 @@ export function RepoSkillEditor({
                         }
                     >
                         <TranslatedMarkdownEditor
+                            editor="code"
                             kind="skill-body"
                             defaultMode="write"
                             fieldLabel={t('repoEdit.skillMd')}
