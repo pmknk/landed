@@ -31,17 +31,17 @@ export const WorkspacePath = {
 export type WorkspacePath = (typeof WorkspacePath)[keyof typeof WorkspacePath];
 
 /**
- * The groups of the workspace pages, in order: the everyday pages with no heading, then the
- * library agents are built from (a light heading that folds it), then the workspace's setup,
- * visited rarely: not in the sidebar but in the workspace menu, opened from the workspace's
- * name at the top of the navigation.
+ * The groups of the "Workspace" navigation, in order: the everyday pages with no heading, then
+ * the library agents are built from, then the workspace's setup. Each later group has a light
+ * heading that folds it.
  */
-export const NavigationGroup = { Main: 'main', Library: 'library', Menu: 'menu' } as const;
+export const NavigationGroup = { Main: 'main', Library: 'library', Setup: 'setup' } as const;
 export type NavigationGroup = (typeof NavigationGroup)[keyof typeof NavigationGroup];
 
 export const NAVIGATION_GROUPS = [
     { id: NavigationGroup.Main, label: null },
     { id: NavigationGroup.Library, label: 'workspaceNav.groups.library' },
+    { id: NavigationGroup.Setup, label: 'workspaceNav.groups.setup' },
 ] as const satisfies ReadonlyArray<{
     id: NavigationGroup;
     label: `workspaceNav.groups.${string}` | null;
@@ -61,15 +61,15 @@ export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Memory, label: 'workspaceNav.memory', group: NavigationGroup.Library },
     { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks', group: NavigationGroup.Library },
     { path: WorkspacePath.Flows, label: 'workspaceNav.flows', group: NavigationGroup.Library },
-    { path: WorkspacePath.Projects, label: 'workspaceNav.projects', group: NavigationGroup.Menu },
+    { path: WorkspacePath.Projects, label: 'workspaceNav.projects', group: NavigationGroup.Setup },
     {
         path: WorkspacePath.Repositories,
         label: 'workspaceNav.repositories',
-        group: NavigationGroup.Menu,
+        group: NavigationGroup.Setup,
     },
-    { path: WorkspacePath.Workers, label: 'workspaceNav.workers', group: NavigationGroup.Menu },
-    { path: WorkspacePath.Usage, label: 'workspaceNav.usage', group: NavigationGroup.Menu },
-    { path: WorkspacePath.Settings, label: 'workspaceNav.settings', group: NavigationGroup.Menu },
+    { path: WorkspacePath.Workers, label: 'workspaceNav.workers', group: NavigationGroup.Setup },
+    { path: WorkspacePath.Usage, label: 'workspaceNav.usage', group: NavigationGroup.Setup },
+    { path: WorkspacePath.Settings, label: 'workspaceNav.settings', group: NavigationGroup.Setup },
 ] as const satisfies ReadonlyArray<{
     path: WorkspacePath;
     label: `workspaceNav.${string}`;

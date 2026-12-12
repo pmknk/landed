@@ -374,10 +374,9 @@ home>/tickets/<KEY>/<repoKey>` or the ticket folder, `home`). Starts: `claude`, 
   proxy passes WebSockets (`ws: true`) and follows `LANDED_API_PORT`/`LANDED_WEB_PORT`. The
   worker page's "Open on the machine" opens one of the worker's repository folders in an app
   with an `openFolder` test run (`POST …/test-runs`).
-- **Sidebar** (`packages/web/shell` `AppLayout`, `WorkspaceMenu`, `NavigationSectionList`): the
-  workspace's name opens the workspace menu (All projects, Repositories, All workers, Usage,
-  Settings, with counts from `menuCounts`); the sidebar keeps the everyday pages, Library and
-  the domains' sections: web-workers' `useWorkerNavigation` ("Workers": the person's own workers
+- **Sidebar** (`packages/web/shell` `AppLayout`, `NavigationSectionList`): the everyday pages,
+  Library, the "Workspace" group (Projects, Repositories, Workers, Usage, Settings) and the
+  domains' sections: web-workers' `useWorkerNavigation` ("Workers": the person's own workers
   with an online dot, Overview / Terminal when started with `--allow-terminal` / Pages and their
   pages, "All workers" footer, "+" opens the add-worker dialog), "Your projects" and "Workspace
   pages" (`hideWhenEmpty`). Folded groups are kept in `localStorage` `landed.navigation.folded`,

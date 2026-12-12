@@ -97,14 +97,11 @@
         "pagesOf": "Pages of {{name}}",
         "resize": "Resize the navigation",
         "groups": {
-            "library": "Library"
+            "library": "Library",
+            "setup": "Workspace"
         },
         "fold": "Fold {{name}}",
-        "unfold": "Unfold {{name}}",
-        "allProjects": "All projects",
-        "allWorkers": "All workers",
-        "workspaces": "Workspaces",
-        "workspaceMenu": "{{name}}: workspace menu"
+        "unfold": "Unfold {{name}}"
     },
     "commandPalette": {
         "title": "Search or jump to",

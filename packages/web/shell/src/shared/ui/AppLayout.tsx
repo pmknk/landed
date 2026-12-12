@@ -35,7 +35,6 @@ import { NavigationGroupFold } from './NavigationGroupFold';
 import { NavigationSectionList } from './NavigationSectionList';
 import { NAVIGATION_WIDTH, useNavigationWidth } from './navigation-width';
 import { PageBreadcrumbProvider } from './page-breadcrumb';
-import { WorkspaceMenu } from './WorkspaceMenu';
 
 /** A level of the breadcrumb after the workspace: its label, linking to `to` unless it is the last. */
 export interface BreadcrumbLevel {
@@ -95,8 +94,6 @@ export interface AppLayoutProps {
      * Inbox's open items; a count of 0 is not shown.
      */
     readonly pageBadges?: Partial<Record<WorkspacePath, PageBadge>>;
-    /** How many of each page's items there are, for the workspace menu, e.g. the projects. */
-    readonly menuCounts?: Partial<Record<WorkspacePath, number>>;
     /** Another domain's docked panel, outside the page's `main`. */
     readonly dock?: AppLayoutDock;
     /** The page, drawn in the panel's `main`. */
@@ -157,11 +154,14 @@ const FILLED_MAIN =
 const FILLED_PAGE =
     'lg:has-[[data-fills-frame]]:flex lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-1 lg:has-[[data-fills-frame]]:flex-col';
 
+/** The first letter of the workspace's name, for its tile. */
+const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleUpperCase();
+
 /**
  * The workspace frame, on the `surface` ground: the workspace navigation — the workspace's tile
- * and name (a button that opens the workspace menu: all projects, repositories, all workers,
- * usage and settings, with counts), "Search or jump to…" (⌘K / Ctrl+K), the everyday pages and the Library (Agents,
- * Skills, Instructions, Memory, Blocks, Flows; the shown one marked `aria-current="page"`, every one but Home also
+ * and name, "Search or jump to…" (⌘K / Ctrl+K), the everyday pages, the Library (Agents,
+ * Skills, Instructions, Memory, Blocks, Flows) and the Workspace group (Projects, Repositories,
+ * Workers, Usage, Settings; the shown one marked `aria-current="page"`, every one but Home also
  * on the pages below them), other domains' sections (`navigationSections`) and the account
  * menu at the bottom —, a 48px top bar with the
  * breadcrumb "<workspace> / <page>" (the `breadcrumb` trail, else the one the shown page sets
@@ -185,7 +185,6 @@ export function AppLayout({
     navigationSections,
     navigationFooter,
     pageBadges,
-    menuCounts,
     dock,
     children,
 }: AppLayoutProps) {
@@ -292,12 +291,20 @@ export function AppLayout({
                     className={`${open ? 'flex' : 'hidden'} col-span-2 row-start-2 min-w-0 flex-col gap-[1.125rem] pb-2 min-[51.25rem]:sticky min-[51.25rem]:top-0 min-[51.25rem]:col-span-1 min-[51.25rem]:col-start-1 min-[51.25rem]:row-span-2 min-[51.25rem]:row-start-1 min-[51.25rem]:flex min-[51.25rem]:h-(--frame-h) min-[51.25rem]:overflow-x-hidden min-[51.25rem]:overflow-y-auto min-[51.25rem]:pt-2.5 min-[51.25rem]:pe-2.5 min-[51.25rem]:pb-3 min-[51.25rem]:ps-3.5`}
                 >
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-                        <WorkspaceMenu
-                            workspaceName={workspaceName}
-                            roleLabel={roleLabel}
-                            icons={PAGE_ICON}
-                            counts={menuCounts}
-                        />
+                        <div className="flex min-h-9 min-w-0 items-center gap-[0.5625rem] px-2">
+                            <span
+                                aria-hidden="true"
+                                className="inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-sm bg-primary font-mono text-mono-sm leading-none font-bold text-primary-foreground"
+                            >
+                                {initialOf(workspaceName)}
+                            </span>
+                            <span
+                                className="min-w-0 flex-1 truncate text-body font-semibold"
+                                title={workspaceName}
+                            >
+                                {workspaceName}
+                            </span>
+                        </div>
                         <button
                             type="button"
                             aria-haspopup="dialog"
