@@ -57,7 +57,13 @@
         "accountMenu": "Account menu",
         "search": "Search or jump to…",
         "pagesOf": "Pages of {{name}}",
-        "resize": "Resize the navigation"
+        "resize": "Resize the navigation",
+        "groups": {
+            "library": "Library",
+            "setup": "Workspace"
+        },
+        "fold": "Fold {{name}}",
+        "unfold": "Unfold {{name}}"
     },
     "commandPalette": {
         "title": "Search or jump to",

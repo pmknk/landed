@@ -28,18 +28,47 @@ export const WorkspacePath = {
 } as const;
 export type WorkspacePath = (typeof WorkspacePath)[keyof typeof WorkspacePath];
 
+/**
+ * The groups of the "Workspace" navigation, in order: the everyday pages with no heading, then
+ * the library agents are built from, then the workspace's setup. Each later group has a light
+ * heading that folds it.
+ */
+export const NavigationGroup = { Main: 'main', Library: 'library', Setup: 'setup' } as const;
+export type NavigationGroup = (typeof NavigationGroup)[keyof typeof NavigationGroup];
+
+export const NAVIGATION_GROUPS = [
+    { id: NavigationGroup.Main, label: null },
+    { id: NavigationGroup.Library, label: 'workspaceNav.groups.library' },
+    { id: NavigationGroup.Setup, label: 'workspaceNav.groups.setup' },
+] as const satisfies ReadonlyArray<{
+    id: NavigationGroup;
+    label: `workspaceNav.groups.${string}` | null;
+}>;
+
 export const WORKSPACE_PAGES = [
-    { path: WorkspacePath.Home, label: 'workspaceNav.home' },
-    { path: WorkspacePath.Inbox, label: 'workspaceNav.inbox' },
-    { path: WorkspacePath.Projects, label: 'workspaceNav.projects' },
-    { path: WorkspacePath.Agents, label: 'workspaceNav.agents' },
-    { path: WorkspacePath.Skills, label: 'workspaceNav.skills' },
-    { path: WorkspacePath.Instructions, label: 'workspaceNav.instructions' },
-    { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks' },
-    { path: WorkspacePath.Memory, label: 'workspaceNav.memory' },
-    { path: WorkspacePath.Flows, label: 'workspaceNav.flows' },
-    { path: WorkspacePath.Workers, label: 'workspaceNav.workers' },
-    { path: WorkspacePath.Repositories, label: 'workspaceNav.repositories' },
-    { path: WorkspacePath.Usage, label: 'workspaceNav.usage' },
-    { path: WorkspacePath.Settings, label: 'workspaceNav.settings' },
-] as const satisfies ReadonlyArray<{ path: WorkspacePath; label: `workspaceNav.${string}` }>;
+    { path: WorkspacePath.Home, label: 'workspaceNav.home', group: NavigationGroup.Main },
+    { path: WorkspacePath.Inbox, label: 'workspaceNav.inbox', group: NavigationGroup.Main },
+    { path: WorkspacePath.Agents, label: 'workspaceNav.agents', group: NavigationGroup.Library },
+    { path: WorkspacePath.Skills, label: 'workspaceNav.skills', group: NavigationGroup.Library },
+    {
+        path: WorkspacePath.Instructions,
+        label: 'workspaceNav.instructions',
+        group: NavigationGroup.Library,
+    },
+    { path: WorkspacePath.Memory, label: 'workspaceNav.memory', group: NavigationGroup.Library },
+    { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks', group: NavigationGroup.Library },
+    { path: WorkspacePath.Flows, label: 'workspaceNav.flows', group: NavigationGroup.Library },
+    { path: WorkspacePath.Projects, label: 'workspaceNav.projects', group: NavigationGroup.Setup },
+    {
+        path: WorkspacePath.Repositories,
+        label: 'workspaceNav.repositories',
+        group: NavigationGroup.Setup,
+    },
+    { path: WorkspacePath.Workers, label: 'workspaceNav.workers', group: NavigationGroup.Setup },
+    { path: WorkspacePath.Usage, label: 'workspaceNav.usage', group: NavigationGroup.Setup },
+    { path: WorkspacePath.Settings, label: 'workspaceNav.settings', group: NavigationGroup.Setup },
+] as const satisfies ReadonlyArray<{
+    path: WorkspacePath;
+    label: `workspaceNav.${string}`;
+    group: NavigationGroup;
+}>;

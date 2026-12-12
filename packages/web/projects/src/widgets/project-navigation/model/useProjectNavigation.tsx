@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient, type NavigationSection } from '@landed/web-shell';
+import { Settings, Ticket, Workflow } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectInitial, projectQueries, projectTone } from '../../../entities/project';
@@ -37,14 +38,17 @@ export function useProjectNavigation(workspaceId: string): NavigationSection | u
                 subItems: [
                     {
                         label: t('nav.tickets'),
+                        icon: Ticket,
                         to: projectPagePath(project.id, ProjectSection.Tickets),
                     },
                     {
                         label: t('nav.pipelines'),
+                        icon: Workflow,
                         to: projectPagePath(project.id, ProjectSection.Pipeline),
                     },
                     {
                         label: t('nav.settings'),
+                        icon: Settings,
                         to: projectPagePath(project.id, ProjectSection.Settings),
                     },
                 ],

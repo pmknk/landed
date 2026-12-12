@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { WORKSPACE_PAGES, WorkspacePath } from '../config/workspace-pages';
+import { NAVIGATION_GROUPS, WORKSPACE_PAGES, WorkspacePath } from '../config/workspace-pages';
 import { COMMON_NAMESPACE } from '../i18n/common-messages';
 import { AccountMenu } from './AccountMenu';
 import { CommandPalette, type CommandTarget } from './CommandPalette';
@@ -31,6 +31,7 @@ import { MainLandmark } from './MainLandmark';
 import { navigationCurrent } from './navigation-current';
 import { NavigationLink, NavigationMark } from './NavigationLink';
 import type { NavigationSection } from './navigation-section';
+import { NavigationGroupFold } from './NavigationGroupFold';
 import { NavigationSectionList } from './NavigationSectionList';
 import { NAVIGATION_WIDTH, useNavigationWidth } from './navigation-width';
 import { PageBreadcrumbProvider } from './page-breadcrumb';
@@ -325,41 +326,66 @@ export function AppLayout({
                             </kbd>
                         </button>
                     </div>
-                    <div>
+                    <div className="grid gap-3">
                         <h2 className="sr-only">{t('workspaceNav.label')}</h2>
-                        <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-                            {WORKSPACE_PAGES.map(({ path, label }) => {
-                                const Icon = PAGE_ICON[path];
-                                const badge = pageBadges?.[path];
-                                const exact = EXACT_PAGES.includes(path);
-                                const mark = navigationCurrent(pathname, path, { exact })
-                                    ? navigationCurrent(pathname, path, { exact: true })
-                                        ? NavigationMark.Page
-                                        : NavigationMark.Within
-                                    : undefined;
-                                return (
-                                    <li key={path}>
-                                        <NavigationLink to={path} mark={mark} className={PAGE_LINK}>
-                                            <Icon aria-hidden="true" />
-                                            <span className="min-w-0 flex-1 truncate">
-                                                {t(label)}
-                                            </span>
-                                            {badge !== undefined && badge.count > 0 && (
-                                                <>
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className="inline-flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] leading-none font-semibold text-primary-foreground tabular-nums forced-colors:border forced-colors:border-[CanvasText]"
-                                                    >
-                                                        {badge.count}
+                        {NAVIGATION_GROUPS.map((group) => {
+                            const pages = WORKSPACE_PAGES.filter((one) => one.group === group.id);
+                            const list = (
+                                <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                                    {pages.map(({ path, label }) => {
+                                        const Icon = PAGE_ICON[path];
+                                        const badge = pageBadges?.[path];
+                                        const exact = EXACT_PAGES.includes(path);
+                                        const mark = navigationCurrent(pathname, path, { exact })
+                                            ? navigationCurrent(pathname, path, { exact: true })
+                                                ? NavigationMark.Page
+                                                : NavigationMark.Within
+                                            : undefined;
+                                        return (
+                                            <li key={path}>
+                                                <NavigationLink
+                                                    to={path}
+                                                    mark={mark}
+                                                    className={PAGE_LINK}
+                                                >
+                                                    <Icon aria-hidden="true" />
+                                                    <span className="min-w-0 flex-1 truncate">
+                                                        {t(label)}
                                                     </span>
-                                                    <span className="sr-only">, {badge.label}</span>
-                                                </>
-                                            )}
-                                        </NavigationLink>
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                                                    {badge !== undefined && badge.count > 0 && (
+                                                        <>
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className="inline-flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] leading-none font-semibold text-primary-foreground tabular-nums forced-colors:border forced-colors:border-[CanvasText]"
+                                                            >
+                                                                {badge.count}
+                                                            </span>
+                                                            <span className="sr-only">
+                                                                , {badge.label}
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </NavigationLink>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            );
+                            return group.label === null ? (
+                                <div key={group.id}>{list}</div>
+                            ) : (
+                                <NavigationGroupFold
+                                    key={group.id}
+                                    id={group.id}
+                                    label={t(group.label)}
+                                    within={pages.some(({ path }) =>
+                                        navigationCurrent(pathname, path),
+                                    )}
+                                >
+                                    {list}
+                                </NavigationGroupFold>
+                            );
+                        })}
                     </div>
                     {navigationSections?.map((section) => (
                         <NavigationSectionList

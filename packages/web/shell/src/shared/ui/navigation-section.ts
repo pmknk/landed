@@ -1,11 +1,14 @@
 // Another domain's group of the workspace navigation, below the shell's own "Workspace" group
 // (ADR 0017): the shell draws it, the domain fills it, so the shell never imports a domain.
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /** A page below a navigation item, e.g. a project's "Settings". */
 export interface NavigationSubItem {
     readonly label: string;
     readonly to: string;
+    /** A small icon before the label. */
+    readonly icon?: LucideIcon;
 }
 
 /** One item of a navigation section, e.g. a project, with the pages below it. */

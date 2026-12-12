@@ -42,7 +42,10 @@ export function NavigationSectionList({ section, pathname }: NavigationSectionLi
     return (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
             <div className="flex min-h-7 items-center justify-between gap-2 ps-2">
-                <h2 id={headingId} className="text-small font-medium text-muted-foreground">
+                <h2
+                    id={headingId}
+                    className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase"
+                >
                     {section.heading}
                 </h2>
                 {section.action}
@@ -149,6 +152,12 @@ function NavigationTreeItem({
                                 mark={sub === shownSub ? NavigationMark.Page : undefined}
                                 className={SUB_LINK}
                             >
+                                {sub.icon && (
+                                    <sub.icon
+                                        aria-hidden="true"
+                                        className="me-2 size-3.5 shrink-0"
+                                    />
+                                )}
                                 {sub.label}
                             </NavigationLink>
                         </li>
