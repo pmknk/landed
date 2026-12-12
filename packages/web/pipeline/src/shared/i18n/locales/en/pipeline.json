@@ -664,5 +664,16 @@
             "inputs": "inputs",
             "outputs": "outputs"
         }
+    },
+    "memory": {
+        "heading": "Memory",
+        "alwaysReads": "Always reads",
+        "add": "Add",
+        "alwaysReadsText": "Given in full every time this block runs. It also sees the names and descriptions of all other memories of {{project}} and opens them when it needs to.",
+        "alwaysReadsTextNoProject": "Given in full every time this block runs. It also sees the names and descriptions of all other memories in scope and opens them when it needs to.",
+        "canSave": "Can save memories",
+        "savedAsDrafts": "Saved as drafts for approval in Inbox.",
+        "savedDirectly": "Saved directly: other agents see them from the next run.",
+        "projectSetting": "Project setting"
     }
 }

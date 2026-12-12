@@ -151,6 +151,25 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   repos (`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`) — `run-agent.ts` `logInstructions`
   only checks the ticket worktree has them when the step uses that repo. An `instructions` run
   event and the log line "Instructions: x (Landed), y (hortus @ landed/THR-12)" list them.
+- **Memory** (contracts `library/memory.schema.ts`, `packages/api/library/src/{domain,application}/memory`,
+  tables `memories`, `memory_uses`, `memory_pins`, migration `library/0011`; project setting
+  `agentMemories` in `project/0007`): a memory is a slug name unique per scope, a description
+  (≤200, what Claude reads to decide whether to open it), a Markdown body (≤20k), a scope
+  (`workspace` | `project` | `repository` by key) and a status (`approved` | `draft` |
+  `outdated`; outdated ones are hidden from agents). Agent jobs carry `memory: {alwaysReads,
+canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches the context
+  (`worker-api/jobs/:jobId/memory`) and adds a "## Memory" prompt section — name — description of
+  every approved in-scope memory, the pinned (ticket) and "Always reads" ones in full — plus the
+  `read_memory` / `search_memory` (and, when it may save, `save_memory`) MCP tools; saves are
+  drafts unless the project says "Save directly". Uses are recorded per job (`memory_uses`).
+  Drafts get a possible `conflict` (same name, or much the same description). Web:
+  `/memory` and `/memory/$memoryId` (web-library; "Promote to rule…" writes CLAUDE.md or a
+  `.claude/rules/` file through the `writeRepo` job), the New ticket dialog's Memory picker
+  (pins via `PUT memories/tickets/:ticketId/pins` after create), the ticket page's Memory
+  section and "Save as memory" on an agent run, the inspector's Memory section, Inbox's Memory
+  tab with Compare. The shared pieces are web-library `entities/memory` exports. Ask AI reads
+  them with `list_memories` / `get_memory`. A body that looks like a key or token is warned
+  about (`looksLikeSecret`), never refused.
 - Markdown: `Markdown` / `MarkdownEditor` in the design system (react-markdown + GFM, raw HTML
   skipped, only http(s)/mailto links, images shown as links, lowlight highlighting loaded
   lazily); `TranslatedMarkdownEditor` / `TranslatedMarkdown` in the shell. Dialogs size to

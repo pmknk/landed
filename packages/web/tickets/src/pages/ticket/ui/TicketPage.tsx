@@ -28,6 +28,7 @@ import {
     StartTicketButton,
 } from '../../../features/start-ticket';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
+import { TicketMemory } from './TicketMemory';
 import { TicketWorktreeCard } from '../../../widgets/ticket-worktree';
 import { TicketMoreActions } from './TicketMoreActions';
 import { TicketRepositories } from './TicketRepositories';
@@ -301,6 +302,7 @@ function TicketView({
                     {renderMap({ ticket, onNodeClick })}
                 </section>
             )}
+            {!draft && <TicketMemory workspaceId={workspaceId} ticket={ticket} />}
             {ticket.kind === 'pipeline' && <TicketRuns workspaceId={workspaceId} ticket={ticket} />}
             {ticket.kind === 'pipeline' && ticket.parentNumber === null && (
                 <SubTickets workspaceId={workspaceId} ticket={ticket} project={project} />
@@ -322,6 +324,10 @@ function TicketView({
                     <Details workspaceId={workspaceId} ticket={ticket} />
                     <TicketWorktreeCard workspaceId={workspaceId} ticket={ticket} />
                     <TicketRepositories ticket={ticket} />
+                    <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
+                        <h2 className="text-h3">{t('memory.about')}</h2>
+                        <p className="text-small text-text-2">{t('memory.aboutText')}</p>
+                    </section>
                     {ticket.description !== '' && (
                         <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
                             <h2 className="text-h3">{t('ticket.description')}</h2>

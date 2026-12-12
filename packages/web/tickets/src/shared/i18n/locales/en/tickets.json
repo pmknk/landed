@@ -112,7 +112,11 @@
             "includesRepo": "Repositories include {{value}}"
         },
         "subTitle": "New sub-ticket",
-        "parentOf": "{{project}} · sub-ticket of {{key}} {{title}}"
+        "parentOf": "{{project}} · sub-ticket of {{key}} {{title}}",
+        "memory": "Memory",
+        "optional": "optional",
+        "memoryHint": "Agents always see every memory's name and description; pinned ones are given in full.",
+        "pinFailed": "{{key}} was created, but its memories could not be pinned. Pin them on the ticket."
     },
     "errors": {
         "title": {
@@ -308,7 +312,8 @@
         "filters": {
             "all": "All",
             "question": "Questions",
-            "stuck": "Stuck"
+            "stuck": "Stuck",
+            "memory": "Memory"
         },
         "empty": "Nothing waits on you",
         "emptyText": "Questions from agents and person blocks, and tickets that got stuck, show up here.",
@@ -348,7 +353,10 @@
         "closed": "The ticket moved on without this.",
         "badge_one": "{{count}} open item",
         "badge_other": "{{count}} open items",
-        "tasks": "Tasks"
+        "tasks": "Tasks",
+        "memoryIntro": "Memories agents saved wait here as drafts. Approved ones show up for every agent in their scope.",
+        "memoryEmpty": "No memory waits",
+        "memoryEmptyText": "When an agent block that can save memories saves one, it waits here for approval."
     },
     "newTask": {
         "open": "New task",
@@ -534,5 +542,25 @@
         "of": "Sub-ticket of",
         "notDone_one": "{{count}} sub-ticket is not done yet. You can still run a pipeline.",
         "notDone_other": "{{count}} sub-tickets are not done yet. You can still run a pipeline."
+    },
+    "memory": {
+        "heading": "Memory",
+        "counts": "{{read}} read · {{saved}} saved",
+        "pin": "Pin memory",
+        "pinnedLabel": "Pinned memories",
+        "pinFailed": "The memories could not be pinned. Try again.",
+        "read": "Read",
+        "saved": "Saved",
+        "pinned": "Pinned on the ticket · given in full",
+        "alwaysReads": "Always read by {{agent}} · given in full",
+        "opened": "Opened by {{agent}} · read_memory",
+        "openedIn": "Opened by {{agent}} in run {{run}} · read_memory",
+        "open": "Open",
+        "openName": "Open {{name}}",
+        "unpin": "Unpin {{name}}",
+        "noneRead": "No memory pinned or read yet. Agents see every memory's name and description and open the ones they need.",
+        "about": "About memory",
+        "aboutText": "Agents see the name and description of every memory of this project and open the ones they need. Pinned memories are given in full. What an agent saves stays a draft until someone approves it.",
+        "saveAs": "Save as memory"
     }
 }

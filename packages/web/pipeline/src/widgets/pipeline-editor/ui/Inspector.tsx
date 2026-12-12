@@ -56,6 +56,7 @@ import {
 } from './RepoAgentGroups';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
+import { AgentMemorySection } from './AgentMemorySection';
 import { OutputsSection } from './OutputsSection';
 import { PushSettings } from './PushSettings';
 import { NodeReposField, RunInField, type MapRepository } from './RepositoryFields';
@@ -467,6 +468,7 @@ function AgentSettings({
     writeHelp,
     problems,
     repoAgentPlace,
+    waitHooks,
 }: InspectorProps & { readonly node: AgentNode }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
     const agentId = useId();
@@ -666,6 +668,15 @@ function AgentSettings({
                 readOnly={readOnly}
                 onChange={change}
             />
+            {writeHelp && (
+                <AgentMemorySection
+                    node={node}
+                    workspaceId={writeHelp.workspaceId}
+                    {...(waitHooks ? { projectId: waitHooks.projectId } : {})}
+                    readOnly={readOnly}
+                    onChange={change}
+                />
+            )}
         </>
     );
 }

@@ -11,3 +11,11 @@ export { useMemoryScopes, type MemoryScopeOption } from './model/useMemoryScopes
 export { MemoryIcon, type MemoryIconProps } from './ui/MemoryIcon';
 export { MemoryStatusBadge, type MemoryStatusBadgeProps } from './ui/MemoryStatusBadge';
 export { MemoryScopeSelect, type MemoryScopeSelectProps } from './ui/MemoryScopeSelect';
+export { MemoryPicker, type MemoryPickerProps } from './ui/MemoryPicker';
+export { MemoryCompareDialog, type MemoryCompareDialogProps } from './ui/MemoryCompareDialog';
+export { MemoryDraftCard, type MemoryDraftCardProps } from './ui/MemoryDraftCard';
+export {
+    SaveMemoryDialog,
+    type MemoryDraft,
+    type SaveMemoryDialogProps,
+} from './ui/SaveMemoryDialog';

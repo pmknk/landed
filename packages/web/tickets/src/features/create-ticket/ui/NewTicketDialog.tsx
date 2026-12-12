@@ -31,7 +31,7 @@ import {
     SelectValue,
     SegmentedControl,
 } from '@landed/design-system';
-import { HelpMeWrite } from '@landed/web-library';
+import { HelpMeWrite, MemoryPicker, useMemoryMutations } from '@landed/web-library';
 import { PipelineIcon, PipelineMiniMap, mapLabelOf, pipelineQueries } from '@landed/web-pipeline';
 import { RepositoryPicker, repositoryQueries, TICKET_TYPE_TONE } from '@landed/web-projects';
 import {
@@ -185,6 +185,11 @@ function TicketForm({
     const withCode = draft ? keys.length > 0 : project.repositoryIds.length > 0;
     const preferredWorkerId = chosen[0]?.locations[0]?.workerId ?? null;
     const [refusal, setRefusal] = useState<Refusal | null>(null);
+    const memoryLabelId = useId();
+    const memoryHintId = useId();
+    // The memories pinned on the new ticket: its agents get them in full.
+    const [memoryIds, setMemoryIds] = useState<string[]>([]);
+    const { pin } = useMemoryMutations(workspaceId);
     const [startMode, setStartMode] = useState<StartMode>(() => storedStartMode(project.id));
     const form = useForm<TicketFormValues, unknown, CreateTicketInput>({
         resolver: zodResolver(CreateTicketInput),
@@ -231,6 +236,15 @@ function TicketForm({
                         repoKeys === null || sameKeys(repoKeys, defaultKeys) ? null : [...repoKeys],
                     start,
                 });
+                if (memoryIds.length > 0) {
+                    try {
+                        await pin.mutateAsync({ ticketId: ticket.id, memoryIds });
+                    } catch {
+                        announce(t('newTicket.pinFailed', { key: ticket.key }), {
+                            snackbar: 'err',
+                        });
+                    }
+                }
                 announce(
                     t(start ? 'newTicket.created' : 'newTicket.createdDraft', {
                         key: ticket.key,
@@ -470,6 +484,38 @@ function TicketForm({
                         {t('newTicket.reposHint')}
                     </p>
                 </div>
+                {!draft && (
+                    <div className="flex flex-col gap-1.5">
+                        <span id={memoryLabelId} className="font-medium">
+                            {t('newTicket.memory')}{' '}
+                            <span className="font-normal text-muted-foreground">
+                                · {t('newTicket.optional')}
+                            </span>
+                        </span>
+                        <div
+                            role="group"
+                            aria-labelledby={memoryLabelId}
+                            aria-describedby={memoryHintId}
+                        >
+                            <MemoryPicker
+                                workspaceId={workspaceId}
+                                value={memoryIds}
+                                onChange={setMemoryIds}
+                                label={t('newTicket.memory')}
+                                scopes={[
+                                    { kind: 'project', projectId: project.id },
+                                    ...keys.map((key) => ({
+                                        kind: 'repository' as const,
+                                        repositoryKey: key,
+                                    })),
+                                ]}
+                            />
+                        </div>
+                        <p id={memoryHintId} className="text-small text-muted-foreground">
+                            {t('newTicket.memoryHint')}
+                        </p>
+                    </div>
+                )}
                 <div className="flex flex-col gap-1.5">
                     <label htmlFor={pipelineId} className="font-medium">
                         {t('newTicket.pipelineSelect')}

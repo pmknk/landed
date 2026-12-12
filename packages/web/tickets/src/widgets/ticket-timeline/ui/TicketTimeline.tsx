@@ -34,6 +34,7 @@ import { dataText } from '../../../shared/lib/data-text';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
 import { NodeKindIcon } from '../../../shared/ui/NodeKindIcon';
+import { SaveRunAsMemory } from './SaveRunAsMemory';
 import { LOG_BLOCK } from '../../../shared/ui/text-styles';
 
 /** Each run status's word colour and the small mark on the block's tile. */
@@ -300,7 +301,12 @@ function RunItem({
                         </span>
                         <span className="sr-only">{t(`kind.${run.kind}`)}</span>
                     </h3>
-                    <p className="text-small text-muted-foreground">{meta.join(' · ')}</p>
+                    <span className="flex items-center gap-3">
+                        <p className="text-small text-muted-foreground">{meta.join(' · ')}</p>
+                        {run.kind === 'agent' && run.status === 'passed' && data.length > 0 && (
+                            <SaveRunAsMemory workspaceId={workspaceId} ticket={ticket} run={run} />
+                        )}
+                    </span>
                 </header>
                 {waiting !== null && <WaitLine wait={waiting} now={now} />}
                 {run.statusLine && live && (

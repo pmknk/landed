@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { InboxItem, InboxItemType, Project, TicketSummary } from '@landed/contracts';
 import { Button, SegmentedControl } from '@landed/design-system';
+import { memoryQueries } from '@landed/web-library';
 import { projectQueries } from '@landed/web-projects';
 import {
     COMMON_NAMESPACE,
@@ -23,11 +24,12 @@ import { AnswerQuestion } from '../../../features/answer-question';
 import { NewTaskDialog } from '../../../features/create-task';
 import { ResolveStuck } from '../../../features/resolve-stuck';
 import { ticketPagePath } from '../../../shared/config/ticket-paths';
+import { InboxMemory } from './InboxMemory';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { relativeTime } from '../../../shared/lib/time';
 import { useNow } from '../../../shared/lib/useNow';
 
-const FILTERS = ['all', 'question', 'stuck'] as const;
+const FILTERS = ['all', 'question', 'stuck', 'memory'] as const;
 type Filter = (typeof FILTERS)[number];
 
 export interface InboxPageProps {
@@ -51,7 +53,13 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
     const headingId = useId();
     const [filter, setFilter] = useState<Filter>('all');
     const [newTask, setNewTask] = useState(false);
-    const type: InboxItemType | undefined = filter === 'all' ? undefined : filter;
+    const type: InboxItemType | undefined =
+        filter === 'all' || filter === 'memory' ? undefined : filter;
+    const memories = useQuery(memoryQueries.list(api, workspaceId));
+    const drafts = (memories.data?.memories ?? [])
+        .filter((memory) => memory.status === 'draft')
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const onMemory = filter === 'memory';
     const list = useQuery(inboxQueries.list(api, workspaceId, type));
     const projects = useQuery(projectQueries.list(api, workspaceId));
     useDocumentTitle(t('inbox.title.page'));
@@ -62,7 +70,9 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
     const projectOf = (id: string) => projects.data?.projects.find((project) => project.id === id);
 
     return (
-        <div className="grid min-h-[32rem] items-start gap-6 lg:grid-cols-[minmax(19rem,25rem)_minmax(0,1fr)]">
+        <div
+            className={`grid min-h-[32rem] items-start gap-6 ${onMemory ? '' : 'lg:grid-cols-[minmax(19rem,25rem)_minmax(0,1fr)]'}`}
+        >
             <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1 id={headingId} className="text-h1">
@@ -86,12 +96,17 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
                     options={FILTERS.map((value) => ({
                         value,
                         label: t(`inbox.filters.${value}`),
-                        count: list.data?.counts[value],
+                        count:
+                            value === 'memory'
+                                ? memories.data && drafts.length
+                                : list.data?.counts[value],
                     }))}
                     value={filter}
                     onValueChange={(value) => setFilter(value as Filter)}
                 />
-                {list.data ? (
+                {onMemory ? (
+                    <InboxMemory workspaceId={workspaceId} drafts={drafts} />
+                ) : list.data ? (
                     items.length === 0 ? (
                         <div className="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line-3 px-6 py-12 text-center">
                             <Inbox aria-hidden="true" className="size-6 text-muted-foreground" />
@@ -120,11 +135,11 @@ export function InboxPage({ workspaceId, itemId, onSelect }: InboxPageProps) {
                         <span aria-hidden="true" className="m-skel h-16 w-full rounded-box" />
                     </div>
                 )}
-                {(list.data?.tasks.length ?? 0) > 0 && (
+                {!onMemory && (list.data?.tasks.length ?? 0) > 0 && (
                     <TaskList tasks={list.data?.tasks ?? []} project={projectOf} />
                 )}
             </section>
-            {selectedId !== undefined && (
+            {!onMemory && selectedId !== undefined && (
                 <ItemDetail
                     key={selectedId}
                     workspaceId={workspaceId}

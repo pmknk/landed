@@ -65,19 +65,28 @@ export {
 } from './entities/test-run';
 export {
     MEMORY_QUERY_ROOT,
+    MemoryCompareDialog,
+    MemoryDraftCard,
     MemoryIcon,
+    MemoryPicker,
     MemoryScopeSelect,
     MemoryStatusBadge,
+    SaveMemoryDialog,
     memoryQueries,
     memoryShortDate,
     memoryTimeAgo,
     ticketNumberOf,
     useMemoryMutations,
     useMemoryScopes,
+    type MemoryCompareDialogProps,
+    type MemoryDraftCardProps,
     type MemoryIconProps,
+    type MemoryPickerProps,
     type MemoryScopeOption,
     type MemoryScopeSelectProps,
+    type MemoryDraft,
     type MemoryStatusBadgeProps,
+    type SaveMemoryDialogProps,
 } from './entities/memory';
 export { HelpMeWrite, type HelpMeWriteProps } from './entities/write-help';
 export { QuickAgentDialog, type QuickAgentDialogProps } from './widgets/quick-agent';

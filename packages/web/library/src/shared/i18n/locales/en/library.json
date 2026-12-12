@@ -1661,5 +1661,32 @@
         "open": "Open pull request",
         "opening": "Opening pull request…",
         "opened": "Opened pull request #{{number}}."
+    },
+    "memoryPicker": {
+        "add": "Add memory",
+        "search": "Search memories",
+        "remove": "Remove {{name}}",
+        "unknown": "deleted memory",
+        "none": "No memory matches.",
+        "loading": "Loading memories…",
+        "new": "New memory…",
+        "pin": "Pin memory"
+    },
+    "memoryDraft": {
+        "from": "from",
+        "edit": "Edit",
+        "discard": "Discard",
+        "discarding": "Discarding…",
+        "discarded": "Discarded {{name}}.",
+        "compare": "Compare"
+    },
+    "memoryCompare": {
+        "title": "{{other}} and {{draft}}",
+        "text": "The approved memory on the left, the draft on the right. Approve the draft, edit one of them, or discard the draft."
+    },
+    "saveMemory": {
+        "title": "Save as memory",
+        "text": "Later runs see its name and description, and open it when it helps. It is saved approved.",
+        "save": "Save memory"
     }
 }
