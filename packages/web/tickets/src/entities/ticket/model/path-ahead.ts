@@ -24,18 +24,15 @@ export interface PathAhead {
 export function pathAheadOf(ticket: TicketDetail): PathAhead[] {
     const graph = ticket.graph;
     const loops = loopEdgeIds(graph);
-    const forward = (id: string): string[] => [
-        ...new Set(
-            graph.edges
-                .filter(
-                    (edge) =>
-                        edge.source === id &&
-                        edge.sourceOutput !== FAILED_OUTPUT_KEY &&
-                        !loops.has(edge.id),
-                )
-                .map(({ target }) => target),
-        ),
-    ];
+    // A block's ways on, not back; a block whose every way goes back (a branch that returns to
+    // its orchestrator) goes on to that loop's next try.
+    const forward = (id: string): string[] => {
+        const out = graph.edges.filter(
+            (edge) => edge.source === id && edge.sourceOutput !== FAILED_OUTPUT_KEY,
+        );
+        const on = out.filter((edge) => !loops.has(edge.id));
+        return [...new Set((on.length > 0 ? on : out).map(({ target }) => target))];
+    };
     const titles = (ids: readonly string[]) => ids.map((id) => titleOnMap(ticket, id));
     const last = ticket.runs.at(-1);
     let next: string[];
