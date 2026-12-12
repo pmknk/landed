@@ -6,12 +6,35 @@ import {
 } from '@landed/contracts';
 import { Progress, Spinner } from '@landed/design-system';
 import { TranslatedMarkdown } from '@landed/web-shell';
-import { AtSign, RotateCcw, Sparkles } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Link } from '@tanstack/react-router';
+import { AtSign, RotateCcw, ScrollText, Sparkles } from 'lucide-react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatCost } from '../../../entities/chat';
 import { SuggestionCard, chainOf } from '../../../features/apply-suggestion';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
+import { runLinkOf } from '../../../shared/lib/run-links';
+
+/** A link of an answer to a ticket's Run tab (a step, an entry), followed inside the app. */
+function renderRunLink(href: string, children: ReactNode): ReactNode | null {
+    const link = runLinkOf(href);
+    if (link === null) return null;
+    return (
+        <Link
+            to="/projects/$projectId/tickets/$ticketNumber"
+            params={{ projectId: link.projectId, ticketNumber: link.ticketNumber }}
+            search={{
+                tab: 'run',
+                ...(link.step === null ? {} : { step: link.step }),
+                ...(link.entry === null ? {} : { entry: Number(link.entry) }),
+            }}
+            className="inline-flex items-baseline gap-0.5"
+        >
+            <ScrollText aria-hidden="true" className="size-3 shrink-0 self-center" />
+            {children}
+        </Link>
+    );
+}
 
 export interface ChatMessagesProps {
     readonly workspaceId: string;
@@ -84,7 +107,10 @@ function PersonMessage({ message }: { readonly message: ChatMessage }) {
                     <span className="truncate">
                         {t('context.chip', {
                             kind: t(`context.kind.${message.context.kind}`),
-                            title: message.context.title,
+                            title:
+                                message.context.step === null
+                                    ? message.context.title
+                                    : `${message.context.title} · ${message.context.step.title}`,
                         })}
                     </span>
                 </p>
@@ -119,7 +145,11 @@ function AnswerMessage({
                 </p>
             )}
             {message.text !== '' && (
-                <TranslatedMarkdown compact className="min-w-0 text-body">
+                <TranslatedMarkdown
+                    compact
+                    className="min-w-0 text-body"
+                    renderLink={renderRunLink}
+                >
                     {message.text}
                 </TranslatedMarkdown>
             )}

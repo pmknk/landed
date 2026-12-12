@@ -36,6 +36,7 @@ import {
     StartTicketButton,
 } from '../../../features/start-ticket';
 import { RunTab } from '../../../widgets/ticket-run';
+import { AnalyzeWithAiButton } from '../../../features/analyze-with-ai';
 import { TicketTimeline } from '../../../widgets/ticket-timeline';
 import { TicketMemory } from './TicketMemory';
 import { TicketWorktreeCard } from '../../../widgets/ticket-worktree';
@@ -68,6 +69,8 @@ export interface TicketPageProps {
     readonly tab?: TicketTab;
     /** The Run tab's step (`?step=`): a run's id, or `all`. */
     readonly step?: string;
+    /** A run log entry to show and mark on the Run tab (`?entry=`). */
+    readonly entry?: number;
     readonly onTab?: (tab: TicketTab) => void;
     readonly onStep?: (step: string | undefined) => void;
 }
@@ -92,6 +95,7 @@ export function TicketPage({
     renderMap,
     tab = 'overview',
     step,
+    entry,
     onTab,
     onStep,
 }: TicketPageProps) {
@@ -131,6 +135,7 @@ export function TicketPage({
                 renderMap={renderMap}
                 tab={tab}
                 step={step}
+                entry={entry}
                 onTab={onTab ?? (() => undefined)}
                 onStep={onStep ?? (() => undefined)}
             />
@@ -164,6 +169,7 @@ function TicketView({
     renderMap,
     tab,
     step,
+    entry,
     onTab,
     onStep,
 }: {
@@ -173,6 +179,7 @@ function TicketView({
     readonly renderMap: (slot: TicketMapSlot) => ReactNode;
     readonly tab: TicketTab;
     readonly step: string | undefined;
+    readonly entry: number | undefined;
     readonly onTab: (tab: TicketTab) => void;
     readonly onStep: (step: string | undefined) => void;
 }) {
@@ -363,8 +370,18 @@ function TicketView({
                     )}
                     {reason && (ticket.status === 'stuck' || ticket.status === 'stopped') && (
                         <Alert variant={ticket.status === 'stuck' ? 'err' : 'warn'}>
-                            <AlertDescription className="text-body">
-                                {reasonText(t, reason)}
+                            <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-body">
+                                <span>{reasonText(t, reason)}</span>
+                                {reason.code !== 'stoppedByPerson' && (
+                                    <AnalyzeWithAiButton
+                                        ticket={ticket}
+                                        run={
+                                            ticket.runs
+                                                .filter(({ nodeId }) => nodeId === reason.nodeId)
+                                                .at(-1) ?? null
+                                        }
+                                    />
+                                )}
                             </AlertDescription>
                         </Alert>
                     )}
@@ -429,6 +446,7 @@ function TicketView({
                             workspaceId={workspaceId}
                             ticket={ticket}
                             step={step}
+                            entry={entry}
                             onStep={onStep}
                         />
                     )}

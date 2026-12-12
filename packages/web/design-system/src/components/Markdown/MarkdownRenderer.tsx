@@ -1,5 +1,5 @@
 import type { Element, ElementContent } from 'hast';
-import type { ComponentProps } from 'react';
+import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cn } from '../../lib/cn';
@@ -96,6 +96,11 @@ interface MarkdownPropsBase extends Omit<ComponentProps<'div'>, 'children'> {
     readonly frontmatterLabel?: string;
     /** Smaller type and spacing, for timelines and lists. */
     readonly compact?: boolean;
+    /**
+     * Renders a link the safe rules would drop (a path of the app, like `/projects/…`), or
+     * null to drop it as usual. The caller decides which paths it follows, and how.
+     */
+    readonly renderLink?: (href: string, children: ReactNode) => ReactNode | null;
 }
 
 /** Markdown rendered as elements, safely; nothing for an empty text. */
@@ -105,8 +110,35 @@ export default function MarkdownRenderer({
     frontmatterLabel = 'Frontmatter',
     compact = false,
     className,
+    renderLink,
     ...props
 }: MarkdownPropsBase) {
+    const components = useMemo<Components>(
+        () =>
+            renderLink === undefined
+                ? COMPONENTS
+                : {
+                      ...COMPONENTS,
+                      a: ({ href, children: text, ...rest }) => {
+                          const url = safeUrl(href ?? '');
+                          if (url === '') {
+                              const own = renderLink(href ?? '', text);
+                              return own === null ? <span>{text}</span> : own;
+                          }
+                          return (
+                              <a
+                                  {...domProps(rest)}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                              >
+                                  {text}
+                              </a>
+                          );
+                      },
+                  },
+        [renderLink],
+    );
     const split = frontmatter ? splitFrontmatter(children) : null;
     const body = split === null ? children : split.body;
     return (
@@ -134,7 +166,7 @@ export default function MarkdownRenderer({
                 remarkPlugins={[remarkGfm]}
                 skipHtml
                 urlTransform={(url) => url}
-                components={COMPONENTS}
+                components={components}
             >
                 {body}
             </ReactMarkdown>

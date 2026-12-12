@@ -11,6 +11,8 @@ export type LogRow =
           readonly id: number;
           readonly call: EntryOf<'toolCall'>;
           readonly result: EntryOf<'toolResult'> | null;
+          /** The result's own entry id, which a link may name too. */
+          readonly resultId: number | null;
       }
     | { readonly type: 'event'; readonly id: number; readonly event: RunEvent }
     | { readonly type: 'note'; readonly id: number; readonly entry: EntryOf<'note'> }
@@ -37,9 +39,9 @@ export const ASK_PERSON_CALL = `${LANDED_TOOL}ask_person`;
 
 /** The rows of the entries, in order: each tool call with its result, results not repeated. */
 export function rowsOf(items: readonly RunLogItem[]): LogRow[] {
-    const results = new Map<string, EntryOf<'toolResult'>>();
-    for (const { entry } of items) {
-        if (entry.kind === 'toolResult') results.set(entry.callId, entry);
+    const results = new Map<string, { id: number; entry: EntryOf<'toolResult'> }>();
+    for (const { id, entry } of items) {
+        if (entry.kind === 'toolResult') results.set(entry.callId, { id, entry });
     }
     const rows: LogRow[] = [];
     for (const { id, entry } of items) {
@@ -52,7 +54,8 @@ export function rowsOf(items: readonly RunLogItem[]): LogRow[] {
                     type: 'tool',
                     id,
                     call: entry,
-                    result: results.get(entry.callId) ?? null,
+                    result: results.get(entry.callId)?.entry ?? null,
+                    resultId: results.get(entry.callId)?.id ?? null,
                 });
                 break;
             case 'event':
@@ -75,6 +78,10 @@ export function rowsOf(items: readonly RunLogItem[]): LogRow[] {
     }
     return rows;
 }
+
+/** Whether a row shows the entry with this id (a tool row its call's or its result's). */
+export const rowHasEntry = (row: LogRow, entryId: number): boolean =>
+    row.id === entryId || (row.type === 'tool' && row.resultId === entryId);
 
 /** Whether a row tells of something that went wrong. */
 export function isErrorRow(row: LogRow): boolean {

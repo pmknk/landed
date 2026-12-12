@@ -17,6 +17,7 @@ import {
     countsOf,
     isErrorRow,
     LOG_FILTERS,
+    rowHasEntry,
     rowMatches,
     rowPasses,
     rowsOf,
@@ -40,6 +41,8 @@ export interface RunLogViewProps {
     readonly workerName: string | null;
     /** Whether new entries may still come (the ticket runs). */
     readonly live: boolean;
+    /** An entry to scroll to and mark (a link from an Ask AI answer). */
+    readonly entry?: number | undefined;
     readonly onSelect: (key: string) => void;
 }
 
@@ -56,6 +59,7 @@ export function RunLogView({
     items,
     workerName,
     live,
+    entry,
     onSelect,
 }: RunLogViewProps) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
@@ -125,6 +129,18 @@ export function RunLogView({
         setFollowing(live);
         if (!live && scroller.current) scroller.current.scrollTop = 0;
     }, [selected, live]);
+
+    // A link named an entry: once its row is shown, it scrolls into view (and stops following).
+    const shownEntry = useRef<number | null>(null);
+    useEffect(() => {
+        if (entry === undefined || shownEntry.current === entry) return;
+        const element = scroller.current?.querySelector<HTMLElement>('li[aria-current="true"]');
+        if (element == null) return;
+        shownEntry.current = entry;
+        setFollowing(false);
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        element.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }, [entry, total, selected]);
 
     const onScroll = () => {
         const element = scroller.current;
@@ -251,6 +267,7 @@ export function RunLogView({
                         visible={visible}
                         workerName={workerName}
                         now={now}
+                        entry={entry}
                         onSelect={onSelect}
                     />
                 ))}
@@ -361,12 +378,14 @@ function StepLog({
     visible,
     workerName,
     now,
+    entry,
     onSelect,
 }: {
     readonly workspaceId: string;
     readonly ticket: TicketDetail;
     readonly step: RunStep;
     readonly rows: readonly LogRow[];
+    readonly entry: number | undefined;
     readonly all: boolean;
     readonly narrowed: boolean;
     readonly visible: (row: LogRow) => boolean;
@@ -380,8 +399,13 @@ function StepLog({
     if (run === null) return null;
     const runningHere = run.status === 'running' || run.status === 'queued';
     const finished = run.finishedAt !== null;
-    const folded = all && finished && !expanded && !narrowed;
-    const shown = rows.filter((row) => visible(row) && (!folded || isKeyRow(row)));
+    const linked = entry !== undefined && rows.some((row) => rowHasEntry(row, entry));
+    const folded = all && finished && !expanded && !narrowed && !linked;
+    const shown = rows.filter(
+        (row) =>
+            (visible(row) || (entry !== undefined && rowHasEntry(row, entry))) &&
+            (!folded || isKeyRow(row)),
+    );
     const hidden = folded ? rows.filter((row) => !isKeyRow(row) && row.type !== 'start').length : 0;
     const outputOf = (key: string | null) =>
         step.node?.outputs.find((output) => output.key === key);
@@ -449,6 +473,8 @@ function StepLog({
                     <Row
                         key={row.id}
                         time={row.type === 'start' ? '' : clockOf(atOf(row), i18n.language)}
+                        entryId={row.id}
+                        marked={entry !== undefined && rowHasEntry(row, entry)}
                     >
                         <LogRowView
                             row={row}

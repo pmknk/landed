@@ -94,6 +94,10 @@ export const ChatReadTool = z.enum([
     'list_inbox',
     'list_memories',
     'get_memory',
+    'get_run_log',
+    'get_run_log_entry',
+    'get_step_context',
+    'summarize_runs',
 ]);
 export type ChatReadTool = z.infer<typeof ChatReadTool>;
 
@@ -129,6 +133,14 @@ export const ChatContext = z.object({
     kind: ChatContextKind,
     id: z.uuid(),
     title: z.string().trim().max(200),
+    /**
+     * A ticket's step the person asks about (from the Run tab's "Analyze with AI"): the block
+     * run's id and its title. Null for every other context.
+     */
+    step: z
+        .object({ runId: z.uuid(), title: z.string().trim().max(200) })
+        .nullable()
+        .default(null),
 });
 export type ChatContext = z.infer<typeof ChatContext>;
 
@@ -534,6 +546,42 @@ export const ChatTicketsQuery = z.object({
     status: z.string().trim().max(40).optional(),
 });
 export type ChatTicketsQuery = z.infer<typeof ChatTicketsQuery>;
+
+/** How many run log entries `get_run_log` answers with by default, and at most. */
+export const CHAT_RUN_LOG_PAGE = 100;
+export const MAX_CHAT_RUN_LOG_PAGE = 300;
+/** How much of one entry's text `get_run_log` shows, in characters; the rest with its entry. */
+export const CHAT_RUN_LOG_TEXT_LENGTH = 2_048;
+/** How much of a step's prompt `get_step_context` shows at once, in characters. */
+export const CHAT_STEP_PROMPT_LENGTH = 40_000;
+/** How many tickets `summarize_runs` reads at most, the latest first. */
+export const MAX_CHAT_SUMMARY_TICKETS = 300;
+
+/** What `get_run_log` keeps of a ticket's log: one kind of entry, or what went wrong. */
+export const ChatRunLogFilter = z.enum(['messages', 'tools', 'events', 'errors']);
+export type ChatRunLogFilter = z.infer<typeof ChatRunLogFilter>;
+
+/** `GET …/chat/tickets/:ticket/run-log`: a page of a ticket's run log for Claude. */
+export const ChatRunLogQuery = z.object({
+    /** A step: its run id, or its block's title (with `#2` for its second try). */
+    step: z.string().trim().max(200).optional(),
+    filter: ChatRunLogFilter.optional(),
+    /** Words the entries hold (case aside). */
+    query: z.string().trim().max(200).optional(),
+    /** The entry id to read on after (the answer's `cursor`). */
+    after: z.coerce.number().int().min(0).optional(),
+    limit: z.coerce.number().int().min(1).max(MAX_CHAT_RUN_LOG_PAGE).optional(),
+});
+export type ChatRunLogQuery = z.infer<typeof ChatRunLogQuery>;
+
+/** `GET …/chat/run-summary`: how a project's (or every project's) blocks ran lately. */
+export const ChatRunSummaryQuery = z.object({
+    project: z.string().trim().max(100).optional(),
+    pipeline: z.string().trim().max(100).optional(),
+    /** An ISO date or date-time; 30 days back when left out. */
+    since: z.string().trim().max(40).optional(),
+});
+export type ChatRunSummaryQuery = z.infer<typeof ChatRunSummaryQuery>;
 
 /**
  * The codes the chat endpoints answer with besides the shared ones: `ChatConversationNotFound`

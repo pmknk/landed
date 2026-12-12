@@ -16,6 +16,12 @@ export {
     type AiPipelineChange,
 } from './shared/lib/ai-changes/ai-changes';
 export {
+    requestAskAi,
+    takeAskAiRequest,
+    useAskAiRequest,
+    type AskAiRequest,
+} from './shared/lib/ask-ai/ask-ai-request';
+export {
     PageContextProvider,
     usePageContext,
     useProvidePageContext,

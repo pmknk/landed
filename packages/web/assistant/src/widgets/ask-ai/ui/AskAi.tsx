@@ -2,6 +2,7 @@ import type { Role } from '@landed/contracts';
 import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAskAiRequest } from '@landed/web-shell';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import { clampSize, type DockSide, type DockState } from '../model/dock-state';
 import { AskAiPanel } from './AskAiPanel';
@@ -21,6 +22,12 @@ export function AskAi({ workspaceId, role, state, change }: AskAiProps) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const button = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef(false);
+    const request = useAskAiRequest();
+
+    // A page asked a question ("Analyze with AI"): the panel opens and sends it.
+    useEffect(() => {
+        if (request !== null && !state.open) change((current) => ({ ...current, open: true }));
+    }, [request, state.open, change]);
 
     useEffect(() => {
         if (state.open || !returnFocus.current) return;

@@ -386,6 +386,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 ListInbox,
                 GetInboxItem,
                 RUN_MEMORIES,
+                RUN_LOG_REPOSITORY,
             ],
             useFactory: (
                 jobs: JobRepository,
@@ -401,9 +402,11 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 listInbox: ListInbox,
                 getInboxItem: GetInboxItem,
                 memories: Memories,
+                runLogs: RunLogRepository,
             ) =>
                 new ChatReadModel({
                     memories,
+                    runLogs,
                     jobs,
                     chats,
                     library,

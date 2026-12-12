@@ -1,5 +1,10 @@
 import {
     applyPipelineChange,
+    CHAT_RUN_LOG_PAGE,
+    CHAT_STEP_PROMPT_LENGTH,
+    ChatRunLogQuery,
+    ChatRunSummaryQuery,
+    MAX_CHAT_SUMMARY_TICKETS,
     catalogOfLibrary,
     ChatSuggestionCheckInput,
     ChatTicketsQuery,
@@ -27,12 +32,24 @@ import type { Projects, RunProject } from '../../domain/ports/projects';
 import type { Repositories } from '../../domain/ports/repositories';
 import type { Workers } from '../../domain/ports/workers';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
+import type { RunLogRepository } from '../../domain/ports/run-log.repository';
+import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 import { JobNotFound, JobOver, TicketNotFound } from '../../domain/run.errors';
 import type { GetInboxItem } from '../inbox/get-inbox-item.query';
 import type { ListInbox } from '../inbox/list-inbox.query';
 import type { GetTicket } from '../tickets/get-ticket.query';
 import type { ListTickets } from '../tickets/list-tickets.query';
 import { jobOfWorker, type CallingWorker } from '../worker-jobs/worker-job-access';
+import {
+    contextView,
+    entryView,
+    runLink,
+    runOfStep,
+    stepLabel,
+    stepView,
+    summaryOf,
+    type SummaryTicket,
+} from './chat-run-log';
 
 /** What a read-only chat tool answers: plain JSON for Claude. */
 export type ChatToolAnswer = Readonly<Record<string, unknown>>;
@@ -142,6 +159,7 @@ export class ChatReadModel {
             getTicket: GetTicket;
             listInbox: ListInbox;
             getInboxItem: GetInboxItem;
+            runLogs: RunLogRepository;
             memories?: Memories;
         },
     ) {}
@@ -548,6 +566,207 @@ export class ChatReadModel {
             if (error instanceof TicketNotFound) return { error: `There is no ticket ${ticket}.` };
             throw error;
         }
+    }
+
+    /**
+     * A page of a ticket's run log (`get_run_log`): of one step or all, one kind of entry or
+     * what went wrong, holding some words; long texts cut (read one whole with its entry id).
+     * Masked like ticket answers. With it, the ticket's steps, so Claude can name them.
+     */
+    async getRunLog(
+        caller: Caller,
+        ticket: string,
+        query: ChatRunLogQuery,
+    ): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        const filter = ChatRunLogQuery.parse(query);
+        const found = await this.ticketFor(asker, ticket);
+        if (found === null) return { error: `There is no ticket ${ticket}.` };
+        const place = { projectId: found.projectId, number: found.number };
+        const runs = found.run.runs;
+        let runIds: string[] | undefined;
+        if (filter.step !== undefined && filter.step !== '') {
+            const run = runOfStep(runs, filter.step);
+            if (run === null) {
+                return {
+                    error: `Ticket ${found.key} has no step ${filter.step}. Steps: ${runs.map(stepLabel).join(', ') || 'none'}.`,
+                };
+            }
+            runIds = [run.id];
+        }
+        const page = await this.deps.runLogs.search(
+            found.id,
+            {
+                ...(runIds === undefined ? {} : { runIds }),
+                ...(filter.filter === undefined ? {} : { filter: filter.filter }),
+                ...(filter.query === undefined ? {} : { query: filter.query }),
+            },
+            filter.after ?? 0,
+            filter.limit ?? CHAT_RUN_LOG_PAGE,
+        );
+        const stepOf = new Map(runs.map((run) => [run.id, stepLabel(run)]));
+        return masked({
+            ticket: {
+                key: found.key,
+                title: found.title,
+                status: found.run.status,
+                reason: found.run.reason,
+                link: `/projects/${found.projectId}/tickets/${found.number}?tab=run`,
+            },
+            steps: runs
+                .filter(({ kind }) => kind !== 'start' && kind !== 'done')
+                .map((run) => stepView(run, place)),
+            filter: filter.filter ?? null,
+            query: filter.query ?? null,
+            entries: page.items.map((item) => entryView(item, stepOf, place)),
+            matching: page.total,
+            cursor: page.lastId ?? filter.after ?? 0,
+            more: page.more,
+            note: page.more
+                ? 'More entries follow: call again with after = cursor. Texts are cut; read one entry whole with get_run_log_entry.'
+                : 'Texts are cut; read one entry whole with get_run_log_entry.',
+        });
+    }
+
+    /** One entry of a ticket's run log, whole (as stored, up to 64 KB of text), masked. */
+    async getRunLogEntry(caller: Caller, ticket: string, entryId: string): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        const found = await this.ticketFor(asker, ticket);
+        if (found === null) return { error: `There is no ticket ${ticket}.` };
+        const id = Number(entryId);
+        const item =
+            Number.isSafeInteger(id) && id > 0 ? await this.deps.runLogs.entry(found.id, id) : null;
+        if (item === null) return { error: `Ticket ${found.key} has no log entry ${entryId}.` };
+        const run = found.run.runs.find(({ id: runId }) => runId === item.runId);
+        const place = { projectId: found.projectId, number: found.number };
+        return masked({
+            ticket: found.key,
+            id: item.id,
+            step: run === undefined ? null : stepLabel(run),
+            runId: item.runId,
+            entry: item.entry,
+            link: runLink(place, item.runId, item.id),
+        });
+    }
+
+    /**
+     * What a step started with (`get_step_context`): its job's inputs (a secret only by name,
+     * never its value), the secrets it read by name and its agent's prompt, a part at a time.
+     */
+    async getStepContext(
+        caller: Caller,
+        ticket: string,
+        step: string,
+        promptOffset: number,
+    ): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        const found = await this.ticketFor(asker, ticket);
+        if (found === null) return { error: `There is no ticket ${ticket}.` };
+        const run = runOfStep(found.run.runs, step);
+        if (run === null) {
+            return {
+                error: `Ticket ${found.key} has no step ${step}. Steps: ${found.run.runs.map(stepLabel).join(', ') || 'none'}.`,
+            };
+        }
+        const place = { projectId: found.projectId, number: found.number };
+        const about = { ticket: found.key, step: stepView(run, place), notes: run.notes };
+        if (run.jobId === null) {
+            return masked({ ...about, context: null, why: 'This step ran no job on a worker.' });
+        }
+        const job = await this.deps.runLogs.job(found.id, run.jobId);
+        if (job === null || job.context === null) {
+            return masked({ ...about, context: null, why: 'The worker did not report it.' });
+        }
+        return masked({
+            ...about,
+            context: contextView(job.context, promptOffset, CHAT_STEP_PROMPT_LENGTH),
+            log: { entries: job.entries, bytes: job.bytes, cut: job.cut },
+        });
+    }
+
+    /**
+     * How the blocks ran lately (`summarize_runs`): over the tickets of one project (or of every
+     * project the person sees), of one pipeline, updated since a time (30 days by default).
+     */
+    async summarizeRuns(caller: Caller, query: ChatRunSummaryQuery): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        const filter = ChatRunSummaryQuery.parse(query);
+        let projects: readonly RunProject[];
+        if (filter.project === undefined || filter.project === '') {
+            projects = await this.deps.projects.list(asker.userId, asker.workspaceId);
+        } else {
+            const found = await this.projectBy(asker, filter.project);
+            if (found === null) return { error: `There is no project ${filter.project}.` };
+            projects = [found];
+        }
+        let pipelineId: string | null = null;
+        if (filter.pipeline !== undefined && filter.pipeline !== '') {
+            if (projects.length !== 1) return { error: 'A pipeline needs its project.' };
+            const project = projects[0] as RunProject;
+            const id = await this.pipelineIdBy(asker, project.id, filter.pipeline);
+            if (id === undefined || id === null) {
+                return { error: `Project ${project.key} has no pipeline ${filter.pipeline}.` };
+            }
+            pipelineId = id;
+        }
+        const since =
+            filter.since !== undefined && !Number.isNaN(Date.parse(filter.since))
+                ? new Date(filter.since)
+                : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const tickets: Ticket[] = [];
+        for (const project of projects) {
+            const list = await this.deps.tickets.listByProject(asker.workspaceId, project.id, {});
+            tickets.push(
+                ...list.filter(
+                    (one) =>
+                        one.kind !== 'child' &&
+                        !one.isDraft &&
+                        one.updatedAt >= since &&
+                        (pipelineId === null || one.pipelineId === pipelineId),
+                ),
+            );
+        }
+        tickets.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+        const read = tickets.slice(0, MAX_CHAT_SUMMARY_TICKETS);
+        const shown: SummaryTicket[] = read.map((one) => ({
+            key: one.key,
+            status: one.run.status,
+            reason: one.run.reason,
+            pipelineName: one.pipelineName,
+            runs: one.run.runs,
+            earlierRuns: one.earlierRuns,
+        }));
+        return masked({
+            since: since.toISOString(),
+            projects: projects.map(({ key }) => key),
+            pipeline: filter.pipeline ?? null,
+            ...summaryOf(shown),
+            ticketsLeftOut: tickets.length - read.length,
+        });
+    }
+
+    /** A ticket by its id or key, of a project the person sees; null when there is none. */
+    private async ticketFor(
+        asker: { userId: string; workspaceId: string },
+        ticket: string,
+    ): Promise<Ticket | null> {
+        const projects = await this.deps.projects.list(asker.userId, asker.workspaceId);
+        const wanted = ticket.trim();
+        let found: Ticket | null = null;
+        if (Id.safeParse(wanted).success) {
+            found = await this.deps.tickets.get(asker.workspaceId, wanted);
+        } else {
+            const match = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(wanted);
+            const project = projects.find(
+                ({ key }) => key.toUpperCase() === (match?.[1] ?? '').toUpperCase(),
+            );
+            const number = Number(match?.[2]);
+            if (project !== undefined && Number.isSafeInteger(number) && number > 0) {
+                found = await this.deps.tickets.getByNumber(asker.workspaceId, project.id, number);
+            }
+        }
+        if (found === null || found.kind === 'child') return null;
+        return projects.some(({ id }) => id === found.projectId) ? found : null;
     }
 
     /** The workspace's memories: name, description, scope, status and usage, no text. */

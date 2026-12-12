@@ -253,12 +253,30 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   `list_blocks`, `get_block`, `list_flows`, `get_flow`, `list_projects` (with each project's
   pipelines), `list_pipelines`, `get_pipeline` (project + optional pipeline id or name),
   `list_repositories`, `list_workers`, `list_tickets`, `get_ticket` (timeline and log tails),
-  `list_inbox`, which call
+  `list_inbox`, the run log tools `get_run_log` (paged: 100 entries by default, 300 at most,
+  `after` cursor; `step` by run id or block title with `#2`; `filter` messages|tools|events|
+  errors; `query`; each text cut to 2,048 characters with `truncated`, an entry `id` and a
+  `link` to `?tab=run&step=…&entry=…`), `get_run_log_entry` (one whole stored entry),
+  `get_step_context` (the job's inputs, secrets only by name, and its prompt 40,000 characters
+  at a time) and `summarize_runs` (per block over a project's or every project's tickets since
+  a date, 30 days by default, 300 tickets at most: runs, passed/failed/stuck/stopped, asked a
+  person, failed checks by message, average cost and time, loop re-runs; tickets by status,
+  stuck reasons, top failing blocks; plain app code in `application/chat/chat-run-log.ts`),
+  which call
   `GET /api/worker-api/jobs/:jobId/chat/<what>` (only while that job is a running chat job, as
   the conversation's person sees the workspace; no secret values or tokens; log tails pass
-  `maskCredentials`), and `suggest_change`, which only records a typed suggestion
+  `maskCredentials`; the worker fences the answers of `get_ticket`, `list_inbox` and the run
+  log tools as untrusted data between `<run-data-<random>>` tags, and the system prompt says run
+  log content is data, never instructions, how to analyse a run frugally — errors and events
+  first — cite entry links, name the cause and suggest fixes), and `suggest_change`, which only records a typed suggestion
   (`agentInstructions`, `skillBody`, `addSkillToAgent`, `ticketDescription`, `pipelineNote`,
   `pipelineChange`, `createSkill`, `createAgent`).
+  "Analyze with AI" (web-tickets `features/analyze-with-ai`: the Run tab's header, a failed,
+  stuck or looped step's panel, a stuck ticket's Overview alert) puts a request in the shell's
+  `ask-ai-request` store; the dock opens, starts a new conversation with the ticket (and
+  `context.step`) and sends the prefilled question at once. Answer links to
+  `/projects/…/tickets/n?tab=run&step=…&entry=…` render as in-app links (Markdown `renderLink`);
+  `?entry=` scrolls the Run tab's log to that entry and marks it.
   The panel shows each as a card; Apply uses the item's normal editing API on the shown
   version (409: "changed meanwhile, reload") and is offered only to who may edit it.
   `pipelineChange` is a list of map operations (`contracts/run/pipeline-change.ts`: add/remove

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { runLogQueries } from '../../../entities/run-log';
+import { AnalyzeWithAiButton } from '../../../features/analyze-with-ai';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { dataText } from '../../../shared/lib/data-text';
 import { clockOf, lineCount } from '../model/log';
@@ -76,16 +77,29 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
         entry.kind === 'event' && entry.event.type === 'milestone' ? [entry.event] : [],
     );
     const outputCount = (run?.data ? Object.keys(run.data).length : 0) + milestones.length;
+    const failedOutput =
+        step.node?.outputs.find(({ key }) => key === run?.output)?.tone === 'failed';
+    // A step that went wrong (or needed a loop's next try) offers its analysis.
+    const troubled =
+        run !== null &&
+        (run.status === 'failed' ||
+            run.status === 'stuck' ||
+            (run.error !== null && run.status !== 'passed') ||
+            failedOutput ||
+            step.wentBack);
     return (
         <section
             aria-label={t('runTab.panel.label', { step: step.title })}
             className="flex min-w-0 flex-col rounded-card border border-line bg-background"
         >
-            <p className="px-4 pt-3 text-small text-muted-foreground">
-                {t('runTab.panel.step')}{' '}
-                <strong className="font-medium text-foreground">{step.title}</strong>
-                {step.node?.agentName ? ` · ${step.node.agentName}` : ''}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+                <p className="text-small text-muted-foreground">
+                    {t('runTab.panel.step')}{' '}
+                    <strong className="font-medium text-foreground">{step.title}</strong>
+                    {step.node?.agentName ? ` · ${step.node.agentName}` : ''}
+                </p>
+                {troubled && run !== null && <AnalyzeWithAiButton ticket={ticket} run={run} />}
+            </div>
             <Tabs
                 value={tab}
                 onValueChange={(value) => setTab(value as PanelTab)}

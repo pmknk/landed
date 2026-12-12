@@ -104,9 +104,25 @@ function Time({ children }: { readonly children: ReactNode }) {
 }
 
 /** A row of the log: its time, then its content. */
-export function Row({ time, children }: { readonly time: string; readonly children: ReactNode }) {
+export function Row({
+    time,
+    children,
+    entryId,
+    marked = false,
+}: {
+    readonly time: string;
+    readonly children: ReactNode;
+    /** The log entry it shows, for a link to it (`?entry=`). */
+    readonly entryId?: number;
+    /** Marked: the entry a link opened. */
+    readonly marked?: boolean;
+}) {
     return (
-        <li className="flex min-w-0 gap-3">
+        <li
+            data-entry={entryId}
+            aria-current={marked ? 'true' : undefined}
+            className={`flex min-w-0 scroll-mt-16 gap-3 ${marked ? '-mx-2 rounded-ctl bg-info-bg/60 px-2 py-1 ring-2 ring-info-line' : ''}`}
+        >
             <Time>{time}</Time>
             <div className="min-w-0 flex-1">{children}</div>
         </li>

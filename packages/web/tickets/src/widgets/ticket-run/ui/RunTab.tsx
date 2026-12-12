@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { useRunLog } from '../../../entities/run-log';
 import { TicketStatusBadge } from '../../../entities/ticket';
 import { TicketActions } from '../../../features/act-on-ticket';
+import { AnalyzeWithAiButton } from '../../../features/analyze-with-ai';
 import { StartTicketButton } from '../../../features/start-ticket';
 import { TICKETS_NAMESPACE } from '../../../shared/i18n/tickets-messages';
 import { durationBetween, relativeTime, usd } from '../../../shared/lib/time';
@@ -34,6 +35,8 @@ export interface RunTabProps {
     readonly ticket: TicketDetail;
     /** The step in the URL (a run's id or `all`); none opens the current step, or the summary. */
     readonly step: string | undefined;
+    /** A log entry in the URL to show and mark (from an Ask AI answer's link). */
+    readonly entry?: number | undefined;
     readonly onStep: (step: string | undefined) => void;
 }
 
@@ -43,7 +46,7 @@ export interface RunTabProps {
  * and outputs. Before the run starts it says what it waits for; once it is over it opens on a
  * summary, with the full log a click away.
  */
-export function RunTab({ workspaceId, ticket, step, onStep }: RunTabProps) {
+export function RunTab({ workspaceId, ticket, step, entry, onStep }: RunTabProps) {
     const finished = isTicketFinished(ticket.status);
     const live = !finished && ticket.status !== 'draft';
     const log = useRunLog(workspaceId, ticket.projectId, ticket.number, live);
@@ -107,6 +110,7 @@ export function RunTab({ workspaceId, ticket, step, onStep }: RunTabProps) {
                     items={log.items}
                     workerName={worker?.name ?? null}
                     live={live}
+                    entry={entry}
                     onSelect={onStep}
                 />
                 {picked !== undefined && picked.kind !== 'start' && picked.kind !== 'done' ? (
@@ -236,7 +240,10 @@ function RunHeader({
                     )}
                 </Fact>
             </div>
-            {!finished && <TicketActions workspaceId={workspaceId} ticket={ticket} />}
+            <div className="flex flex-wrap items-center gap-2">
+                <AnalyzeWithAiButton ticket={ticket} />
+                {!finished && <TicketActions workspaceId={workspaceId} ticket={ticket} />}
+            </div>
         </section>
     );
 }

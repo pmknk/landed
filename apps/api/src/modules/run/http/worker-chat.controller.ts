@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedWorker } from '@landed/worker';
 import {
+    ChatRunLogQuery,
+    ChatRunSummaryQuery,
     ChatSuggestionCheckInput,
     ChatTicketsQuery,
     type ChatSuggestionCheck,
@@ -175,6 +177,56 @@ export class WorkerChatController {
         @Param('ticket') ticket: string,
     ): Promise<ChatToolAnswer> {
         return this.read.getTicket({ worker, jobId }, ticket);
+    }
+
+    /** A page of a ticket's run log, texts cut short (`?step=&filter=&query=&after=&limit=`). */
+    @Get('tickets/:ticket/run-log')
+    getRunLog(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Param('ticket') ticket: string,
+        @Query(new ZodValidationPipe(ChatRunLogQuery)) query: ChatRunLogQuery,
+    ): Promise<ChatToolAnswer> {
+        return this.read.getRunLog({ worker, jobId }, ticket.slice(0, 100), query);
+    }
+
+    /** One entry of a ticket's run log, whole. */
+    @Get('tickets/:ticket/run-log/entries/:entryId')
+    getRunLogEntry(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Param('ticket') ticket: string,
+        @Param('entryId') entryId: string,
+    ): Promise<ChatToolAnswer> {
+        return this.read.getRunLogEntry({ worker, jobId }, ticket.slice(0, 100), entryId);
+    }
+
+    /** What a step of a ticket started with: inputs (secrets by name), prompt (`?offset=`). */
+    @Get('tickets/:ticket/steps/:step/context')
+    getStepContext(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Param('ticket') ticket: string,
+        @Param('step') step: string,
+        @Query('offset') offset?: string,
+    ): Promise<ChatToolAnswer> {
+        const from = Number(offset ?? 0);
+        return this.read.getStepContext(
+            { worker, jobId },
+            ticket.slice(0, 100),
+            step.slice(0, 200),
+            Number.isSafeInteger(from) && from > 0 ? from : 0,
+        );
+    }
+
+    /** How the blocks ran lately (`?project=&pipeline=&since=`), worked out from the tickets. */
+    @Get('run-summary')
+    summarizeRuns(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+        @Query(new ZodValidationPipe(ChatRunSummaryQuery)) query: ChatRunSummaryQuery,
+    ): Promise<ChatToolAnswer> {
+        return this.read.summarizeRuns({ worker, jobId }, query);
     }
 
     @Get('inbox')

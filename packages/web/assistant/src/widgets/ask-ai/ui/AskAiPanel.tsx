@@ -16,7 +16,15 @@ import {
     SelectValue,
     Switch,
 } from '@landed/design-system';
-import { ApiError, useApiClient, usePageContext, type PageContextValue } from '@landed/web-shell';
+import {
+    ApiError,
+    takeAskAiRequest,
+    useApiClient,
+    useAskAiRequest,
+    usePageContext,
+    type AskAiRequest,
+    type PageContextValue,
+} from '@landed/web-shell';
 import { isOnline, workerQueries } from '@landed/web-workers';
 import {
     AtSign,
@@ -60,6 +68,19 @@ const sendFailureOf = (error: unknown): SendFailure => {
 function chatContextOf(page: PageContextValue | null): ChatContext | null {
     if (page === null) return null;
     const parsed = ChatContext.safeParse({ ...page, title: page.title.slice(0, 200) });
+    return parsed.success ? parsed.data : null;
+}
+
+/** A page's request as a chat context (with the ticket's step), when Claude can read it. */
+function requestContextOf(request: AskAiRequest): ChatContext | null {
+    const parsed = ChatContext.safeParse({
+        ...request.context,
+        title: request.context.title.slice(0, 200),
+        step:
+            request.context.step === undefined
+                ? null
+                : { ...request.context.step, title: request.context.step.title.slice(0, 200) },
+    });
     return parsed.success ? parsed.data : null;
 }
 
@@ -165,6 +186,41 @@ export function AskAiPanel({
             setFailure(sendFailureOf(error));
         }
     };
+
+    // A page asked a question ("Analyze with AI"): a new conversation with its context, sent at
+    // once on the first online worker; with none online, the text waits in the input.
+    const request = useAskAiRequest();
+    const handled = useRef<number | null>(null);
+    useEffect(() => {
+        if (request === null || handled.current === request.id || !workers.isSuccess) return;
+        if (send.isPending) return;
+        handled.current = request.id;
+        takeAskAiRequest(request.id);
+        setView('chat');
+        setFailure(null);
+        if (chosenWorker === null) {
+            onConversation(null);
+            setDraft(request.text);
+            return;
+        }
+        send.mutate(
+            {
+                conversationId: null,
+                workerId: chosenWorker,
+                text: request.text.slice(0, MAX_CHAT_MESSAGE_LENGTH),
+                model,
+                readCode: false,
+                context: requestContextOf(request),
+            },
+            {
+                onSuccess: (sent) => onConversation(sent.id),
+                onError: (error) => {
+                    setDraft(request.text);
+                    setFailure(sendFailureOf(error));
+                },
+            },
+        );
+    }, [request, workers.isSuccess, chosenWorker, model, send, onConversation]);
 
     const onInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;

@@ -815,5 +815,18 @@
             "thePipeline": "The pipeline",
             "viewPipeline": "View the pipeline"
         }
+    },
+    "analyze": {
+        "button": "Analyze with AI",
+        "buttonStep": "Analyze {{step}} with AI",
+        "run": "Analyze the run of {{key}}: what went wrong or took long, and how do we fix it?",
+        "ticketStuck": "Why did {{key}} get stuck at {{step}} and how do we fix it?",
+        "ticketStopped": "Why did {{key}} stop at {{step}} and how do we fix it?",
+        "ticketStuckNoStep": "Why did {{key}} get stuck and how do we fix it?",
+        "stepFailed": "Why did {{step}} fail on {{key}} and how do we fix it?",
+        "stepStuck": "Why did {{step}} get stuck on {{key}} and how do we fix it?",
+        "stepLooped": "Why did {{step}} need {{count}} tries on {{key}} and how do we fix it?",
+        "step": "What happened in {{step}} on {{key}}, and could it go better?",
+        "sent": "Asked Ask AI about {{key}}"
     }
 }

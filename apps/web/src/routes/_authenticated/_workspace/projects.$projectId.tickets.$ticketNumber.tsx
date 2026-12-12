@@ -7,10 +7,14 @@ const TICKET_NUMBER = /^[1-9]\d{0,8}$/;
 /** A step of the Run tab: a run's id, or `all`. */
 const STEP = /^(all|[0-9a-f-]{36})$/;
 
-/** `?tab=run` opens the Run tab; `?step=` picks its step. */
+/** A run log entry's id. */
+const ENTRY = /^[1-9]\d{0,15}$/;
+
+/** `?tab=run` opens the Run tab; `?step=` picks its step; `?entry=` shows one of its entries. */
 export interface TicketSearch {
     readonly tab?: 'run';
     readonly step?: string;
+    readonly entry?: number;
 }
 
 /** `/projects/$projectId/tickets/$ticketNumber`: one ticket, web-tickets' `TicketPage`. */
@@ -24,6 +28,9 @@ export const Route = createFileRoute(
                   ...(typeof search['step'] === 'string' && STEP.test(search['step'])
                       ? { step: search['step'] }
                       : {}),
+                  ...(ENTRY.test(String(search['entry'] ?? ''))
+                      ? { entry: Number(search['entry']) }
+                      : {}),
               }
             : {},
     beforeLoad: ({ params }) => {
@@ -35,7 +42,7 @@ export const Route = createFileRoute(
 function TicketRoute() {
     const { workspace } = Route.useRouteContext();
     const { projectId, ticketNumber } = Route.useParams();
-    const { tab, step } = Route.useSearch();
+    const { tab, step, entry } = Route.useSearch();
     const navigate = Route.useNavigate();
     return (
         <TicketPage
@@ -46,6 +53,7 @@ function TicketRoute() {
             ticketNumber={Number(ticketNumber)}
             tab={tab ?? 'overview'}
             step={step}
+            entry={entry}
             onTab={(next) =>
                 void navigate({ search: next === 'run' ? { tab: 'run' } : {}, replace: true })
             }
