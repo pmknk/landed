@@ -9,6 +9,7 @@ import {
     FLOW_NEXT_KEY,
     InvalidPipelineBody,
     PipelineGraph,
+    PERSON_BUILT_IN_FIELDS,
     PipelineNodeKind,
     applyPipelineChange,
     defaultPipelineGraph,
@@ -599,6 +600,11 @@ export function MapEditor({
         (node: PipelineNode): NodeOutput[] =>
             nodeOutputs(node, catalog).map((output) => ({
                 ...output,
+                // A person's answer also hands on their comment and who answered.
+                fields:
+                    node.kind === PipelineNodeKind.enum.person
+                        ? [...new Set([...output.fields, ...PERSON_BUILT_IN_FIELDS])]
+                        : output.fields,
                 label:
                     node.kind === PipelineNodeKind.enum.condition
                         ? output.key === CONDITION_NO_KEY && node.branches.length === 0

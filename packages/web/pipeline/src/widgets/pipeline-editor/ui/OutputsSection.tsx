@@ -1,6 +1,7 @@
 import {
     MAX_PIPELINE_LIST_LENGTH,
     MAX_PIPELINE_LOOPS,
+    PERSON_NOTE_FIELD,
     PipelineNodeKind,
     type NodeOutput,
     type PipelineGraph,
@@ -130,6 +131,9 @@ export function OutputsSection({
                             {editable && mine ? (
                                 <OwnOutput
                                     output={mine}
+                                    builtIn={output.fields.filter(
+                                        (field) => !mine.fields.some(({ name }) => name === field),
+                                    )}
                                     taken={new Set(own.map(({ key }) => key))}
                                     canRemove={own.length > 1}
                                     goesTo={goesTo}
@@ -222,6 +226,7 @@ function OutputHeading({
 /** An agent's or a person's output: its label (its key follows it), where it goes, its fields. */
 function OwnOutput({
     output,
+    builtIn,
     taken,
     canRemove,
     goesTo,
@@ -229,6 +234,8 @@ function OwnOutput({
     onRemove,
 }: {
     readonly output: PipelineOutput;
+    /** The fields the block hands on itself, which no one fills in (a person's `note`). */
+    readonly builtIn: readonly string[];
     readonly taken: ReadonlySet<string>;
     readonly canRemove: boolean;
     readonly goesTo: ReactNode;
@@ -324,6 +331,29 @@ function OwnOutput({
                                 >
                                     <X aria-hidden="true" />
                                 </Button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {builtIn.length > 0 && (
+                    <ul
+                        aria-label={t('inspector.builtInFieldsOf', { name: output.label })}
+                        className="flex flex-wrap items-center gap-1.5 px-1.5 py-1"
+                    >
+                        {builtIn.map((field) => (
+                            <li
+                                key={field}
+                                title={
+                                    field === PERSON_NOTE_FIELD
+                                        ? t('inspector.builtInNote')
+                                        : t('inspector.builtInAnsweredBy')
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-[4px] bg-muted-bg px-1.5 py-0.5 font-mono text-[0.6875rem] text-text-2"
+                            >
+                                {field}
+                                <span className="font-sans text-faint">
+                                    {t('inspector.builtIn')}
+                                </span>
                             </li>
                         ))}
                     </ul>

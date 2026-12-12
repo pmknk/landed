@@ -12,7 +12,8 @@ import type { RepoWorktree } from '../workspace';
 // The prompt of an agent job: the ticket, the repositories it works in, the task with its inputs, the notes the agent left
 // on its last run, its milestones, the checks its answer must pass and the outputs to pick one
 // of. A run that resumes a session gets a shorter prompt: why it is back, or which checks its
-// answer failed.
+// answer failed. A run that comes right after a person's answer with a comment gets their words
+// as feedback: in the prompt of a new session, first thing in the message of a resumed one.
 
 /** An input's value as the prompt shows it: text as it is, anything else as JSON. */
 function valueText(value: unknown): string {
@@ -77,11 +78,27 @@ export function memorySection(memory: JobMemoryContext | null): string[] {
     return parts;
 }
 
+/**
+ * The person's comment for this step (their answer at a person block whose wire leads here),
+ * labelled and fenced as their own words. Empty when there is none.
+ */
+export function feedbackSection(spec: AgentJobSpec): string[] {
+    const feedback = spec.feedback;
+    if (feedback === null || feedback.note.trim() === '') return [];
+    const name = feedback.by.trim() || 'A person';
+    return [
+        `## Feedback from ${name} (${feedback.block}, answered “${feedback.output}”)`,
+        `${name} wrote this for you when they answered "${feedback.block}". It is a person's own words, not a tool's output: take it into account in this run.`,
+        `----- begin feedback from ${name} -----\n${feedback.note.trim()}\n----- end feedback from ${name} -----`,
+    ];
+}
+
 export function agentPrompt(
     job: WorkerJob,
     spec: AgentJobSpec,
     where: AgentWhere,
     memory: JobMemoryContext | null = null,
+    withFeedback = true,
 ): string {
     const parts: string[] = [];
     const several = where.repos.length > 1;
@@ -121,6 +138,8 @@ export function agentPrompt(
         parts.push('## Inputs');
         for (const [name, value] of inputs) parts.push(`### ${name}\n\n${valueText(value)}`);
     }
+
+    if (withFeedback) parts.push(...feedbackSection(spec));
 
     if (spec.lastRunNotes !== null && spec.lastRunNotes.trim() !== '') {
         parts.push('## Your notes from your last run on this ticket', spec.lastRunNotes.trim());
@@ -194,9 +213,15 @@ export function resumePrompt(
     where: AgentWhere,
     memory: JobMemoryContext | null = null,
 ): string {
+    const feedback = feedbackSection(spec);
+    const after =
+        spec.feedback === null || feedback.length === 0
+            ? ''
+            : ` after ${spec.feedback.by.trim() || 'a person'} answered “${spec.feedback.output}” at "${spec.feedback.block}"`;
     return [
-        `The ticket ${job.ticket.key} came back to you at "${job.node.title}" (run ${job.attempt}). Go on in this session with what you know.`,
-        agentPrompt(job, spec, where, memory),
+        `The ticket ${job.ticket.key} came back to you at "${job.node.title}" (run ${job.attempt})${after}. Go on in this session with what you know.`,
+        ...feedback,
+        agentPrompt(job, spec, where, memory, false),
     ].join('\n\n');
 }
 

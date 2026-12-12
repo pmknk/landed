@@ -19,7 +19,8 @@ export interface AnswerQuestionProps {
 
 /**
  * The answer to a question. A person block's: one of its outputs (Approve, Reject…) with that
- * output's fields and a note. An agent's: one of its suggested answers, or the person's own
+ * output's fields and a comment for the next step (handed on as `note`; an agent the answer goes
+ * back to reads it). An agent's: one of its suggested answers, or the person's own
  * words, or both; they go back to the agent, which goes on. Who answered is kept.
  */
 export function AnswerQuestion({ workspaceId, item, onAnswered }: AnswerQuestionProps) {
@@ -127,8 +128,11 @@ export function AnswerQuestion({ workspaceId, item, onAnswered }: AnswerQuestion
                     )}
                 </>
             )}
-            {(fromAgent || chosen?.fields.length === 0) && (
-                <Field label={fromAgent ? t('answer.ownWords') : t('answer.note')}>
+            {(fromAgent || chosen !== undefined) && (
+                <Field
+                    label={fromAgent ? t('answer.ownWords') : t('answer.note')}
+                    description={fromAgent ? undefined : t('answer.noteHint')}
+                >
                     <textarea
                         rows={3}
                         className={TEXTAREA}

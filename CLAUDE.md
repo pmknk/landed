@@ -217,6 +217,15 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   Read/Grep/Glob/Edit/Write/Bash (read only — Read/Grep/Glob — without `tools`, logged as "No
   tools listed in <file>: read only (Read, Grep, Glob)") + Skill, block tools, milestones,
   `ask_person`, memory tools and StructuredOutput; the rest is logged as left out.
+- **Person comments**: the Inbox answer to a person block has an optional "Comment for the next
+  step" (`AnswerInboxItemInput.text`). `personAnswered` carries it as `note`; the run's data
+  always gets the built-in fields `note` (empty when none) and `answeredBy`
+  (`PERSON_BUILT_IN_FIELDS`; `nodeRefFields` accepts `@Review.note`, the editor lists them, a
+  person output field with one of those names is `reservedField`). An agent block entered by the
+  wire from that answer's output gets `AgentJobSpec.feedback {by, block, output, note}` when the
+  comment is not empty; the worker's prompt shows it as "## Feedback from <name> (<block>,
+  answered “<output>”)", fenced as the person's words — in a new session's prompt after Inputs, in
+  a resumed session's message right after "came back to you". Old runs without `note` read empty.
 - The built-in **Wait** block holds no process: the ticket is `waiting`, its next look is
   `tickets.wake_at`, and the API's `WaitScheduler` (every 2 s) wakes due tickets. A CI wait
   sends a short `ciPoll` job (`gh run list --commit <sha>` / the REST API) each time; a timer

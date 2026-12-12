@@ -91,6 +91,13 @@ export const WAIT_PAYLOAD_FIELD = 'payload';
 /** A person block's outputs when it is added. */
 export const PERSON_ANSWERED_KEY = 'answered';
 export const PERSON_CANCEL_KEY = 'cancel';
+/**
+ * The fields every person block's output hands on besides its own: the comment the person
+ * wrote for the next step (empty when none) and who answered (`@Review.note`).
+ */
+export const PERSON_NOTE_FIELD = 'note';
+export const PERSON_ANSWERED_BY_FIELD = 'answeredBy';
+export const PERSON_BUILT_IN_FIELDS = [PERSON_NOTE_FIELD, PERSON_ANSWERED_BY_FIELD] as const;
 
 /** What the rules need to know of a library block. A contract `Block` is one. */
 export interface CatalogBlock {
@@ -322,12 +329,13 @@ export function changesRepositories(node: PipelineNode, catalog: PipelineCatalog
 }
 
 /**
- * The fields other blocks may refer to on a block: those of its outputs, and `changedRepos` on
- * an agent or a script block.
+ * The fields other blocks may refer to on a block: those of its outputs, `changedRepos` on an
+ * agent or a script block, and `note` and `answeredBy` on a person block.
  */
 export function nodeRefFields(node: PipelineNode, catalog: PipelineCatalog): string[] {
     const fields = nodeOutputs(node, catalog).flatMap((output) => [...output.fields]);
     if (changesRepositories(node, catalog)) fields.push(CHANGED_REPOS_FIELD);
+    if (node.kind === PipelineNodeKind.enum.person) fields.push(...PERSON_BUILT_IN_FIELDS);
     return [...new Set(fields)];
 }
 
@@ -837,6 +845,22 @@ function mapProblems(
                 problems.push({ code: 'unknownBlock', nodeId: node.id });
             } else if (self || block?.kind === 'subpipeline') {
                 problems.push(...flowNodeProblems(node.id, node.blockId, catalog, sub));
+            }
+        }
+        if (node.kind === PipelineNodeKind.enum.person) {
+            // `note` and `answeredBy` are the block's own: a person never fills them in.
+            const builtIn: ReadonlySet<string> = new Set(PERSON_BUILT_IN_FIELDS);
+            for (const output of node.outputs) {
+                for (const { name } of output.fields) {
+                    if (builtIn.has(name)) {
+                        problems.push({
+                            code: 'reservedField',
+                            nodeId: node.id,
+                            output: output.key,
+                            ref: name,
+                        });
+                    }
+                }
             }
         }
         if (node.kind === PipelineNodeKind.enum.condition) {

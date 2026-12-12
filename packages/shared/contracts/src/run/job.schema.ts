@@ -237,6 +237,18 @@ export const JobRepoInstruction = z.object({
 });
 export type JobRepoInstruction = z.infer<typeof JobRepoInstruction>;
 
+/**
+ * A person's comment for the next step, as an agent block that comes right after their answer
+ * gets it: who wrote it, at which person block, the output they picked (its label) and the text.
+ */
+export const AgentFeedback = z.object({
+    by: z.string().max(500),
+    block: z.string().max(500),
+    output: z.string().max(500),
+    note: z.string().max(20_000),
+});
+export type AgentFeedback = z.infer<typeof AgentFeedback>;
+
 /** The work of an agent block. */
 export const AgentJobSpec = z.object({
     /**
@@ -298,6 +310,12 @@ export const AgentJobSpec = z.object({
     resumeSessionId: z.string().max(200).nullable().default(null),
     /** The memories its block always reads, and whether it may save memories. */
     memory: AgentJobMemory.default({ alwaysReads: [], canSave: false }),
+    /**
+     * What the person wrote when the ticket came to this block from their answer to a person
+     * block (a wire back after a review): the prompt shows it as their words; null when the
+     * block came from elsewhere or the comment was empty.
+     */
+    feedback: AgentFeedback.nullable().default(null),
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 

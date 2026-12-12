@@ -17,6 +17,8 @@ import {
     WAIT_OUTPUT_TIMED_OUT,
     WAIT_PAYLOAD_FIELD,
     isFailedOutput,
+    PERSON_ANSWERED_BY_FIELD,
+    PERSON_NOTE_FIELD,
     type NodeOutput,
     type PipelineCatalog,
 } from '../pipeline/pipeline-rules';
@@ -31,7 +33,7 @@ import {
     type PipelineNode,
     type WaitNode,
 } from '../pipeline/pipeline.schema';
-import { CiPollResult } from './job.schema';
+import { CiPollResult, type AgentFeedback } from './job.schema';
 import { evaluateJsonCondition, evaluateJsonPath } from './json-path';
 import {
     ConditionExpressionError,
@@ -214,6 +216,11 @@ export type EngineEvent =
           readonly output: string;
           readonly data: OutputData;
           readonly by: string;
+          /**
+           * Their comment for the next step; null or absent for none. The run hands it on as
+           * `note` (empty when none), with `answeredBy`.
+           */
+          readonly note?: string | null;
       }
     /** A person runs the stuck block again. */
     | { readonly type: 'retry'; readonly by: string }
@@ -256,6 +263,11 @@ export interface CreateJobEffect {
     readonly lastRunNotes: string | null;
     /** Agents entered by a wire back that continues the session: the session to resume. */
     readonly resumeSessionId: string | null;
+    /**
+     * Agents entered by a wire from a person block's output whose answer has a comment: the
+     * person's words, for the agent's prompt.
+     */
+    readonly feedback?: AgentFeedback | null;
     /** A CI wait's poll: the pushed commits it looks at. */
     readonly waitTargets?: readonly WaitTarget[];
     /**
@@ -533,7 +545,11 @@ class Engine {
                 const node = run === null ? undefined : this.nodes.get(run.nodeId);
                 if (run === null || node?.kind !== PipelineNodeKind.enum.person) return false;
                 if (!node.outputs.some(({ key }) => key === event.output)) return false;
-                this.finishRun(run, event.output, event.data);
+                this.finishRun(run, event.output, {
+                    ...event.data,
+                    [PERSON_NOTE_FIELD]: event.note?.trim() ?? '',
+                    [PERSON_ANSWERED_BY_FIELD]: event.by,
+                });
                 run.decidedBy = event.by;
                 run.inboxItemId = null;
                 this.follow(node, event.output, false);
@@ -937,6 +953,7 @@ class Engine {
                     lastRunNotes: node.lastRunNotes || back ? this.lastNotesOf(node, run) : null,
                     resumeSessionId:
                         back && via.returnMode === 'resume' ? (last?.sessionId ?? null) : null,
+                    feedback: this.feedbackVia(via),
                     ...this.reposValueOf(node),
                 });
                 return;
@@ -1370,6 +1387,28 @@ class Engine {
         if (repos === null || repos.source !== 'data') return {};
         const value = this.valueOfRef(repos.ref, node.id);
         return value === undefined ? {} : { reposValue: value };
+    }
+
+    /**
+     * The comment of the person whose answer sent the ticket along `via`: the latest run of the
+     * person block the wire leaves, when it finished with the wire's output and a comment.
+     * Older runs have no `note`: none.
+     */
+    private feedbackVia(via: PipelineEdge | undefined): AgentFeedback | null {
+        if (via === undefined) return null;
+        const source = this.nodes.get(via.source);
+        if (source?.kind !== PipelineNodeKind.enum.person) return null;
+        const run = this.lastRunOf(source.id);
+        if (run === undefined || run.output !== via.sourceOutput || run.data === null) return null;
+        const note = run.data[PERSON_NOTE_FIELD];
+        if (typeof note !== 'string' || note.trim() === '') return null;
+        const by = run.data[PERSON_ANSWERED_BY_FIELD];
+        return {
+            by: typeof by === 'string' && by !== '' ? by : (run.decidedBy ?? 'A person'),
+            block: run.title,
+            output: source.outputs.find(({ key }) => key === run.output)?.label ?? run.output,
+            note: note.trim(),
+        };
     }
 
     /** The block's latest run on the ticket, if any. */

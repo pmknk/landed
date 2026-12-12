@@ -234,6 +234,7 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
                 checkTries: agent.checkTries,
                 resumeSessionId: effect.resumeSessionId,
                 memory: { alwaysReads: [...node.memories], canSave: node.canSaveMemories },
+                feedback: effect.feedback ?? null,
             },
             block: null,
         };

@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import type {
-    NodeRunStatus,
-    NodeRunView,
-    RunEvent,
-    TicketDetail,
-    WaitState,
+import {
+    PERSON_ANSWERED_BY_FIELD,
+    PERSON_BUILT_IN_FIELDS,
+    PERSON_NOTE_FIELD,
+    type NodeRunStatus,
+    type NodeRunView,
+    type RunEvent,
+    type TicketDetail,
+    type WaitState,
 } from '@landed/contracts';
 import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import {
@@ -244,7 +247,17 @@ function RunItem({
             : null;
     const needsPerson = openItemId !== null;
     const live = run.status === 'running' || run.status === 'queued';
-    const data = Object.entries(run.data ?? {});
+    // A person's answer: its comment and who answered show on their own, not as fields.
+    const person = run.kind === 'person';
+    const builtIn: ReadonlySet<string> = new Set(person ? PERSON_BUILT_IN_FIELDS : []);
+    const data = Object.entries(run.data ?? {}).filter(([field]) => !builtIn.has(field));
+    const noteValue = person ? run.data?.[PERSON_NOTE_FIELD] : undefined;
+    const note = typeof noteValue === 'string' ? noteValue.trim() : '';
+    const answeredByValue = person ? run.data?.[PERSON_ANSWERED_BY_FIELD] : undefined;
+    const answeredBy =
+        typeof answeredByValue === 'string' && answeredByValue !== ''
+            ? answeredByValue
+            : run.decidedBy;
     const meta = [
         durationBetween(run.startedAt, run.finishedAt, now, i18n.language),
         run.attempt > 1 ||
@@ -343,6 +356,16 @@ function RunItem({
                             </div>
                         ))}
                     </dl>
+                )}
+                {note !== '' && (
+                    <figure className="flex flex-col gap-1.5">
+                        <figcaption className="text-small text-text-2">
+                            {t('run.personNote', { name: answeredBy ?? '' })}
+                        </figcaption>
+                        <blockquote className="rounded-box border-s-2 border-line-3 bg-surface px-3 py-2">
+                            <TranslatedMarkdown compact>{note}</TranslatedMarkdown>
+                        </blockquote>
+                    </figure>
                 )}
                 {run.events.length > 0 && <RunEvents events={run.events} />}
                 {run.notes !== null && run.notes.trim() !== '' && (

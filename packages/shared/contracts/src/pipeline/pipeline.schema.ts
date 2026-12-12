@@ -791,6 +791,8 @@ export const PipelineProblemCode = z.enum([
     'flowTooDeep',
     /** A condition with two branches of one output, or a branch named Other. */
     'duplicateBranch',
+    /** A person block's output field named like one the block hands on itself (`note`). */
+    'reservedField',
     /** A sub-pipeline without its Input node. */
     'noInput',
     /** A sub-pipeline with more than one Input node. */

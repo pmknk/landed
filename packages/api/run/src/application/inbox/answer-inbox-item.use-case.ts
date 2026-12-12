@@ -22,6 +22,8 @@ import { inboxViewOf } from './inbox-view';
  * Any member answers a question of the Inbox. A person block's question takes one of the
  * block's outputs with every field of it filled, and the ticket goes on along that output. An
  * agent's question takes text; the answer goes onto the agent's job, which resumes its session.
+ * A person block's text is the person's comment for the next step: the run hands it on as
+ * `note`, and an agent block the answer's wire leads to reads it in its prompt.
  * An answer that does not fit is refused with `InvalidAnswer`; an item that is not open with
  * `InboxItemClosed`. Who answered is kept.
  */
@@ -103,6 +105,7 @@ export class AnswerInboxItem {
                     output: output.key,
                     data,
                     by: member.name,
+                    note: answer.text || null,
                 },
                 this.deps,
             );

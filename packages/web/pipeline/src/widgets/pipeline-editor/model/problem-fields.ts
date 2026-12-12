@@ -36,6 +36,7 @@ const BY_CODE: Partial<Record<PipelineProblem['code'], InspectorField>> = {
     loopMax: 'outputs',
     unknownSubOutput: 'outputs',
     duplicateBranch: 'outputs',
+    reservedField: 'outputs',
     outputNotReached: 'outputs',
     duplicateMilestone: 'milestones',
     unknownMilestone: 'milestones',
