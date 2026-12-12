@@ -230,6 +230,8 @@ export class ChatUseCases {
                 runIn: null,
                 push: null,
                 ciPoll: null,
+                branchFrom: null,
+                mergeSubTickets: null,
                 chat: {
                     conversationId,
                     messageId: answer.id,

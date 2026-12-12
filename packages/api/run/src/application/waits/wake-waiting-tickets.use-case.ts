@@ -1,5 +1,6 @@
+import { TicketWaitingOn, type WaitSubTicket } from '@landed/contracts';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
-import type { RunTransaction } from '../../domain/ports/run-transaction';
+import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
 import type { Repositories } from '../../domain/ports/repositories';
 import type { Workers } from '../../domain/ports/workers';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
@@ -21,6 +22,25 @@ function pollNeedsOf(ticket: Ticket): { repos: string[]; github: string | null }
     if (run?.wait === null || run?.wait === undefined || node?.kind !== 'wait') return null;
     const local = run.wait.targets.filter(({ github }) => github === null).map(({ repo }) => repo);
     return { repos: [...new Set(local)], github: node.tokenSecret };
+}
+
+/**
+ * A ticket's sub-tickets as a Wait on them sees them, oldest first: drafts (not started) are
+ * left out; the repositories each worked in are what its branch has to merge.
+ */
+export async function subTicketsOf(scope: RunScope, ticket: Ticket): Promise<WaitSubTicket[]> {
+    const children = await scope.tickets.listSubTickets(ticket.workspaceId, ticket.id);
+    return children
+        .filter((child) => !child.isDraft)
+        .map((child) => ({
+            number: child.number,
+            key: child.key,
+            title: child.title,
+            status: child.run.status,
+            createdByNodeId: child.origin?.nodeId ?? null,
+            branch: child.branch,
+            repos: [...new Set(child.run.repoChanges.map(({ key }) => key))],
+        }));
 }
 
 /**
@@ -51,11 +71,16 @@ export class WakeWaitingTickets {
                     const at = this.deps.clock.now();
                     const wakeAt = ticket?.wakeAt ?? null;
                     if (ticket === null || wakeAt === null || wakeAt > at) return false;
-                    const workerOnline = await this.canPoll(ticket);
+                    const subTickets =
+                        ticket.run.waitingOn === TicketWaitingOn.enum.subTickets
+                            ? await subTicketsOf(scope, ticket)
+                            : undefined;
+                    const workerOnline =
+                        subTickets === undefined ? await this.canPoll(ticket) : true;
                     const { ignored } = await advance(
                         scope,
                         ticket,
-                        { type: 'wake', workerOnline },
+                        { type: 'wake', workerOnline, ...(subTickets ? { subTickets } : {}) },
                         this.deps,
                     );
                     return !ignored;

@@ -32,6 +32,7 @@ export { DrizzleChatRepository } from './infrastructure/db/drizzle-chat.reposito
 export { ActOnTicket, TicketAction } from './application/tickets/act-on-ticket.use-case';
 export { CreateTask } from './application/tickets/create-task.use-case';
 export { CreateTicket } from './application/tickets/create-ticket.use-case';
+export { CreateSubTickets } from './application/sub-tickets/create-sub-tickets.use-case';
 export {
     DeleteDraft,
     EditDraft,

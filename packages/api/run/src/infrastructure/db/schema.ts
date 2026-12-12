@@ -76,6 +76,14 @@ export const tickets = pgTable(
         /** A sub-ticket: its parent ticket in the same project, by id and number. */
         parentTicketId: uuid('parent_ticket_id'),
         parentNumber: integer('parent_number'),
+        /**
+         * A sub-ticket an agent made (`create_sub_tickets`): the parent's run of the block that
+         * made it, the block's id and title, and the branch its own starts from; null otherwise.
+         */
+        createdByRunId: uuid('created_by_run_id'),
+        createdByNodeId: text('created_by_node_id'),
+        createdByNodeTitle: text('created_by_node_title'),
+        branchFrom: text('branch_from'),
         pipelineVersion: integer('pipeline_version').notNull(),
         graph: jsonb('graph').notNull(),
         library: jsonb('library').notNull(),

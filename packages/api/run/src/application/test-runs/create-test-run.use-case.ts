@@ -309,6 +309,8 @@ export class CreateTestRun {
             runIn: null,
             push: null,
             ciPoll: null,
+            branchFrom: null,
+            mergeSubTickets: null,
             chat: null,
         };
         const testRun = {
@@ -415,6 +417,7 @@ export class CreateTestRun {
                         resumeSessionId: null,
                         memory: { alwaysReads: [], canSave: false },
                         feedback: null,
+                        split: null,
                     },
                     testRun,
                 };

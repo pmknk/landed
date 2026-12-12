@@ -11,6 +11,7 @@ import {
     PipelineNodeKind,
     TICKET_FOLDER,
     type Agent,
+    type AgentJobSplit,
     type AgentJobSpec,
     type AgentNode,
     type Block,
@@ -123,7 +124,12 @@ export function reposOfNode(
  * secrets they read, never a value. Null when the block cannot run (its agent or block is
  * missing from the copy).
  */
-export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: string): JobBuild {
+export function jobPayloadOf(
+    ticket: Ticket,
+    effect: CreateJobEffect,
+    jobId: string,
+    split: AgentJobSplit | null = null,
+): JobBuild {
     const missing: JobBuild = {
         kind: 'fail',
         error: "The block's agent or library block is missing from this ticket.",
@@ -153,6 +159,9 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
         runIn: null,
         push: null,
         ciPoll: null,
+        // A sub-ticket an agent made starts its branch from its parent's.
+        branchFrom: ticket.origin?.branchFrom ?? null,
+        mergeSubTickets: null,
         chat: null,
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
@@ -235,6 +244,7 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
                 resumeSessionId: effect.resumeSessionId,
                 memory: { alwaysReads: [...node.memories], canSave: node.canSaveMemories },
                 feedback: effect.feedback ?? null,
+                split: node.maySplit ? split : null,
             },
             block: null,
         };
@@ -270,6 +280,26 @@ export function jobPayloadOf(ticket: Ticket, effect: CreateJobEffect, jobId: str
                 title: text('title') || `${ticket.key}: ${ticket.title}`,
                 body: text('body'),
                 tokenSecret: node.tokenSecret,
+            },
+        };
+        return { kind: 'job', payload, needs };
+    }
+    if (node?.kind === PipelineNodeKind.enum.wait && node.mode === 'subTickets') {
+        const subTickets = effect.mergeSubTickets ?? [];
+        if (subTickets.length === 0) return missing;
+        // It merges in the ticket's worktrees, made where the sub-tickets' branches are.
+        const repos = [...new Set(subTickets.flatMap(({ repos: keys }) => keys))];
+        const needs = { repos, secrets: [], github: null };
+        const payload: WorkerJob = {
+            ...common,
+            needs,
+            inputs: {},
+            kind: JobKind.enum.mergeSubTickets,
+            node: { id: node.id, title: node.title },
+            agent: null,
+            block: null,
+            mergeSubTickets: {
+                subTickets: subTickets.map((one) => ({ ...one, repos: [...one.repos] })),
             },
         };
         return { kind: 'job', payload, needs };

@@ -66,6 +66,7 @@ import {
     SkillIndexSinkAcl,
     type SkillIndexSink,
     CreateTicket,
+    CreateSubTickets,
     DeleteDraft,
     EditDraft,
     StartTicket,
@@ -149,6 +150,7 @@ import { ChatController } from './http/chat.controller';
 import { AgentChatController } from './http/agent-chat.controller';
 import { WorkerChatController } from './http/worker-chat.controller';
 import { WorkerMemoryController } from './http/worker-memory.controller';
+import { WorkerSubTicketsController } from './http/worker-sub-tickets.controller';
 import { TicketsController } from './http/tickets.controller';
 import { WaitHooksController } from './http/wait-hooks.controller';
 import { WorkerJobsController } from './http/worker-jobs.controller';
@@ -198,6 +200,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         WorkerJobsController,
         WorkerChatController,
         WorkerMemoryController,
+        WorkerSubTicketsController,
         ChildRunsController,
         SkillIndexController,
         WorkerSkillBlobsController,
@@ -526,6 +529,38 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     pipelines,
                     library,
                     people,
+                    repositories,
+                    memories,
+                }),
+        },
+        {
+            provide: CreateSubTickets,
+            inject: [
+                ...ENGINE,
+                JOB_REPOSITORY,
+                RUN_PROJECTS,
+                RUN_PIPELINES,
+                RUN_LIBRARY,
+                RUN_REPOSITORIES,
+                RUN_MEMORIES,
+            ],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                jobs: JobRepository,
+                projects: Projects,
+                pipelines: Pipelines,
+                library: Library,
+                repositories: Repositories,
+                memories: Memories,
+            ) =>
+                new CreateSubTickets({
+                    ...engineOf(transaction, clock, ids),
+                    jobs,
+                    projects,
+                    pipelines,
+                    library,
                     repositories,
                     memories,
                 }),

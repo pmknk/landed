@@ -45,6 +45,9 @@ export function summaryOf(ticket: Ticket, subTickets?: SubTicketCount): TicketSu
             ticket.parentNumber === null
                 ? null
                 : ticketKeyOf(ticket.projectKey, ticket.parentNumber),
+        createdByNodeId: ticket.origin?.nodeId ?? null,
+        createdByNodeTitle: ticket.origin?.nodeTitle ?? null,
+        createdByRunId: ticket.origin?.runId ?? null,
         subTicketCount: subTickets?.count ?? 0,
         subTicketsDone: subTickets?.done ?? 0,
         runNumber: ticket.runNumber,

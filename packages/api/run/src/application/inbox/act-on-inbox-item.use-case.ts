@@ -73,6 +73,25 @@ export class ActOnInboxItem {
                 if (ignored) throw new InboxItemClosed();
                 return inboxViewOf(item);
             }
+            if (act.action === StuckAction.enum.skipSubTicket) {
+                if (item.content.reason?.code !== TicketReasonCode.enum.mergeConflict) {
+                    throw new InvalidAnswer();
+                }
+                item.resolve(
+                    member,
+                    { action: act.action, output: null, data: null, text: act.subTicket },
+                    now,
+                );
+                await scope.inbox.save(item);
+                const { ignored } = await advance(
+                    scope,
+                    ticket,
+                    { type: 'skipSubTicket', key: act.subTicket, by: member.name },
+                    this.deps,
+                );
+                if (ignored) throw new InvalidAnswer();
+                return inboxViewOf(item);
+            }
             const onBudget =
                 act.action === StuckAction.enum.raiseBudget ||
                 act.action === StuckAction.enum.continueOnce;

@@ -72,6 +72,15 @@ function toDomain(row: TicketRow): Ticket {
         pipelineName: row.pipelineName,
         parentTicketId: row.parentTicketId,
         parentNumber: row.parentNumber,
+        origin:
+            row.createdByRunId === null || row.createdByNodeId === null || row.branchFrom === null
+                ? null
+                : {
+                      runId: row.createdByRunId,
+                      nodeId: row.createdByNodeId,
+                      nodeTitle: row.createdByNodeTitle ?? row.createdByNodeId,
+                      branchFrom: row.branchFrom,
+                  },
         pipelineVersion: row.pipelineVersion,
         // Written only from checked values; parsed again so a hand-edited row fails loudly.
         graph: PipelineGraph.parse(row.graph),
@@ -136,6 +145,10 @@ export class DrizzleTicketRepository implements TicketRepository {
             createdAt: ticket.createdAt,
             parentTicketId: ticket.parentTicketId,
             parentNumber: ticket.parentNumber,
+            createdByRunId: ticket.origin?.runId ?? null,
+            createdByNodeId: ticket.origin?.nodeId ?? null,
+            createdByNodeTitle: ticket.origin?.nodeTitle ?? null,
+            branchFrom: ticket.origin?.branchFrom ?? null,
             ...changedRow(ticket),
         });
     }

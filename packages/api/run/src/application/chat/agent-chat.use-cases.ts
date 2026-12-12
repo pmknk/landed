@@ -551,6 +551,7 @@ export class AgentChatUseCases {
             resumeSessionId,
             memory: { alwaysReads: [...chat.memoryIds], canSave: true },
             feedback: null,
+            split: null,
         };
         const answers = earlier.filter((message) => message.role === 'assistant').length;
         const payload: WorkerJob = {
@@ -575,6 +576,8 @@ export class AgentChatUseCases {
             runIn: null,
             push: null,
             ciPoll: null,
+            branchFrom: null,
+            mergeSubTickets: null,
             chat: {
                 conversationId: conversation.id,
                 messageId: answer.id,

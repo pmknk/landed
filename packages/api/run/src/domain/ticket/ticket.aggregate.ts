@@ -36,6 +36,17 @@ export interface TicketParent {
 }
 
 /**
+ * A sub-ticket an agent made (`create_sub_tickets`): the parent's run of the block that made
+ * it, the block, and the branch its own branch starts from (the parent's).
+ */
+export interface SubTicketOrigin {
+    readonly runId: string;
+    readonly nodeId: string;
+    readonly nodeTitle: string;
+    readonly branchFrom: string;
+}
+
+/**
  * What a ticket runs with, copied when it starts: the workspace's repositories, the project's
  * default ones, its pipeline and library.
  */
@@ -102,6 +113,8 @@ export interface TicketState {
     /** A sub-ticket: its parent ticket in the same project, by id and number; null otherwise. */
     readonly parentTicketId: string | null;
     readonly parentNumber: number | null;
+    /** A sub-ticket an agent made: where it comes from; null otherwise. */
+    readonly origin: SubTicketOrigin | null;
     /** The pipeline and the library items it started with. */
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
@@ -135,6 +148,8 @@ const draftRunState = (): TicketRunState => ({
 export interface AdvanceContext {
     readonly now: Date;
     readonly newId: () => string;
+    /** What its sub-tickets' runs cost so far, in US dollars: it counts toward its max spend. */
+    readonly subTicketSpentUsd?: number;
 }
 
 /**
@@ -162,6 +177,7 @@ export class Ticket {
             | 'runStartedBy'
             | 'parentTicketId'
             | 'parentNumber'
+            | 'origin'
         > &
             Partial<
                 Pick<
@@ -172,6 +188,7 @@ export class Ticket {
                     | 'pipelineName'
                     | 'parentTicketId'
                     | 'parentNumber'
+                    | 'origin'
                 >
             >,
     ): Ticket {
@@ -183,6 +200,7 @@ export class Ticket {
             pipelineName: props.pipelineName ?? null,
             parentTicketId: props.parentTicketId ?? null,
             parentNumber: props.parentNumber ?? null,
+            origin: props.origin ?? null,
             run: initialRunState(),
             earlierRuns: [],
             version: 0,
@@ -215,6 +233,7 @@ export class Ticket {
             | 'runStartedBy'
             | 'parentTicketId'
             | 'parentNumber'
+            | 'origin'
         > &
             Partial<Pick<TicketState, 'parentTicketId' | 'parentNumber'>>,
     ): Ticket {
@@ -228,6 +247,7 @@ export class Ticket {
             budgetUsd: null,
             parentTicketId: props.parentTicketId ?? null,
             parentNumber: props.parentNumber ?? null,
+            origin: null,
             run: draftRunState(),
             earlierRuns: [],
             version: 0,
@@ -284,6 +304,9 @@ export class Ticket {
     }
     get parentNumber(): number | null {
         return this.props.parentNumber;
+    }
+    get origin(): SubTicketOrigin | null {
+        return this.props.origin;
     }
     get runStartedBy(): string | null {
         return this.props.runStartedBy;
@@ -431,6 +454,7 @@ export class Ticket {
                 key: this.key,
             },
             budgetUsd: this.props.budgetUsd,
+            subTicketSpentUsd: context.subTicketSpentUsd ?? 0,
         });
         if (result.ignored) return { effects: [], ignored: true };
         this.touch(result.state, context.now);

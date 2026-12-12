@@ -1,4 +1,5 @@
 import {
+    JobKind,
     ChatFinish,
     GLOBAL_SCAN_DATA,
     GlobalScan,
@@ -387,9 +388,12 @@ export class FinishJob {
                     return { accepted: answered.success, unknownOutput: false, missingFields: [] };
                 }
                 const node = ticket?.runGraph.nodes.find(({ id }) => id === job.payload.node.id);
-                // A Wait block's poll answers with the runs it saw, not with one of its outputs.
+                // A Wait block's poll answers with the runs it saw, and its merge of sub-tickets
+                // with what it merged, not with one of its outputs.
                 const poll =
-                    node?.kind === PipelineNodeKind.enum.wait && finish.output === CI_POLL_OUTPUT;
+                    node?.kind === PipelineNodeKind.enum.wait &&
+                    (finish.output === CI_POLL_OUTPUT ||
+                        job.payload.kind === JobKind.enum.mergeSubTickets);
                 const output =
                     node === undefined || ticket === null || poll
                         ? undefined

@@ -1,10 +1,14 @@
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
     InboxItemType,
+    MAX_SUB_TICKET_DEPTH,
+    MAX_SUB_TICKETS_PER_TICKET,
     nodeOutputs,
     nodeTitle,
     PipelineNodeKind,
+    type CreateJobEffect,
     type EngineEffect,
+    type AgentJobSplit,
     type EngineEvent,
     type OpenInboxEffect,
     type PipelineNode,
@@ -87,7 +91,12 @@ export async function advance(
     deps: EngineDeps,
 ): Promise<Advanced> {
     const now = deps.clock.now();
-    const context = { now, newId: () => deps.ids.next() };
+    // What its sub-tickets spent counts toward its max spend.
+    const subTicketSpentUsd =
+        ticket.budgetUsd === null || ticket.kind === 'child'
+            ? 0
+            : await subTicketSpentOf(scope, ticket);
+    const context = { now, newId: () => deps.ids.next(), subTicketSpentUsd };
     const opened: InboxItem[] = [];
     const pending: EngineEvent[] = [event];
     let ignoredFirst = false;
@@ -120,7 +129,7 @@ async function carryOut(
     switch (effect.type) {
         case 'createJob': {
             const jobId = deps.ids.next();
-            const built = jobPayloadOf(ticket, effect, jobId);
+            const built = jobPayloadOf(ticket, effect, jobId, await splitOf(scope, ticket, effect));
             if (built.kind === 'fail') {
                 return {
                     type: 'jobFailed',
@@ -192,4 +201,50 @@ async function carryOut(
             // The answering use case puts the answer on the job itself.
             return null;
     }
+}
+
+/** How many tickets up its sub-ticket chain goes: 0 for a ticket that is no sub-ticket. */
+export async function subTicketDepthOf(scope: RunScope, ticket: Ticket): Promise<number> {
+    let depth = 0;
+    let parentId = ticket.parentTicketId;
+    while (parentId !== null && depth <= MAX_SUB_TICKET_DEPTH) {
+        depth += 1;
+        const parent = await scope.tickets.get(ticket.workspaceId, parentId);
+        parentId = parent?.parentTicketId ?? null;
+    }
+    return depth;
+}
+
+/** What the ticket's sub-tickets (and theirs) spent so far, in US dollars. */
+export async function subTicketSpentOf(scope: RunScope, ticket: Ticket): Promise<number> {
+    let total = 0;
+    let level = [ticket.id];
+    for (let depth = 0; depth < MAX_SUB_TICKET_DEPTH && level.length > 0; depth += 1) {
+        const next: string[] = [];
+        for (const id of level) {
+            for (const child of await scope.tickets.listSubTickets(ticket.workspaceId, id)) {
+                total += child.spentUsd;
+                next.push(child.id);
+            }
+        }
+        level = next;
+    }
+    return Math.round(total * 100) / 100;
+}
+
+/**
+ * An agent block that may split: how many more sub-tickets the ticket may have; null when
+ * the block may not, or the ticket is too deep a sub-ticket to split.
+ */
+async function splitOf(
+    scope: RunScope,
+    ticket: Ticket,
+    effect: CreateJobEffect,
+): Promise<AgentJobSplit | null> {
+    const node = ticket.runGraph.nodes.find(({ id }) => id === effect.nodeId);
+    if (node?.kind !== PipelineNodeKind.enum.agent || !node.maySplit) return null;
+    if (ticket.kind === 'child') return null;
+    if ((await subTicketDepthOf(scope, ticket)) >= MAX_SUB_TICKET_DEPTH) return null;
+    const count = (await scope.tickets.listSubTickets(ticket.workspaceId, ticket.id)).length;
+    return { remaining: Math.max(0, MAX_SUB_TICKETS_PER_TICKET - count) };
 }
