@@ -11,6 +11,7 @@ import {
     MAX_CHAT_SUGGESTIONS,
     SUGGEST_CHANGE_TOOL,
     type ChatSuggestion,
+    type ChatSuggestionCheckInput,
 } from '@landed/contracts';
 import { z } from 'zod';
 import type { WorkerApiClient } from '../../worker/api-client';
@@ -201,6 +202,23 @@ const READ_TOOLS: Readonly<
             additionalProperties: false,
         },
     },
+    list_instructions: {
+        description: "List the workspace's Landed instructions: id, name, version.",
+        inputSchema: noInput,
+    },
+    get_instruction: {
+        description: 'One Landed instruction with its Markdown body and version.',
+        inputSchema: oneId('instruction', 'The instruction id (or its name).'),
+    },
+    list_pages: {
+        description: "List the workspace's pages: id, name, title, where they come from.",
+        inputSchema: noInput,
+    },
+    get_project_settings: {
+        description:
+            "A project's settings: name, description, ticket types, agent memories policy, max spend per ticket, its repositories (keys), its pipelines (which is default) and the workspace's repositories.",
+        inputSchema: oneId('project', 'The project id or key.'),
+    },
     summarize_runs: {
         description:
             "How blocks ran lately, worked out from the tickets (no AI): per block its runs, passed/failed/stuck/stopped, how often an agent asked a person, failed checks by message, average cost and time, loop re-runs and the tickets that failed there; tickets by status, why tickets stuck, and the top failing blocks. Cheap: read it before a run's full log when the question is about a pattern.",
@@ -253,26 +271,37 @@ export function asUntrustedData(text: string): string {
 }
 
 const SUGGEST_DESCRIPTION = [
-    'Suggest ONE change for the person to review. It changes nothing: the person sees it as a card and decides whether to apply it.',
-    'Kinds and their fields:',
-    '- agentInstructions: agentId, newText (the full new instructions)',
-    '- skillBody: skillId, newText (the full new SKILL.md body, without front matter)',
-    '- addSkillToAgent: agentId, skillId',
-    '- ticketDescription: ticketId (the id, not the key), newText (the full new description; only drafts can be edited)',
-    '- pipelineNote: projectId, text (a note added to the project description)',
-    '- pipelineChange: projectId, pipelineId (null for the default), summary (a few words, e.g. "add a Reviewer"), ops: the operations, in order:',
-    '    {op:"addBlock", id?, type:"agent"|"person"|"block"|"flow", title, agentId (agent, from list_agents) or agentRef (the ref of a createAgent suggestion made before in this answer), blockId (block/flow, from list_blocks/list_flows), instructions?, who? (person), outputs? ([{label, key?, fields?}]; an agent block gets Done when left out), inputs? (["@Title.field"])}',
-    '    {op:"removeBlock", block}',
-    '    {op:"addWire", from, output, to, maxLoops?, returnMode? ("fresh"|"resume", for a wire back to an agent)} — an output goes to one block, so this replaces its wire',
-    '    {op:"changeWire", from, output, to?, maxLoops?, returnMode?}',
-    '    {op:"removeWire", from, output}',
-    '    {op:"changeBlock", block, title?, agentId?/agentRef?, blockId?, instructions?, who?, outputs?, inputs?}',
-    '  A block is named by its id or its title as get_pipeline shows it ("When" is the entry point, "Done" the Done block, a new block by its id or title); an output by its key or label. A wire back to an earlier block needs maxLoops (1-20).',
-    '- createSkill: name (folder name: lower-case letters, digits, hyphens), description (when to use it), body (SKILL.md body, without front matter), place ("landed" | "repository" | "machine"), repoKey (repository), workerId (machine, optional), ref (optional; for a later createAgent that uses it)',
-    '- createAgent: name, description, model ("sonnet" | "opus" | "haiku"), skills (Landed skill ids or folder names, repository skill folder names, or refs of createSkill suggestions made before), instructions, place, repoKey, workerId, ref (optional; for a later pipelineChange that uses it via agentRef)',
-    'Always add `reason`: one sentence on why. Read the item first so newText keeps what should stay.',
-    'When steps depend on each other (a skill, then an agent that uses it, then a pipeline change that uses the agent), suggest them in that order with refs; the person applies them one by one. An agent used in a pipeline must be placed in Landed.',
-    'If the answer is an error, nothing was recorded: fix the suggestion and call again.',
+    'Propose ONE change for the person to review. It changes nothing: the person sees it as a card (with a preview) and applies it, or you see an error and fix the proposal. Several proposals of one answer form a change set the person can apply at once ("Apply all", in order) and undo.',
+    'Read the item first (get_*); ids come from the list_* tools. Never put secrets or their values in a proposal (a block reads a worker secret by name: {"secret":"NAME"}).',
+    'Kinds and their fields (plus `reason`, one sentence, on every kind):',
+    'LIBRARY',
+    '- createBlock: settings (every setting of a new block, as get_block shows one: kind "script" {name, description, inputs:[{name,description,required}], usableAsTool, script:{language:"bash"|"node"|"python"|"repo-file", code, path:"", timeoutSeconds}, outputs:[{key,label,fields:[{name,description,source}]}]} | kind "http" {…, request:{method,url,headers:[{name,value}],body,timeoutSeconds,retries}, outputs} | kind "mcp" {…}), ref?',
+    '- updateBlock: blockId, settings (every setting; its kind stays) · deleteBlock: blockId (blocks and flows)',
+    '- createFlow: name, description, inputs, outputs:[{key,label,fields:[{name,description,source:"@Title.field"}]}] (min 1), usableAsTool?, ops (the map, like pipelineChange ops; it starts with "Input" and one Output node per output with id "output-<key>"; wire Input\'s output "input" to the first block, and blocks on to the Output nodes), ref?',
+    '- updateFlow: blockId, name?, description?, inputs?, outputs?, usableAsTool?, ops (against its map as get_flow shows it)',
+    '- createInstruction: name, body, ref? · updateInstruction: instructionId, name?, body · deleteInstruction: instructionId',
+    '- createMemory: name (slug), description (≤200), body, scope ({kind:"workspace"} | {kind:"project",projectId} | {kind:"repository",repoKey}), status ("draft" default, "approved" only for an Owner/Admin) · updateMemory: memoryId, description?, body? · archiveMemory: memoryId (marks it outdated)',
+    '- createPage: title, html (index.html), pageJson? (page.json text: title, description, icon, permissions), projectIds? (a new page waits for approval)',
+    '- updateAgent: agentId, changes (only what changes: description, model, instructions, filesAccess "read"|"edit", commands [patterns], commandsMode "listed"|"all", internet "off"|"any"|"sites", sites, subAgents, tools [block ids], skills [{kind:"landed",skillId}|{kind:"repo",repositoryId,folder}], useRepositorySkills, instructionRefs [{kind:"landed",instructionId}|…], maxTurns, maxSpendUsd, maxMinutes, checkTries)',
+    '- agentInstructions: agentId, newText (full new instructions) · skillBody: skillId, newText · addSkillToAgent: agentId, skillId',
+    '- createSkill: name (folder name), description, body, place ("landed"|"repository"|"machine"), repoKey, workerId, ref? · createAgent: name, description, model, skills (ids, folder names or refs), instructions, place, repoKey, workerId, ref?',
+    'TICKETS',
+    '- createTicket: projectId, title, description?, type?, labels?, priority? ("low"|"medium"|"high"|"urgent"), repos? (keys), pipelineId?, memoryIds?, parentNumber? (sub-ticket of that ticket number), start (false: a draft; true: starts at once and costs money), pinAgents?, ref?',
+    '- startTicket: ticketId (a draft, or a done/stopped ticket again) · stopTicket: ticketId',
+    '- rerunStep: ticketId, nodeId (null: restart the step it is at; else run again from that block id of get_ticket), mode ("fresh"|"resume"), note (for the agent)',
+    '- answerInbox: itemId, answer {output (an output key or null), data {field: value}, text} · actOnInbox: itemId, act ({action:"retry"} | {action:"continue",output,data} | {action:"stop"} | {action:"raiseBudget",amountUsd} | {action:"continueOnce"} | {action:"skipSubTicket",subTicket})',
+    '- updateTicket: ticketId, title?, type?, priority?, labels? {add, remove} · agentNote: ticketId, title (section), body (Markdown) · pinAgents: ticketId, pinAgents',
+    '- ticketDescription: ticketId, newText (drafts only)',
+    'PROJECT',
+    '- updateProject: projectId, name?, description?, ticketTypes? {add:[{name,color?}], rename:[{from,to}], remove:[names]}, agentMemories? ("needApproval"|"saveDirectly"), maxSpendPerTicketUsd?, repositories? {attach:[keys], detach:[keys]} (read get_project_settings first)',
+    '- createPipeline: projectId, name, description?, color?, copyOf? (a pipeline id to duplicate), makeDefault?, ref? · renamePipeline: projectId, pipelineId, name, description? · setDefaultPipeline: projectId, pipelineId · deletePipeline: projectId, pipelineId',
+    '- pipelineNote: projectId, text',
+    '- pipelineChange: projectId, pipelineId (null for the default), summary (a few words), ops, in order:',
+    '    {op:"addBlock", id?, type:"agent"|"person"|"block"|"flow", title, agentId or agentRef (agent), blockId or blockRef (block/flow: an id from list_blocks/list_flows, or the ref of a createBlock/createFlow proposal made before in this answer), instructions?, who? (person), outputs? ([{label, key?, fields?}]), inputs? (["@Title.field"])}',
+    '    {op:"removeBlock", block} · {op:"addWire", from, output, to, maxLoops?, returnMode?} (an output goes to one block, so this replaces its wire) · {op:"changeWire", from, output, to?, maxLoops?, returnMode?} · {op:"removeWire", from, output} · {op:"changeBlock", block, title?, agentId?/agentRef?, blockId?/blockRef?, instructions?, who?, outputs?, inputs?}',
+    '  A block is named by its id or title ("When" is the entry point, "Done" the Done block); an output by key or label. A wire back to an earlier block needs maxLoops (1-20). To put a block between A and B: addBlock X, addWire A→X (replaces A→B), addWire X→B.',
+    'When proposals depend on each other (a block, a flow that uses it, a pipeline change that uses the flow), propose them in that order with refs.',
+    'If the answer is an error, nothing was recorded: fix the proposal and call again.',
 ].join('\n');
 
 const opItem = {
@@ -289,6 +318,7 @@ const opItem = {
         agentId: { type: 'string' },
         agentRef: { type: 'string' },
         blockId: { type: 'string' },
+        blockRef: { type: 'string' },
         instructions: { type: 'string' },
         who: { type: 'string' },
         outputs: {
@@ -317,29 +347,15 @@ const SUGGEST_SCHEMA = {
     type: 'object',
     properties: {
         kind: { type: 'string', enum: [...ChatSuggestionKind.options] },
-        agentId: { type: 'string' },
-        skillId: { type: 'string' },
-        ticketId: { type: 'string' },
-        projectId: { type: 'string' },
-        pipelineId: { type: 'string' },
-        newText: { type: 'string' },
-        text: { type: 'string' },
-        summary: { type: 'string' },
-        ops: { type: 'array', items: opItem },
-        name: { type: 'string' },
-        description: { type: 'string' },
-        body: { type: 'string' },
-        model: { type: 'string', enum: ['sonnet', 'opus', 'haiku'] },
-        skills: { type: 'array', items: { type: 'string' } },
-        instructions: { type: 'string' },
-        place: { type: 'string', enum: [...ChatItemPlace.options] },
-        repoKey: { type: 'string' },
-        workerId: { type: 'string' },
-        ref: { type: 'string' },
         reason: { type: 'string', description: 'One sentence: why this change helps.' },
+        ref: { type: 'string', description: 'A name later proposals of this answer use for it.' },
+        ops: { type: 'array', items: opItem },
+        settings: { type: 'object', description: "A block's settings (createBlock, updateBlock)." },
+        changes: { type: 'object', description: "An agent's settings that change (updateAgent)." },
+        place: { type: 'string', enum: [...ChatItemPlace.options] },
     },
     required: ['kind', 'reason'],
-    additionalProperties: false,
+    additionalProperties: true,
 } as const;
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -450,6 +466,16 @@ function readPath(name: ChatReadTool, args: Record<string, unknown>): string | {
                     : ''
             }`;
         }
+        case 'list_instructions':
+            return 'instructions';
+        case 'get_instruction':
+            return withId('instructions', 'instruction');
+        case 'list_pages':
+            return 'pages';
+        case 'get_project_settings': {
+            const project = need('project');
+            return typeof project === 'string' ? `projects/${project}/settings` : project;
+        }
         case 'summarize_runs': {
             const query = new URLSearchParams();
             for (const key of ['project', 'pipeline', 'since']) {
@@ -461,6 +487,19 @@ function readPath(name: ChatReadTool, args: Record<string, unknown>): string | {
         }
     }
 }
+
+/** The kind of item a proposal with a `ref` makes, as later proposals name it. */
+const REF_KINDS: Partial<
+    Record<ChatSuggestion['kind'], ChatSuggestionCheckInput['refs'][number]['kind']>
+> = {
+    createBlock: 'block',
+    createFlow: 'flow',
+    createSkill: 'skill',
+    createAgent: 'agent',
+    createInstruction: 'instruction',
+    createTicket: 'ticket',
+    createPipeline: 'pipeline',
+};
 
 const Named = z.looseObject({ name: z.string() });
 const AgentAnswer = z.looseObject({ agent: Named });
@@ -474,9 +513,6 @@ const TicketAnswer = z.looseObject({
         number: z.number().int().positive(),
         status: z.string(),
     }),
-});
-const ProjectsAnswer = z.looseObject({
-    projects: z.array(z.looseObject({ id: z.string(), name: z.string() })),
 });
 
 export interface ChatToolsOptions {
@@ -532,20 +568,37 @@ export class ChatToolServer extends LocalToolServer {
         };
     }
 
-    /** The skills and agents earlier suggestions of this answer create, by their ref. */
-    private refs(): { ref: string; kind: 'skill' | 'agent'; name: string }[] {
-        return this.recorded.flatMap((one) =>
-            (one.kind === 'createSkill' || one.kind === 'createAgent') && one.ref !== null
-                ? [
-                      {
-                          ref: one.ref,
-                          kind:
-                              one.kind === 'createSkill' ? ('skill' as const) : ('agent' as const),
-                          name: one.name,
-                      },
-                  ]
-                : [],
-        );
+    /** The items earlier proposals of this answer create, by their ref (with outputs). */
+    private refs(): ChatSuggestionCheckInput['refs'] {
+        return this.recorded.flatMap((one) => {
+            const kind = REF_KINDS[one.kind];
+            const ref = 'ref' in one ? one.ref : null;
+            if (kind === undefined || ref === null || ref === undefined) return [];
+            const name =
+                one.kind === 'createBlock'
+                    ? one.settings.name
+                    : 'name' in one && typeof one.name === 'string'
+                      ? one.name
+                      : one.title;
+            const outputs =
+                one.kind === 'createBlock'
+                    ? one.settings.outputs
+                    : one.kind === 'createFlow'
+                      ? one.outputs
+                      : [];
+            return [
+                {
+                    ref,
+                    kind,
+                    name,
+                    outputs: outputs.map(({ key, label, fields }) => ({
+                        key,
+                        label,
+                        fields: fields.map((field) => field.name),
+                    })),
+                },
+            ];
+        });
     }
 
     private read(path: string): Promise<unknown> {
@@ -556,20 +609,28 @@ export class ChatToolServer extends LocalToolServer {
     private async suggest(args: Record<string, unknown>): Promise<ToolAnswer> {
         if (this.recorded.length >= MAX_CHAT_SUGGESTIONS) {
             return {
-                text: `At most ${MAX_CHAT_SUGGESTIONS} suggestions per answer.`,
+                text: `At most ${MAX_CHAT_SUGGESTIONS} proposals per answer.`,
                 isError: true,
             };
         }
         const parsed = ChatSuggestionInput.safeParse(args);
         if (!parsed.success) {
             return {
-                text: `The suggestion does not fit its kind: ${parsed.error.issues
+                text: `The proposal does not fit its kind: ${parsed.error.issues
+                    .slice(0, 8)
                     .map((issue) => `${issue.path.join('.') || 'kind'}: ${issue.message}`)
                     .join('; ')}`,
                 isError: true,
             };
         }
         const input = parsed.data;
+        const ref = 'ref' in input ? input.ref : null;
+        if (ref !== null && ref !== undefined && this.refs().some((one) => one.ref === ref)) {
+            return {
+                text: `Another proposal of this answer already has the ref ${ref}.`,
+                isError: true,
+            };
+        }
         const base = {
             id: randomUUID(),
             applied: false,
@@ -580,24 +641,21 @@ export class ChatToolServer extends LocalToolServer {
             pipelineName: null,
             baseVersion: null,
             repositoryId: null,
+            skillName: null,
+            error: null,
+            undone: false,
+            autoApplied: false,
+            canUndo: false,
         };
-        let suggestion: ChatSuggestion;
+        let known: Partial<ChatSuggestion> = {};
         let warnings: readonly string[] = [];
         switch (input.kind) {
-            case 'agentInstructions': {
-                const agent = AgentAnswer.safeParse(
-                    await this.read(`agents/${enc(input.agentId)}`),
-                );
-                if (!agent.success) return { text: 'There is no such agent.', isError: true };
-                suggestion = { ...input, ...base, title: agent.data.agent.name, skillName: null };
-                break;
-            }
             case 'skillBody': {
                 const skill = SkillAnswer.safeParse(
                     await this.read(`skills/${enc(input.skillId)}`),
                 );
                 if (!skill.success) return { text: 'There is no such skill.', isError: true };
-                suggestion = { ...input, ...base, title: skill.data.skill.name, skillName: null };
+                known = { title: skill.data.skill.name };
                 break;
             }
             case 'addSkillToAgent': {
@@ -607,12 +665,7 @@ export class ChatToolServer extends LocalToolServer {
                 ]);
                 if (!agent.success) return { text: 'There is no such agent.', isError: true };
                 if (!skill.success) return { text: 'There is no such skill.', isError: true };
-                suggestion = {
-                    ...input,
-                    ...base,
-                    title: agent.data.agent.name,
-                    skillName: skill.data.skill.name,
-                };
+                known = { title: agent.data.agent.name, skillName: skill.data.skill.name };
                 break;
             }
             case 'ticketDescription': {
@@ -621,83 +674,67 @@ export class ChatToolServer extends LocalToolServer {
                 );
                 if (!ticket.success) return { text: 'There is no such ticket.', isError: true };
                 const found = ticket.data.ticket;
-                suggestion = {
-                    ...input,
-                    ...base,
+                known = {
                     ticketId: found.id,
                     title: `${found.key} · ${found.title}`,
                     projectId: found.projectId,
                     number: found.number,
-                    skillName: null,
-                };
+                } as Partial<ChatSuggestion>;
                 break;
             }
-            case 'pipelineChange':
             case 'createSkill':
             case 'createAgent': {
+                // Repositories and machines are checked by the original check.
                 const check = await this.options.api.chatCheck(
                     this.options.jobId,
                     { suggestion: input, refs: this.refs() },
                     this.options.signal,
                 );
                 if (!check.ok) return { text: check.error, isError: true };
-                if (input.kind !== 'pipelineChange' && input.ref !== null) {
-                    if (this.refs().some(({ ref }) => ref === input.ref)) {
-                        return {
-                            text: `Another suggestion of this answer already has the ref ${input.ref}.`,
-                            isError: true,
-                        };
-                    }
-                }
-                warnings = check.warnings;
-                suggestion =
-                    input.kind === 'pipelineChange'
-                        ? {
-                              ...input,
-                              ...base,
-                              pipelineId: check.pipelineId,
-                              projectId: input.projectId,
-                              title: check.title,
-                              pipelineName: check.pipelineName,
-                              baseVersion: check.baseVersion,
-                              skillName: null,
-                          }
-                        : {
-                              ...input,
-                              ...base,
-                              title: check.title,
-                              repositoryId: check.repositoryId,
-                              skillName: null,
-                          };
+                known = { title: check.title, repositoryId: check.repositoryId };
                 break;
             }
-            case 'pipelineNote': {
-                const projects = ProjectsAnswer.safeParse(await this.read('projects'));
-                const project = projects.success
-                    ? projects.data.projects.find(({ id }) => id === input.projectId)
-                    : undefined;
-                if (project === undefined) {
-                    return { text: 'There is no such project.', isError: true };
-                }
-                suggestion = {
-                    ...input,
-                    ...base,
-                    projectId: input.projectId,
-                    title: project.name,
-                    skillName: null,
-                };
+            default:
                 break;
-            }
         }
+        const check = await this.options.api.chatProposalCheck(
+            this.options.jobId,
+            { suggestion: input, refs: this.refs() },
+            this.options.signal,
+        );
+        if (!check.ok) return { text: check.error, isError: true };
+        warnings = check.warnings;
+        const suggestion = {
+            ...input,
+            ...base,
+            title: check.title,
+            projectId: check.projectId,
+            number: check.number,
+            pipelineName: check.pipelineName,
+            baseVersion: check.baseVersion,
+            ...(input.kind === 'pipelineChange' ? { pipelineId: check.pipelineId } : {}),
+            ...known,
+            meta: check.meta,
+        } as ChatSuggestion;
         this.recorded.push(suggestion);
         this.options.onSuggestion(this.recorded);
         const step = this.recorded.length;
+        const meta = check.meta;
         return {
             text: [
-                `Recorded as step ${step}. The person sees it as a card and applies it; nothing was changed. Mention it briefly in your answer.`,
+                `Recorded as step ${step} (${suggestion.title}). The person sees it as a card and applies it; nothing was changed yet. Mention it briefly in your answer.`,
+                ...(meta.blocked !== null
+                    ? [`The person cannot apply it: ${meta.blocked} Say so in your answer.`]
+                    : []),
+                ...(meta.confirm !== null
+                    ? [`Applying it asks the person to confirm: ${meta.confirm}`]
+                    : []),
+                ...(meta.undoable
+                    ? []
+                    : [`It cannot be undone once applied. ${meta.undoNote ?? ''}`]),
                 ...(warnings.length > 0
                     ? [
-                          `After this change the pipeline would still have these problems (the editor shows them when the person saves; suggest a further change if they need one): ${warnings.join('; ')}.`,
+                          `After this change the pipeline would still have these problems (suggest a further change if they need one): ${warnings.join('; ')}.`,
                       ]
                     : []),
             ].join('\n'),

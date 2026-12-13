@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
     ChatSuggestionCheck,
+    ProposalCheck,
     ChildRunStarted,
     ChildRunState,
     CreateSubTicketsAnswer,
@@ -170,6 +171,23 @@ export class WorkerApiClient {
             signal,
         );
         return this.parse(ChatSuggestionCheck, body, 'the suggestion check');
+    }
+
+    /**
+     * Asks Landed to check a proposal of a running `chat` job before it is recorded: what its
+     * card shows, whether the person may apply it, a confirm, auto-apply, Undo.
+     */
+    async chatProposalCheck(
+        jobId: string,
+        input: ChatSuggestionCheckInput,
+        signal: AbortSignal,
+    ): Promise<ProposalCheck> {
+        const body = await this.post(
+            `/worker-api/jobs/${jobId}/chat/proposals/check`,
+            input,
+            signal,
+        );
+        return this.parse(ProposalCheck, body, 'the proposal check');
     }
 
     /** What an agent job starts with of memory. */
