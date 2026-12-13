@@ -23,6 +23,7 @@ import {
     RecordGlobalScan,
     RecordRepoScan,
     RepoChanges,
+    WorkerMcpPresence,
 } from '@landed/library';
 import { GetPipeline, GetWaitHookSecret, ListPipelines } from '@landed/pipeline';
 import {
@@ -475,9 +476,12 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_WORKERS,
-            inject: [ListWorkers, ListWorkspaceWorkers],
-            useFactory: (list: ListWorkers, listOfWorkspace: ListWorkspaceWorkers) =>
-                new WorkerStatusAcl(list, listOfWorkspace),
+            inject: [ListWorkers, ListWorkspaceWorkers, WorkerMcpPresence],
+            useFactory: (
+                list: ListWorkers,
+                listOfWorkspace: ListWorkspaceWorkers,
+                mcpPresence: WorkerMcpPresence,
+            ) => new WorkerStatusAcl(list, listOfWorkspace, mcpPresence),
         },
         {
             provide: RUN_REPOSITORIES,

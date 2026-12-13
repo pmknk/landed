@@ -16,6 +16,7 @@ export class RepositoryDirectoryAcl implements Repositories {
             name: repository.name,
             mainBranch: repository.mainBranch,
             remoteUrl: repository.remoteUrl,
+            useMcpJson: repository.useMcpJson,
             locations: repository.locations.map((location) => ({ ...location })),
         }));
     }

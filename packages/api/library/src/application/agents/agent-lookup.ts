@@ -6,7 +6,9 @@ import {
     UnknownInstruction,
     UnknownMcpServer,
     UnknownSkill,
+    WorkerMcpServerNotEnabled,
 } from '../../domain/library.errors';
+import type { WorkerMcpStore } from '../../domain/ports/worker-mcp.store';
 import type { McpServerRepository } from '../../domain/ports/mcp-server.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { Agent } from '../../domain/agent/agent.aggregate';
@@ -51,17 +53,32 @@ export async function assertAgentFits(
         blocks: BlockRepository;
         instructions?: InstructionRepository;
         mcpServers?: McpServerRepository;
+        workerMcp?: WorkerMcpStore;
     },
     workspaceId: string,
     settings: AgentSettings,
+    /** The servers the agent attached before this save: one turned off since may stay. */
+    attachedBefore: readonly string[] = [],
 ): Promise<void> {
-    // An attached MCP server must exist: `UnknownMcpServer` otherwise.
+    // An attached MCP server must exist (`UnknownMcpServer` otherwise): a library server, or
+    // a server from workers that is enabled for agents (`WorkerMcpServerNotEnabled`).
     if (settings.mcpServers.length > 0 && deps.mcpServers !== undefined) {
         const known = new Set(
             (await deps.mcpServers.listByWorkspace(workspaceId)).map(({ id }) => id),
         );
-        if (settings.mcpServers.some(({ serverId }) => !known.has(serverId))) {
-            throw new UnknownMcpServer();
+        const fromWorkers = new Map(
+            ((await deps.workerMcp?.listByWorkspace(workspaceId)) ?? []).map((server) => [
+                server.id,
+                server,
+            ]),
+        );
+        for (const { serverId } of settings.mcpServers) {
+            if (known.has(serverId)) continue;
+            const worker = fromWorkers.get(serverId);
+            if (worker === undefined) throw new UnknownMcpServer();
+            if (worker.enabledAt === null && !attachedBefore.includes(serverId)) {
+                throw new WorkerMcpServerNotEnabled(worker.name);
+            }
         }
     }
     // Likewise only a Landed instruction must exist: `UnknownInstruction` otherwise.

@@ -153,6 +153,11 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                                       name: server.name,
                                       count: server.toolCount ?? server.tools.length,
                                   })}
+                            {server.worker && (
+                                <span className="rounded-[4px] bg-surface px-1 text-[0.625rem] font-semibold uppercase tracking-wide text-text-2">
+                                    {t('runTab.panel.mcpWorker')}
+                                </span>
+                            )}
                         </span>
                     ))}
                     {(agent?.commandsMode ?? step.node?.agentCommandsMode) === 'all' && (

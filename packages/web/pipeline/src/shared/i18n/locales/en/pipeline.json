@@ -81,6 +81,7 @@
         "mcpServer_one": "{{name}} MCP · {{count}} tool",
         "mcpServer_other": "{{name}} MCP · {{count}} tools",
         "mcpServerAll": "{{name}} MCP · all tools",
+        "mcpServerWorker": "worker",
         "askPerson": "Ask a person",
         "max_one": "max {{count}}",
         "max_other": "max {{count}}",

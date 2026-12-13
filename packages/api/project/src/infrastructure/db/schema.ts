@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+    boolean,
+    integer,
+    jsonb,
+    pgTable,
+    text,
+    timestamp,
+    uniqueIndex,
+    uuid,
+} from 'drizzle-orm/pg-core';
 
 // The project context's tables only: projects and the workspace's repositories. No foreign key
 // to workspace's workspaces or worker's workers: a context never reads another's tables, so a
@@ -56,6 +65,8 @@ export const repositories = pgTable(
         locations: jsonb('locations')
             .notNull()
             .default(sql`'[]'::jsonb`),
+        /** "Use the repository's .mcp.json" for its own agents; off by default. */
+        useMcpJson: boolean('use_mcp_json').notNull().default(false),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
         updatedAt: instant('updated_at').notNull(),

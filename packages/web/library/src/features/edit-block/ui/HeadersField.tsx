@@ -74,26 +74,31 @@ export function HeadersField({
                                 />
                                 {secret ? (
                                     <div className="flex min-w-0 items-center gap-2">
-                                        <Input
-                                            aria-label={t('block.headerPrefixOf', {
-                                                name: header.name,
-                                            })}
-                                            value={secret.prefix}
-                                            readOnly={readOnly}
-                                            placeholder={what === 'env' ? undefined : 'Bearer '}
-                                            autoComplete="off"
-                                            spellCheck={false}
-                                            className="w-24 font-mono"
-                                            onChange={(event) =>
-                                                change(index, {
-                                                    ...header,
-                                                    value: {
-                                                        ...secret,
-                                                        prefix: event.target.value,
-                                                    },
-                                                })
-                                            }
-                                        />
+                                        {/* The words before the secret ("Bearer ") are for
+                                            headers; an env variable is the secret itself, so
+                                            its prefix box shows only when one was set. */}
+                                        {(what === 'headers' || secret.prefix !== '') && (
+                                            <Input
+                                                aria-label={t('block.headerPrefixOf', {
+                                                    name: header.name,
+                                                })}
+                                                value={secret.prefix}
+                                                readOnly={readOnly}
+                                                placeholder="Bearer "
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                className="w-24 font-mono"
+                                                onChange={(event) =>
+                                                    change(index, {
+                                                        ...header,
+                                                        value: {
+                                                            ...secret,
+                                                            prefix: event.target.value,
+                                                        },
+                                                    })
+                                                }
+                                            />
+                                        )}
                                         <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-ctl border border-warn/40 bg-warn-bg px-2 text-warn-text">
                                             <Lock
                                                 aria-hidden="true"

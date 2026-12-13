@@ -1882,5 +1882,32 @@
         "fromTemplate": "From template: {{name}}",
         "onTheWorker": "On the worker",
         "needs": "Needs {{list}}."
+    },
+    "workerMcp": {
+        "heading": "From workers",
+        "intro": "MCP servers that Claude Code already has on your workers' machines (added with `claude mcp add` or a repository's .mcp.json). Workers send Landed only their names, scopes and tools — commands, URLs and keys stay on the machine. Agents can't use one until an Owner or an Admin enables it.",
+        "refresh": "Refresh",
+        "refreshAsked": "Asked the workers",
+        "empty": "No worker has reported an MCP server from its Claude Code config yet.",
+        "on": "· on {{on}}",
+        "onNoWorker": "· no worker has it now",
+        "noWorker": "no worker",
+        "lastSeen": "Last seen {{when}}",
+        "enabledBy": "enabled by {{name}} {{when}}",
+        "listing": "Listing tools…",
+        "toolsUnknown": "Tools not listed",
+        "enabled": "Enabled for agents",
+        "notEnabled": "Off for agents",
+        "notEnabledShort": "not enabled",
+        "listTools": "List tools",
+        "enable": "Enable for agents",
+        "disable": "Turn off",
+        "showTools": "Tools",
+        "confirmTitle": "Let agents use {{name}}?",
+        "confirmText": "{{name}} is set up in Claude Code on {{on}}. Landed doesn't know its code or what it can reach: an agent that attaches it runs it on the worker with that machine's own settings and keys. Enable it only if you trust it.",
+        "marker": "worker",
+        "markerOn": "worker · {{on}}",
+        "fromWorker": "From Claude Code on {{on}}",
+        "listFailed": "Listing failed"
     }
 }

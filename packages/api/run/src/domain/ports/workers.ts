@@ -11,6 +11,8 @@ export interface RunWorker {
     readonly showGlobalSkills: boolean;
     /** Who added it; null for a worker added before this was kept. */
     readonly createdBy: string | null;
+    /** The MCP servers its machine's Claude Code has, by name (servers from workers). */
+    readonly mcpServerNames?: readonly string[];
 }
 
 /** The workspace's workers, as the worker context answers for them. */

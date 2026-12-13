@@ -13,6 +13,7 @@ import {
     McpServerForTest,
     RecordMcpServerCheck,
     UpdateMcpServer,
+    WorkerMcpViews,
     type AgentRepository,
     type McpServerRepository,
     type Workspaces,
@@ -32,8 +33,9 @@ export const MCP_SERVER_PROVIDERS: Provider[] = [
     },
     {
         provide: ListMcpServers,
-        inject: READ,
-        useFactory: (...deps: Read) => new ListMcpServers(read(...deps)),
+        inject: [...READ, WorkerMcpViews],
+        useFactory: (servers: McpServerRepository, workspaces: Workspaces, views: WorkerMcpViews) =>
+            new ListMcpServers({ ...read(servers, workspaces), workerServers: views }),
     },
     {
         provide: GetMcpServer,

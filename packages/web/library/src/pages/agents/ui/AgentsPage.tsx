@@ -1,13 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { repoPathOf, type Agent, type McpServerItem, type SkillRef } from '@landed/contracts';
+import { repoPathOf, type Agent, type SkillRef } from '@landed/contracts';
 import { Badge, Button, SegmentedControl, splitFrontmatter } from '@landed/design-system';
 import { COMMON_NAMESPACE, LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
 import { BookOpen, Files, Plus } from 'lucide-react';
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentIcon, AllCommandsBadge, agentQueries } from '../../../entities/agent';
-import { McpServerChips, mcpServerQueries } from '../../../entities/mcp-server';
+import {
+    McpServerChips,
+    attachableServersOf,
+    mcpServerQueries,
+    type AttachableMcpServer,
+} from '../../../entities/mcp-server';
 import {
     useFileItemCatalog,
     useSkillCatalog,
@@ -149,7 +154,7 @@ export function AgentsPage({ workspaceId, stepCountOf }: AgentsPageProps) {
                                     agent={entry.agent}
                                     skillOf={catalog.byRef}
                                     steps={stepCountOf?.(entry.agent.id)}
-                                    mcpServers={mcpServers.data?.servers ?? []}
+                                    mcpServers={attachableServersOf(mcpServers.data)}
                                     duplicates={duplicatesOf(entry)}
                                     mergeName={canEdit ? duplicateKey(entry) : null}
                                 />
@@ -283,7 +288,7 @@ interface AgentCardProps {
     /** How many pipeline steps run it; undefined while unknown. */
     readonly steps: number | undefined;
     /** The workspace's MCP servers, for its attached ones. */
-    readonly mcpServers: readonly McpServerItem[];
+    readonly mcpServers: readonly AttachableMcpServer[];
     /** How many agents share its name, itself included; 0 when none does. */
     readonly duplicates: number;
     /** The name "Merge…" opens, for an Owner or an Admin; null without. */

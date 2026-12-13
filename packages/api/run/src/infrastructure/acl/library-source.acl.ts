@@ -27,16 +27,33 @@ export class LibrarySourceAcl implements Library {
     ) {}
 
     async contentsOf(userId: string, workspaceId: string): Promise<TicketLibrary> {
-        const [{ agents }, { skills }, { blocks }, repositories, { instructions }, { servers }] =
-            await Promise.all([
-                this.listAgents.execute({ userId, workspaceId }),
-                this.listSkills.execute({ userId, workspaceId }),
-                this.listBlocks.execute({ userId, workspaceId }),
-                this.listRepositories.execute({ workspaceId }),
-                this.listInstructions?.execute({ userId, workspaceId }) ?? { instructions: [] },
-                this.listMcpServers?.execute({ userId, workspaceId }) ?? { servers: [] },
-            ]);
+        const [
+            { agents },
+            { skills },
+            { blocks },
+            repositories,
+            { instructions },
+            { servers, workerServers },
+        ] = await Promise.all([
+            this.listAgents.execute({ userId, workspaceId }),
+            this.listSkills.execute({ userId, workspaceId }),
+            this.listBlocks.execute({ userId, workspaceId }),
+            this.listRepositories.execute({ workspaceId }),
+            this.listInstructions?.execute({ userId, workspaceId }) ?? { instructions: [] },
+            this.listMcpServers?.execute({ userId, workspaceId }) ?? {
+                servers: [],
+                workerServers: [],
+            },
+        ]);
         const repoKeys = Object.fromEntries(repositories.map(({ id, key }) => [id, key]));
-        return { agents, skills, blocks, instructions, mcpServers: servers, repoKeys };
+        return {
+            agents,
+            skills,
+            blocks,
+            instructions,
+            mcpServers: servers,
+            workerMcpServers: workerServers,
+            repoKeys,
+        };
     }
 }

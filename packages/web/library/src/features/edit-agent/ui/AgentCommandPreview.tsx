@@ -7,7 +7,7 @@ import {
 } from '@landed/contracts';
 import { useApiClient } from '@landed/web-shell';
 import { Fragment } from 'react';
-import { mcpServerQueries } from '../../../entities/mcp-server';
+import { attachableServersOf, mcpServerQueries } from '../../../entities/mcp-server';
 import { useTranslation } from 'react-i18next';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { RailCard } from '../../../shared/ui/RailCard';
@@ -37,7 +37,9 @@ export function AgentCommandPreview({
     });
     const access = mcpServersAccessOf(
         mcpServers.flatMap((attached) => {
-            const server = servers.data?.servers.find(({ id }) => id === attached.serverId);
+            const server = attachableServersOf(servers.data).find(
+                ({ id }) => id === attached.serverId,
+            );
             return server === undefined
                 ? []
                 : [

@@ -233,6 +233,12 @@
         "namePlaceholder": "Optional",
         "remoteUrl": "Remote",
         "remoteUrlHint": "Optional. Read from the folder's origin when it is chosen.",
+        "mcpJson": {
+            "heading": "MCP servers",
+            "text": "Agents in this repository (.claude/agents/*.md) and its .mcp.json.",
+            "label": "Use the repository's .mcp.json",
+            "help": "Its own agents may use the MCP servers its .mcp.json sets up, read from the ticket's branch and started on the worker. Off by default: those servers run code from the repository."
+        },
         "locations": "Locations",
         "locationsText": "Where it is cloned on each worker. A step that needs it runs on a worker that has it.",
         "noLocations": "Not on any worker yet. Add a location so steps can work in it.",

@@ -411,7 +411,7 @@ const reachOf = (settings: McpServerSettings): string =>
 export function widenedMcpAccess(
     before: Pick<Agent, 'mcpServers'>,
     after: Pick<Agent, 'mcpServers'>,
-    servers: readonly McpServerItem[],
+    servers: readonly (Pick<McpServerItem, 'id' | 'name'> & { readonly worker?: boolean })[],
 ): string[] {
     const nameOf = (id: string) => servers.find((one) => one.id === id)?.name ?? id;
     const wider: string[] = [];
@@ -424,9 +424,14 @@ export function widenedMcpAccess(
                 : next.mode === 'only'
                   ? next.tools.join(', ') || 'no tools'
                   : `all its tools but ${next.tools.join(', ')}`;
+        const fromWorker = servers.find((one) => one.id === next.serverId)?.worker === true;
         if (was === undefined) {
             if (next.mode !== 'only' || next.tools.length > 0) {
-                wider.push(`may use the MCP server ${name} (${what})`);
+                wider.push(
+                    fromWorker
+                        ? `may use ${name}, an MCP server from a worker's own Claude Code config (${what})`
+                        : `may use the MCP server ${name} (${what})`,
+                );
             }
             continue;
         }
@@ -814,13 +819,28 @@ export class LibraryProposals implements ProposalHandler {
                 const current = await this.agent(ctx, proposal.agentId);
                 const next = { ...current, ...proposal.changes } as Agent;
                 UpdateAgentInput.parse({ ...next, version: current.version });
-                const servers = (await this.library(ctx)).mcpServers;
+                const library = await this.library(ctx);
+                const servers = [
+                    ...library.mcpServers,
+                    ...library.workerMcpServers.map((one) => ({ ...one, worker: true })),
+                ];
                 const unknown = next.mcpServers.filter(
                     ({ serverId }) => !servers.some(({ id }) => id === serverId),
                 );
                 if (unknown.length > 0) {
                     throw new ProposalRefused(
                         `There is no MCP server ${unknown.map(({ serverId }) => serverId).join(', ')}; use an id from list_mcp_servers.`,
+                    );
+                }
+                const turnedOff = library.workerMcpServers.filter(
+                    (one) =>
+                        !one.enabled &&
+                        next.mcpServers.some(({ serverId }) => serverId === one.id) &&
+                        !current.mcpServers.some(({ serverId }) => serverId === one.id),
+                );
+                if (turnedOff.length > 0) {
+                    throw new ProposalRefused(
+                        `${turnedOff.map(({ name }) => name).join(', ')} is not enabled for agents: an Owner or an Admin turns it on in MCP servers › From workers first.`,
                     );
                 }
                 const wider = [

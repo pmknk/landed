@@ -112,8 +112,7 @@ export const UpdateMcpServerInput = McpServerSettings.extend({
 });
 export type UpdateMcpServerInput = z.infer<typeof UpdateMcpServerInput>;
 
-export const McpServerList = z.object({ servers: z.array(McpServerItem) });
-export type McpServerList = z.infer<typeof McpServerList>;
+// `McpServerList` (library servers and servers from workers) is in worker-mcp.schema.ts.
 
 /** The server's own name for a tool as `claude` knows it: `mcp__<server>__<tool>`. */
 export const mcpServerToolName = (server: string, tool: string): string =>

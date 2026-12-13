@@ -113,6 +113,7 @@ export class StartChildRun {
                 blocks: [],
                 instructions: [],
                 mcpServers: [],
+                workerMcpServers: [],
                 repoKeys: {},
             };
         return this.deps.library.contentsOf(testRun.createdBy, testRun.workspaceId);

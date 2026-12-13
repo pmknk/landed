@@ -116,6 +116,11 @@ export const RepositorySettings = z.object({
         .default(null),
     /** The workers it is cloned on, and where. */
     locations: RepositoryLocationList.default([]),
+    /**
+     * "Use the repository's .mcp.json": its own agents (`.claude/agents/*.md`) may use the MCP
+     * servers its `.mcp.json` sets up. Off by default; only an Owner or an Admin edits it.
+     */
+    useMcpJson: z.boolean().default(false),
 });
 export type RepositorySettings = z.infer<typeof RepositorySettings>;
 

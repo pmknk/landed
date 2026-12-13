@@ -14,3 +14,4 @@ export const INSTRUCTION_REPOSITORY = Symbol('library.InstructionRepository');
 export const MEMORY_REPOSITORY = Symbol('library.MemoryRepository');
 export const MEMORY_USES = Symbol('library.MemoryUseStore');
 export const MCP_SERVER_REPOSITORY = Symbol('library.McpServerRepository');
+export const WORKER_MCP_STORE = Symbol('library.WorkerMcpStore');

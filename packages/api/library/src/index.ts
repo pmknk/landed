@@ -39,6 +39,19 @@ export {
     UpdateMcpServer,
 } from './application/mcp-servers/mcp-server.use-cases';
 export {
+    RecordWorkerMcpReport,
+    RefreshWorkerMcpServers,
+    RequestWorkerMcpToolList,
+    SetWorkerMcpServerEnabled,
+    WorkerMcpPresence,
+    WorkerMcpRequestsFor,
+    WorkerMcpViews,
+    type LibraryRepositoryFolders,
+    type LibraryWorkers,
+} from './application/mcp-servers/worker-mcp.use-cases';
+export type { StoredWorkerMcpServer, WorkerMcpStore } from './domain/ports/worker-mcp.store';
+export { DrizzleWorkerMcpStore } from './infrastructure/db/drizzle-worker-mcp.store';
+export {
     CreateMemory,
     DeleteMemory,
     GetMemory,
@@ -71,6 +84,7 @@ export {
     McpServerNameTaken,
     McpServerNotFound,
     UnknownMcpServer,
+    WorkerMcpServerNotEnabled,
     MemoryNameTaken,
     MemoryNotFound,
     InvalidSubPipeline,
@@ -127,4 +141,5 @@ export {
     SKILL_INDEX,
     SKILL_REPOSITORY,
     VERSION_HISTORY,
+    WORKER_MCP_STORE,
 } from './tokens';

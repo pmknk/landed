@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { McpToolFilterMode, type AgentMcpServer, type McpServerItem } from '@landed/contracts';
+import { McpToolFilterMode, type AgentMcpServer } from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -14,13 +14,15 @@ import {
     SegmentedControl,
 } from '@landed/design-system';
 import { useApiClient } from '@landed/web-shell';
-import { Plus, ShieldCheck, X } from 'lucide-react';
+import { Check, Plus, ShieldCheck, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     McpServerIcon,
     ToolRiskChip,
     allowedToolCount,
+    attachableServersOf,
+    type AttachableMcpServer,
     mcpServerQueries,
     readOnlyToolNames,
     riskyAllowedTools,
@@ -52,9 +54,14 @@ export function AgentMcpServersField({
     const api = useApiClient();
     const addRef = useRef<HTMLButtonElement>(null);
     const servers = useQuery(mcpServerQueries.list(api, workspaceId));
-    const all = servers.data?.servers ?? [];
+    const all = attachableServersOf(servers.data);
     const byId = new Map(all.map((server) => [server.id, server]));
-    const addable = all.filter((server) => !value.some(({ serverId }) => serverId === server.id));
+    // A server from workers is attachable once an Owner or an Admin enabled it for agents.
+    const notAttached = all.filter(
+        (server) => !value.some(({ serverId }) => serverId === server.id),
+    );
+    const addable = notAttached.filter((server) => server.worker?.enabled !== false);
+    const turnedOff = notAttached.filter((server) => server.worker?.enabled === false);
 
     const replace = (serverId: string, next: AgentMcpServer) =>
         onChange(value.map((one) => (one.serverId === serverId ? next : one)));
@@ -91,7 +98,7 @@ export function AgentMcpServersField({
                                 ref={addRef}
                                 type="button"
                                 variant="secondary"
-                                disabled={addable.length === 0}
+                                disabled={addable.length === 0 && turnedOff.length === 0}
                             >
                                 <Plus aria-hidden="true" className="size-3.5!" />
                                 {t('agentMcp.add')}
@@ -124,9 +131,23 @@ export function AgentMcpServersField({
                                     >
                                         <McpServerIcon />
                                         <span className="font-mono">{server.name}</span>
+                                        {server.worker !== undefined && (
+                                            <span className="ms-auto text-small text-muted-foreground">
+                                                {t('workerMcp.markerOn', { on: server.worker.on })}
+                                            </span>
+                                        )}
                                     </DropdownMenuItem>
                                 );
                             })}
+                            {turnedOff.map((server) => (
+                                <DropdownMenuItem key={server.id} disabled>
+                                    <McpServerIcon />
+                                    <span className="font-mono">{server.name}</span>
+                                    <span className="ms-auto text-small text-muted-foreground">
+                                        {t('workerMcp.notEnabledShort')}
+                                    </span>
+                                </DropdownMenuItem>
+                            ))}
                         </DropdownMenuContent>
                     </DropdownMenu>
                     {addable.length === 0 && (
@@ -157,7 +178,7 @@ export function AgentMcpServersField({
 
 interface AttachedServerProps {
     readonly attached: AgentMcpServer;
-    readonly server: McpServerItem | undefined;
+    readonly server: AttachableMcpServer | undefined;
     readonly readOnly: boolean;
     readonly onChange: (next: AgentMcpServer) => void;
     readonly onRemove: () => void;
@@ -191,6 +212,14 @@ function AttachedServer({ attached, server, readOnly, onChange, onRemove }: Atta
                     <span className="font-mono font-semibold [overflow-wrap:anywhere]">
                         {server === undefined ? (
                             name
+                        ) : server.worker !== undefined ? (
+                            <Link
+                                to="/mcp-servers"
+                                hash="from-workers"
+                                className="text-foreground underline-offset-3 hover:underline"
+                            >
+                                {name}
+                            </Link>
                         ) : (
                             <Link
                                 to="/mcp-servers/$serverId"
@@ -206,7 +235,16 @@ function AttachedServer({ attached, server, readOnly, onChange, onRemove }: Atta
                             {server.description}
                         </span>
                     )}
+                    {server?.worker !== undefined && (
+                        <span className="text-small text-muted-foreground">
+                            {t('workerMcp.fromWorker', { on: server.worker.on })}
+                            {!server.worker.enabled && ` · ${t('workerMcp.notEnabledShort')}`}
+                        </span>
+                    )}
                 </span>
+                {server?.worker !== undefined && (
+                    <Badge variant="neutral">{t('workerMcp.marker')}</Badge>
+                )}
                 <Badge variant="info">
                     {attached.mode === 'all' && count === null
                         ? t('mcpServer.filterAll')
@@ -245,17 +283,27 @@ function AttachedServer({ attached, server, readOnly, onChange, onRemove }: Atta
                     }))}
                 />
                 {!readOnly && tools !== null && readOnlyNames.length > 0 && (
+                    // A toggle that shows when the read-only filter is applied (pressed), rather
+                    // than a greyed-out button that looks unavailable.
                     <Button
                         type="button"
                         size="sm"
                         variant="secondary"
-                        disabled={onlyReadOnly}
-                        onClick={() =>
-                            onChange({ ...attached, mode: 'only', tools: readOnlyNames })
+                        aria-pressed={onlyReadOnly}
+                        className={
+                            onlyReadOnly
+                                ? 'border-ok-text/40 bg-ok-bg text-ok-text hover:bg-ok-bg'
+                                : undefined
                         }
+                        onClick={() => {
+                            if (!onlyReadOnly) {
+                                onChange({ ...attached, mode: 'only', tools: readOnlyNames });
+                            }
+                        }}
                     >
                         <ShieldCheck aria-hidden="true" className="size-3.5!" />
                         {t('agentMcp.readOnlyPreset')}
+                        {onlyReadOnly && <Check aria-hidden="true" className="size-3.5!" />}
                     </Button>
                 )}
             </div>

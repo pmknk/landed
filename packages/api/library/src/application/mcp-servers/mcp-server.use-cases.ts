@@ -7,6 +7,7 @@ import {
     type McpServerList,
     type McpServerTool,
     type UpdateMcpServerInput,
+    type WorkerMcpServerItem,
 } from '@landed/contracts';
 import { McpServer } from '../../domain/mcp-server/mcp-server.aggregate';
 import { ConcurrencyError, McpServerNotFound } from '../../domain/library.errors';
@@ -50,14 +51,20 @@ interface ReadDeps {
     readonly workspaces: Workspaces;
 }
 
+/** The servers from workers, for the list; none when not wired. */
+interface WorkerServerViews {
+    list(workspaceId: string): Promise<WorkerMcpServerItem[]>;
+}
+
 /** A workspace's MCP servers, by name, for any of its members. */
 export class ListMcpServers {
-    constructor(private readonly deps: ReadDeps) {}
+    constructor(private readonly deps: ReadDeps & { readonly workerServers?: WorkerServerViews }) {}
 
     async execute(input: { userId: string; workspaceId: string }): Promise<McpServerList> {
         await assertMember(this.deps.workspaces, input, notFound);
         const servers = await this.deps.mcpServers.listByWorkspace(input.workspaceId);
-        return { servers: servers.map(mcpServerViewOf) };
+        const workerServers = (await this.deps.workerServers?.list(input.workspaceId)) ?? [];
+        return { servers: servers.map(mcpServerViewOf), workerServers };
     }
 }
 

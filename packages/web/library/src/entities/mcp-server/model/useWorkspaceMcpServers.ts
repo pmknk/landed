@@ -1,16 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import type { McpServerItem } from '@landed/contracts';
+
 import { useShownWorkspace } from '@landed/web-onboarding';
 import { useApiClient } from '@landed/web-shell';
+import { useMemo } from 'react';
 import { mcpServerQueries } from '../api/mcp-server.queries';
-
-const NONE: readonly McpServerItem[] = [];
+import { attachableServersOf, type AttachableMcpServer } from './attachable';
 
 /**
- * The shown workspace's MCP servers, for pages that show an agent's attached servers by name
+ * The shown workspace's MCP servers (the library's and those from workers), for pages that show an agent's attached servers by name
  * (the map's agent blocks, a run's step); empty while they load, or when `enabled` is false.
  */
-export function useWorkspaceMcpServers(enabled = true): readonly McpServerItem[] {
+export function useWorkspaceMcpServers(enabled = true): readonly AttachableMcpServer[] {
     const api = useApiClient();
     const { id } = useShownWorkspace();
     const servers = useQuery({
@@ -18,5 +18,5 @@ export function useWorkspaceMcpServers(enabled = true): readonly McpServerItem[]
         enabled: enabled && id !== undefined,
         staleTime: 30_000,
     });
-    return servers.data?.servers ?? NONE;
+    return useMemo(() => attachableServersOf(servers.data), [servers.data]);
 }

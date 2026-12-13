@@ -16,3 +16,8 @@ export { McpTemplateIcon, type McpTemplateIconProps } from './ui/McpTemplateIcon
 export { ToolRiskChip, type ToolRiskChipProps } from './ui/ToolRiskChip';
 export { McpServerChips, type McpServerChipsProps } from './ui/McpServerChips';
 export { useWorkspaceMcpServers } from './model/useWorkspaceMcpServers';
+export {
+    attachableOfWorker,
+    attachableServersOf,
+    type AttachableMcpServer,
+} from './model/attachable';

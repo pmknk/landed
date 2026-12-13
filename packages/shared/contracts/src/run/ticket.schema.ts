@@ -4,6 +4,7 @@ import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { Instruction } from '../library/instruction.schema';
 import { McpServerItem } from '../library/mcp-server.schema';
+import { WorkerMcpServerItem } from '../library/worker-mcp.schema';
 import { MAX_PINNED_MEMORIES, MemoryId } from '../library/memory.schema';
 import { PipelineGraph, PipelineNodeKind, RunNodeId, WaitMode } from '../pipeline/pipeline.schema';
 import { ProjectId, TicketTypeName } from '../project/project.schema';
@@ -193,6 +194,8 @@ export const RunEvent = z.discriminatedUnion('type', [
                     toolCount: z.number().int().min(0).nullable(),
                     /** The filter's tools: the allowed ones (`only`) or the excluded ones. */
                     tools: z.array(z.string().max(200)).max(300),
+                    /** A server from the worker's own Claude Code config. */
+                    worker: z.boolean().default(false),
                 }),
             )
             .max(20),
@@ -489,6 +492,8 @@ export const TicketLibrary = z.object({
     instructions: z.array(Instruction).default([]),
     /** Its agents' MCP servers; tickets started before servers had none. */
     mcpServers: z.array(McpServerItem).default([]),
+    /** Its agents' servers from workers (names and tools only); none before them. */
+    workerMcpServers: z.array(WorkerMcpServerItem).default([]),
     /**
      * The workspace's repositories' keys by id, as the ticket started: a Repo skill names its
      * repository by id, a job's repositories go by key.

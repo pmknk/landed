@@ -11,7 +11,17 @@ import {
     mcpServersAccessOf,
     type AgentJobSpec,
     type McpServer,
+    type RunMcpServerSource,
 } from '@landed/contracts';
+import { hostname } from 'node:os';
+import {
+    expandDefinition,
+    findClaudeMcpServer,
+    type ClaudeMcpServer,
+    type KnownRepository,
+} from '../../mcp/claude-mcp-config';
+import { childEnv } from '../../shared/child-process';
+import { workerNameOr } from '../../shared/worker-identity';
 import { writeSkill, type SkillBlobSource } from '../skill-folders';
 import { missingSecretMessage, resolveServer } from '../mcp-block';
 
@@ -21,30 +31,83 @@ import { missingSecretMessage, resolveServer } from '../mcp-block';
 // the worker and written into the config (0600), never logged: `claude` reads credential
 // variables in a remote server's headers as empty, so they are not left to `${VAR}` expansion.
 // Repo skills the agent uses are copied in from the ticket's worktree (`run-agent.ts`).
+// Servers from workers are copied from this machine's own Claude Code config, never from
+// Landed, which knows only their names.
 // The folder is removed when the job is over.
 
-/** An MCP server of the agent's tool blocks, with its secrets read. */
+/** An MCP server of the run, as `claude`'s MCP config holds it (secrets read; 0600 file). */
 export interface RunMcpServer {
-    readonly server: McpServer;
-    /** The longest its tool calls may take. */
-    readonly timeoutSeconds: number;
-    readonly env: Readonly<Record<string, string>>;
-    readonly headers: Readonly<Record<string, string>>;
+    readonly name: string;
+    readonly config: Readonly<Record<string, unknown>>;
 }
 
 /** How long a tool call of a library MCP server may take, in seconds. */
 const LIBRARY_SERVER_TIMEOUT_SECONDS = 600;
 
 /**
+ * The agent's servers from workers that go into the run: turned on for agents, and not
+ * shadowed by a library server of the same name (the library's wins).
+ */
+export function workerSourcesOf(
+    spec: Pick<AgentJobSpec, 'mcpServers' | 'workerMcpServers'>,
+): RunMcpServerSource[] {
+    const library = new Set(spec.mcpServers.map(({ server }) => server.name));
+    return spec.workerMcpServers
+        .filter(({ name, enabled }) => enabled && !library.has(name))
+        .map(({ name, filter, knownTools }) => ({ server: { name }, filter, knownTools }));
+}
+
+/** How the run reaches its library servers and its servers from workers (`mcpServersAccessOf`). */
+export const runMcpAccessOf = (spec: Pick<AgentJobSpec, 'mcpServers' | 'workerMcpServers'>) =>
+    mcpServersAccessOf([...spec.mcpServers, ...workerSourcesOf(spec)]);
+
+/** A line for a server and its filter: "jira · all tools (12 tools)". */
+function filterLine(name: string, one: RunMcpServerSource): string {
+    const summary = mcpFilterSummary(one.filter, one.knownTools);
+    const count = summary.count === null ? '' : ` (${summary.count} tools)`;
+    return one.filter.mode === 'all'
+        ? `${name} · all tools${count}`
+        : one.filter.mode === 'only'
+          ? `${name} · only ${one.filter.tools.join(', ')}`
+          : `${name} · all but ${one.filter.tools.join(', ')}${count}`;
+}
+
+/** A library or tool block server as `claude`'s MCP config holds it. */
+function serverConfig(
+    server: McpServer,
+    timeoutSeconds: number,
+    resolved: { env: Record<string, string>; headers: Record<string, string> },
+): Record<string, unknown> {
+    const timeout = timeoutSeconds * 1000;
+    return server.transport === 'stdio'
+        ? {
+              type: 'stdio',
+              command: server.command,
+              args: [...server.args],
+              env: resolved.env,
+              timeout,
+          }
+        : { type: 'http', url: server.url, headers: resolved.headers, timeout };
+}
+
+/**
  * The MCP servers of a run, with their secrets read: the servers of the agent's MCP tool blocks,
- * then the library MCP servers it attaches (those its filter leaves any tool to). A library
- * server takes the place of a block's server of the same name. Logs one line per library
- * server (its name and filter, never a value); an error when a secret is not set.
+ * then the library MCP servers it attaches (those its filter leaves any tool to), then its
+ * servers from workers — each copied from THIS machine's Claude Code config (`repositories`
+ * are the job's, whose local and project servers come before the user's) — and a repository
+ * agent's `.mcp.json` servers (`repoMcp`). A library server takes the place of a block's
+ * server or a worker's server of the same name (logged). Logs one line per server (its name
+ * and filter, never a value); an error when a secret is not set, a server from workers is
+ * turned off or this machine's Claude Code does not have it.
  */
 export async function runMcpServersOf(
-    spec: Pick<AgentJobSpec, 'tools' | 'mcpServers'>,
+    spec: Pick<AgentJobSpec, 'tools' | 'mcpServers' | 'workerMcpServers'>,
     secrets: Readonly<Record<string, string>>,
     log: (line: string) => void,
+    where: {
+        readonly repositories: readonly KnownRepository[];
+        readonly repoMcp?: readonly ClaudeMcpServer[];
+    } = { repositories: [] },
 ): Promise<RunMcpServer[] | { error: string }> {
     const byName = new Map<string, RunMcpServer>();
     for (const { block } of spec.tools) {
@@ -52,9 +115,8 @@ export async function runMcpServersOf(
         const resolved = resolveServer(block.server, secrets);
         if ('missing' in resolved) return { error: missingSecretMessage(resolved.missing) };
         byName.set(block.server.name, {
-            server: block.server,
-            timeoutSeconds: block.timeoutSeconds,
-            ...resolved,
+            name: block.server.name,
+            config: serverConfig(block.server, block.timeoutSeconds, resolved),
         });
     }
     const used = new Set(mcpServersAccessOf(spec.mcpServers).used);
@@ -69,30 +131,56 @@ export async function runMcpServersOf(
             );
         }
         byName.set(one.server.name, {
-            server: one.server,
-            timeoutSeconds: LIBRARY_SERVER_TIMEOUT_SECONDS,
-            ...resolved,
+            name: one.server.name,
+            config: serverConfig(one.server, LIBRARY_SERVER_TIMEOUT_SECONDS, resolved),
         });
-        const summary = mcpFilterSummary(one.filter, one.knownTools);
-        const count = summary.count === null ? '' : ` (${summary.count} tools)`;
+        shown.push(filterLine(one.server.name, one));
+    }
+    const library = new Set(spec.mcpServers.map(({ server }) => server.name));
+    const workerUsed = new Set(mcpServersAccessOf(workerSourcesOf(spec)).used);
+    for (const one of spec.workerMcpServers) {
+        if (library.has(one.name)) {
+            log(
+                `MCP server ${one.name}: the library's server wins over the Claude Code server of that name on this worker`,
+            );
+            continue;
+        }
+        if (!one.enabled) {
+            return {
+                error: `${one.name} is turned off for agents in Landed (MCP servers › From workers): an Owner or an Admin turns it on again.`,
+            };
+        }
+        if (!workerUsed.has(one.name)) continue;
+        const found = await findClaudeMcpServer(one.name, where.repositories);
+        if (found === null) {
+            return {
+                error: `${one.name} is not configured in Claude Code on ${workerNameOr(hostname())}.`,
+            };
+        }
+        byName.set(one.name, {
+            name: one.name,
+            config: {
+                ...expandDefinition(found.definition, childEnv()),
+                timeout: LIBRARY_SERVER_TIMEOUT_SECONDS * 1000,
+            },
+        });
         shown.push(
-            one.filter.mode === 'all'
-                ? `${one.server.name} · all tools${count}`
-                : one.filter.mode === 'only'
-                  ? `${one.server.name} · only ${one.filter.tools.join(', ')}`
-                  : `${one.server.name} · all but ${one.filter.tools.join(', ')}${count}`,
+            `${filterLine(one.name, { server: { name: one.name }, ...one })} (worker, ${found.scope}${found.source === 'user' ? '' : ` ${found.source === 'local' ? 'local' : '.mcp.json'}`})`,
         );
+    }
+    for (const one of where.repoMcp ?? []) {
+        if (byName.has(one.name)) {
+            log(`MCP server ${one.name} of .mcp.json: a server of that name is already in the run`);
+            continue;
+        }
+        byName.set(one.name, {
+            name: one.name,
+            config: expandDefinition(one.definition, childEnv()),
+        });
+        shown.push(`${one.name} (repository .mcp.json)`);
     }
     if (shown.length > 0) log(`MCP servers: ${shown.join('; ')}`);
     return [...byName.values()];
-}
-
-/** A tool block's server as `claude`'s MCP config holds it. */
-function serverConfig({ server, timeoutSeconds, env, headers }: RunMcpServer): object {
-    const timeout = timeoutSeconds * 1000;
-    return server.transport === 'stdio'
-        ? { type: 'stdio', command: server.command, args: [...server.args], env, timeout }
-        : { type: 'http', url: server.url, headers, timeout };
 }
 
 export interface RunFolder {
@@ -190,9 +278,7 @@ export async function writeRunFolder(
         `${JSON.stringify(
             {
                 mcpServers: {
-                    ...Object.fromEntries(
-                        servers.map((entry) => [entry.server.name, serverConfig(entry)]),
-                    ),
+                    ...Object.fromEntries(servers.map((entry) => [entry.name, entry.config])),
                     [TOOLS_SERVER]: {
                         type: 'stdio',
                         command: server.command,

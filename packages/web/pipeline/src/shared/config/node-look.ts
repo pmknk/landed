@@ -8,6 +8,7 @@ import {
     Layers,
     LogOut,
     Play,
+    PlugZap,
     SquareTerminal,
     Ticket,
     UserRound,
@@ -29,6 +30,7 @@ export type NodeLook =
     | 'wait'
     | 'subPipeline'
     | 'mcp'
+    | 'mcpServer'
     | 'subpipeline'
     | 'input'
     | 'output';
@@ -51,6 +53,8 @@ export const NODE_LOOK: Record<
     subPipeline: { icon: Layers, tile: 'bg-tile-1 text-tile-1-text', eyebrow: 'text-tile-1-text' },
     // Library blocks by their kind, and a sub-pipeline's own ends.
     mcp: { icon: Wrench, tile: 'bg-tile-4 text-tile-4-text', eyebrow: 'text-tile-4-text' },
+    // A whole MCP server an agent attaches: the plug MCP servers have everywhere in Landed.
+    mcpServer: { icon: PlugZap, tile: 'bg-info-bg text-info-text', eyebrow: 'text-info-text' },
     subpipeline: { icon: Layers, tile: 'bg-tile-1 text-tile-1-text', eyebrow: 'text-tile-1-text' },
     input: { icon: Play, tile: 'bg-primary text-primary-foreground', eyebrow: 'text-info-text' },
     output: { icon: LogOut, tile: 'bg-ok-bg text-ok-text', eyebrow: 'text-ok-text' },

@@ -689,14 +689,18 @@ function eventText(event: RunEvent, t: TFunction<typeof TICKETS_NAMESPACE>): str
         case 'mcpServers':
             return t('run.event.mcpServers', {
                 list: event.servers
-                    .map(({ name, mode, toolCount, tools }) =>
-                        mode === 'all' && toolCount === null
+                    .map(({ name: server, mode, toolCount, tools, worker }) => {
+                        // A server from a worker's own Claude Code config: "playwright (worker)".
+                        const name = worker
+                            ? t('run.event.mcpServerWorker', { name: server })
+                            : server;
+                        return mode === 'all' && toolCount === null
                             ? t('run.event.mcpServerAll', { name })
                             : t('run.event.mcpServerTools', {
                                   name,
                                   count: toolCount ?? tools.length,
-                              }),
-                    )
+                              });
+                    })
                     .join(', '),
             });
         case 'ticketUpdated':

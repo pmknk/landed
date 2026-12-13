@@ -2,7 +2,6 @@ import {
     filteredToolNames,
     isReadOnlyTool,
     type AgentMcpServer,
-    type McpServerItem,
     type McpServerTool,
 } from '@landed/contracts';
 
@@ -18,9 +17,10 @@ export function toolRiskOf(tool: McpServerTool, readOnlyTools: readonly string[]
 }
 
 /** The server's tools that only read, by name. */
-export function readOnlyToolNames(
-    server: Pick<McpServerItem, 'tools' | 'readOnlyTools'>,
-): string[] {
+export function readOnlyToolNames(server: {
+    readonly tools: readonly McpServerTool[] | null;
+    readonly readOnlyTools: readonly string[];
+}): string[] {
     return (server.tools ?? [])
         .filter((tool) => isReadOnlyTool(tool, server.readOnlyTools))
         .map(({ name }) => name);
@@ -29,7 +29,7 @@ export function readOnlyToolNames(
 /** How many of the server's tools an agent's filter lets through; null when not known. */
 export function allowedToolCount(
     filter: Pick<AgentMcpServer, 'mode' | 'tools'>,
-    server: Pick<McpServerItem, 'tools'> | undefined,
+    server: { readonly tools: readonly McpServerTool[] | null } | undefined,
 ): number | null {
     const names = filteredToolNames(filter, server?.tools?.map(({ name }) => name) ?? null);
     return names === null ? null : names.length;
@@ -38,7 +38,12 @@ export function allowedToolCount(
 /** The tools an agent's filter lets through that may change things. */
 export function riskyAllowedTools(
     filter: Pick<AgentMcpServer, 'mode' | 'tools'>,
-    server: Pick<McpServerItem, 'tools' | 'readOnlyTools'> | undefined,
+    server:
+        | {
+              readonly tools: readonly McpServerTool[] | null;
+              readonly readOnlyTools: readonly string[];
+          }
+        | undefined,
 ): string[] {
     const tools = server?.tools ?? [];
     const allowed = new Set(

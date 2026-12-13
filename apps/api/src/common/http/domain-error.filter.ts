@@ -162,6 +162,11 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: LibraryErrorCode.enum.UnknownMcpServer,
     },
+    // An agent that attaches a server from workers nobody enabled for agents.
+    WorkerMcpServerNotEnabled: {
+        status: HttpStatus.CONFLICT,
+        code: LibraryErrorCode.enum.WorkerMcpServerNotEnabled,
+    },
     // A memory the workspace does not have, or a caller who is not its member.
     MemoryNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.MemoryNotFound },
     // Another memory of the same scope has the name.

@@ -291,6 +291,7 @@ export class Ticket {
                 blocks: [],
                 instructions: [],
                 mcpServers: [],
+                workerMcpServers: [],
                 repoKeys: {},
             },
             budgetUsd: null,

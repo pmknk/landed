@@ -16,6 +16,8 @@ import {
     WorkerJob,
     WorkerJobState,
     WorkerPagesSyncAnswer,
+    WorkerMcpRequests,
+    type WorkerMcpReport,
     type ChatSuggestionCheckInput,
     type JobFailInput,
     type JobFinishInput,
@@ -106,6 +108,17 @@ export class WorkerApiClient {
     /** Sends one page folder's files. */
     async sendPageBundle(bundle: WorkerPageBundle, signal: AbortSignal): Promise<void> {
         await this.post('/worker-api/pages/bundle', bundle, signal);
+    }
+
+    /** What Landed wants of this machine's Claude Code MCP config (servers from workers). */
+    async mcpRequests(signal: AbortSignal): Promise<WorkerMcpRequests> {
+        const body = await this.call('GET', '/worker-api/mcp-servers/requests', undefined, signal);
+        return this.parse(WorkerMcpRequests, body, 'the MCP requests');
+    }
+
+    /** Reports this machine's Claude Code MCP servers: names, scopes, transports, tools. */
+    async reportMcp(report: WorkerMcpReport, signal: AbortSignal): Promise<void> {
+        await this.post('/worker-api/mcp-servers/report', report, signal);
     }
 
     /** The next job of this worker, or null when there is nothing to do. */

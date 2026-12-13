@@ -26,6 +26,7 @@ function toDomain(row: RepositoryRow): Repository {
             remoteUrl: row.remoteUrl,
             // Written only from checked values; parsed again so a hand-edited row fails loudly.
             locations: StoredLocations.parse(row.locations),
+            useMcpJson: row.useMcpJson,
         },
         version: row.version,
         createdAt: row.createdAt,
@@ -42,6 +43,7 @@ function settingsRow(repository: Repository) {
         mainBranch: settings.mainBranch,
         remoteUrl: settings.remoteUrl,
         locations: settings.locations,
+        useMcpJson: settings.useMcpJson,
         version: repository.version,
         updatedAt: repository.updatedAt,
     };

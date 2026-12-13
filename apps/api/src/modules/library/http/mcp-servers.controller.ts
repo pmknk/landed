@@ -14,13 +14,18 @@ import {
     DeleteMcpServer,
     GetMcpServer,
     ListMcpServers,
+    RefreshWorkerMcpServers,
+    RequestWorkerMcpToolList,
+    SetWorkerMcpServerEnabled,
     UpdateMcpServer,
 } from '@landed/library';
 import {
     CreateMcpServerInput,
+    SetWorkerMcpServerEnabledInput,
     UpdateMcpServerInput,
     type McpServerItem,
     type McpServerList,
+    type WorkerMcpServerItem,
 } from '@landed/contracts';
 import { SignedIn, type SignedInSession } from '../../../common/auth/signed-in.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
@@ -39,7 +44,52 @@ export class McpServersController {
         private readonly createServer: CreateMcpServer,
         private readonly updateServer: UpdateMcpServer,
         private readonly deleteServer: DeleteMcpServer,
+        private readonly setEnabled: SetWorkerMcpServerEnabled,
+        private readonly requestList: RequestWorkerMcpToolList,
+        private readonly refreshWorkers: RefreshWorkerMcpServers,
     ) {}
+
+    /**
+     * Servers from workers: asks every worker to read its Claude Code MCP config again (Owner
+     * or Admin).
+     */
+    @Post('from-workers/refresh')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    refresh(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+    ): Promise<void> {
+        return this.refreshWorkers.execute({ userId, workspaceId });
+    }
+
+    /** Turns a server from workers on or off for agents (Owner or Admin; who and when kept). */
+    @Put('from-workers/:serverId/enabled')
+    @HttpCode(HttpStatus.OK)
+    enable(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('serverId') serverId: string,
+        @Body(new ZodValidationPipe(SetWorkerMcpServerEnabledInput))
+        input: SetWorkerMcpServerEnabledInput,
+    ): Promise<WorkerMcpServerItem> {
+        return this.setEnabled.execute({
+            userId,
+            workspaceId,
+            serverId,
+            enabled: input.enabled,
+        });
+    }
+
+    /** Asks a worker that has the server to list its tools (Owner or Admin). */
+    @Post('from-workers/:serverId/list-tools')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    listTools(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('serverId') serverId: string,
+    ): Promise<void> {
+        return this.requestList.execute({ userId, workspaceId, serverId });
+    }
 
     /** The workspace's MCP servers, by name. */
     @Get()

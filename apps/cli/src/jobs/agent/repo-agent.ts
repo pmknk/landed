@@ -10,6 +10,7 @@ import {
     REPO_AGENT_READ_ONLY_TOOLS,
     type AgentJobSpec,
 } from '@landed/contracts';
+import { readMcpJson, type ClaudeMcpServer } from '../../mcp/claude-mcp-config';
 import type { RepoWorktree } from '../workspace';
 import { agentToolNamesOf } from './run-folder';
 
@@ -28,6 +29,11 @@ export interface LoadedRepoAgent {
     readonly summary: string;
     /** Lines the log shows before it: what the file left to Landed's defaults. */
     readonly notes: readonly string[];
+    /**
+     * The servers of its repository's `.mcp.json` (the ticket's branch) when an Owner or an
+     * Admin turned on "Use the repository's .mcp.json"; else none.
+     */
+    readonly mcpServers: readonly ClaudeMcpServer[];
 }
 
 /** Whether `path` is `root` or inside it. */
@@ -80,17 +86,54 @@ export async function loadRepoAgent(
         commands: [],
         subAgents: false,
     };
+    // The repository's `.mcp.json` servers, only when its settings allow them: a file without
+    // `tools` may use every one of them, else the `mcp__<server>…` tools it lists.
+    let mcpServers: ClaudeMcpServer[] = [];
+    const mcpTools: string[] = [];
+    let mcpNote: string | null = null;
+    if (repo.repository.useMcpJson) {
+        mcpServers = await readMcpJson(repo.cwd);
+        if (mcpServers.length === 0 && repo.cwd !== repo.worktree) {
+            mcpServers = await readMcpJson(repo.worktree);
+        }
+        for (const server of mcpServers) {
+            const prefix = `mcp__${server.name}`;
+            if (file.tools === null) mcpTools.push(prefix);
+            else {
+                mcpTools.push(
+                    ...file.tools.filter(
+                        (tool) => tool === prefix || tool.startsWith(`${prefix}__`),
+                    ),
+                );
+            }
+        }
+        mcpNote =
+            mcpServers.length === 0
+                ? `${ref.repositoryKey} allows its .mcp.json, but branch ${repo.branch} has none`
+                : `MCP servers from ${ref.repositoryKey}/.mcp.json: ${mcpServers.map(({ name }) => name).join(', ')} (tools ${mcpTools.join(', ') || 'none'})`;
+    }
+    const leftOut = tools.leftOut.filter(
+        (tool) => !mcpTools.some((one) => tool === one || tool.startsWith(`${one}__`)),
+    );
     const builtIn = tools.allowed.filter((tool) => !tool.startsWith('mcp__') && tool !== 'Skill');
     const summary = [
         `Repository agent: ${name} (${shown} @ ${repo.branch})`,
         `model ${agent.model}${model === null ? ` (the file says ${file.model ?? 'none'}: default)` : ''}`,
         `tools ${builtIn.join(', ') || 'none'}`,
-        ...(tools.leftOut.length > 0 ? [`left out: ${tools.leftOut.join(', ')}`] : []),
+        ...(leftOut.length > 0 ? [`left out: ${leftOut.join(', ')}`] : []),
     ].join(' · ');
     // A file without `tools` runs read only (Claude Code would give it every tool).
-    const notes =
-        file.tools === null
+    const notes: string[] = [
+        ...(file.tools === null
             ? [`No tools listed in ${shown}: read only (${REPO_AGENT_READ_ONLY_TOOLS.join(', ')})`]
-            : [];
-    return { spec: { ...spec, agent }, allowedTools: tools.allowed, summary, notes };
+            : []),
+        ...(mcpNote === null ? [] : [mcpNote]),
+    ];
+    return {
+        spec: { ...spec, agent },
+        allowedTools: [...tools.allowed, ...mcpTools],
+        summary,
+        notes,
+        mcpServers,
+    };
 }

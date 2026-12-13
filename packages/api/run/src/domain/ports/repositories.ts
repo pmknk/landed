@@ -5,6 +5,8 @@ export interface RunRepository {
     readonly name: string;
     readonly mainBranch: string;
     readonly remoteUrl: string | null;
+    /** Whether its own agents may use its `.mcp.json` servers. */
+    readonly useMcpJson: boolean;
     /** Where it is cloned, by worker. */
     readonly locations: readonly { readonly workerId: string; readonly folder: string }[];
 }

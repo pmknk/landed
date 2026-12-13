@@ -222,3 +222,15 @@ export class UnknownMcpServer extends DomainError {
         super('The agent attaches an MCP server the workspace does not have.');
     }
 }
+
+/**
+ * The agent attaches a server from workers that no Owner or Admin turned on for agents
+ * ("Enable for agents"): a server from a machine's own config is unknown code until then.
+ */
+export class WorkerMcpServerNotEnabled extends DomainError {
+    override readonly name = 'WorkerMcpServerNotEnabled';
+
+    constructor(readonly serverName: string) {
+        super(`${serverName} is not enabled for agents: an Owner or an Admin turns it on first.`);
+    }
+}

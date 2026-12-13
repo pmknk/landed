@@ -1,0 +1,1 @@
+ALTER TABLE "repositories" ADD COLUMN "use_mcp_json" boolean DEFAULT false NOT NULL;

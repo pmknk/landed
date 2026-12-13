@@ -1,0 +1,219 @@
+import {
+    McpServerTool,
+    WorkerMcpScope,
+    WorkerMcpTransport,
+    type WorkerMcpReportedServer,
+} from '@landed/contracts';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type {
+    StoredWorkerMcpHost,
+    StoredWorkerMcpServer,
+    WorkerMcpStore,
+} from '../../domain/ports/worker-mcp.store';
+import type { LibraryDatabase } from './database';
+import { workerMcpScans, workerMcpServerHosts, workerMcpServers } from './schema';
+
+type ServerRow = typeof workerMcpServers.$inferSelect;
+type HostRow = typeof workerMcpServerHosts.$inferSelect;
+
+function hostOf(row: HostRow): StoredWorkerMcpHost {
+    return {
+        workerId: row.workerId,
+        scope: WorkerMcpScope.parse(row.scope),
+        transport: WorkerMcpTransport.catch('other').parse(row.transport),
+        seenAt: row.seenAt,
+        listedAt: row.listedAt,
+    };
+}
+
+function toStored(row: ServerRow, hosts: readonly HostRow[]): StoredWorkerMcpServer {
+    return {
+        id: row.id,
+        workspaceId: row.workspaceId,
+        name: row.name,
+        enabledAt: row.enabledAt,
+        enabledBy: row.enabledBy,
+        tools: row.tools === null ? null : z.array(McpServerTool).parse(row.tools),
+        toolsCheckedAt: row.toolsCheckedAt,
+        toolsError: row.toolsError,
+        toolsErrorAt: row.toolsErrorAt,
+        listRequestedAt: row.listRequestedAt,
+        lastSeenAt: row.lastSeenAt,
+        createdAt: row.createdAt,
+        hosts: hosts.filter(({ serverId }) => serverId === row.id).map(hostOf),
+    };
+}
+
+/** Stores servers from workers in Postgres; a worker's report is written in one transaction. */
+export class DrizzleWorkerMcpStore implements WorkerMcpStore {
+    constructor(private readonly db: LibraryDatabase) {}
+
+    async listByWorkspace(workspaceId: string): Promise<StoredWorkerMcpServer[]> {
+        const rows = await this.db
+            .select()
+            .from(workerMcpServers)
+            .where(eq(workerMcpServers.workspaceId, workspaceId))
+            .orderBy(asc(workerMcpServers.name));
+        const hosts = await this.db
+            .select()
+            .from(workerMcpServerHosts)
+            .where(eq(workerMcpServerHosts.workspaceId, workspaceId));
+        return rows.map((row) => toStored(row, hosts));
+    }
+
+    async get(workspaceId: string, serverId: string): Promise<StoredWorkerMcpServer | null> {
+        const [row] = await this.db
+            .select()
+            .from(workerMcpServers)
+            .where(
+                and(
+                    eq(workerMcpServers.workspaceId, workspaceId),
+                    eq(workerMcpServers.id, serverId),
+                ),
+            );
+        if (row === undefined) return null;
+        const hosts = await this.db
+            .select()
+            .from(workerMcpServerHosts)
+            .where(eq(workerMcpServerHosts.serverId, row.id));
+        return toStored(row, hosts);
+    }
+
+    async recordReport(input: {
+        workspaceId: string;
+        workerId: string;
+        servers: readonly WorkerMcpReportedServer[];
+        at: Date;
+        newId: () => string;
+    }): Promise<void> {
+        const { workspaceId, workerId, at } = input;
+        await this.db.transaction(async (tx) => {
+            const names = [...new Set(input.servers.map(({ name }) => name))];
+            const existing =
+                names.length === 0
+                    ? []
+                    : await tx
+                          .select()
+                          .from(workerMcpServers)
+                          .where(
+                              and(
+                                  eq(workerMcpServers.workspaceId, workspaceId),
+                                  inArray(workerMcpServers.name, names),
+                              ),
+                          );
+            const idOf = new Map(existing.map((row) => [row.name, row.id]));
+            for (const name of names) {
+                if (idOf.has(name)) continue;
+                const id = input.newId();
+                await tx
+                    .insert(workerMcpServers)
+                    .values({ id, workspaceId, name, lastSeenAt: at, createdAt: at })
+                    .onConflictDoNothing();
+                const [row] = await tx
+                    .select({ id: workerMcpServers.id })
+                    .from(workerMcpServers)
+                    .where(
+                        and(
+                            eq(workerMcpServers.workspaceId, workspaceId),
+                            eq(workerMcpServers.name, name),
+                        ),
+                    );
+                if (row !== undefined) idOf.set(name, row.id);
+            }
+            // The listing times of a host survive a report that did not list again.
+            const before = await tx
+                .select()
+                .from(workerMcpServerHosts)
+                .where(eq(workerMcpServerHosts.workerId, workerId));
+            const listedBefore = new Map(
+                before.map((row) => [`${row.serverId}|${row.scope}`, row.listedAt]),
+            );
+            await tx
+                .delete(workerMcpServerHosts)
+                .where(eq(workerMcpServerHosts.workerId, workerId));
+            for (const server of input.servers) {
+                const serverId = idOf.get(server.name);
+                if (serverId === undefined) continue;
+                const listed = server.tools !== null || server.toolsError !== null;
+                await tx
+                    .insert(workerMcpServerHosts)
+                    .values({
+                        serverId,
+                        workspaceId,
+                        workerId,
+                        scope: server.scope,
+                        transport: server.transport,
+                        seenAt: at,
+                        listedAt: listed
+                            ? at
+                            : (listedBefore.get(`${serverId}|${server.scope}`) ?? null),
+                    })
+                    .onConflictDoNothing();
+                await tx
+                    .update(workerMcpServers)
+                    .set({
+                        lastSeenAt: at,
+                        ...(server.tools !== null
+                            ? {
+                                  tools: [...server.tools],
+                                  toolsCheckedAt: at,
+                                  toolsError: null,
+                                  toolsErrorAt: null,
+                              }
+                            : server.toolsError !== null
+                              ? { toolsError: server.toolsError, toolsErrorAt: at }
+                              : {}),
+                    })
+                    .where(eq(workerMcpServers.id, serverId));
+            }
+            await tx
+                .insert(workerMcpScans)
+                .values({ workerId, workspaceId, reportedAt: at })
+                .onConflictDoUpdate({
+                    target: workerMcpScans.workerId,
+                    set: { reportedAt: at, workspaceId },
+                });
+        });
+    }
+
+    async setEnabled(serverId: string, enabled: { by: string; at: Date } | null): Promise<void> {
+        await this.db
+            .update(workerMcpServers)
+            .set({ enabledAt: enabled?.at ?? null, enabledBy: enabled?.by ?? null })
+            .where(eq(workerMcpServers.id, serverId));
+    }
+
+    async requestList(serverId: string, at: Date): Promise<void> {
+        await this.db
+            .update(workerMcpServers)
+            .set({ listRequestedAt: at })
+            .where(eq(workerMcpServers.id, serverId));
+    }
+
+    async requestRescan(
+        workspaceId: string,
+        workerIds: readonly string[],
+        at: Date,
+    ): Promise<void> {
+        for (const workerId of workerIds) {
+            await this.db
+                .insert(workerMcpScans)
+                .values({ workerId, workspaceId, rescanRequestedAt: at })
+                .onConflictDoUpdate({
+                    target: workerMcpScans.workerId,
+                    set: { rescanRequestedAt: at },
+                });
+        }
+    }
+
+    async rescanWanted(workerId: string): Promise<boolean> {
+        const [row] = await this.db
+            .select({
+                wanted: sql<boolean>`${workerMcpScans.rescanRequestedAt} is not null and (${workerMcpScans.reportedAt} is null or ${workerMcpScans.rescanRequestedAt} > ${workerMcpScans.reportedAt})`,
+            })
+            .from(workerMcpScans)
+            .where(eq(workerMcpScans.workerId, workerId));
+        return row?.wanted === true;
+    }
+}

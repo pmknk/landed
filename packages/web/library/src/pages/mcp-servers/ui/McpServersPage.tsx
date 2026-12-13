@@ -16,6 +16,7 @@ import {
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { NewMcpServerDialog } from './NewMcpServerDialog';
+import { WorkerMcpServersSection } from './WorkerMcpServersSection';
 
 const CARD =
     'relative flex w-full flex-col gap-3 rounded-panel border border-line bg-background p-4 shadow-[0_1px_2px_var(--line)] transition-[border-color,box-shadow] duration-150 hover:border-line-3 has-focus-visible:shadow-focus';
@@ -84,6 +85,14 @@ export function McpServersPage({ workspaceId }: McpServersPageProps) {
                         </li>
                     ))}
                 </ul>
+            )}
+            {servers.data !== undefined && agents.data !== undefined && (
+                <WorkerMcpServersSection
+                    workspaceId={workspaceId}
+                    servers={servers.data.workerServers}
+                    agents={agents.data.agents}
+                    canEdit={canEdit}
+                />
             )}
             <NewMcpServerDialog
                 workspaceId={workspaceId}

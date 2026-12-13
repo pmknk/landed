@@ -479,6 +479,7 @@ export class AgentChatUseCases {
                 mainBranch: repository.mainBranch,
                 primary: index === 0,
                 remoteUrl: repository.remoteUrl,
+                useMcpJson: repository.useMcpJson,
             };
         });
         return { id: project.id, repositories: repos };

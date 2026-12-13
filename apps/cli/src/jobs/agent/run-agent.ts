@@ -6,7 +6,6 @@ import {
     CREATE_SUB_TICKETS_TOOL,
     claudeCommandArgs,
     mcpFilterSummary,
-    mcpServersAccessOf,
     FAILED_OUTPUT_KEY,
     jobOutputJsonSchema,
     MAX_JOB_NOTES_LENGTH,
@@ -44,7 +43,15 @@ import { LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
 import { MaxTimeClock } from './max-time';
-import { agentToolNamesOf, runMcpServersOf, writeRunFolder, type RunFolder } from './run-folder';
+import {
+    agentToolNamesOf,
+    runMcpAccessOf,
+    runMcpServersOf,
+    workerSourcesOf,
+    writeRunFolder,
+    type RunFolder,
+} from './run-folder';
+import type { ClaudeMcpServer } from '../../mcp/claude-mcp-config';
 import { loadRepoAgent } from './repo-agent';
 import {
     ToolsEndpoint,
@@ -310,11 +317,14 @@ export async function runAgentJob(
     // agent's does, with the file's agent and the tools it may have.
     let spec = jobSpec;
     let allowedTools: readonly string[] | undefined;
+    /** A repository agent's `.mcp.json` servers, when its repository allows them. */
+    let repoMcp: readonly ClaudeMcpServer[] = [];
     if (jobSpec.repoAgent !== null) {
         const loaded = await loadRepoAgent(jobSpec, repos);
         if ('error' in loaded) return { kind: 'fail', failure: { error: loaded.error } };
         spec = loaded.spec;
         allowedTools = loaded.allowedTools;
+        repoMcp = loaded.mcpServers;
         loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
@@ -739,20 +749,36 @@ export async function runAgentJob(
         reporter.status('Packing the agent');
         /** Writes the run folder for the agent as `spec` has it; an error when it cannot run. */
         const pack = async (): Promise<RunFolder | { error: string }> => {
-            const servers = await runMcpServersOf(spec, context.secrets, (line) =>
-                reporter.log(line),
+            const servers = await runMcpServersOf(
+                spec,
+                context.secrets,
+                (line) => reporter.log(line),
+                {
+                    repositories: repos.map(({ repository }) => ({
+                        key: repository.key,
+                        folder: repository.folder,
+                    })),
+                    repoMcp,
+                },
             );
             if ('error' in servers) return servers;
-            if (spec.mcpServers.length > 0) {
+            const fromWorkers = workerSourcesOf(spec);
+            if (spec.mcpServers.length + fromWorkers.length > 0) {
                 reporter.event({
                     type: 'mcpServers',
                     at: new Date().toISOString(),
-                    servers: spec.mcpServers.slice(0, 20).map(({ server, filter, knownTools }) => ({
-                        name: server.name,
-                        mode: filter.mode,
-                        toolCount: mcpFilterSummary(filter, knownTools).count,
-                        tools: filter.tools.slice(0, 300),
-                    })),
+                    servers: [
+                        ...spec.mcpServers.map((one) => ({ ...one, worker: false })),
+                        ...fromWorkers.map((one) => ({ ...one, worker: true })),
+                    ]
+                        .slice(0, 20)
+                        .map(({ server, filter, knownTools, worker }) => ({
+                            name: server.name,
+                            mode: filter.mode,
+                            toolCount: mcpFilterSummary(filter, knownTools).count,
+                            tools: filter.tools.slice(0, 300),
+                            worker,
+                        })),
                 });
             }
             const written = await writeRunFolder(
@@ -764,7 +790,7 @@ export async function runAgentJob(
                 (sha256) => context.api.skillBlob(sha256, signal),
                 runAllowedTools,
                 memoryToolNames,
-                mcpServersAccessOf(spec.mcpServers).agentTools,
+                runMcpAccessOf(spec).agentTools,
             );
             await addRepoSkills(context, spec, repos, join(written.pluginDir, 'skills'));
             await logInstructions(context, spec, repos);
@@ -788,7 +814,7 @@ export async function runAgentJob(
                 spec.limits.maxSpendUsd === null || costUsd === null
                     ? spec.limits.maxSpendUsd
                     : Math.max(0.01, Math.round((spec.limits.maxSpendUsd - costUsd) * 100) / 100);
-            const mcpAccess = mcpServersAccessOf(spec.mcpServers);
+            const mcpAccess = runMcpAccessOf(spec);
             const args = claudeCommandArgs(
                 { ...spec.agent, ...spec.limits, maxSpendUsd },
                 onStdin ? null : prompt,

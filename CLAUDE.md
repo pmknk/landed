@@ -234,6 +234,34 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   read-only tools only, or all). Ask AI: `list_mcp_templates` (answered on the worker from the
   catalog) and `createMcpServer.template` `{templateId, values, secretNames}` instead of
   `settings`.
+- **MCP servers from workers** (contracts `library/worker-mcp.schema.ts`, library
+  `application/mcp-servers/worker-mcp.use-cases.ts`, tables `worker_mcp_servers`,
+  `worker_mcp_server_hosts`, `worker_mcp_scans` in migration `library/0015`; worker
+  `apps/cli/src/mcp/`): servers Claude Code itself has on a worker's machine — user scope
+  `~/.claude.json` `mcpServers`, and for each repository folder Landed knows there its
+  `projects[<folder>].mcpServers` (local) and `<folder>/.mcp.json` (`$CLAUDE_CONFIG_DIR` honoured).
+  The worker reads the FILES (never `claude mcp list`) on start, every 10 min, on a file change and
+  when asked (`GET worker-api/mcp-servers/requests` every 20 s: repositories, `rescan`, `listTools`
+  names) and posts `worker-api/mcp-servers/report`: name, scope (`user` | `repo:<key>`), transport,
+  and — only for servers a person asked to list — tools (name, description, annotations) from a
+  local `tools/list` (30 s, stderr not read, errors in plain words with definition texts masked).
+  Commands, args, URLs, env and headers NEVER leave the machine and are never logged. The MCP
+  servers page's "From workers" section (`workerServers` in `McpServerList`): Refresh, List tools,
+  "Enable for agents" (Owner/Admin, confirm, `enabled_by/at` kept; off by default). Agents attach
+  one by its id like a library server (`AgentMcpServer`); a disabled one is refused
+  (`WorkerMcpServerNotEnabled`, 409; one already attached may stay). Jobs carry
+  `AgentJobSpec.workerMcpServers` ({name, filter, knownTools, enabled}) and
+  `JobNeeds.mcpServers` (names; `ClaimJob`/`preferredWorker` prefer an online worker whose report has
+  them all, else any after `PREFERRED_WORKER_MS`). The worker copies the definition from ITS OWN
+  config (`findClaudeMcpServer`: the job's repositories' local, then project, then user; `${VAR}`
+  expanded) into the run's MCP config (`runMcpServersOf`), or fails "playwright is not configured in
+  Claude Code on build-box." / "… is turned off for agents"; a library server of the same name wins
+  (logged). `runMcpAccessOf` gives the allowed/denied tools; the `mcpServers` run event marks them
+  `worker`. Repository setting `useMcpJson` ("Use the repository's .mcp.json", Owner/Admin, migration
+  `project/0008`, `JobRepository.useMcpJson`): a repository agent step then gets its worktree's
+  `.mcp.json` servers (`repo-agent.ts`; a file without `tools` may use them all, else the
+  `mcp__<server>…` it lists). Ask AI's `list_mcp_servers` adds `workerServers` (names/tools only);
+  attaching one is a widening (extra confirm).
 - **Live agents vs the run's copy** (`run/application/engine/job-payload.ts` `agentForJob`/
   `agentPartsOf`, `carry-out.ts` `liveLibraryFor`, `agent-update.ts`; run migration 0018): when
   a run begins (`Ticket.begin`, "Start again", "Run pipeline") the ticket copies the pipeline and

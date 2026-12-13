@@ -101,8 +101,10 @@ export function agentPartsOf(
         | 'instructions'
         | 'repoInstructions'
         | 'mcpServers'
+        | 'workerMcpServers'
     >;
     secrets: string[];
+    workerServerNames: string[];
 } {
     const copied = new Map(copy.blocks.map((block) => [block.id, block]));
     const current = new Map(items.blocks.map((block) => [block.id, block]));
@@ -158,7 +160,11 @@ export function agentPartsOf(
         checks,
         checkTries: agent.checkTries,
     };
-    return { parts, secrets: [...new Set(secrets)] };
+    return {
+        parts,
+        secrets: [...new Set(secrets)],
+        workerServerNames: servers.workerServerNames,
+    };
 }
 
 /** The keys a block's data reference handed on: a list, or a text that holds one. */
@@ -326,8 +332,18 @@ export function jobPayloadOf(
             }
             repos.keys.push(repoAgent.repoKey);
         }
-        const { secrets, parts } = agentPartsOf(node, agent, library, found.items);
-        const needs = { repos: repos.keys, secrets, github: null };
+        const { secrets, parts, workerServerNames } = agentPartsOf(
+            node,
+            agent,
+            library,
+            found.items,
+        );
+        const needs = {
+            repos: repos.keys,
+            secrets,
+            github: null,
+            ...(workerServerNames.length > 0 ? { mcpServers: workerServerNames } : {}),
+        };
         const payload: WorkerJob = {
             ...common,
             needs,
@@ -540,10 +556,31 @@ export function agentInstructionsOf(
  */
 export function agentMcpServersOf(
     agent: Pick<Agent, 'mcpServers'>,
-    library: Pick<TicketLibrary, 'mcpServers'>,
-    fallback?: Pick<TicketLibrary, 'mcpServers'>,
-): { parts: Pick<AgentJobSpec, 'mcpServers'>; secrets: string[] } {
+    library: Pick<TicketLibrary, 'mcpServers'> & Partial<Pick<TicketLibrary, 'workerMcpServers'>>,
+    fallback?: Pick<TicketLibrary, 'mcpServers'> & Partial<Pick<TicketLibrary, 'workerMcpServers'>>,
+): {
+    parts: Pick<AgentJobSpec, 'mcpServers' | 'workerMcpServers'>;
+    secrets: string[];
+    /** The servers from workers it uses, by name: a claim prefers a worker that has them. */
+    workerServerNames: string[];
+} {
     const secrets: string[] = [];
+    // A server from workers: by name only, the worker copies it from its own config. A
+    // library server of the same name wins (the worker logs it).
+    const workerMcpServers = agent.mcpServers.flatMap((attached) => {
+        const item =
+            library.workerMcpServers?.find(({ id }) => id === attached.serverId) ??
+            fallback?.workerMcpServers?.find(({ id }) => id === attached.serverId);
+        if (item === undefined) return [];
+        return [
+            {
+                name: item.name,
+                filter: { mode: attached.mode, tools: [...attached.tools] },
+                knownTools: item.tools === null ? null : item.tools.map((tool) => tool.name),
+                enabled: item.enabled,
+            },
+        ];
+    });
     const mcpServers = agent.mcpServers.flatMap((attached) => {
         const item =
             library.mcpServers.find(({ id }) => id === attached.serverId) ??
@@ -561,5 +598,12 @@ export function agentMcpServersOf(
             },
         ];
     });
-    return { parts: { mcpServers }, secrets: [...new Set(secrets)] };
+    const libraryNames = new Set(mcpServers.map(({ server }) => server.name));
+    return {
+        parts: { mcpServers, workerMcpServers },
+        secrets: [...new Set(secrets)],
+        workerServerNames: workerMcpServers
+            .filter(({ name }) => !libraryNames.has(name))
+            .map(({ name }) => name),
+    };
 }

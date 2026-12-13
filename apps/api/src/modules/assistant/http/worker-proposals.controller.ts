@@ -51,8 +51,24 @@ export class WorkerProposalsController {
         @Param('jobId') jobId: string,
     ): Promise<ChatToolAnswer> {
         const asker = await this.read.askerOf({ worker, jobId });
-        const { servers } = await this.listMcpServers.execute(asker);
+        const { servers, workerServers } = await this.listMcpServers.execute(asker);
         return {
+            // Servers from workers: names and tools only. Their commands, URLs, env and headers
+            // never leave the worker's machine.
+            workerServers: workerServers.map((server) => ({
+                id: server.id,
+                name: server.name,
+                source: 'worker',
+                enabledForAgents: server.enabled,
+                on: server.hosts.map(({ workerName, scope }) => `${workerName} (${scope})`),
+                tools:
+                    server.tools?.map(({ name, description, annotations }) => ({
+                        name,
+                        description: description.slice(0, 300),
+                        readOnly: annotations?.readOnlyHint ?? null,
+                        destructive: annotations?.destructiveHint ?? null,
+                    })) ?? null,
+            })),
             servers: servers.map((server) => ({
                 id: server.id,
                 name: server.name,

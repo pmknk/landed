@@ -79,6 +79,9 @@ import {
     RecordMcpServerCheck,
     MCP_SERVER_REPOSITORY,
     type McpServerRepository,
+    WORKER_MCP_STORE,
+    WorkerMcpPresence,
+    type WorkerMcpStore,
 } from '@landed/library';
 import { GetCurrentSession } from '@landed/identity';
 import { ListMembershipsOfUser } from '@landed/workspace';
@@ -87,6 +90,10 @@ import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middlew
 import { CLOCK, DATABASE, IDS } from '../../common/tokens';
 import { IdentityModule } from '../identity/identity.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
+import { WorkerModule } from '../worker/worker.module';
+import { ProjectModule } from '../project/project.module';
+import { WORKER_MCP_PROVIDERS } from './worker-mcp.providers';
+import { WorkerMcpController } from './http/worker-mcp.controller';
 import { AgentsController } from './http/agents.controller';
 import { BlocksController } from './http/blocks.controller';
 import { SkillsController } from './http/skills.controller';
@@ -104,7 +111,7 @@ import { LibraryIndexController } from './http/library-index.controller';
  * API.
  */
 @Module({
-    imports: [WorkspaceModule, IdentityModule],
+    imports: [WorkspaceModule, IdentityModule, WorkerModule, ProjectModule],
     controllers: [
         AgentsController,
         SkillsController,
@@ -113,10 +120,12 @@ import { LibraryIndexController } from './http/library-index.controller';
         MemoriesController,
         McpServersController,
         LibraryIndexController,
+        WorkerMcpController,
     ],
     providers: [
         ...MEMORY_PROVIDERS,
         ...MCP_SERVER_PROVIDERS,
+        ...WORKER_MCP_PROVIDERS,
         {
             provide: AGENT_REPOSITORY,
             inject: [DATABASE],
@@ -289,6 +298,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 VERSION_HISTORY,
                 LIBRARY_PEOPLE,
                 MCP_SERVER_REPOSITORY,
+                WORKER_MCP_STORE,
             ],
             useFactory: (
                 agents: AgentRepository,
@@ -301,6 +311,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 history: VersionHistory,
                 people: People,
                 mcpServers: McpServerRepository,
+                workerMcp: WorkerMcpStore,
             ) =>
                 new CreateAgent({
                     agents,
@@ -308,6 +319,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                     blocks,
                     instructions,
                     mcpServers,
+                    workerMcp,
                     workspaces,
                     ids,
                     clock,
@@ -327,6 +339,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 VERSION_HISTORY,
                 LIBRARY_PEOPLE,
                 MCP_SERVER_REPOSITORY,
+                WORKER_MCP_STORE,
             ],
             useFactory: (
                 agents: AgentRepository,
@@ -338,6 +351,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 history: VersionHistory,
                 people: People,
                 mcpServers: McpServerRepository,
+                workerMcp: WorkerMcpStore,
             ) =>
                 new UpdateAgent({
                     agents,
@@ -345,6 +359,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                     blocks,
                     instructions,
                     mcpServers,
+                    workerMcp,
                     workspaces,
                     clock,
                     history,
@@ -548,6 +563,7 @@ import { LibraryIndexController } from './http/library-index.controller';
     exports: [
         AgentMemories,
         ListMcpServers,
+        WorkerMcpPresence,
         CreateMcpServer,
         DeleteMcpServer,
         McpServerForTest,

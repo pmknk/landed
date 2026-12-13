@@ -4,6 +4,8 @@ import { claudeAuthMode } from '../jobs/claude-auth';
 import { ghReady } from '../jobs/github';
 import { runJob } from '../jobs/run-job';
 import { PageSync, pagesDirsOf } from '../pages/page-sync';
+import { WorkerMcpSync } from '../mcp/worker-mcp-sync';
+import { setWorkerName } from '../shared/worker-identity';
 import { SecretStore } from '../secrets/secret-store';
 import { SecretMask } from '../shared/secret-mask';
 import { TerminalChannel } from '../terminal/terminal-channel';
@@ -135,6 +137,7 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
     let terminals: TerminalChannel | undefined;
     const pagesDirs = pagesDirsOf(config.pagesDirs);
     let pageSync: PageSync | undefined;
+    let mcpSync: WorkerMcpSync | undefined;
     for (const dir of pagesDirs) console.log(`Pages from ${dir.shown} (--pages-dir)`);
     if (config.allowTerminal) {
         console.log('Terminals are on (--allow-terminal): its owner and Admins can open one here.');
@@ -148,6 +151,7 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
         try {
             const answer = await api.hello({ host, ...(await abilities()) }, stop.signal);
             console.log(`✓ Connected to ${answer.workspaceName} as "${answer.workerName}"`);
+            setWorkerName(answer.workerName);
             retrySeconds = FIRST_RETRY_SECONDS;
             if (config.allowTerminal && terminals === undefined) {
                 terminals = new TerminalChannel({
@@ -162,6 +166,11 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
                 // Also reads the repositories' `.landed/pages/` without any --pages-dir.
                 pageSync = new PageSync(api, pagesDirs, stop.signal);
                 pageSync.start();
+            }
+            if (mcpSync === undefined) {
+                // This machine's Claude Code MCP servers: names only go to Landed.
+                mcpSync = new WorkerMcpSync(api, stop.signal);
+                mcpSync.start();
             }
             jobs ??= work(api, config.token).catch((error: unknown) => {
                 if (stop.signal.aborted) return;

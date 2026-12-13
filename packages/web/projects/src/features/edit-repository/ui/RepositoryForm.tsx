@@ -4,6 +4,7 @@ import {
     AlertDescription,
     Button,
     Field,
+    Switch,
     Input,
     SettingsSection,
     SettingsSectionBody,
@@ -70,6 +71,7 @@ export function RepositoryForm({
         mainBranch: repository.mainBranch,
         remoteUrl: repository.remoteUrl,
         locations: repository.locations.map((location) => ({ ...location })),
+        useMcpJson: repository.useMcpJson,
     });
     const { errors } = form.formState;
     const clear = () => {
@@ -89,6 +91,7 @@ export function RepositoryForm({
                     mainBranch: saved.mainBranch,
                     remoteUrl: saved.remoteUrl,
                     locations: saved.locations.map((location) => ({ ...location })),
+                    useMcpJson: saved.useMcpJson,
                 });
                 announce(t('repository.saved'), { snackbar: 'ok' });
             } catch (error) {
@@ -197,6 +200,33 @@ export function RepositoryForm({
                                     })}
                                 />
                             </Field>
+                        </div>
+                    </SettingsSectionBody>
+                </SettingsSection>
+                <SettingsSection
+                    title={t('repository.mcpJson.heading')}
+                    description={t('repository.mcpJson.text')}
+                >
+                    <SettingsSectionBody>
+                        <div className="flex items-start gap-3">
+                            <Switch
+                                id="repository-use-mcp-json"
+                                className="mt-0.5"
+                                disabled={!canEdit}
+                                aria-describedby="repository-use-mcp-json-help"
+                                {...form.register('useMcpJson')}
+                            />
+                            <div className="flex flex-col">
+                                <label htmlFor="repository-use-mcp-json" className="font-medium">
+                                    {t('repository.mcpJson.label')}
+                                </label>
+                                <p
+                                    id="repository-use-mcp-json-help"
+                                    className="text-small text-muted-foreground"
+                                >
+                                    {t('repository.mcpJson.help')}
+                                </p>
+                            </div>
                         </div>
                     </SettingsSectionBody>
                 </SettingsSection>

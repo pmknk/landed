@@ -184,6 +184,11 @@ export const JobRepository = z.object({
     /** The first of the job's repositories: an agent starts in it, a script runs in it. */
     primary: z.boolean(),
     remoteUrl: z.string().nullable().default(null),
+    /**
+     * Whether an Owner or an Admin let its repository agents use its `.mcp.json` servers
+     * ("Use the repository's .mcp.json"); off by default.
+     */
+    useMcpJson: z.boolean().default(false),
 });
 export type JobRepository = z.infer<typeof JobRepository>;
 
@@ -207,6 +212,12 @@ export const JobNeeds = z.object({
     repos: z.array(z.string()).default([]),
     secrets: z.array(z.string()).default([]),
     github: z.string().nullable().default(null),
+    /**
+     * The servers from workers an agent job uses, by name: not a need a worker must have to
+     * claim it, but a claim prefers a worker that has them (the job fails clearly on one that
+     * does not).
+     */
+    mcpServers: z.array(z.string()).optional(),
 });
 export type JobNeeds = z.infer<typeof JobNeeds>;
 
@@ -229,6 +240,19 @@ export const JobMcpServer = z.object({
     knownTools: z.array(z.string()).nullable(),
 });
 export type JobMcpServer = z.infer<typeof JobMcpServer>;
+
+/**
+ * A server from workers the agent may use: by name only — the worker that runs the job copies
+ * its definition from its own Claude Code config — with the agent's tool filter, the tools a
+ * worker listed (null when never listed), and whether it is still turned on for agents.
+ */
+export const JobWorkerMcpServer = z.object({
+    name: z.string(),
+    filter: AgentMcpServer.pick({ mode: true, tools: true }),
+    knownTools: z.array(z.string()).nullable(),
+    enabled: z.boolean(),
+});
+export type JobWorkerMcpServer = z.infer<typeof JobWorkerMcpServer>;
 
 /** A milestone the agent may report, with the name `claude` knows its tool by. */
 export const JobMilestone = z.object({
@@ -317,6 +341,8 @@ export const AgentJobSpec = z.object({
     tools: z.array(JobTool),
     /** The library MCP servers it may use, with their tool filters. */
     mcpServers: z.array(JobMcpServer).default([]),
+    /** The servers from workers it may use, with their tool filters. */
+    workerMcpServers: z.array(JobWorkerMcpServer).default([]),
     /** The block's task instructions, with every `@ref` filled in. */
     task: z.string(),
     /** The block's outputs: it finishes with one of them and its fields (`--json-schema`). */

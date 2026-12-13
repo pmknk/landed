@@ -738,13 +738,14 @@ function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' 
                 if (server === undefined) return [];
                 const count = allowedToolCount(one, server);
                 return [
-                    <Chip key={server.id} look="mcp">
+                    <Chip key={server.id} look="mcpServer" wide>
                         {one.mode === 'all' && count === null
                             ? t('map.mcpServerAll', { name: server.name })
                             : t('map.mcpServer', {
                                   name: server.name,
                                   count: count ?? one.tools.length,
                               })}
+                        {server.worker !== undefined && ` · ${t('map.mcpServerWorker')}`}
                     </Chip>,
                 ];
             })}
@@ -875,10 +876,21 @@ function FlowSummary({ node }: { readonly node: Extract<PipelineNode, { kind: 'b
     );
 }
 
-function Chip({ look, children }: { readonly look: NodeLook; readonly children: ReactNode }) {
+function Chip({
+    look,
+    children,
+    wide = false,
+}: {
+    readonly look: NodeLook;
+    readonly children: ReactNode;
+    /** Room for a longer label: an MCP server's name, tools and "worker". */
+    readonly wide?: boolean;
+}) {
     const { icon: ChipIcon, tile } = NODE_LOOK[look];
     return (
-        <span className="inline-flex h-5 max-w-40 items-center gap-1 rounded-[6px] border border-muted-bg bg-surface ps-0.5 pe-1.5 text-[0.6875rem] font-medium whitespace-nowrap text-text-2">
+        <span
+            className={`inline-flex h-5 ${wide ? 'max-w-60' : 'max-w-40'} items-center gap-1 rounded-[6px] border border-muted-bg bg-surface ps-0.5 pe-1.5 text-[0.6875rem] font-medium whitespace-nowrap text-text-2`}
+        >
             <span
                 aria-hidden="true"
                 className={`inline-flex size-4 flex-none items-center justify-center rounded-[5px] ${tile}`}

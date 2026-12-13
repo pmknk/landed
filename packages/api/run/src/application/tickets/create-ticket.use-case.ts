@@ -80,6 +80,7 @@ export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): Tic
     return {
         agents,
         mcpServers: library.mcpServers.filter(({ id }) => serverIds.has(id)),
+        workerMcpServers: library.workerMcpServers.filter(({ id }) => serverIds.has(id)),
         skills: library.skills.filter(({ id }) => skillIds.has(id)),
         instructions: library.instructions.filter(({ id }) => instructionIds.has(id)),
         blocks: library.blocks.filter(({ id }) => blockIds.has(id)),

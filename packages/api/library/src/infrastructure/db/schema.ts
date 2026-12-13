@@ -169,6 +169,63 @@ export const mcpServers = pgTable(
 );
 
 /**
+ * MCP servers from workers: one row per name in a workspace, whether agents may use it (who
+ * turned it on, and when), and the tools a worker last listed. Never a command, URL, env value
+ * or header: those stay in the worker machine's Claude Code config.
+ */
+export const workerMcpServers = pgTable(
+    'worker_mcp_servers',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        name: text('name').notNull(),
+        enabledAt: instant('enabled_at'),
+        enabledBy: uuid('enabled_by'),
+        tools: jsonb('tools').$type<McpServerTool[]>(),
+        toolsCheckedAt: instant('tools_checked_at'),
+        toolsError: text('tools_error'),
+        toolsErrorAt: instant('tools_error_at'),
+        /** When a person last asked a worker to list its tools. */
+        listRequestedAt: instant('list_requested_at'),
+        lastSeenAt: instant('last_seen_at').notNull(),
+        createdAt: instant('created_at').notNull(),
+    },
+    (table) => [
+        uniqueIndex('worker_mcp_servers_workspace_id_name_unique').on(
+            table.workspaceId,
+            table.name,
+        ),
+    ],
+);
+
+/** Which worker has which server from workers, in which scope (`user`, `repo:<key>`). */
+export const workerMcpServerHosts = pgTable(
+    'worker_mcp_server_hosts',
+    {
+        serverId: uuid('server_id').notNull(),
+        workspaceId: uuid('workspace_id').notNull(),
+        workerId: uuid('worker_id').notNull(),
+        scope: text('scope').notNull(),
+        transport: text('transport').notNull(),
+        seenAt: instant('seen_at').notNull(),
+        /** When this worker last listed its tools (or failed to). */
+        listedAt: instant('listed_at'),
+    },
+    (table) => [
+        primaryKey({ columns: [table.serverId, table.workerId, table.scope] }),
+        index('worker_mcp_server_hosts_worker_id_idx').on(table.workerId),
+    ],
+);
+
+/** Each worker's last report of its Claude Code MCP config, and a person's ask for a new one. */
+export const workerMcpScans = pgTable('worker_mcp_scans', {
+    workerId: uuid('worker_id').primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    reportedAt: instant('reported_at'),
+    rescanRequestedAt: instant('rescan_requested_at'),
+});
+
+/**
  * The bytes of the binary files of a workspace's skills, by their SHA-256: a file's `blob`
  * names them, so versions and copies share them.
  */

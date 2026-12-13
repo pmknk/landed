@@ -244,7 +244,8 @@
             "mcpServers": "MCP servers: {{list}}",
             "mcpServerAll": "{{name}} (all tools)",
             "mcpServerTools_one": "{{name}} ({{count}} tool)",
-            "mcpServerTools_other": "{{name}} ({{count}} tools)"
+            "mcpServerTools_other": "{{name}} ({{count}} tools)",
+            "mcpServerWorker": "{{name}} [worker]"
         },
         "flow": "Flow",
         "flowOutput": "→ {{output}}",
@@ -840,6 +841,7 @@
             "mcpAll": "{{name}} MCP · all tools",
             "mcpTools_one": "{{name}} MCP · {{count}} tool",
             "mcpTools_other": "{{name}} MCP · {{count}} tools",
+            "mcpWorker": "worker",
             "mcpAllTitle": "Every tool of this MCP server",
             "mcpOnlyTitle": "Only: {{tools}}",
             "mcpExcludeTitle": "All tools but: {{tools}}"

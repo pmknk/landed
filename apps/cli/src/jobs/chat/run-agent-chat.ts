@@ -5,7 +5,6 @@ import {
     ASK_PERSON_TOOL,
     CHAT_DONE_OUTPUT,
     claudeCommandArgs,
-    mcpServersAccessOf,
     MAX_CHAT_ANSWER_LENGTH,
     MAX_CHAT_STEPS,
     READ_MEMORY_TOOL,
@@ -30,7 +29,12 @@ import { landedHome } from '../workspace';
 import { MaxTimeClock } from '../agent/max-time';
 import { memorySection } from '../agent/prompt';
 import { loadMemory } from '../agent/run-agent';
-import { agentToolNamesOf, runMcpServersOf, writeRunFolder } from '../agent/run-folder';
+import {
+    agentToolNamesOf,
+    runMcpAccessOf,
+    runMcpServersOf,
+    writeRunFolder,
+} from '../agent/run-folder';
 import {
     ToolsEndpoint,
     type AskPersonInput,
@@ -427,9 +431,14 @@ export async function runAgentChatJob(
     const runPath = await mkdtemp(join(tmpdir(), 'landed-agent-chat-'));
     try {
         const tools = await endpoint.start();
-        const servers = await runMcpServersOf(spec, context.secrets, (line) => reporter.log(line));
+        const servers = await runMcpServersOf(spec, context.secrets, (line) => reporter.log(line), {
+            repositories: (job.project?.repositories ?? []).map(({ key, folder }) => ({
+                key,
+                folder,
+            })),
+        });
         if ('error' in servers) return { kind: 'fail', failure: { error: servers.error } };
-        const mcpAccess = mcpServersAccessOf(spec.mcpServers);
+        const mcpAccess = runMcpAccessOf(spec);
         const folder = await writeRunFolder(
             runPath,
             job.id,

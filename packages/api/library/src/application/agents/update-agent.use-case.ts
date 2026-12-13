@@ -5,6 +5,7 @@ import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { InstructionRepository } from '../../domain/ports/instruction.repository';
 import type { McpServerRepository } from '../../domain/ports/mcp-server.repository';
+import type { WorkerMcpStore } from '../../domain/ports/worker-mcp.store';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
 import type { People } from '../../domain/ports/people';
 import type { VersionHistory } from '../../domain/ports/version-history';
@@ -30,6 +31,7 @@ export class UpdateAgent {
             blocks: BlockRepository;
             instructions?: InstructionRepository;
             mcpServers?: McpServerRepository;
+            workerMcp?: WorkerMcpStore;
             workspaces: Workspaces;
             clock: Clock;
             history?: VersionHistory;
@@ -49,7 +51,12 @@ export class UpdateAgent {
         if (agent.version !== version) throw new ConcurrencyError();
         const turnsOn = agent.turnsOnAllCommands(settings);
         if (turnsOn) await assertMayAllowAllCommands(this.deps.workspaces, input);
-        await assertAgentFits(this.deps, input.workspaceId, settings);
+        await assertAgentFits(
+            this.deps,
+            input.workspaceId,
+            settings,
+            agent.settings.mcpServers.map(({ serverId }) => serverId),
+        );
         agent.update(
             settings,
             this.deps.clock,

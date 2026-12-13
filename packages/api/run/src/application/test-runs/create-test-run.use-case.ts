@@ -258,6 +258,7 @@ export class CreateTestRun {
             mainBranch: repository.mainBranch,
             primary: true,
             remoteUrl: repository.remoteUrl,
+            useMcpJson: repository.useMcpJson,
         };
     }
 
@@ -290,6 +291,7 @@ export class CreateTestRun {
                 mainBranch: repository.mainBranch,
                 primary: index === 0,
                 remoteUrl: repository.remoteUrl,
+                useMcpJson: repository.useMcpJson,
             };
         });
     }
