@@ -168,7 +168,7 @@ const repositoryDepsOf = (
                 new ListWorkspaceRepositories({ repositories }),
         },
     ],
-    exports: [GetProject, ListProjects, ListRepositories, ListWorkspaceRepositories],
+    exports: [GetProject, ListProjects, ListRepositories, ListWorkspaceRepositories, UpdateProject],
 })
 export class ProjectModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

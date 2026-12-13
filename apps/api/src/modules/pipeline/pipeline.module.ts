@@ -210,7 +210,17 @@ const EDIT_DEPS = [...READ_DEPS, PIPELINE_WORKSPACES];
     ],
     // The run context reads a project's pipeline when a ticket starts, and a Wait block's
     // webhook secret when a call comes in.
-    exports: [GetPipeline, ListPipelines, GetWaitHookSecret, ListPipelineRepositoryUses],
+    exports: [
+        GetPipeline,
+        ListPipelines,
+        GetWaitHookSecret,
+        ListPipelineRepositoryUses,
+        CreatePipeline,
+        UpdatePipeline,
+        SetDefaultPipeline,
+        DeletePipeline,
+        SavePipeline,
+    ],
 })
 export class PipelineModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

@@ -111,6 +111,7 @@ const USE_CASES = [
             useFactory: (...deps: Parameters<typeof depsOf>) => new UseCase(depsOf(...deps)),
         })),
     ],
+    exports: [AddPage, UpdatePageContent, UpdatePagePlacements, ListPages],
 })
 export class PagesModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

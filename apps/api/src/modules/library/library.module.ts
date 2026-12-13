@@ -68,6 +68,10 @@ import {
     type SkillRepository,
     type VersionHistory,
     type Workspaces,
+    CreateMemory,
+    UpdateMemory,
+    SetMemoryStatus,
+    DeleteMemory,
 } from '@landed/library';
 import { GetCurrentSession } from '@landed/identity';
 import { ListMembershipsOfUser } from '@landed/workspace';
@@ -538,6 +542,26 @@ import { LibraryIndexController } from './http/library-index.controller';
         RepoChanges,
         ForgetGlobalSkills,
         GetSkillBlob,
+        CreateBlock,
+        UpdateBlock,
+        DeleteBlock,
+        GetBlock,
+        CreateInstruction,
+        UpdateInstruction,
+        DeleteInstruction,
+        GetInstruction,
+        CreateMemory,
+        UpdateMemory,
+        SetMemoryStatus,
+        DeleteMemory,
+        GetAgent,
+        UpdateAgent,
+        CreateAgent,
+        DeleteAgent,
+        GetSkill,
+        UpdateSkill,
+        CreateSkill,
+        DeleteSkill,
     ],
 })
 export class LibraryModule implements NestModule {

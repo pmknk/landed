@@ -15,6 +15,7 @@ import {
     TicketWorktreeErrorCode,
     WaitHookErrorCode,
     PageErrorCode,
+    ProposalErrorCode,
     WorkerErrorCode,
     WorkspaceErrorCode,
 } from '@landed/contracts';
@@ -57,6 +58,7 @@ interface DomainErrorAnswer {
         | AgentChatErrorCode
         | WaitHookErrorCode
         | PageErrorCode
+        | ProposalErrorCode
         | GenericErrorCode;
 }
 
@@ -407,6 +409,17 @@ export const DOMAIN_ERROR_ANSWERS = {
         code: ChatErrorCode.enum.ChatConversationNotFound,
     },
     ChatBusy: { status: HttpStatus.CONFLICT, code: ChatErrorCode.enum.ChatBusy },
+    // Ask AI's proposals: a warning not confirmed, a suggestion the answer does not hold, a
+    // person's ticket update that does not fit.
+    ProposalNeedsConfirmation: {
+        status: HttpStatus.CONFLICT,
+        code: ProposalErrorCode.enum.ProposalNeedsConfirmation,
+    },
+    ProposalNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: ProposalErrorCode.enum.ProposalNotFound,
+    },
+    InvalidTicketUpdate: { status: HttpStatus.UNPROCESSABLE_ENTITY },
     ChatNeedsProject: {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: ChatErrorCode.enum.ChatNeedsProject,
