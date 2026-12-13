@@ -602,7 +602,7 @@ export class Ticket {
                 agentVersion: null,
                 nodeId: '',
                 blockTitle: 'Ask AI',
-                runId: '',
+                runId: null,
             },
             projectTypes,
             now,

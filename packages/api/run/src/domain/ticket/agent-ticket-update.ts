@@ -16,7 +16,7 @@ export interface AgentTicketAuthor {
     readonly agentVersion: number | null;
     readonly nodeId: string;
     readonly blockTitle: string;
-    readonly runId: string;
+    readonly runId: string | null;
 }
 
 /** What `update_ticket` may change on a ticket. */

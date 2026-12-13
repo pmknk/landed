@@ -91,7 +91,7 @@ function NoteSection({
                         <button
                             type="button"
                             className="text-link underline underline-offset-3"
-                            onClick={() => onOpenStep(section.runId)}
+                            onClick={() => onOpenStep(run.id)}
                         >
                             {t('agentNotes.duringStep', { step })}
                         </button>

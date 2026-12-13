@@ -523,7 +523,8 @@ export const AgentNoteSection = z.object({
     agentVersion: z.number().int().positive().nullable(),
     nodeId: z.string(),
     blockTitle: z.string(),
-    runId: z.uuid(),
+    /** The run of the block that wrote it; null for a person's section (Ask AI). */
+    runId: z.uuid().nullable(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
 });
