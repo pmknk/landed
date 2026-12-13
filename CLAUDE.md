@@ -402,6 +402,32 @@ create-sub-tickets.use-case.ts`, `POST /api/worker-api/jobs/:jobId/sub-tickets`,
   answer's suggestions when they use each other's refs, shows "N of M applied", disables a
   step whose dependency is not applied ("Needs … from step N"), and swaps refs for what was
   made (a Landed agent id in `agentRef`, a skill ref in an agent's skills).
+- **Ask AI proposals** (contracts `run/chat-proposals.ts`, API `apps/api/src/modules/assistant`
+  (`ProposalsService` + `proposals/{library,ticket,project,legacy}-proposals.ts`), run migration
+  0020: `chat_messages.undo`, `chat_personal_settings`; web `features/apply-suggestion`
+  `ChangeSet`/`ProposalCard`, `widgets/ask-ai/ui/AskAiSettings`): besides the original kinds,
+  `suggest_change` takes proposals for blocks, flows (map built from ops, `blockRef`/`agentRef`
+  to earlier proposals), instructions, memories (a Member's are drafts, the project's "Save
+  directly" approves), pages, agent settings, tickets (create draft/started, sub-tickets via
+  `parentNumber`, start, stop, restart/run from a step, Inbox answer/act, labels/priority/
+  type/title, Agent notes section, pin agents) and project settings/pipelines (ticket types,
+  memory policy, repositories, max spend; create/duplicate/rename/default/delete). The worker
+  checks each with `POST worker-api/jobs/:jobId/chat/proposals/check` (as the person): title,
+  `meta` {blocked, confirm, safe, undoable, undoNote, preview (fields before/after, code, map,
+  notes)}. The person applies with `POST …/chat/conversations/:id/messages/:messageId/apply`
+  (`ApplyProposalsInput`; in order, each re-inspected and applied with the owning context's use
+  case as the person; the first failure puts back what that call applied and stops; `409
+  ProposalNeedsConfirmation` when a warning was not confirmed) and `…/undo` (snapshots in
+  `chat_messages.undo`, never sent to the panel; refused when the item changed since). The
+  original kinds go through it too (Apply all, Undo); repository/machine skills and agents stay
+  card-only. Extra confirm: wider agent access, deletes, start/stop/re-run/Inbox actions, Push &
+  PR blocks. Not undoable: started runs and actions, pages, deleted pipelines, a Member's memory
+  draft. Auto-apply (`GET|PUT …/chat/my-settings`, off by default) applies only `meta.safe`
+  ones (labels/priority, Agent notes, ticket drafts, memory drafts), triggered by the panel and
+  re-checked by the API. Never: secrets/values (literal keys in blocks are refused), worker
+  tokens, members/roles, workspace deletion, billing. New read tools: `list_instructions`,
+  `get_instruction`, `list_pages`, `get_project_settings`. Person ticket edits use run's
+  `UpdateTicketByPerson` (same rules as `update_ticket`).
 - **Chats** (contracts `run/agent-chat.schema.ts`, `packages/api/run/src/application/chat/
 agent-chat.use-cases.ts`, `apps/api/src/modules/run/http/agent-chat.controller.ts`,
   `apps/cli/src/jobs/chat/run-agent-chat.ts`, web-assistant `pages/{chats,new-chat,agent-chat}`,

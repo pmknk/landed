@@ -1,5 +1,10 @@
 import { queryOptions } from '@tanstack/react-query';
-import { ChatConversation, ChatConversationList, ChatSettings } from '@landed/contracts';
+import {
+    ChatConversation,
+    ChatConversationList,
+    ChatPersonalSettings,
+    ChatSettings,
+} from '@landed/contracts';
 import type { ApiClient } from '@landed/web-shell';
 
 /** The segments of the chat query keys; every one is keyed under `All`. */
@@ -8,6 +13,7 @@ const ChatQueryKey = {
     List: 'list',
     Detail: 'detail',
     Settings: 'settings',
+    MySettings: 'mySettings',
 } as const;
 
 /** The root of every chat query key, to invalidate them all at once. */
@@ -46,5 +52,12 @@ export const chatQueries = {
             queryKey: [...CHAT_QUERY_ROOT, ChatQueryKey.Settings, workspaceId],
             queryFn: ({ signal }) =>
                 api.get(`${chatPath(workspaceId)}/settings`, ChatSettings, { signal }),
+        }),
+    /** `GET …/chat/my-settings`: the person's own Ask AI settings (auto-apply). */
+    mySettings: (api: ApiClient, workspaceId: string) =>
+        queryOptions({
+            queryKey: [...CHAT_QUERY_ROOT, ChatQueryKey.MySettings, workspaceId],
+            queryFn: ({ signal }) =>
+                api.get(`${chatPath(workspaceId)}/my-settings`, ChatPersonalSettings, { signal }),
         }),
 };

@@ -3,6 +3,7 @@ import {
     type ChatAppliedResult,
     type ChatItemPlace,
     type ChatSuggestion,
+    type PipelineChangeOp,
 } from '@landed/contracts';
 
 // The suggestions of one answer can depend on each other: a pipeline change adds a block for
@@ -16,11 +17,11 @@ export interface ChainRef {
     readonly ref: string;
     /** The step that makes it, from 1. */
     readonly step: number;
-    readonly kind: 'createSkill' | 'createAgent';
+    readonly kind: ChatSuggestion['kind'];
     /** Its name as suggested. */
     readonly name: string;
-    /** Where it was suggested to go. */
-    readonly place: ChatItemPlace;
+    /** Where it was suggested to go (skills and agents); null for other items. */
+    readonly place: ChatItemPlace | null;
     /** What applying it made; null while it is not applied. */
     readonly result: ChatAppliedResult | null;
 }
@@ -44,34 +45,61 @@ export interface Chain {
     readonly steps: ReadonlyMap<string, ChainStep>;
 }
 
-const isDone = (suggestion: ChatSuggestion): boolean => suggestion.applied && !suggestion.dismissed;
+const isDone = (suggestion: ChatSuggestion): boolean =>
+    suggestion.applied && !suggestion.dismissed && !suggestion.undone;
 
-/** The refs a suggestion uses: a pipeline change's agent refs, an agent's skill refs. */
+/** The block and flow refs of map operations. */
+function blockRefsOf(ops: readonly PipelineChangeOp[]): string[] {
+    return ops.flatMap((op) =>
+        (op.op === 'addBlock' || op.op === 'changeBlock') && op.blockRef !== undefined
+            ? [op.blockRef]
+            : [],
+    );
+}
+
+/** The refs a suggestion uses: a map's agent, block and flow refs, an agent's skill refs. */
 function refsUsedBy(suggestion: ChatSuggestion, known: ReadonlySet<string>): string[] {
-    if (suggestion.kind === 'pipelineChange') return agentRefsOfChange(suggestion.ops);
+    if (suggestion.kind === 'pipelineChange') {
+        return [...agentRefsOfChange(suggestion.ops), ...blockRefsOf(suggestion.ops)];
+    }
+    if (suggestion.kind === 'createFlow' || suggestion.kind === 'updateFlow') {
+        return [...agentRefsOfChange(suggestion.ops), ...blockRefsOf(suggestion.ops)];
+    }
     if (suggestion.kind === 'createAgent') {
         return suggestion.skills.filter((skill) => known.has(skill));
     }
     return [];
 }
 
+/** The ref an item-making suggestion gives what it makes, and that item's name. */
+function madeBy(suggestion: ChatSuggestion): { ref: string; name: string } | null {
+    const ref = 'ref' in suggestion ? suggestion.ref : null;
+    if (ref === null || ref === undefined) return null;
+    if (suggestion.kind === 'createBlock') return { ref, name: suggestion.settings.name };
+    if ('name' in suggestion && typeof suggestion.name === 'string') {
+        return { ref, name: suggestion.name };
+    }
+    return { ref, name: suggestion.title };
+}
+
 /** The chain of one answer's suggestions, in the order Claude made them. */
 export function chainOf(suggestions: readonly ChatSuggestion[]): Chain {
     const refs = new Map<string, ChainRef>();
     suggestions.forEach((suggestion, index) => {
-        if (
-            (suggestion.kind === 'createSkill' || suggestion.kind === 'createAgent') &&
-            suggestion.ref !== null
-        ) {
-            refs.set(suggestion.ref, {
-                ref: suggestion.ref,
-                step: index + 1,
-                kind: suggestion.kind,
-                name: suggestion.name,
-                place: suggestion.result?.place ?? suggestion.place,
-                result: isDone(suggestion) ? suggestion.result : null,
-            });
-        }
+        const made = madeBy(suggestion);
+        if (made === null) return;
+        refs.set(made.ref, {
+            ref: made.ref,
+            step: index + 1,
+            kind: suggestion.kind,
+            name: made.name,
+            place:
+                suggestion.result?.place ??
+                (suggestion.kind === 'createSkill' || suggestion.kind === 'createAgent'
+                    ? suggestion.place
+                    : null),
+            result: isDone(suggestion) ? suggestion.result : null,
+        });
     });
     const known = new Set(refs.keys());
     const uses = new Map(

@@ -11,24 +11,28 @@ import {
     UpdateAgentInput,
     UpdateProjectInput,
     UpdateSkillInput,
+    ProposalKind,
     type ChatSuggestion,
+    type PipelineChangeOp,
 } from '@landed/contracts';
 import { Badge, Button, Spinner } from '@landed/design-system';
 import { agentQueries, skillQueries } from '@landed/web-library';
 import { projectQueries } from '@landed/web-projects';
 import { useAnnounce, useApiClient, type ApiClient } from '@landed/web-shell';
 import { ticketQueries } from '@landed/web-tickets';
-import { Bot, BookOpen, Check, FileText, FolderGit2, Plus, RotateCw } from 'lucide-react';
+import { Bot, BookOpen, Check, FileText, FolderGit2, Plus, RotateCw, Undo2 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
-import { foldDiff, lineDiff } from '../../../shared/lib/line-diff';
+import { Diff } from './Diff';
 import { applyFailureOf, useApplySuggestion, type ApplyFailure } from '../api/apply-suggestion';
 import type { ChainStep } from '../model/chain';
 import { canEditLibrary } from '../model/roles';
 import { CreateItemCard } from './CreateItemCard';
 import { PipelineChangeCard } from './PipelineChangeCard';
 import { DismissedSuggestion } from './SuggestionShell';
+import { ProposalCard, StateBadge } from './ProposalCard';
+import { useProposalActions } from '../model/proposal-actions';
 
 const ws = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`;
 
@@ -51,6 +55,77 @@ export interface SuggestionCardProps {
 export function SuggestionCard(props: SuggestionCardProps) {
     const { suggestion } = props;
     if (suggestion.dismissed) return <DismissedSuggestion suggestion={suggestion} />;
+    if (
+        ProposalKind.safeParse(suggestion.kind).success ||
+        (suggestion.kind === 'pipelineChange' && usesBlockRefs(suggestion.ops))
+    ) {
+        return (
+            <ProposalCard
+                workspaceId={props.workspaceId}
+                conversationId={props.conversationId}
+                suggestion={suggestion}
+                step={props.step}
+            />
+        );
+    }
+    return (
+        <div className="grid gap-1">
+            <OriginalCard {...props} />
+            <ServerState suggestion={suggestion} />
+        </div>
+    );
+}
+
+function usesBlockRefs(ops: readonly PipelineChangeOp[]): boolean {
+    return ops.some(
+        (op) => (op.op === 'addBlock' || op.op === 'changeBlock') && op.blockRef !== undefined,
+    );
+}
+
+/**
+ * What the API did with an original suggestion: Undo when it applied it and kept what it was,
+ * why it failed, or that it was undone.
+ */
+function ServerState({ suggestion }: { readonly suggestion: ChatSuggestion }) {
+    const { t } = useTranslation(ASSISTANT_NAMESPACE);
+    const actions = useProposalActions();
+    const [busy, setBusy] = useState(false);
+    if (suggestion.error !== null) {
+        return (
+            <p role="alert" className="rounded-sm bg-err-bg px-2 py-1 text-small text-err-text">
+                {suggestion.error}
+            </p>
+        );
+    }
+    if (suggestion.undone) {
+        return <p className="text-small text-muted-foreground">{t('proposal.undoneLine')}</p>;
+    }
+    if (!suggestion.applied || !suggestion.canUndo || actions === null) return null;
+    return (
+        <div className="flex items-center justify-end gap-2 text-small">
+            <StateBadge suggestion={suggestion} />
+            <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy || actions.busy}
+                onClick={() => {
+                    setBusy(true);
+                    void actions
+                        .undo([suggestion.id])
+                        .catch(() => undefined)
+                        .finally(() => setBusy(false));
+                }}
+            >
+                {busy ? <Spinner className="size-3.5" /> : <Undo2 aria-hidden="true" />}
+                {t('proposal.undo')}
+            </Button>
+        </div>
+    );
+}
+
+/** The original suggestions' cards. */
+function OriginalCard(props: SuggestionCardProps) {
+    const { suggestion } = props;
     switch (suggestion.kind) {
         case 'agentInstructions':
             return <AgentInstructionsCard {...props} suggestion={suggestion} />;
@@ -67,6 +142,8 @@ export function SuggestionCard(props: SuggestionCardProps) {
         case 'createSkill':
         case 'createAgent':
             return <CreateItemCard {...props} step={props.step} suggestion={suggestion} />;
+        default:
+            return null;
     }
 }
 
@@ -475,51 +552,5 @@ function CardFrame({
                 <p className="text-ok-text">{t('suggestion.appliedVersion', { version })}</p>
             )}
         </article>
-    );
-}
-
-/** The item's text now against the suggested one, unchanged runs folded. */
-function Diff({ before, after }: { readonly before: string; readonly after: string }) {
-    const { t } = useTranslation(ASSISTANT_NAMESPACE);
-    const lines = foldDiff(lineDiff(before, after));
-    return (
-        <div
-            role="group"
-            aria-label={t('suggestion.diff')}
-            className="max-h-72 overflow-auto rounded-sm border border-line bg-background font-mono text-mono-sm"
-        >
-            {lines.map((line, index) =>
-                line.kind === 'folded' ? (
-                    <div key={index} className="px-2 py-0.5 text-muted-foreground italic">
-                        {t('suggestion.folded', { count: line.count })}
-                    </div>
-                ) : (
-                    <div
-                        key={index}
-                        className={
-                            line.kind === 'added'
-                                ? 'bg-ok-bg px-2 whitespace-pre-wrap text-ok-text [overflow-wrap:anywhere]'
-                                : line.kind === 'removed'
-                                  ? 'bg-err-bg px-2 whitespace-pre-wrap text-err-text line-through decoration-err-text/40 [overflow-wrap:anywhere]'
-                                  : 'px-2 whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]'
-                        }
-                    >
-                        <span aria-hidden="true" className="me-2 select-none">
-                            {line.kind === 'added' ? '+' : line.kind === 'removed' ? '−' : ' '}
-                        </span>
-                        {line.kind !== 'same' && (
-                            <span className="sr-only">
-                                {t(
-                                    line.kind === 'added'
-                                        ? 'suggestion.added'
-                                        : 'suggestion.removed',
-                                )}
-                            </span>
-                        )}
-                        {line.text === '' ? ' ' : line.text}
-                    </div>
-                ),
-            )}
-        </div>
     );
 }

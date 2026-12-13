@@ -43,6 +43,7 @@ import { chatQueries, formatCost } from '../../../entities/chat';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import { useSendChatMessage, useStopChat } from '../api/chat.mutations';
 import type { DockSide } from '../model/dock-state';
+import { AskAiSettings } from './AskAiSettings';
 import { ChatHistory } from './ChatHistory';
 import { ChatMessages } from './ChatMessages';
 import { ResizeHandle } from './ResizeHandle';
@@ -276,6 +277,7 @@ export function AskAiPanel({
                 >
                     <History aria-hidden="true" />
                 </Button>
+                <AskAiSettings workspaceId={workspaceId} />
                 <Button
                     variant="ghost"
                     size="sm"

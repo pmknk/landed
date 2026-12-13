@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { ChatConversation, type ChatAppliedResult } from '@landed/contracts';
 import { ApiError, useApiClient, type ApiClient } from '@landed/web-shell';
 import { CHAT_QUERY_ROOT, conversationPath } from '../../../entities/chat';
+import { useProposalActions } from '../model/proposal-actions';
 
 const CONFLICT = 409;
 
@@ -32,8 +33,14 @@ export function useApplySuggestion(input: {
 }) {
     const api = useApiClient();
     const queryClient = useQueryClient();
+    const actions = useProposalActions();
     return useMutation({
         mutationFn: async () => {
+            // In a change set the API applies it, as the person, and keeps what Undo needs.
+            if (actions !== null) {
+                await actions.apply([input.suggestionId]);
+                return null;
+            }
             const version = await input.save(api);
             await api.post(
                 `${suggestionPath(input.workspaceId, input.conversationId, input.suggestionId)}/applied`,

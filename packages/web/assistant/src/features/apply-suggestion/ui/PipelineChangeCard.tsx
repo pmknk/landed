@@ -29,6 +29,7 @@ import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import { useApplyWithResult } from '../api/apply-suggestion';
 import { agentIdsOf, type ChainStep } from '../model/chain';
 import { canEditLibrary } from '../model/roles';
+import { useProposalActions } from '../model/proposal-actions';
 import { SuggestionShell } from './SuggestionShell';
 
 const EDITOR_ROUTE = '/projects/$projectId/pipelines/$pipelineId';
@@ -69,6 +70,7 @@ export function PipelineChangeCard({
     const blocks = useQuery(blockQueries.list(api, workspaceId));
     const repositories = useQuery(repositoryQueries.list(api, workspaceId));
     const local = useAiChangeState(suggestion.id);
+    const actions = useProposalActions();
     const [failed, setFailed] = useState(false);
 
     const ids = useMemo(() => agentIdsOf(step), [step]);
@@ -170,6 +172,19 @@ export function PipelineChangeCard({
                             <span role="alert" className="text-err-text">
                                 {t('suggestion.failure.failed')}
                             </span>
+                        )}
+                        {actions !== null && (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                    void actions.apply([suggestion.id]).catch(() => undefined)
+                                }
+                                disabled={actions.busy || blocked || preview === null}
+                                aria-describedby={titleId}
+                            >
+                                {t('proposal.applyNow')}
+                            </Button>
                         )}
                         <Button
                             size="sm"
