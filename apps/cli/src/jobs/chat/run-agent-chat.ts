@@ -5,6 +5,7 @@ import {
     ASK_PERSON_TOOL,
     CHAT_DONE_OUTPUT,
     claudeCommandArgs,
+    mcpServersAccessOf,
     MAX_CHAT_ANSWER_LENGTH,
     MAX_CHAT_STEPS,
     READ_MEMORY_TOOL,
@@ -23,13 +24,13 @@ import { childEnv, runChild } from '../../shared/child-process';
 import { failedResult, type BlockResult } from '../block-result';
 import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
-import { missingSecretMessage, resolveServer, runMcpBlock } from '../mcp-block';
+import { runMcpBlock } from '../mcp-block';
 import { runScriptBlock } from '../script-block';
 import { landedHome } from '../workspace';
 import { MaxTimeClock } from '../agent/max-time';
 import { memorySection } from '../agent/prompt';
 import { loadMemory } from '../agent/run-agent';
-import { agentToolNamesOf, writeRunFolder } from '../agent/run-folder';
+import { agentToolNamesOf, runMcpServersOf, writeRunFolder } from '../agent/run-folder';
 import {
     ToolsEndpoint,
     type AskPersonInput,
@@ -426,19 +427,9 @@ export async function runAgentChatJob(
     const runPath = await mkdtemp(join(tmpdir(), 'landed-agent-chat-'));
     try {
         const tools = await endpoint.start();
-        const servers = [];
-        for (const { block } of spec.tools) {
-            if (block.kind !== 'mcp') continue;
-            const resolved = resolveServer(block.server, context.secrets);
-            if ('missing' in resolved) {
-                return { kind: 'fail', failure: { error: missingSecretMessage(resolved.missing) } };
-            }
-            servers.push({
-                server: block.server,
-                timeoutSeconds: block.timeoutSeconds,
-                ...resolved,
-            });
-        }
+        const servers = await runMcpServersOf(spec, context.secrets, (line) => reporter.log(line));
+        if ('error' in servers) return { kind: 'fail', failure: { error: servers.error } };
+        const mcpAccess = mcpServersAccessOf(spec.mcpServers);
         const folder = await writeRunFolder(
             runPath,
             job.id,
@@ -448,6 +439,7 @@ export async function runAgentChatJob(
             (sha256) => context.api.skillBlob(sha256, signal),
             undefined,
             memoryToolNames,
+            mcpAccess.agentTools,
         );
         reporter.log(
             `Chat with ${spec.agent.name} in ${folders.cwd}${chat.editCode ? ' (scratch copy)' : ''}; skills: ${spec.skills.map(({ folderName }) => folderName).join(', ') || 'none'}`,
@@ -476,11 +468,12 @@ export async function runAgentChatJob(
             const args = claudeCommandArgs(
                 { ...spec.agent, ...spec.limits },
                 null,
-                agentToolNamesOf(spec, memoryToolNames),
+                [...agentToolNamesOf(spec, memoryToolNames), ...mcpAccess.allowed],
                 {
                     pluginDir: folder.pluginDir,
                     mcpConfig: folder.mcpConfig,
                     jsonSchema: null,
+                    disallowedTools: mcpAccess.denied,
                     partialMessages: true,
                     resumeSessionId,
                     addDirs: folders.addDirs,

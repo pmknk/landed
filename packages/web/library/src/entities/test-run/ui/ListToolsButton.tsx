@@ -44,6 +44,7 @@ export function ListToolsButton({ workspaceId, server, onPick }: ListToolsButton
                         workerId: place.workerId,
                         projectId: null,
                         server: parsed.data,
+                        mcpServerId: null,
                     });
                 }}
             >

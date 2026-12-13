@@ -17,7 +17,11 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@landed/design-system';
-import { subPipelineBlockCount } from '@landed/web-library';
+import {
+    allowedToolCount,
+    subPipelineBlockCount,
+    useWorkspaceMcpServers,
+} from '@landed/web-library';
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { BookOpen, CircleAlert, Maximize2, TerminalSquare } from 'lucide-react';
 import { memo, useEffect, useId, type CSSProperties, type ReactNode } from 'react';
@@ -719,6 +723,8 @@ function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' 
         const block = map.blocks.get(id);
         return block ? [block] : [];
     });
+    const attached = agent?.mcpServers ?? [];
+    const servers = useWorkspaceMcpServers(attached.length > 0);
     return (
         <div className="flex flex-wrap items-center gap-1 px-3 pb-2">
             <span className="me-0.5 text-[0.625rem] text-faint">{t('map.calls')}</span>
@@ -727,6 +733,21 @@ function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' 
                     {block.name}
                 </Chip>
             ))}
+            {attached.flatMap((one) => {
+                const server = servers.find(({ id }) => id === one.serverId);
+                if (server === undefined) return [];
+                const count = allowedToolCount(one, server);
+                return [
+                    <Chip key={server.id} look="mcp">
+                        {one.mode === 'all' && count === null
+                            ? t('map.mcpServerAll', { name: server.name })
+                            : t('map.mcpServer', {
+                                  name: server.name,
+                                  count: count ?? one.tools.length,
+                              })}
+                    </Chip>,
+                ];
+            })}
             <Chip look="person">{t('map.askPerson')}</Chip>
         </div>
     );

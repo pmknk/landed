@@ -29,6 +29,8 @@ import { Route as AuthenticatedWorkspaceFlowsIndexRouteImport } from './routes/_
 import { Route as AuthenticatedWorkspaceFlowsFlowIdRouteImport } from './routes/_authenticated/_workspace/flows.$flowId'
 import { Route as AuthenticatedWorkspaceInstructionsIndexRouteImport } from './routes/_authenticated/_workspace/instructions.index'
 import { Route as AuthenticatedWorkspaceInstructionsInstructionIdRouteImport } from './routes/_authenticated/_workspace/instructions.$instructionId'
+import { Route as AuthenticatedWorkspaceMcpServersIndexRouteImport } from './routes/_authenticated/_workspace/mcp-servers.index'
+import { Route as AuthenticatedWorkspaceMcpServersServerIdRouteImport } from './routes/_authenticated/_workspace/mcp-servers.$serverId'
 import { Route as AuthenticatedWorkspaceMemoryIndexRouteImport } from './routes/_authenticated/_workspace/memory.index'
 import { Route as AuthenticatedWorkspaceMemoryMemoryIdRouteImport } from './routes/_authenticated/_workspace/memory.$memoryId'
 import { Route as AuthenticatedWorkspacePagesPageIdRouteImport } from './routes/_authenticated/_workspace/pages.$pageId'
@@ -170,6 +172,18 @@ const AuthenticatedWorkspaceInstructionsInstructionIdRoute =
   AuthenticatedWorkspaceInstructionsInstructionIdRouteImport.update({
     id: '/instructions/$instructionId',
     path: '/instructions/$instructionId',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceMcpServersIndexRoute =
+  AuthenticatedWorkspaceMcpServersIndexRouteImport.update({
+    id: '/mcp-servers/',
+    path: '/mcp-servers/',
+    getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedWorkspaceMcpServersServerIdRoute =
+  AuthenticatedWorkspaceMcpServersServerIdRouteImport.update({
+    id: '/mcp-servers/$serverId',
+    path: '/mcp-servers/$serverId',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
   } as any)
 const AuthenticatedWorkspaceMemoryIndexRoute =
@@ -355,6 +369,7 @@ export interface FileRoutesByFullPath {
   '/chats/new': typeof AuthenticatedWorkspaceChatsNewRoute
   '/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   '/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
+  '/mcp-servers/$serverId': typeof AuthenticatedWorkspaceMcpServersServerIdRoute
   '/memory/$memoryId': typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
   '/pages/$pageId': typeof AuthenticatedWorkspacePagesPageIdRoute
   '/repositories/$repoId': typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
@@ -365,6 +380,7 @@ export interface FileRoutesByFullPath {
   '/chats/': typeof AuthenticatedWorkspaceChatsIndexRoute
   '/flows/': typeof AuthenticatedWorkspaceFlowsIndexRoute
   '/instructions/': typeof AuthenticatedWorkspaceInstructionsIndexRoute
+  '/mcp-servers/': typeof AuthenticatedWorkspaceMcpServersIndexRoute
   '/memory/': typeof AuthenticatedWorkspaceMemoryIndexRoute
   '/projects/': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/repositories/': typeof AuthenticatedWorkspaceRepositoriesIndexRoute
@@ -403,6 +419,7 @@ export interface FileRoutesByTo {
   '/chats/new': typeof AuthenticatedWorkspaceChatsNewRoute
   '/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   '/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
+  '/mcp-servers/$serverId': typeof AuthenticatedWorkspaceMcpServersServerIdRoute
   '/memory/$memoryId': typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
   '/pages/$pageId': typeof AuthenticatedWorkspacePagesPageIdRoute
   '/repositories/$repoId': typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
@@ -413,6 +430,7 @@ export interface FileRoutesByTo {
   '/chats': typeof AuthenticatedWorkspaceChatsIndexRoute
   '/flows': typeof AuthenticatedWorkspaceFlowsIndexRoute
   '/instructions': typeof AuthenticatedWorkspaceInstructionsIndexRoute
+  '/mcp-servers': typeof AuthenticatedWorkspaceMcpServersIndexRoute
   '/memory': typeof AuthenticatedWorkspaceMemoryIndexRoute
   '/projects': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/repositories': typeof AuthenticatedWorkspaceRepositoriesIndexRoute
@@ -454,6 +472,7 @@ export interface FileRoutesById {
   '/_authenticated/_workspace/chats/new': typeof AuthenticatedWorkspaceChatsNewRoute
   '/_authenticated/_workspace/flows/$flowId': typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   '/_authenticated/_workspace/instructions/$instructionId': typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
+  '/_authenticated/_workspace/mcp-servers/$serverId': typeof AuthenticatedWorkspaceMcpServersServerIdRoute
   '/_authenticated/_workspace/memory/$memoryId': typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
   '/_authenticated/_workspace/pages/$pageId': typeof AuthenticatedWorkspacePagesPageIdRoute
   '/_authenticated/_workspace/repositories/$repoId': typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
@@ -464,6 +483,7 @@ export interface FileRoutesById {
   '/_authenticated/_workspace/chats/': typeof AuthenticatedWorkspaceChatsIndexRoute
   '/_authenticated/_workspace/flows/': typeof AuthenticatedWorkspaceFlowsIndexRoute
   '/_authenticated/_workspace/instructions/': typeof AuthenticatedWorkspaceInstructionsIndexRoute
+  '/_authenticated/_workspace/mcp-servers/': typeof AuthenticatedWorkspaceMcpServersIndexRoute
   '/_authenticated/_workspace/memory/': typeof AuthenticatedWorkspaceMemoryIndexRoute
   '/_authenticated/_workspace/projects/': typeof AuthenticatedWorkspaceProjectsIndexRoute
   '/_authenticated/_workspace/repositories/': typeof AuthenticatedWorkspaceRepositoriesIndexRoute
@@ -504,6 +524,7 @@ export interface FileRouteTypes {
     | '/chats/new'
     | '/flows/$flowId'
     | '/instructions/$instructionId'
+    | '/mcp-servers/$serverId'
     | '/memory/$memoryId'
     | '/pages/$pageId'
     | '/repositories/$repoId'
@@ -514,6 +535,7 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/flows/'
     | '/instructions/'
+    | '/mcp-servers/'
     | '/memory/'
     | '/projects/'
     | '/repositories/'
@@ -552,6 +574,7 @@ export interface FileRouteTypes {
     | '/chats/new'
     | '/flows/$flowId'
     | '/instructions/$instructionId'
+    | '/mcp-servers/$serverId'
     | '/memory/$memoryId'
     | '/pages/$pageId'
     | '/repositories/$repoId'
@@ -562,6 +585,7 @@ export interface FileRouteTypes {
     | '/chats'
     | '/flows'
     | '/instructions'
+    | '/mcp-servers'
     | '/memory'
     | '/projects'
     | '/repositories'
@@ -602,6 +626,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace/chats/new'
     | '/_authenticated/_workspace/flows/$flowId'
     | '/_authenticated/_workspace/instructions/$instructionId'
+    | '/_authenticated/_workspace/mcp-servers/$serverId'
     | '/_authenticated/_workspace/memory/$memoryId'
     | '/_authenticated/_workspace/pages/$pageId'
     | '/_authenticated/_workspace/repositories/$repoId'
@@ -612,6 +637,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_workspace/chats/'
     | '/_authenticated/_workspace/flows/'
     | '/_authenticated/_workspace/instructions/'
+    | '/_authenticated/_workspace/mcp-servers/'
     | '/_authenticated/_workspace/memory/'
     | '/_authenticated/_workspace/projects/'
     | '/_authenticated/_workspace/repositories/'
@@ -783,6 +809,20 @@ declare module '@tanstack/react-router' {
       path: '/instructions/$instructionId'
       fullPath: '/instructions/$instructionId'
       preLoaderRoute: typeof AuthenticatedWorkspaceInstructionsInstructionIdRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/mcp-servers/': {
+      id: '/_authenticated/_workspace/mcp-servers/'
+      path: '/mcp-servers'
+      fullPath: '/mcp-servers/'
+      preLoaderRoute: typeof AuthenticatedWorkspaceMcpServersIndexRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/_workspace/mcp-servers/$serverId': {
+      id: '/_authenticated/_workspace/mcp-servers/$serverId'
+      path: '/mcp-servers/$serverId'
+      fullPath: '/mcp-servers/$serverId'
+      preLoaderRoute: typeof AuthenticatedWorkspaceMcpServersServerIdRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
     }
     '/_authenticated/_workspace/memory/': {
@@ -995,6 +1035,7 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceChatsNewRoute: typeof AuthenticatedWorkspaceChatsNewRoute
   AuthenticatedWorkspaceFlowsFlowIdRoute: typeof AuthenticatedWorkspaceFlowsFlowIdRoute
   AuthenticatedWorkspaceInstructionsInstructionIdRoute: typeof AuthenticatedWorkspaceInstructionsInstructionIdRoute
+  AuthenticatedWorkspaceMcpServersServerIdRoute: typeof AuthenticatedWorkspaceMcpServersServerIdRoute
   AuthenticatedWorkspaceMemoryMemoryIdRoute: typeof AuthenticatedWorkspaceMemoryMemoryIdRoute
   AuthenticatedWorkspacePagesPageIdRoute: typeof AuthenticatedWorkspacePagesPageIdRoute
   AuthenticatedWorkspaceRepositoriesRepoIdRoute: typeof AuthenticatedWorkspaceRepositoriesRepoIdRoute
@@ -1004,6 +1045,7 @@ interface AuthenticatedWorkspaceRouteChildren {
   AuthenticatedWorkspaceChatsIndexRoute: typeof AuthenticatedWorkspaceChatsIndexRoute
   AuthenticatedWorkspaceFlowsIndexRoute: typeof AuthenticatedWorkspaceFlowsIndexRoute
   AuthenticatedWorkspaceInstructionsIndexRoute: typeof AuthenticatedWorkspaceInstructionsIndexRoute
+  AuthenticatedWorkspaceMcpServersIndexRoute: typeof AuthenticatedWorkspaceMcpServersIndexRoute
   AuthenticatedWorkspaceMemoryIndexRoute: typeof AuthenticatedWorkspaceMemoryIndexRoute
   AuthenticatedWorkspaceProjectsIndexRoute: typeof AuthenticatedWorkspaceProjectsIndexRoute
   AuthenticatedWorkspaceRepositoriesIndexRoute: typeof AuthenticatedWorkspaceRepositoriesIndexRoute
@@ -1046,6 +1088,8 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceFlowsFlowIdRoute,
     AuthenticatedWorkspaceInstructionsInstructionIdRoute:
       AuthenticatedWorkspaceInstructionsInstructionIdRoute,
+    AuthenticatedWorkspaceMcpServersServerIdRoute:
+      AuthenticatedWorkspaceMcpServersServerIdRoute,
     AuthenticatedWorkspaceMemoryMemoryIdRoute:
       AuthenticatedWorkspaceMemoryMemoryIdRoute,
     AuthenticatedWorkspacePagesPageIdRoute:
@@ -1064,6 +1108,8 @@ const AuthenticatedWorkspaceRouteChildren: AuthenticatedWorkspaceRouteChildren =
       AuthenticatedWorkspaceFlowsIndexRoute,
     AuthenticatedWorkspaceInstructionsIndexRoute:
       AuthenticatedWorkspaceInstructionsIndexRoute,
+    AuthenticatedWorkspaceMcpServersIndexRoute:
+      AuthenticatedWorkspaceMcpServersIndexRoute,
     AuthenticatedWorkspaceMemoryIndexRoute:
       AuthenticatedWorkspaceMemoryIndexRoute,
     AuthenticatedWorkspaceProjectsIndexRoute:

@@ -59,6 +59,32 @@ export function resolveServer(
 export const missingSecretMessage = (secret: string): string =>
     `The secret ${secret} is not set on this worker: run \`landed secret set ${secret}\` there.`;
 
+/** The values read from worker secrets, to keep them out of logs. */
+function secretValuesOf(
+    server: McpServer,
+    resolved: { env: Record<string, string>; headers: Record<string, string> },
+): string[] {
+    const values: string[] = [];
+    for (const { name, value } of server.env) {
+        const read = resolved.env[name];
+        if (isSecretValue(value) && read !== undefined)
+            values.push(read, read.slice(value.prefix.length));
+    }
+    for (const { name, value } of server.headers) {
+        const read = resolved.headers[name];
+        if (isSecretValue(value) && read !== undefined)
+            values.push(read, read.slice(value.prefix.length));
+    }
+    return values.filter((value) => value.length >= 4).sort((a, b) => b.length - a.length);
+}
+
+/** A line with every secret value in it replaced by `***`. */
+function maskValues(line: string, values: readonly string[]): string {
+    let out = line;
+    for (const value of values) out = out.split(value).join('***');
+    return out;
+}
+
 /** Connects to the server: starts it in `cwd` (stdio), or reaches it by its URL (http). */
 export async function connectServer(
     server: McpServer,
@@ -81,8 +107,9 @@ export async function connectServer(
         });
         const stderr = stdio.stderr as Readable | null;
         if (stderr !== null) {
+            const secretValues = secretValuesOf(server, resolved);
             createInterface({ input: stderr }).on('line', (line) =>
-                options.log(`[${server.name}] ${line}`),
+                options.log(`[${server.name}] ${maskValues(line, secretValues)}`),
             );
         }
         transport = stdio;
@@ -97,6 +124,50 @@ export async function connectServer(
     await client.connect(transport, { signal: options.signal });
     return client;
 }
+
+/** What a server says about a tool, kept only where it is the expected type. */
+function annotationsOf(raw: unknown): McpToolInfo['annotations'] {
+    if (typeof raw !== 'object' || raw === null) return null;
+    const record = raw as Record<string, unknown>;
+    const out: NonNullable<McpToolInfo['annotations']> = {};
+    if (typeof record['title'] === 'string') out.title = record['title'].slice(0, 200);
+    for (const key of [
+        'readOnlyHint',
+        'destructiveHint',
+        'idempotentHint',
+        'openWorldHint',
+    ] as const) {
+        if (typeof record[key] === 'boolean') out[key] = record[key];
+    }
+    return Object.keys(out).length === 0 ? null : out;
+}
+
+/**
+ * Why a server could not be reached, in plain words: its command is not installed, it refused
+ * the credentials, it did not answer in time; else the error's own message.
+ */
+export function connectionErrorOf(server: McpServer, error: unknown, timedOut: boolean): string {
+    const message = error instanceof Error ? error.message : String(error);
+    const code =
+        typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+    if (timedOut) return `No answer from ${server.name} within ${CONNECT_TIMEOUT_MS / 1000} s.`;
+    if (code === 'ENOENT' || /ENOENT|not found/i.test(message)) {
+        return server.transport === 'stdio'
+            ? `Command not found on this worker: ${server.command}. Install it there or give its full path.`
+            : `${server.name} could not be reached: ${message}`;
+    }
+    if (code === 'EACCES') return `The worker may not run ${server.command} (permission denied).`;
+    if (/\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(message)) {
+        return `${server.name} refused the credentials (authentication failed). Check the secrets its headers or env read on this worker.`;
+    }
+    if (/Connection closed/i.test(message)) {
+        return `${server.name} closed the connection before it answered. Its own output (above) may say why — a missing key or a wrong argument.`;
+    }
+    return `${server.name} failed: ${message}`;
+}
+
+/** How long a "Test connection" waits for a server to start and answer. */
+export const CONNECT_TIMEOUT_MS = 30_000;
 
 /** The server's tools, with their input schemas. */
 export async function listServerTools(client: Client, signal: AbortSignal): Promise<McpToolInfo[]> {
@@ -113,6 +184,7 @@ export async function listServerTools(client: Client, signal: AbortSignal): Prom
                 inputSchema: JSON.parse(
                     JSON.stringify(tool.inputSchema),
                 ) as McpToolInfo['inputSchema'],
+                annotations: annotationsOf(tool.annotations),
             });
         }
         cursor = page.nextCursor;

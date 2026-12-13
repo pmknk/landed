@@ -240,7 +240,11 @@
             "instructionLanded": "{{name}} (Landed)",
             "instructionRepo": "{{name}} ({{repository}} @ {{branch}}, loaded by Claude Code)",
             "instructionMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",
-            "ticketUpdated": "{{agent}} updated the ticket: {{changes}}"
+            "ticketUpdated": "{{agent}} updated the ticket: {{changes}}",
+            "mcpServers": "MCP servers: {{list}}",
+            "mcpServerAll": "{{name}} (all tools)",
+            "mcpServerTools_one": "{{name}} ({{count}} tool)",
+            "mcpServerTools_other": "{{name}} ({{count}} tools)"
         },
         "flow": "Flow",
         "flowOutput": "→ {{output}}",
@@ -832,7 +836,13 @@
             "copyPrompt": "Copy prompt",
             "promptNote": "The final prompt the agent got, with every reference filled · about {{tokens}} tokens.",
             "preamble": "Start",
-            "tokens": "~{{tokens}} tokens"
+            "tokens": "~{{tokens}} tokens",
+            "mcpAll": "{{name}} MCP · all tools",
+            "mcpTools_one": "{{name}} MCP · {{count}} tool",
+            "mcpTools_other": "{{name}} MCP · {{count}} tools",
+            "mcpAllTitle": "Every tool of this MCP server",
+            "mcpOnlyTitle": "Only: {{tools}}",
+            "mcpExcludeTitle": "All tools but: {{tools}}"
         },
         "summary": {
             "label": "The run so far",

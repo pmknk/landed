@@ -45,6 +45,9 @@ export function agentChanges(from: Agent, to: Agent): string[] {
         changes.push('your instruction files changed');
     }
     if (from.tools.join(',') !== to.tools.join(',')) changes.push('your tools changed');
+    if (JSON.stringify(from.mcpServers) !== JSON.stringify(to.mcpServers)) {
+        changes.push('your MCP servers changed');
+    }
     if (
         from.maxTurns !== to.maxTurns ||
         from.maxSpendUsd !== to.maxSpendUsd ||

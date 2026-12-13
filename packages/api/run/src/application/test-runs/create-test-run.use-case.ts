@@ -29,7 +29,8 @@ import {
     TestRunNotFound,
     WorkerOffline,
 } from '../../domain/run.errors';
-import { agentInstructionsOf, agentSkillsOf } from '../engine/job-payload';
+import { agentInstructionsOf, agentMcpServersOf, agentSkillsOf } from '../engine/job-payload';
+import type { McpServerTests } from '../../domain/ports/mcp-server-tests';
 import { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { memberOf } from '../access/run-access';
 import { testRunViewOf } from './test-run-view';
@@ -95,6 +96,7 @@ export class CreateTestRun {
             library: Library;
             clock: Clock;
             ids: IdGenerator;
+            mcpServerTests?: McpServerTests;
         },
     ) {}
 
@@ -104,7 +106,18 @@ export class CreateTestRun {
         request: CreateTestRunInput;
     }): Promise<TestRunView> {
         const member = await memberOf(this.deps.people, input, () => new TestRunNotFound());
-        const request = input.request;
+        let request = input.request;
+        // "Test connection" of a library MCP server: its stored settings, for an Owner or an
+        // Admin only (it starts the server's command on the worker).
+        if (request.kind === TestRunKind.enum.listTools && request.mcpServerId !== null) {
+            if (this.deps.mcpServerTests === undefined) throw new TestRunNotFound();
+            const server = await this.deps.mcpServerTests.serverForTest(
+                input.userId,
+                input.workspaceId,
+                request.mcpServerId,
+            );
+            request = { ...request, server };
+        }
         // A ticket's folder is removed through its ticket (or by Landed), never directly.
         if (request.kind === TestRunKind.enum.removeWorktree) throw new TestRunNotFound();
         if (
@@ -391,6 +404,7 @@ export class CreateTestRun {
                         },
                         ...agentSkillsOf(request.agent, contents),
                         ...agentInstructionsOf(request.agent, contents),
+                        ...agentMcpServersOf(request.agent, contents).parts,
                         tools: tools.map((block, index) => ({
                             toolName: toolNames[index] ?? '',
                             block,

@@ -5,6 +5,8 @@ import {
     catalogOfLibrary,
     CreateMemoryInput,
     looksLikeSecret,
+    McpServerSettings,
+    type McpServerItem,
     PipelineNodeKind,
     refStandInId,
     resolveBlockRefs,
@@ -55,7 +57,8 @@ type Kind =
     | 'updateMemory'
     | 'archiveMemory'
     | 'createPage'
-    | 'updateAgent';
+    | 'updateAgent'
+    | 'createMcpServer';
 
 export const LIBRARY_KINDS: readonly Kind[] = [
     'createBlock',
@@ -71,6 +74,7 @@ export const LIBRARY_KINDS: readonly Kind[] = [
     'archiveMemory',
     'createPage',
     'updateAgent',
+    'createMcpServer',
 ];
 
 const DELETE_WARNING = 'This deletes it. Pipelines and agents that use it may stop working.';
@@ -340,6 +344,63 @@ function changedFlowOf(
         graph: built.graph,
     };
     return { flow, marks: built.marks };
+}
+
+/** Plain env values or headers of a server that look like a key or a token. */
+function refuseServerSecrets(settings: McpServerSettings): void {
+    const literals = [...settings.env, ...settings.headers].flatMap(({ value }) =>
+        typeof value === 'string' ? [value] : [],
+    );
+    literals.push(settings.url, ...settings.args);
+    if (literals.some((text) => looksLikeSecret(text))) {
+        throw new ProposalRefused(
+            'A value looks like a key or a token. Never put secrets in a proposal: read a worker secret by name instead ({"secret": "NAME", "prefix": ""} in an env or header value).',
+        );
+    }
+}
+
+/** How a server is reached, as one line: its command and arguments, or its URL. */
+const reachOf = (settings: McpServerSettings): string =>
+    settings.transport === 'stdio' ? [settings.command, ...settings.args].join(' ') : settings.url;
+
+/**
+ * How an agent's change widens its MCP servers: a server it did not attach, or a filter that
+ * lets more tools through (all tools, fewer excluded, more listed).
+ */
+export function widenedMcpAccess(
+    before: Pick<Agent, 'mcpServers'>,
+    after: Pick<Agent, 'mcpServers'>,
+    servers: readonly McpServerItem[],
+): string[] {
+    const nameOf = (id: string) => servers.find((one) => one.id === id)?.name ?? id;
+    const wider: string[] = [];
+    for (const next of after.mcpServers) {
+        const was = before.mcpServers.find(({ serverId }) => serverId === next.serverId);
+        const name = nameOf(next.serverId);
+        const what =
+            next.mode === 'all'
+                ? 'all its tools'
+                : next.mode === 'only'
+                  ? next.tools.join(', ') || 'no tools'
+                  : `all its tools but ${next.tools.join(', ')}`;
+        if (was === undefined) {
+            if (next.mode !== 'only' || next.tools.length > 0) {
+                wider.push(`may use the MCP server ${name} (${what})`);
+            }
+            continue;
+        }
+        const more =
+            (next.mode === 'all' && was.mode !== 'all') ||
+            (next.mode === 'exclude' && was.mode === 'only') ||
+            (next.mode === 'exclude' &&
+                was.mode === 'exclude' &&
+                was.tools.some((tool) => !next.tools.includes(tool))) ||
+            (next.mode === 'only' &&
+                was.mode === 'only' &&
+                next.tools.some((tool) => !was.tools.includes(tool)));
+        if (more) wider.push(`may use more of ${name} (${what})`);
+    }
+    return wider;
 }
 
 /** Whether an agent's change widens what it may do: commands, all commands, edits, internet. */
@@ -663,11 +724,56 @@ export class LibraryProposals implements ProposalHandler {
                         undoNote: 'Pages cannot be deleted from Landed yet.',
                     }),
                 };
+            case 'createMcpServer': {
+                refuseServerSecrets(proposal.settings);
+                const settings = proposal.settings;
+                const secrets = [...settings.env, ...settings.headers].flatMap(({ value }) =>
+                    typeof value === 'string' ? [] : [value.secret],
+                );
+                return {
+                    title: settings.name,
+                    meta: meta({
+                        blocked,
+                        confirm: `This adds an MCP server that ${settings.transport === 'stdio' ? 'runs' : 'calls'} ${reachOf(settings)} on the workers of agents that attach it${secrets.length > 0 ? `, with the worker secrets ${secrets.join(', ')}` : ''}.`,
+                        preview: preview({
+                            fields: rows(
+                                row('Name', null, settings.name),
+                                row('What it is for', null, settings.description),
+                                row('Transport', null, settings.transport),
+                                row('Runs / reaches', null, reachOf(settings)),
+                                row('Secrets read', null, secrets),
+                                row('Read-only tools', null, settings.readOnlyTools),
+                            ),
+                            code: {
+                                language: 'json',
+                                text: JSON.stringify(settings, null, 2),
+                                before: null,
+                            },
+                            notes: [
+                                'No agent uses it until one attaches it. Test connection on its page lists its tools.',
+                            ],
+                        }),
+                        undoNote: 'Undo deletes the server.',
+                    }),
+                };
+            }
             case 'updateAgent': {
                 const current = await this.agent(ctx, proposal.agentId);
                 const next = { ...current, ...proposal.changes } as Agent;
                 UpdateAgentInput.parse({ ...next, version: current.version });
-                const wider = widenedAccess(current, next);
+                const servers = (await this.library(ctx)).mcpServers;
+                const unknown = next.mcpServers.filter(
+                    ({ serverId }) => !servers.some(({ id }) => id === serverId),
+                );
+                if (unknown.length > 0) {
+                    throw new ProposalRefused(
+                        `There is no MCP server ${unknown.map(({ serverId }) => serverId).join(', ')}; use an id from list_mcp_servers.`,
+                    );
+                }
+                const wider = [
+                    ...widenedAccess(current, next),
+                    ...widenedMcpAccess(current, next, servers),
+                ];
                 const changed = Object.keys(proposal.changes) as (keyof typeof proposal.changes)[];
                 return {
                     title: current.name,
@@ -959,6 +1065,17 @@ export class LibraryProposals implements ProposalHandler {
                 }
                 return { result: made_(page.id, page.title), undo: null };
             }
+            case 'createMcpServer': {
+                refuseServerSecrets(proposal.settings);
+                const made = await this.deps.createMcpServer.execute({
+                    ...who,
+                    server: McpServerSettings.parse(proposal.settings),
+                });
+                return {
+                    result: made_(made.id, made.name),
+                    undo: { type: 'deleteMcpServer', serverId: made.id },
+                };
+            }
             case 'updateAgent': {
                 const current = await this.agent(ctx, proposal.agentId);
                 const saved = await this.deps.updateAgent.execute({
@@ -1006,6 +1123,9 @@ export class LibraryProposals implements ProposalHandler {
                     ...who,
                     block: BlockSettings.parse(record['settings']),
                 });
+                return;
+            case 'deleteMcpServer':
+                await this.deps.deleteMcpServer.execute({ ...who, serverId: text('serverId') });
                 return;
             case 'deleteInstruction':
                 await this.deps.deleteInstruction.execute({

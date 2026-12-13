@@ -19,6 +19,7 @@ import {
     Settings,
     Sun,
     Workflow,
+    PlugZap,
     type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
@@ -112,6 +113,7 @@ const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Blocks]: Layers,
     [WorkspacePath.Memory]: Brain,
     [WorkspacePath.Flows]: Workflow,
+    [WorkspacePath.McpServers]: PlugZap,
     [WorkspacePath.Workers]: Monitor,
     [WorkspacePath.Repositories]: GitBranch,
     [WorkspacePath.Usage]: ChartColumn,

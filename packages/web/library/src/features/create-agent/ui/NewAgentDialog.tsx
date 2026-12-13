@@ -129,6 +129,7 @@ function NewAgentForm({
                       tools: [],
                       skills: [],
                       instructionRefs: [],
+                      mcpServers: [],
                       template,
                   }
                 : { ...agentDefaults(), name: t('newAgent.blankName'), template: null };

@@ -10,6 +10,17 @@ export { FlowsPage, type FlowProject, type FlowsPageProps } from './pages/flows'
 export { InstructionEditorPage, type InstructionEditorPageProps } from './pages/instruction-editor';
 export { InstructionsPage, type InstructionsPageProps } from './pages/instructions';
 export { MemoryPage, type MemoryPageProps } from './pages/memory';
+export { McpServersPage, type McpServersPageProps } from './pages/mcp-servers';
+export { McpServerEditorPage, type McpServerEditorPageProps } from './pages/mcp-server-editor';
+export {
+    McpServerChips,
+    McpServerIcon,
+    allowedToolCount,
+    mcpServerQueries,
+    useWorkspaceMcpServers,
+    type McpServerChipsProps,
+    type McpServerIconProps,
+} from './entities/mcp-server';
 export { MemoryEditorPage, type MemoryEditorPageProps } from './pages/memory-editor';
 export {
     LiveFileItemPage,

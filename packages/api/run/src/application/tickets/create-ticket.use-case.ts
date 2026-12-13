@@ -74,8 +74,12 @@ export function libraryUsedBy(graph: PipelineGraph, library: TicketLibrary): Tic
             instructionRefs.flatMap((ref) => (ref.kind === 'landed' ? [ref.instructionId] : [])),
         ),
     );
+    const serverIds = new Set(
+        agents.flatMap(({ mcpServers }) => mcpServers.map(({ serverId }) => serverId)),
+    );
     return {
         agents,
+        mcpServers: library.mcpServers.filter(({ id }) => serverIds.has(id)),
         skills: library.skills.filter(({ id }) => skillIds.has(id)),
         instructions: library.instructions.filter(({ id }) => instructionIds.has(id)),
         blocks: library.blocks.filter(({ id }) => blockIds.has(id)),

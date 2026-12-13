@@ -2,8 +2,10 @@ import type {
     CreateAgent,
     CreateBlock,
     CreateInstruction,
+    CreateMcpServer,
     CreateMemory,
     CreateSkill,
+    DeleteMcpServer,
     DeleteAgent,
     DeleteBlock,
     DeleteInstruction,
@@ -75,6 +77,8 @@ export interface ProposalDeps {
     readonly getAgent: GetAgent;
     readonly createAgent: CreateAgent;
     readonly updateAgent: UpdateAgent;
+    readonly createMcpServer: CreateMcpServer;
+    readonly deleteMcpServer: DeleteMcpServer;
     readonly deleteAgent: DeleteAgent;
     readonly getSkill: GetSkill;
     readonly createSkill: CreateSkill;

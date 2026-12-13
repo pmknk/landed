@@ -4,8 +4,10 @@ import {
     InvalidAgentRule,
     UnknownBlock,
     UnknownInstruction,
+    UnknownMcpServer,
     UnknownSkill,
 } from '../../domain/library.errors';
+import type { McpServerRepository } from '../../domain/ports/mcp-server.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { Agent } from '../../domain/agent/agent.aggregate';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
@@ -48,10 +50,20 @@ export async function assertAgentFits(
         skills: SkillRepository;
         blocks: BlockRepository;
         instructions?: InstructionRepository;
+        mcpServers?: McpServerRepository;
     },
     workspaceId: string,
     settings: AgentSettings,
 ): Promise<void> {
+    // An attached MCP server must exist: `UnknownMcpServer` otherwise.
+    if (settings.mcpServers.length > 0 && deps.mcpServers !== undefined) {
+        const known = new Set(
+            (await deps.mcpServers.listByWorkspace(workspaceId)).map(({ id }) => id),
+        );
+        if (settings.mcpServers.some(({ serverId }) => !known.has(serverId))) {
+            throw new UnknownMcpServer();
+        }
+    }
     // Likewise only a Landed instruction must exist: `UnknownInstruction` otherwise.
     const instructionIds = settings.instructionRefs.flatMap((ref) =>
         ref.kind === 'landed' ? [ref.instructionId] : [],

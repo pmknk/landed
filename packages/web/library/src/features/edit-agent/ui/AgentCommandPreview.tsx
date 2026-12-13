@@ -1,5 +1,13 @@
-import { claudeCommandLines, type AgentCommandSettings } from '@landed/contracts';
+import { useQuery } from '@tanstack/react-query';
+import {
+    claudeCommandLines,
+    mcpServersAccessOf,
+    type AgentCommandSettings,
+    type AgentMcpServer,
+} from '@landed/contracts';
+import { useApiClient } from '@landed/web-shell';
 import { Fragment } from 'react';
+import { mcpServerQueries } from '../../../entities/mcp-server';
 import { useTranslation } from 'react-i18next';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { RailCard } from '../../../shared/ui/RailCard';
@@ -9,15 +17,44 @@ import { RailCard } from '../../../shared/ui/RailCard';
  * block tools served over MCP, read-only and kept in step with the editor as the person types.
  */
 export function AgentCommandPreview({
+    workspaceId,
     settings,
     toolNames,
+    mcpServers = [],
 }: {
+    readonly workspaceId: string;
     readonly settings: AgentCommandSettings;
     /** The agent's block tools, `mcp__landed__<name>`. */
     readonly toolNames: readonly string[];
+    /** The library MCP servers it attaches, with their filters. */
+    readonly mcpServers?: readonly AgentMcpServer[];
 }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
-    const lines = claudeCommandLines(settings, t('agent.stepTask'), toolNames);
+    const api = useApiClient();
+    const servers = useQuery({
+        ...mcpServerQueries.list(api, workspaceId),
+        enabled: mcpServers.length > 0,
+    });
+    const access = mcpServersAccessOf(
+        mcpServers.flatMap((attached) => {
+            const server = servers.data?.servers.find(({ id }) => id === attached.serverId);
+            return server === undefined
+                ? []
+                : [
+                      {
+                          server,
+                          filter: attached,
+                          knownTools: server.tools?.map(({ name }) => name) ?? null,
+                      },
+                  ];
+        }),
+    );
+    const lines = claudeCommandLines(
+        settings,
+        t('agent.stepTask'),
+        [...toolNames, ...access.allowed],
+        access.denied,
+    );
     return (
         <RailCard title={t('agent.howItRuns')}>
             <p className="text-small text-muted-foreground">{t('agent.howItRunsText')}</p>

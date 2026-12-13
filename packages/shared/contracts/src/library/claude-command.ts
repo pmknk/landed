@@ -209,6 +209,8 @@ export interface ClaudeRunFiles {
     readonly addDirs?: readonly string[];
     /** The allowed tools in place of the agent's own (a repository agent's). */
     readonly allowedTools?: readonly string[];
+    /** More refused tools: the tools an agent's MCP server filter excludes. */
+    readonly disallowedTools?: readonly string[];
 }
 
 /**
@@ -227,7 +229,10 @@ export function claudeCommandArgs(
     toolNames: readonly string[],
     files: ClaudeRunFiles,
 ): string[] {
-    const denied = disallowedToolsOf(agent, files.allowedTools !== undefined);
+    const denied = [
+        ...disallowedToolsOf(agent, files.allowedTools !== undefined),
+        ...(files.disallowedTools ?? []),
+    ];
     return [
         '-p',
         ...(prompt === null ? [] : [prompt]),
@@ -244,7 +249,8 @@ export function claudeCommandArgs(
         '--strict-mcp-config',
         '--allowedTools',
         (files.allowedTools ?? allowedToolsOf(agent, toolNames)).join(','),
-        // The guard rails, best effort, not a sandbox: none with "All commands".
+        // The guard rails, best effort, not a sandbox: none with "All commands"; then the
+        // tools an MCP server filter excludes.
         ...(denied.length === 0 ? [] : ['--disallowedTools', denied.join(',')]),
         ...(agent.maxTurns === null ? [] : ['--max-turns', String(agent.maxTurns)]),
         ...(agent.maxSpendUsd === null ? [] : ['--max-budget-usd', budgetOf(agent.maxSpendUsd)]),
@@ -271,11 +277,14 @@ export function claudeCommandLines(
     agent: AgentCommandSettings,
     task: string,
     toolNames: readonly string[] = [],
+    /** The tools an MCP server filter excludes (`--disallowedTools`). */
+    deniedTools: readonly string[] = [],
 ): string[] {
     const args = claudeCommandArgs(agent, task, toolNames, {
         pluginDir: `${RUN_FOLDER_PREVIEW}/plugin`,
         mcpConfig: TOOLS_MCP_CONFIG,
         jsonSchema: '<outputs>',
+        disallowedTools: deniedTools,
     });
     const lines: string[] = [];
     for (const [index, arg] of args.entries()) {

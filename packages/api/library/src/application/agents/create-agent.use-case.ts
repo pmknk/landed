@@ -5,6 +5,7 @@ import { AgentNotFound } from '../../domain/library.errors';
 import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { BlockRepository } from '../../domain/ports/block.repository';
 import type { InstructionRepository } from '../../domain/ports/instruction.repository';
+import type { McpServerRepository } from '../../domain/ports/mcp-server.repository';
 import type { SkillRepository } from '../../domain/ports/skill.repository';
 import type { People } from '../../domain/ports/people';
 import type { VersionHistory } from '../../domain/ports/version-history';
@@ -32,6 +33,7 @@ export class CreateAgent {
             skills: SkillRepository;
             blocks: BlockRepository;
             instructions?: InstructionRepository;
+            mcpServers?: McpServerRepository;
             workspaces: Workspaces;
             ids: IdGenerator;
             clock: Clock;

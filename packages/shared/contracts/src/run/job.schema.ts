@@ -9,6 +9,7 @@ import {
 import { Block, McpServer } from '../library/block.schema';
 import { Instruction, InstructionFileName } from '../library/instruction.schema';
 import { AgentJobMemory } from '../library/memory.schema';
+import { AgentMcpServer } from '../library/mcp-server.schema';
 import { ReadSkillTarget, SkillDirName } from '../library/skill-location.schema';
 import {
     PrStatusSpec,
@@ -217,6 +218,18 @@ export const JobTool = z.object({
 });
 export type JobTool = z.infer<typeof JobTool>;
 
+/**
+ * A library MCP server the agent may use: the server (its secrets by name), the agent's tool
+ * filter, and the tools its last "Test connection" listed (null when never listed), so the
+ * worker can name each allowed tool.
+ */
+export const JobMcpServer = z.object({
+    server: McpServer,
+    filter: AgentMcpServer.pick({ mode: true, tools: true }),
+    knownTools: z.array(z.string()).nullable(),
+});
+export type JobMcpServer = z.infer<typeof JobMcpServer>;
+
 /** A milestone the agent may report, with the name `claude` knows its tool by. */
 export const JobMilestone = z.object({
     /** `mcp__landed__milestone_<key>`, from `milestoneToolName`. */
@@ -302,6 +315,8 @@ export const AgentJobSpec = z.object({
     repoInstructions: z.array(JobRepoInstruction).default([]),
     /** The blocks it may call as tools: its own, then the pipeline block's extra ones. */
     tools: z.array(JobTool),
+    /** The library MCP servers it may use, with their tool filters. */
+    mcpServers: z.array(JobMcpServer).default([]),
     /** The block's task instructions, with every `@ref` filled in. */
     task: z.string(),
     /** The block's outputs: it finishes with one of them and its fields (`--json-schema`). */

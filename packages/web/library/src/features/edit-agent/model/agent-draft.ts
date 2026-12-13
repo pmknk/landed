@@ -42,6 +42,7 @@ export function draftOf(agent: Agent): AgentDraft {
         skills: [...agent.skills],
         useRepositorySkills: agent.useRepositorySkills,
         instructionRefs: [...agent.instructionRefs],
+        mcpServers: agent.mcpServers.map((one) => ({ ...one, tools: [...one.tools] })),
         maxTurns: agent.maxTurns === null ? null : limitText('maxTurns', agent.maxTurns),
         maxSpendUsd:
             agent.maxSpendUsd === null ? null : limitText('maxSpendUsd', agent.maxSpendUsd),

@@ -20,6 +20,8 @@ export const WorkspacePath = {
     Memory: '/memory',
     // Blocks run as one: a map of blocks a pipeline or another flow uses as a block.
     Flows: '/flows',
+    // Whole MCP servers agents may use (all their tools, or some), with their tools listed.
+    McpServers: '/mcp-servers',
     // The machines Landed reaches the code through.
     Workers: '/workers',
     // The Git repositories steps work in, and where each is on the workers.
@@ -61,6 +63,11 @@ export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Memory, label: 'workspaceNav.memory', group: NavigationGroup.Library },
     { path: WorkspacePath.Blocks, label: 'workspaceNav.blocks', group: NavigationGroup.Library },
     { path: WorkspacePath.Flows, label: 'workspaceNav.flows', group: NavigationGroup.Library },
+    {
+        path: WorkspacePath.McpServers,
+        label: 'workspaceNav.mcpServers',
+        group: NavigationGroup.Library,
+    },
     { path: WorkspacePath.Projects, label: 'workspaceNav.projects', group: NavigationGroup.Setup },
     {
         path: WorkspacePath.Repositories,

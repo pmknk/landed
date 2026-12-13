@@ -7,10 +7,13 @@ import {
     frontmatterOf,
     RUN_PLUGIN_NAME,
     TOOLS_SERVER,
+    mcpFilterSummary,
+    mcpServersAccessOf,
     type AgentJobSpec,
     type McpServer,
 } from '@landed/contracts';
 import { writeSkill, type SkillBlobSource } from '../skill-folders';
+import { missingSecretMessage, resolveServer } from '../mcp-block';
 
 // A job's run folder, `<worktree>/.landed/run-<jobId>/`: a plugin with the agent and its
 // skills (`--plugin-dir`), and the MCP config (`--mcp-config`, with `--strict-mcp-config`):
@@ -27,6 +30,61 @@ export interface RunMcpServer {
     readonly timeoutSeconds: number;
     readonly env: Readonly<Record<string, string>>;
     readonly headers: Readonly<Record<string, string>>;
+}
+
+/** How long a tool call of a library MCP server may take, in seconds. */
+const LIBRARY_SERVER_TIMEOUT_SECONDS = 600;
+
+/**
+ * The MCP servers of a run, with their secrets read: the servers of the agent's MCP tool blocks,
+ * then the library MCP servers it attaches (those its filter leaves any tool to). A library
+ * server takes the place of a block's server of the same name. Logs one line per library
+ * server (its name and filter, never a value); an error when a secret is not set.
+ */
+export async function runMcpServersOf(
+    spec: Pick<AgentJobSpec, 'tools' | 'mcpServers'>,
+    secrets: Readonly<Record<string, string>>,
+    log: (line: string) => void,
+): Promise<RunMcpServer[] | { error: string }> {
+    const byName = new Map<string, RunMcpServer>();
+    for (const { block } of spec.tools) {
+        if (block.kind !== 'mcp') continue;
+        const resolved = resolveServer(block.server, secrets);
+        if ('missing' in resolved) return { error: missingSecretMessage(resolved.missing) };
+        byName.set(block.server.name, {
+            server: block.server,
+            timeoutSeconds: block.timeoutSeconds,
+            ...resolved,
+        });
+    }
+    const used = new Set(mcpServersAccessOf(spec.mcpServers).used);
+    const shown: string[] = [];
+    for (const one of spec.mcpServers) {
+        if (!used.has(one.server.name)) continue;
+        const resolved = resolveServer(one.server, secrets);
+        if ('missing' in resolved) return { error: missingSecretMessage(resolved.missing) };
+        if (byName.has(one.server.name)) {
+            log(
+                `MCP server ${one.server.name}: the library's server replaces a tool block's of that name`,
+            );
+        }
+        byName.set(one.server.name, {
+            server: one.server,
+            timeoutSeconds: LIBRARY_SERVER_TIMEOUT_SECONDS,
+            ...resolved,
+        });
+        const summary = mcpFilterSummary(one.filter, one.knownTools);
+        const count = summary.count === null ? '' : ` (${summary.count} tools)`;
+        shown.push(
+            one.filter.mode === 'all'
+                ? `${one.server.name} · all tools${count}`
+                : one.filter.mode === 'only'
+                  ? `${one.server.name} · only ${one.filter.tools.join(', ')}`
+                  : `${one.server.name} · all but ${one.filter.tools.join(', ')}${count}`,
+        );
+    }
+    if (shown.length > 0) log(`MCP servers: ${shown.join('; ')}`);
+    return [...byName.values()];
 }
 
 /** A tool block's server as `claude`'s MCP config holds it. */
@@ -87,6 +145,8 @@ export async function writeRunFolder(
     allowedTools?: readonly string[],
     /** Tools served besides its blocks and milestones: its memory tools. */
     extraToolNames: readonly string[] = [],
+    /** Its library MCP servers' tools, for the agent file's tool list (`mcpServersAccessOf`). */
+    mcpAgentTools: readonly string[] = [],
 ): Promise<RunFolder> {
     const pluginDir = join(path, 'plugin');
     await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true, mode: 0o700 });
@@ -112,7 +172,10 @@ export async function writeRunFolder(
         name: agentFileName(agent.name),
         description: agent.description || agent.name,
         model: agent.model,
-        tools: agentToolsOf(allowedTools ?? allowedToolsOf(agent, toolNames)).join(', '),
+        tools: agentToolsOf([
+            ...(allowedTools ?? allowedToolsOf(agent, toolNames)),
+            ...mcpAgentTools,
+        ]).join(', '),
     });
     await mkdir(join(pluginDir, 'agents'), { recursive: true });
     await writeFile(

@@ -107,7 +107,14 @@ export class StartChildRun {
     private async libraryOfTest(scope: RunScope, testRunId: string): Promise<TicketLibrary> {
         const testRun = await scope.testRuns.get(testRunId);
         if (testRun === null)
-            return { agents: [], skills: [], blocks: [], instructions: [], repoKeys: {} };
+            return {
+                agents: [],
+                skills: [],
+                blocks: [],
+                instructions: [],
+                mcpServers: [],
+                repoKeys: {},
+            };
         return this.deps.library.contentsOf(testRun.createdBy, testRun.workspaceId);
     }
 }

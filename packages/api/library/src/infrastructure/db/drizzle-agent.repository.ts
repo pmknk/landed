@@ -1,5 +1,6 @@
 import {
     AgentCheck,
+    AgentMcpServer,
     AgentModel,
     AgentRule,
     AgentTemplate,
@@ -39,6 +40,7 @@ function toDomain(row: AgentRow): Agent {
             skills: z.array(SkillRef).parse(row.skills),
             useRepositorySkills: row.useRepositorySkills,
             instructionRefs: z.array(InstructionRef).parse(row.instructionRefs),
+            mcpServers: z.array(AgentMcpServer).parse(row.mcpServers),
             maxTurns: row.maxTurns,
             maxSpendUsd: row.maxSpendCents === null ? null : row.maxSpendCents / 100,
             maxMinutes: row.maxMinutes,
@@ -78,6 +80,7 @@ function settingsRow(agent: Agent) {
         skills: settings.skills,
         useRepositorySkills: settings.useRepositorySkills,
         instructionRefs: settings.instructionRefs,
+        mcpServers: settings.mcpServers,
         maxTurns: settings.maxTurns,
         maxSpendCents:
             settings.maxSpendUsd === null ? null : Math.round(settings.maxSpendUsd * 100),

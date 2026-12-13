@@ -48,6 +48,7 @@ import { AgentCommandsField } from './AgentCommandsField';
 import { AgentInstructionsField } from './AgentInstructionsField';
 import { AgentSkillsField } from './AgentSkillsField';
 import { AgentToolsField } from './AgentToolsField';
+import { AgentMcpServersField } from './AgentMcpServersField';
 import { LimitField } from './LimitField';
 import { HelpMeWrite } from '../../../entities/write-help';
 
@@ -525,6 +526,15 @@ export function AgentEditor({
                     </CanUseGroup>
                 </EditorSection>
 
+                <EditorSection title={t('agentMcp.heading')} text={t('agentMcp.text')}>
+                    <AgentMcpServersField
+                        workspaceId={workspaceId}
+                        value={draft.mcpServers}
+                        onChange={(mcpServers) => change('mcpServers', mcpServers)}
+                        readOnly={readOnly}
+                    />
+                </EditorSection>
+
                 <EditorSection title={t('agent.skills')} text={t('agent.skillsText')}>
                     <AgentSkillsField
                         workspaceId={workspaceId}
@@ -664,7 +674,9 @@ export function AgentEditor({
                     }}
                 />
                 <AgentCommandPreview
+                    workspaceId={workspaceId}
                     settings={previewOf(draft)}
+                    mcpServers={draft.mcpServers}
                     toolNames={blockToolNames(
                         draft.tools.flatMap((id) => blocks.filter((block) => block.id === id)),
                     )}

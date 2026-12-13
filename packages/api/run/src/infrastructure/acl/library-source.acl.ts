@@ -1,5 +1,11 @@
 import type { TicketLibrary } from '@landed/contracts';
-import type { ListAgents, ListBlocks, ListInstructions, ListSkills } from '@landed/library';
+import type {
+    ListAgents,
+    ListBlocks,
+    ListInstructions,
+    ListMcpServers,
+    ListSkills,
+} from '@landed/library';
 import type { ListWorkspaceRepositories } from '@landed/project';
 import type { Library } from '../../domain/ports/library';
 
@@ -17,18 +23,20 @@ export class LibrarySourceAcl implements Library {
         private readonly listBlocks: ListBlocks,
         private readonly listRepositories: ListWorkspaceRepositories,
         private readonly listInstructions?: ListInstructions,
+        private readonly listMcpServers?: ListMcpServers,
     ) {}
 
     async contentsOf(userId: string, workspaceId: string): Promise<TicketLibrary> {
-        const [{ agents }, { skills }, { blocks }, repositories, { instructions }] =
+        const [{ agents }, { skills }, { blocks }, repositories, { instructions }, { servers }] =
             await Promise.all([
                 this.listAgents.execute({ userId, workspaceId }),
                 this.listSkills.execute({ userId, workspaceId }),
                 this.listBlocks.execute({ userId, workspaceId }),
                 this.listRepositories.execute({ workspaceId }),
                 this.listInstructions?.execute({ userId, workspaceId }) ?? { instructions: [] },
+                this.listMcpServers?.execute({ userId, workspaceId }) ?? { servers: [] },
             ]);
         const repoKeys = Object.fromEntries(repositories.map(({ id, key }) => [id, key]));
-        return { agents, skills, blocks, instructions, repoKeys };
+        return { agents, skills, blocks, instructions, mcpServers: servers, repoKeys };
     }
 }

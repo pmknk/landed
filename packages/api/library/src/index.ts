@@ -30,6 +30,15 @@ export {
     UpdateInstruction,
 } from './application/instructions/instruction.use-cases';
 export {
+    CreateMcpServer,
+    DeleteMcpServer,
+    GetMcpServer,
+    ListMcpServers,
+    McpServerForTest,
+    RecordMcpServerCheck,
+    UpdateMcpServer,
+} from './application/mcp-servers/mcp-server.use-cases';
+export {
     CreateMemory,
     DeleteMemory,
     GetMemory,
@@ -59,6 +68,9 @@ export {
     InstructionNameTaken,
     InstructionNotFound,
     InvalidAgentRule,
+    McpServerNameTaken,
+    McpServerNotFound,
+    UnknownMcpServer,
     MemoryNameTaken,
     MemoryNotFound,
     InvalidSubPipeline,
@@ -79,6 +91,7 @@ export type { SkillIndexRepository } from './domain/ports/skill-index';
 export type { RepoChangeStore } from './domain/ports/repo-change-store';
 export type { MemoryRepository, MemoryUseStore } from './domain/ports/memory.repository';
 export type { InstructionRepository } from './domain/ports/instruction.repository';
+export type { McpServerRepository } from './domain/ports/mcp-server.repository';
 export type { IndexedItemStore } from './domain/ports/indexed-item-store';
 export type { People } from './domain/ports/people';
 export type { VersionHistory } from './domain/ports/version-history';
@@ -96,6 +109,7 @@ export {
     DrizzleMemoryUseStore,
 } from './infrastructure/db/drizzle-memory.repository';
 export { DrizzleInstructionRepository } from './infrastructure/db/drizzle-instruction.repository';
+export { DrizzleMcpServerRepository } from './infrastructure/db/drizzle-mcp-server.repository';
 export { DrizzleIndexedItemStore } from './infrastructure/db/drizzle-indexed-item-store';
 export { DrizzleVersionHistory } from './infrastructure/db/drizzle-version-history';
 export {
@@ -106,6 +120,7 @@ export {
     SKILL_BLOB_STORE,
     INDEXED_ITEMS,
     INSTRUCTION_REPOSITORY,
+    MCP_SERVER_REPOSITORY,
     MEMORY_REPOSITORY,
     MEMORY_USES,
     REPO_CHANGES,

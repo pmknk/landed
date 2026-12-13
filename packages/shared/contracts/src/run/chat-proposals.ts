@@ -11,6 +11,7 @@ import {
     SubPipelineOutput,
 } from '../library/block.schema';
 import { InstructionName, MAX_INSTRUCTION_BODY_LENGTH } from '../library/instruction.schema';
+import { McpServerSettings } from '../library/mcp-server.schema';
 import {
     MAX_MEMORY_BODY_LENGTH,
     MAX_MEMORY_DESCRIPTION_LENGTH,
@@ -89,6 +90,7 @@ export const AgentSettingsChange = AgentSettings.pick({
     skills: true,
     useRepositorySkills: true,
     instructionRefs: true,
+    mcpServers: true,
     maxTurns: true,
     maxSpendUsd: true,
     maxMinutes: true,
@@ -98,6 +100,7 @@ export const AgentSettingsChange = AgentSettings.pick({
         // Without their defaults: a field left out stays as it is.
         commandsMode: AgentSettings.shape.commandsMode.unwrap(),
         instructionRefs: AgentSettings.shape.instructionRefs.unwrap(),
+        mcpServers: AgentSettings.shape.mcpServers.unwrap(),
         maxMinutes: AgentSettings.shape.maxMinutes.unwrap(),
         checkTries: AgentSettings.shape.checkTries.unwrap(),
     })
@@ -129,6 +132,7 @@ export const ProposalKind = z.enum([
     'archiveMemory',
     'createPage',
     'updateAgent',
+    'createMcpServer',
     // Tickets
     'createTicket',
     'startTicket',
@@ -189,6 +193,16 @@ export const PROPOSAL_INPUTS = [
         usableAsTool: z.boolean().optional(),
         /** Changes to its map, against the map as it is now. */
         ops: z.array(PipelineChangeOp).max(MAX_PIPELINE_CHANGE_OPS).default([]),
+        reason,
+    }),
+    z.object({
+        kind: z.literal(K.createMcpServer),
+        /**
+         * Every setting of the new MCP server; env values and headers read worker secrets by
+         * name (`{"secret": "NAME", "prefix": ""}`), never a literal key.
+         */
+        settings: McpServerSettings,
+        ref,
         reason,
     }),
     z.object({

@@ -9,6 +9,10 @@ import type {
     SkillFile,
     SkillIndexFile,
     InstructionRef,
+    AgentMcpServer,
+    McpEnvVar,
+    HttpHeader,
+    McpServerTool,
     SkillRef,
     SkippedFile,
 } from '@landed/contracts';
@@ -64,6 +68,8 @@ export const agents = pgTable(
         useRepositorySkills: boolean('use_repository_skills').notNull(),
         /** Its instructions: `{kind:'landed', instructionId}` or `{kind:'repo', repositoryId, name}`. */
         instructionRefs: jsonb('instruction_refs').$type<InstructionRef[]>().notNull().default([]),
+        /** Its MCP servers: `{serverId, mode, tools}`. */
+        mcpServers: jsonb('mcp_servers').$type<AgentMcpServer[]>().notNull().default([]),
         /** Null for no limit. */
         maxTurns: integer('max_turns'),
         /** The spend limit in US cents; null for no limit. */
@@ -124,6 +130,39 @@ export const instructions = pgTable(
     },
     (table) => [
         uniqueIndex('instructions_workspace_id_name_unique').on(table.workspaceId, table.name),
+    ],
+);
+
+/** A workspace's MCP servers; a name is unique in its workspace. */
+export const mcpServers = pgTable(
+    'mcp_servers',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        name: text('name').notNull(),
+        description: text('description').notNull(),
+        /** `stdio` or `http`. */
+        transport: text('transport').notNull(),
+        command: text('command').notNull(),
+        args: stringList('args'),
+        url: text('url').notNull(),
+        /** Env variables; a value is text or `{secret, prefix}` (a worker secret by name). */
+        env: jsonb('env').$type<McpEnvVar[]>().notNull(),
+        headers: jsonb('headers').$type<HttpHeader[]>().notNull(),
+        /** Tools the person marked as read-only. */
+        readOnlyTools: stringList('read_only_tools'),
+        /** What its last successful "Test connection" listed; null before one. */
+        tools: jsonb('tools').$type<McpServerTool[]>(),
+        toolsCheckedAt: instant('tools_checked_at'),
+        /** Why its last "Test connection" failed; null when it worked. */
+        toolsError: text('tools_error'),
+        toolsErrorAt: instant('tools_error_at'),
+        version: integer('version').notNull(),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [
+        uniqueIndex('mcp_servers_workspace_id_name_unique').on(table.workspaceId, table.name),
     ],
 );
 

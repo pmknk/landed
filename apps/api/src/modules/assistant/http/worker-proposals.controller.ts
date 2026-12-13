@@ -9,7 +9,7 @@ import {
     UseGuards,
 } from '@nestjs/common';
 import type { ProposalCheck } from '@landed/contracts';
-import { GetInstruction, ListInstructions } from '@landed/library';
+import { GetInstruction, ListInstructions, ListMcpServers } from '@landed/library';
 import { ListPipelines } from '@landed/pipeline';
 import { GetProject, ListProjects, ListWorkspaceRepositories } from '@landed/project';
 import { ChatReadModel, type ChatToolAnswer } from '@landed/run';
@@ -38,7 +38,50 @@ export class WorkerProposalsController {
         private readonly listProjects: ListProjects,
         private readonly listPipelines: ListPipelines,
         private readonly listRepositories: ListWorkspaceRepositories,
+        private readonly listMcpServers: ListMcpServers,
     ) {}
+
+    /**
+     * The workspace's MCP servers: name, how they are reached, secrets by name only, and the
+     * tools their last "Test connection" listed (with read-only / destructive hints).
+     */
+    @Get('mcp-servers')
+    async mcpServers(
+        @CurrentWorker() worker: AuthenticatedWorker,
+        @Param('jobId') jobId: string,
+    ): Promise<ChatToolAnswer> {
+        const asker = await this.read.askerOf({ worker, jobId });
+        const { servers } = await this.listMcpServers.execute(asker);
+        return {
+            servers: servers.map((server) => ({
+                id: server.id,
+                name: server.name,
+                description: server.description,
+                transport: server.transport,
+                command: server.command,
+                args: server.args,
+                url: server.url,
+                env: server.env.map(({ name, value }) => ({
+                    name,
+                    value: typeof value === 'string' ? value : { secret: value.secret },
+                })),
+                headers: server.headers.map(({ name, value }) => ({
+                    name,
+                    value: typeof value === 'string' ? value : { secret: value.secret },
+                })),
+                readOnlyTools: server.readOnlyTools,
+                tools:
+                    server.tools?.map(({ name, description, annotations }) => ({
+                        name,
+                        description: description.slice(0, 300),
+                        readOnly: annotations?.readOnlyHint ?? null,
+                        destructive: annotations?.destructiveHint ?? null,
+                    })) ?? null,
+                toolsCheckedAt: server.toolsCheckedAt,
+                toolsError: server.toolsError,
+            })),
+        };
+    }
 
     @Post('proposals/check')
     @HttpCode(HttpStatus.OK)

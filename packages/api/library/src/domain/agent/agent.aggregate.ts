@@ -200,6 +200,23 @@ export class Agent {
         );
     }
 
+    /** Whether it attaches the MCP server. */
+    usesMcpServer(serverId: string): boolean {
+        return this._settings.mcpServers.some((one) => one.serverId === serverId);
+    }
+
+    /** The MCP server was deleted: the agent stops attaching it, as the next version. */
+    dropMcpServer(serverId: string, clock: Clock): void {
+        if (!this.usesMcpServer(serverId)) return;
+        this.update(
+            {
+                ...this._settings,
+                mcpServers: this._settings.mcpServers.filter((one) => one.serverId !== serverId),
+            },
+            clock,
+        );
+    }
+
     /** Whether it may call the block as a tool, or one of its rules or checks runs it. */
     usesTool(blockId: string): boolean {
         return (

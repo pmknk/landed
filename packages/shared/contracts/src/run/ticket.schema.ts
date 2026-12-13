@@ -3,6 +3,7 @@ import { CommandsMode, StoredAgent } from '../library/agent.schema';
 import { Block, BlockKind } from '../library/block.schema';
 import { Skill } from '../library/skill.schema';
 import { Instruction } from '../library/instruction.schema';
+import { McpServerItem } from '../library/mcp-server.schema';
 import { MAX_PINNED_MEMORIES, MemoryId } from '../library/memory.schema';
 import { PipelineGraph, PipelineNodeKind, RunNodeId, WaitMode } from '../pipeline/pipeline.schema';
 import { ProjectId, TicketTypeName } from '../project/project.schema';
@@ -175,6 +176,26 @@ export const RunEvent = z.discriminatedUnion('type', [
                 }),
             )
             .max(100),
+    }),
+    z.object({
+        /**
+         * The library MCP servers a run had: each server, its tool filter and the tools it let
+         * through (by name, when the server's tools were known), or how many.
+         */
+        type: z.literal('mcpServers'),
+        at: z.iso.datetime(),
+        servers: z
+            .array(
+                z.object({
+                    name: z.string().max(40),
+                    mode: z.enum(['all', 'only', 'exclude']),
+                    /** How many tools it let through; null when the server's tools were not known. */
+                    toolCount: z.number().int().min(0).nullable(),
+                    /** The filter's tools: the allowed ones (`only`) or the excluded ones. */
+                    tools: z.array(z.string().max(200)).max(300),
+                }),
+            )
+            .max(20),
     }),
     z.object({
         type: z.literal('milestone'),
@@ -466,6 +487,8 @@ export const TicketLibrary = z.object({
     blocks: z.array(Block),
     /** Its agents' Landed instructions; tickets started before instructions had none. */
     instructions: z.array(Instruction).default([]),
+    /** Its agents' MCP servers; tickets started before servers had none. */
+    mcpServers: z.array(McpServerItem).default([]),
     /**
      * The workspace's repositories' keys by id, as the ticket started: a Repo skill names its
      * repository by id, a job's repositories go by key.

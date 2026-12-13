@@ -17,6 +17,8 @@ import {
     GetSkill,
     SetMemoryStatus,
     UpdateAgent,
+    CreateMcpServer,
+    DeleteMcpServer,
     UpdateBlock,
     UpdateInstruction,
     UpdateMemory,
@@ -118,6 +120,8 @@ const INJECT = [
     AnswerInboxItem,
     ActOnInboxItem,
     UpdateTicketByPerson,
+    CreateMcpServer,
+    DeleteMcpServer,
     RunLogSignals,
     ChatUseCases,
 ] as const;
@@ -173,6 +177,8 @@ const KEYS = [
     'answerInboxItem',
     'actOnInboxItem',
     'updateTicketByPerson',
+    'createMcpServer',
+    'deleteMcpServer',
 ] as const;
 
 /**

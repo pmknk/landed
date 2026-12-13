@@ -1,0 +1,310 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { McpToolFilterMode, type AgentMcpServer, type McpServerItem } from '@landed/contracts';
+import {
+    Alert,
+    AlertDescription,
+    Badge,
+    Button,
+    Checkbox,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+    SegmentedControl,
+} from '@landed/design-system';
+import { useApiClient } from '@landed/web-shell';
+import { Plus, ShieldCheck, X } from 'lucide-react';
+import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+    McpServerIcon,
+    ToolRiskChip,
+    allowedToolCount,
+    mcpServerQueries,
+    readOnlyToolNames,
+    riskyAllowedTools,
+    toolRiskOf,
+} from '../../../entities/mcp-server';
+import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
+
+export interface AgentMcpServersFieldProps {
+    readonly workspaceId: string;
+    /** The servers it attaches, in order, with their filters. */
+    readonly value: readonly AgentMcpServer[];
+    readonly onChange: (value: AgentMcpServer[]) => void;
+    readonly readOnly: boolean;
+}
+
+/**
+ * The agent's MCP servers: one card each — the server, its tool filter (all tools, only these,
+ * all but these) with the tools its last "Test connection" listed as checkboxes, each marked
+ * read-only, destructive or "may change data", a "Read-only tools only" preset, and a warning
+ * when tools that may change data are let through — then "Add MCP server".
+ */
+export function AgentMcpServersField({
+    workspaceId,
+    value,
+    onChange,
+    readOnly,
+}: AgentMcpServersFieldProps) {
+    const { t } = useTranslation(LIBRARY_NAMESPACE);
+    const api = useApiClient();
+    const addRef = useRef<HTMLButtonElement>(null);
+    const servers = useQuery(mcpServerQueries.list(api, workspaceId));
+    const all = servers.data?.servers ?? [];
+    const byId = new Map(all.map((server) => [server.id, server]));
+    const addable = all.filter((server) => !value.some(({ serverId }) => serverId === server.id));
+
+    const replace = (serverId: string, next: AgentMcpServer) =>
+        onChange(value.map((one) => (one.serverId === serverId ? next : one)));
+
+    return (
+        <div className="flex flex-col gap-3">
+            {value.length > 0 && (
+                <ul className="flex flex-col gap-3">
+                    {value.map((attached) => (
+                        <li key={attached.serverId}>
+                            <AttachedServer
+                                attached={attached}
+                                server={byId.get(attached.serverId)}
+                                readOnly={readOnly}
+                                onChange={(next) => replace(attached.serverId, next)}
+                                onRemove={() => {
+                                    onChange(
+                                        value.filter(
+                                            ({ serverId }) => serverId !== attached.serverId,
+                                        ),
+                                    );
+                                    requestAnimationFrame(() => addRef.current?.focus());
+                                }}
+                            />
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {!readOnly && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                ref={addRef}
+                                type="button"
+                                variant="secondary"
+                                disabled={addable.length === 0}
+                            >
+                                <Plus aria-hidden="true" className="size-3.5!" />
+                                {t('agentMcp.add')}
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="min-w-72">
+                            {addable.map((server) => {
+                                const readOnlyNames = readOnlyToolNames(server);
+                                return (
+                                    <DropdownMenuItem
+                                        key={server.id}
+                                        onSelect={() =>
+                                            // A new server starts with its read-only tools when
+                                            // they are known: the narrowest useful access.
+                                            onChange([
+                                                ...value,
+                                                server.tools === null
+                                                    ? {
+                                                          serverId: server.id,
+                                                          mode: 'all',
+                                                          tools: [],
+                                                      }
+                                                    : {
+                                                          serverId: server.id,
+                                                          mode: 'only',
+                                                          tools: readOnlyNames,
+                                                      },
+                                            ])
+                                        }
+                                    >
+                                        <McpServerIcon />
+                                        <span className="font-mono">{server.name}</span>
+                                    </DropdownMenuItem>
+                                );
+                            })}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    {addable.length === 0 && (
+                        <span className="text-small text-muted-foreground">
+                            {all.length === 0 ? (
+                                <>
+                                    {t('agentMcp.noneYet')}{' '}
+                                    <Link
+                                        to="/mcp-servers"
+                                        className="text-link underline underline-offset-3"
+                                    >
+                                        {t('agentMcp.openServers')}
+                                    </Link>
+                                </>
+                            ) : (
+                                t('agentMcp.allAdded')
+                            )}
+                        </span>
+                    )}
+                </div>
+            )}
+            {readOnly && value.length === 0 && (
+                <p className="text-small text-muted-foreground">{t('agentMcp.none')}</p>
+            )}
+        </div>
+    );
+}
+
+interface AttachedServerProps {
+    readonly attached: AgentMcpServer;
+    readonly server: McpServerItem | undefined;
+    readonly readOnly: boolean;
+    readonly onChange: (next: AgentMcpServer) => void;
+    readonly onRemove: () => void;
+}
+
+function AttachedServer({ attached, server, readOnly, onChange, onRemove }: AttachedServerProps) {
+    const { t } = useTranslation(LIBRARY_NAMESPACE);
+    const tools = server?.tools ?? null;
+    const name = server?.name ?? t('agentMcp.deleted');
+    const count = allowedToolCount(attached, server);
+    const risky = riskyAllowedTools(attached, server);
+    const readOnlyNames = server === undefined ? [] : readOnlyToolNames(server);
+    const onlyReadOnly =
+        attached.mode === 'only' &&
+        attached.tools.length === readOnlyNames.length &&
+        readOnlyNames.every((tool) => attached.tools.includes(tool));
+    const toggle = (tool: string, on: boolean) =>
+        onChange({
+            ...attached,
+            tools: on ? [...attached.tools, tool] : attached.tools.filter((one) => one !== tool),
+        });
+
+    return (
+        <section
+            aria-label={name}
+            className="flex flex-col gap-3 rounded-box border border-line px-3.5 py-3"
+        >
+            <div className="flex flex-wrap items-center gap-3">
+                <McpServerIcon />
+                <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-mono font-semibold [overflow-wrap:anywhere]">
+                        {server === undefined ? (
+                            name
+                        ) : (
+                            <Link
+                                to="/mcp-servers/$serverId"
+                                params={{ serverId: server.id }}
+                                className="text-foreground underline-offset-3 hover:underline"
+                            >
+                                {name}
+                            </Link>
+                        )}
+                    </span>
+                    {server !== undefined && server.description !== '' && (
+                        <span className="line-clamp-1 text-small text-muted-foreground">
+                            {server.description}
+                        </span>
+                    )}
+                </span>
+                <Badge variant="info">
+                    {attached.mode === 'all' && count === null
+                        ? t('mcpServer.filterAll')
+                        : t('mcpServer.toolCount', { count: count ?? attached.tools.length })}
+                </Badge>
+                {!readOnly && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={t('remove', { name })}
+                        className="size-8 p-0 text-muted-foreground"
+                        onClick={onRemove}
+                    >
+                        <X aria-hidden="true" />
+                    </Button>
+                )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+                <SegmentedControl
+                    legend={t('agentMcp.filter')}
+                    legendHidden
+                    value={attached.mode}
+                    onValueChange={(mode) =>
+                        onChange({
+                            ...attached,
+                            mode: McpToolFilterMode.parse(mode),
+                            // "Only" and "All but" mean opposite lists: start each empty.
+                            tools: mode === attached.mode ? attached.tools : [],
+                        })
+                    }
+                    options={McpToolFilterMode.options.map((mode) => ({
+                        value: mode,
+                        label: t(`agentMcp.modes.${mode}`),
+                        disabled: readOnly && mode !== attached.mode,
+                    }))}
+                />
+                {!readOnly && tools !== null && readOnlyNames.length > 0 && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={onlyReadOnly}
+                        onClick={() =>
+                            onChange({ ...attached, mode: 'only', tools: readOnlyNames })
+                        }
+                    >
+                        <ShieldCheck aria-hidden="true" className="size-3.5!" />
+                        {t('agentMcp.readOnlyPreset')}
+                    </Button>
+                )}
+            </div>
+            {attached.mode !== 'all' &&
+                (tools === null ? (
+                    <p className="text-small text-muted-foreground">{t('agentMcp.untested')}</p>
+                ) : (
+                    <fieldset className="flex flex-col gap-1">
+                        <legend className="mb-1 text-small text-muted-foreground">
+                            {attached.mode === 'only'
+                                ? t('agentMcp.pickOnly')
+                                : t('agentMcp.pickExclude')}
+                        </legend>
+                        <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                            {tools.map((tool) => (
+                                <li key={tool.name} className="flex items-center gap-2">
+                                    <Checkbox
+                                        label={
+                                            <span className="font-mono text-mono-sm">
+                                                {tool.name}
+                                            </span>
+                                        }
+                                        checked={attached.tools.includes(tool.name)}
+                                        disabled={readOnly}
+                                        onChange={(event) =>
+                                            toggle(tool.name, event.target.checked)
+                                        }
+                                    />
+                                    <ToolRiskChip
+                                        risk={toolRiskOf(tool, server?.readOnlyTools ?? [])}
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                    </fieldset>
+                ))}
+            {attached.mode === 'all' && tools === null && (
+                <p className="text-small text-muted-foreground">{t('agentMcp.allUntested')}</p>
+            )}
+            {risky.length > 0 && (
+                <Alert variant="warn">
+                    <AlertDescription>
+                        {t('agentMcp.riskyWarning', {
+                            count: risky.length,
+                            names: risky.join(', '),
+                        })}
+                    </AlertDescription>
+                </Alert>
+            )}
+        </section>
+    );
+}

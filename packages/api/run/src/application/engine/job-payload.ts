@@ -5,6 +5,7 @@ import {
     blockSecretsOf,
     blockToolNames,
     hasRepoChanges,
+    isSecretValue,
     milestoneToolName,
     nodeReposOf,
     JobKind,
@@ -99,6 +100,7 @@ export function agentPartsOf(
         | 'repoSkills'
         | 'instructions'
         | 'repoInstructions'
+        | 'mcpServers'
     >;
     secrets: string[];
 } {
@@ -131,7 +133,9 @@ export function agentPartsOf(
         const block = blockOf(check.blockId);
         return block === undefined ? [] : [{ check, block }];
     });
+    const servers = agentMcpServersOf(agent, items, copy);
     const secrets = [
+        ...servers.secrets,
         ...tools.flatMap(blockSecretsOf),
         ...rules.flatMap(({ block }) => blockSecretsOf(block)),
         ...checks.flatMap(({ block }) => (block === null ? [] : blockSecretsOf(block))),
@@ -139,6 +143,7 @@ export function agentPartsOf(
     const parts = {
         ...agentSkillsOf(agent, items),
         ...agentInstructionsOf(agent, items),
+        ...servers.parts,
         tools: tools.map((block, index) => ({ toolName: toolNames[index] ?? '', block })),
         limits: {
             maxTurns: agent.maxTurns,
@@ -525,4 +530,36 @@ export function agentInstructionsOf(
         return repositoryKey === undefined ? [] : [{ repositoryKey, name: ref.name }];
     });
     return { instructions, repoInstructions };
+}
+
+/**
+ * An agent's MCP servers for its job: each attached server as `library` has it (else as
+ * `fallback`, the ticket's copy, has it), with the agent's filter and the tools its last test
+ * listed; and the worker secrets their env values and headers read. A server deleted from both
+ * is left out.
+ */
+export function agentMcpServersOf(
+    agent: Pick<Agent, 'mcpServers'>,
+    library: Pick<TicketLibrary, 'mcpServers'>,
+    fallback?: Pick<TicketLibrary, 'mcpServers'>,
+): { parts: Pick<AgentJobSpec, 'mcpServers'>; secrets: string[] } {
+    const secrets: string[] = [];
+    const mcpServers = agent.mcpServers.flatMap((attached) => {
+        const item =
+            library.mcpServers.find(({ id }) => id === attached.serverId) ??
+            fallback?.mcpServers.find(({ id }) => id === attached.serverId);
+        if (item === undefined) return [];
+        const { name, transport, command, args, url, env, headers } = item;
+        for (const { value } of [...env, ...headers]) {
+            if (isSecretValue(value)) secrets.push(value.secret);
+        }
+        return [
+            {
+                server: { name, transport, command, args, url, env, headers },
+                filter: { mode: attached.mode, tools: [...attached.tools] },
+                knownTools: item.tools === null ? null : item.tools.map((tool) => tool.name),
+            },
+        ];
+    });
+    return { parts: { mcpServers }, secrets: [...new Set(secrets)] };
 }

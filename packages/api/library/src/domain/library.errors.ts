@@ -192,3 +192,33 @@ export class MemoryNameTaken extends DomainError {
         super('Another memory of this scope has this name.');
     }
 }
+
+/**
+ * The MCP server is unknown, belongs to another workspace, or the caller is not a member of
+ * the workspace: one answer for all three.
+ */
+export class McpServerNotFound extends DomainError {
+    override readonly name = 'McpServerNotFound';
+
+    constructor() {
+        super('The MCP server was not found.');
+    }
+}
+
+/** Another MCP server of the workspace has this name. */
+export class McpServerNameTaken extends DomainError {
+    override readonly name = 'McpServerNameTaken';
+
+    constructor() {
+        super('Another MCP server of the workspace has this name.');
+    }
+}
+
+/** The agent attaches an MCP server the workspace does not have. */
+export class UnknownMcpServer extends DomainError {
+    override readonly name = 'UnknownMcpServer';
+
+    constructor() {
+        super('The agent attaches an MCP server the workspace does not have.');
+    }
+}

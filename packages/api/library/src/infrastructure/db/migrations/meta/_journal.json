@@ -92,6 +92,13 @@
             "when": 1797103541752,
             "tag": "0012_agent-commands-mode",
             "breakpoints": true
+        },
+        {
+            "idx": 13,
+            "version": "7",
+            "when": 1797182829591,
+            "tag": "0013_mcp-servers",
+            "breakpoints": true
         }
     ]
 }

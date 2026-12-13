@@ -41,6 +41,7 @@ const REF_KINDS: Readonly<Record<string, string>> = {
     createSkill: 'skill',
     createAgent: 'agent',
     createInstruction: 'instruction',
+    createMcpServer: 'mcpServer',
     createTicket: 'ticket',
     createPipeline: 'pipeline',
 };

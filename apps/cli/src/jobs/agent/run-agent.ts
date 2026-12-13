@@ -5,6 +5,8 @@ import {
     CHECKPOINT_COMMIT_MESSAGE,
     CREATE_SUB_TICKETS_TOOL,
     claudeCommandArgs,
+    mcpFilterSummary,
+    mcpServersAccessOf,
     FAILED_OUTPUT_KEY,
     jobOutputJsonSchema,
     MAX_JOB_NOTES_LENGTH,
@@ -35,14 +37,14 @@ import { failedResult } from '../block-result';
 import { commitPending } from '../commit';
 import { runHttpBlock } from '../http-block';
 import type { JobContext, JobOutcome } from '../job-context';
-import { missingSecretMessage, resolveServer, runMcpBlock } from '../mcp-block';
+import { runMcpBlock } from '../mcp-block';
 import { runScriptBlock } from '../script-block';
 import { copySkillFolder, isFolder } from '../skill-folders';
 import { LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
 import { MaxTimeClock } from './max-time';
-import { agentToolNamesOf, writeRunFolder, type RunFolder } from './run-folder';
+import { agentToolNamesOf, runMcpServersOf, writeRunFolder, type RunFolder } from './run-folder';
 import { loadRepoAgent } from './repo-agent';
 import {
     ToolsEndpoint,
@@ -737,15 +739,20 @@ export async function runAgentJob(
         reporter.status('Packing the agent');
         /** Writes the run folder for the agent as `spec` has it; an error when it cannot run. */
         const pack = async (): Promise<RunFolder | { error: string }> => {
-            const servers = [];
-            for (const { block } of spec.tools) {
-                if (block.kind !== 'mcp') continue;
-                const resolved = resolveServer(block.server, context.secrets);
-                if ('missing' in resolved) return { error: missingSecretMessage(resolved.missing) };
-                servers.push({
-                    server: block.server,
-                    timeoutSeconds: block.timeoutSeconds,
-                    ...resolved,
+            const servers = await runMcpServersOf(spec, context.secrets, (line) =>
+                reporter.log(line),
+            );
+            if ('error' in servers) return servers;
+            if (spec.mcpServers.length > 0) {
+                reporter.event({
+                    type: 'mcpServers',
+                    at: new Date().toISOString(),
+                    servers: spec.mcpServers.slice(0, 20).map(({ server, filter, knownTools }) => ({
+                        name: server.name,
+                        mode: filter.mode,
+                        toolCount: mcpFilterSummary(filter, knownTools).count,
+                        tools: filter.tools.slice(0, 300),
+                    })),
                 });
             }
             const written = await writeRunFolder(
@@ -757,6 +764,7 @@ export async function runAgentJob(
                 (sha256) => context.api.skillBlob(sha256, signal),
                 runAllowedTools,
                 memoryToolNames,
+                mcpServersAccessOf(spec.mcpServers).agentTools,
             );
             await addRepoSkills(context, spec, repos, join(written.pluginDir, 'skills'));
             await logInstructions(context, spec, repos);
@@ -780,14 +788,16 @@ export async function runAgentJob(
                 spec.limits.maxSpendUsd === null || costUsd === null
                     ? spec.limits.maxSpendUsd
                     : Math.max(0.01, Math.round((spec.limits.maxSpendUsd - costUsd) * 100) / 100);
+            const mcpAccess = mcpServersAccessOf(spec.mcpServers);
             const args = claudeCommandArgs(
                 { ...spec.agent, ...spec.limits, maxSpendUsd },
                 onStdin ? null : prompt,
-                agentToolNamesOf(spec, memoryToolNames),
+                [...agentToolNamesOf(spec, memoryToolNames), ...mcpAccess.allowed],
                 {
                     pluginDir: folder.pluginDir,
                     mcpConfig: folder.mcpConfig,
                     jsonSchema,
+                    disallowedTools: mcpAccess.denied,
                     resumeSessionId,
                     addDirs,
                     ...(runAllowedTools === undefined ? {} : { allowedTools: runAllowedTools }),

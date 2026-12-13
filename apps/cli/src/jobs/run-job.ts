@@ -27,6 +27,8 @@ import { RunLogRecorder } from './run-log-recorder';
 import { claudeAuthMode } from './claude-auth';
 import { ClaudeUsageMeter } from './claude-usage';
 import {
+    CONNECT_TIMEOUT_MS,
+    connectionErrorOf,
     connectServer,
     listServerTools,
     missingSecretMessage,
@@ -390,18 +392,28 @@ async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcom
         return { kind: 'fail', failure: { error: missingSecretMessage(resolved.missing) } };
     }
     context.reporter.status(`Listing the tools of ${server.name}`);
-    const client = await connectServer(server, resolved, {
-        cwd: context.workspace.cwd,
-        log: (line) => context.reporter.log(line),
-        signal: context.signal,
-    });
+    const where = server.transport === 'stdio' ? server.command : server.url;
+    context.reporter.log(`→ ${server.name} (${server.transport}: ${where})`);
+    const timeout = AbortSignal.timeout(CONNECT_TIMEOUT_MS);
+    const signal = AbortSignal.any([context.signal, timeout]);
+    let client: Awaited<ReturnType<typeof connectServer>> | undefined;
     try {
-        const tools = await listServerTools(client, context.signal);
+        client = await connectServer(server, resolved, {
+            cwd: context.workspace.cwd,
+            log: (line) => context.reporter.log(line),
+            signal,
+        });
+        const tools = await listServerTools(client, signal);
         context.reporter.log(
             `${server.name} has ${tools.length} tools: ${tools.map(({ name }) => name).join(', ')}`,
         );
         return { kind: 'finish', finish: { output: 'done', data: { tools } } };
+    } catch (error) {
+        if (context.signal.aborted) throw error;
+        const message = connectionErrorOf(server, error, timeout.aborted);
+        context.reporter.log(`✗ ${message}`);
+        return { kind: 'fail', failure: { error: message } };
     } finally {
-        await client.close().catch(() => undefined);
+        await client?.close().catch(() => undefined);
     }
 }

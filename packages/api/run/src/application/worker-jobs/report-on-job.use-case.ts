@@ -10,6 +10,7 @@ import {
     RepoScan,
     RepoWriteResult,
     TestRunKind,
+    type McpToolInfo,
     CI_POLL_OUTPUT,
     JobFailInput,
     JobFinishInput,
@@ -27,6 +28,7 @@ import type { Job } from '../../domain/job/job.aggregate';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { RunScope, RunTransaction } from '../../domain/ports/run-transaction';
 import type { SkillIndexSink } from '../../domain/ports/skill-index-sink';
+import type { McpServerTests } from '../../domain/ports/mcp-server-tests';
 import type { TestRun } from '../../domain/test-run/test-run.aggregate';
 import { JobOver } from '../../domain/run.errors';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
@@ -259,6 +261,7 @@ export class FinishJob {
         private readonly deps: Deps & {
             skillIndex?: SkillIndexSink;
             followUps?: () => IndexFollowUps;
+            mcpServerTests?: McpServerTests;
         },
     ) {}
 
@@ -272,7 +275,12 @@ export class FinishJob {
         const answer = await this.finishInScope(input, finish, (testRun) => {
             seen.testRun = testRun;
         });
-        if (seen.testRun !== null) await this.recordScan(seen.testRun, finish);
+        if (seen.testRun !== null) {
+            await this.recordScan(seen.testRun, finish);
+            await recordMcpServerTest(this.deps, seen.testRun, {
+                tools: finishedWith(finish.output, finish.data).tools,
+            });
+        }
         return answer;
     }
 
@@ -433,9 +441,42 @@ export class FinishJob {
     }
 }
 
+/**
+ * A "Test connection" of a library MCP server is over: the tools it listed (without their
+ * input schemas), or why it failed, go to the server. Any other test run changes nothing.
+ */
+async function recordMcpServerTest(
+    deps: { mcpServerTests?: McpServerTests; clock: { now(): Date } },
+    testRun: TestRun,
+    result: { tools: readonly McpToolInfo[] | null } | { error: string },
+): Promise<void> {
+    const request = testRun.request;
+    if (request.kind !== TestRunKind.enum.listTools || request.mcpServerId === null) return;
+    const at = deps.clock.now();
+    const tests = deps.mcpServerTests;
+    if (tests === undefined) return;
+    if ('error' in result) {
+        await tests.record(testRun.workspaceId, request.mcpServerId, at, { error: result.error });
+        return;
+    }
+    if (result.tools === null) {
+        await tests.record(testRun.workspaceId, request.mcpServerId, at, {
+            error: 'The worker did not list any tools.',
+        });
+        return;
+    }
+    await tests.record(testRun.workspaceId, request.mcpServerId, at, {
+        tools: result.tools.map((tool) => ({
+            name: tool.name.slice(0, 200),
+            description: tool.description.slice(0, 4_000),
+            annotations: tool.annotations,
+        })),
+    });
+}
+
 /** The job could not run: an agent's ticket is stuck, a library block takes its Failed output. */
 export class FailJob {
-    constructor(private readonly deps: Deps) {}
+    constructor(private readonly deps: Deps & { mcpServerTests?: McpServerTests }) {}
 
     async execute(input: {
         worker: CallingWorker;
@@ -443,6 +484,7 @@ export class FailJob {
         failure: JobFailInput;
     }): Promise<void> {
         const failure = JobFailInput.parse(input.failure);
+        const failedTest: { testRun: TestRun | null } = { testRun: null };
         const answer = await onJob(
             this.deps,
             input.worker,
@@ -455,12 +497,13 @@ export class FailJob {
                 job.fail(now);
                 await scope.jobs.save(job);
                 await recordUsage(scope, job, ticket, failure, now);
-                await onTestRunOf(scope, job, (testRun) =>
+                await onTestRunOf(scope, job, (testRun) => {
                     testRun.fail(
                         { error: failure.error, costUsd: failure.costUsd, turns: failure.turns },
                         now,
-                    ),
-                );
+                    );
+                    failedTest.testRun = testRun;
+                });
                 await onChatOf(scope, job, (message, conversation) => {
                     message.fail(
                         {
@@ -494,5 +537,8 @@ export class FailJob {
             },
         );
         if (answer === LATE) throw new JobOver();
+        if (failedTest.testRun !== null) {
+            await recordMcpServerTest(this.deps, failedTest.testRun, { error: failure.error });
+        }
     }
 }

@@ -7,6 +7,7 @@ import {
     ScriptBlockSettings,
 } from '../library/block.schema';
 import { SkillSettings } from '../library/skill.schema';
+import { McpServerId, McpToolAnnotations } from '../library/mcp-server.schema';
 import { AgentRepositories } from '../pipeline/pipeline.schema';
 import { ProjectId } from '../project/project.schema';
 import { WorkerId } from '../worker/worker.schema';
@@ -138,6 +139,11 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         kind: z.literal(TestRunKind.enum.listTools),
         ...where,
         server: McpServer,
+        /**
+         * "Test connection" of a library MCP server: the API tests the stored server (in place
+         * of `server`) and keeps the tools found, or the error, on it. Null for a block's list.
+         */
+        mcpServerId: McpServerId.nullable().default(null),
     }),
     z.object({
         kind: z.literal(TestRunKind.enum.pickFolder),
@@ -262,6 +268,8 @@ export const McpToolInfo = z.object({
     name: z.string(),
     description: z.string(),
     inputSchema: z.record(z.string(), z.json()),
+    /** What the server says about it (read-only, destructive…); null when it says nothing. */
+    annotations: McpToolAnnotations.nullable().default(null),
 });
 export type McpToolInfo = z.infer<typeof McpToolInfo>;
 

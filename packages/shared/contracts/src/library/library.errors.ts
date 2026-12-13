@@ -32,5 +32,11 @@ export const LibraryErrorCode = z.enum([
     'UnknownInstruction',
     'MemoryNotFound',
     'MemoryNameTaken',
+    /** An MCP server the workspace does not have (404). */
+    'McpServerNotFound',
+    /** Another MCP server of the workspace has the name (409). */
+    'McpServerNameTaken',
+    /** An agent attaches an MCP server the workspace does not have (422). */
+    'UnknownMcpServer',
 ]);
 export type LibraryErrorCode = z.infer<typeof LibraryErrorCode>;

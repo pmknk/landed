@@ -31,3 +31,12 @@ export const SecretName = z
     .max(64)
     .regex(/^[A-Z][A-Z0-9_]*$/);
 export type SecretName = z.infer<typeof SecretName>;
+
+/** A tool's name on its MCP server. */
+export const McpToolName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9_.-]+$/);
+export type McpToolName = z.infer<typeof McpToolName>;

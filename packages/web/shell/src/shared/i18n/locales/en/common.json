@@ -87,6 +87,7 @@
         "blocks": "Blocks",
         "memory": "Memory",
         "flows": "Flows",
+        "mcpServers": "MCP servers",
         "workers": "Workers",
         "repositories": "Repositories",
         "usage": "Usage",

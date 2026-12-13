@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BlockName } from './block-base';
 import { InstructionRef, sameInstructionRef } from './instruction.schema';
+import { AgentMcpServer, MAX_AGENT_MCP_SERVERS } from './mcp-filter';
 import { sameSkillRef, SkillRef } from './skill-location.schema';
 
 // Agent contracts shared by the web app and the API. An agent is a role a pipeline step runs:
@@ -335,6 +336,22 @@ export const AgentSettings = z.object({
             { params: { reason: 'duplicateInstruction' } },
         )
         .default([]),
+    /**
+     * The library's MCP servers it may use, each with a tool filter (all, only some, all but
+     * some). Agents saved before servers had none.
+     */
+    mcpServers: z
+        .array(AgentMcpServer)
+        .max(MAX_AGENT_MCP_SERVERS)
+        .refine(
+            (servers) =>
+                servers.every(
+                    (one, index) =>
+                        servers.findIndex(({ serverId }) => serverId === one.serverId) === index,
+                ),
+            { params: { reason: 'duplicateMcpServer' } },
+        )
+        .default([]),
     /** The most turns one step run may take; null for no limit. */
     maxTurns: z.number().int().min(1).max(MAX_AGENT_TURNS).nullable(),
     /** The most one step run may spend, in US dollars, to the cent; null for no limit. */
@@ -371,6 +388,7 @@ export function agentDefaults(): Omit<AgentSettings, 'name'> {
         skills: [],
         useRepositorySkills: true,
         instructionRefs: [],
+        mcpServers: [],
         maxTurns: DEFAULT_AGENT_TURNS,
         maxSpendUsd: DEFAULT_AGENT_SPEND_USD,
         maxMinutes: DEFAULT_AGENT_MINUTES,

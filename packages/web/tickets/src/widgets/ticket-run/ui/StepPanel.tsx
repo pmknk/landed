@@ -24,6 +24,7 @@ import {
     GitBranch,
     KeyRound,
     Lock,
+    PlugZap,
     Repeat,
     TerminalSquare,
     Ticket,
@@ -81,6 +82,13 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
     const milestones = entries.flatMap((entry) =>
         entry.kind === 'event' && entry.event.type === 'milestone' ? [entry.event] : [],
     );
+    // The MCP servers its last start had, as the worker reported them.
+    const mcpServers =
+        entries
+            .flatMap((entry) =>
+                entry.kind === 'event' && entry.event.type === 'mcpServers' ? [entry.event] : [],
+            )
+            .at(-1)?.servers ?? [];
     const outputCount = (run?.data ? Object.keys(run.data).length : 0) + milestones.length;
     const action = run === null ? null : rerunOf(ticket, run);
     const failedOutput =
@@ -123,6 +131,30 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                             {t('runTab.agent.removed')}
                         </span>
                     )}
+                    {mcpServers.map((server) => (
+                        <span
+                            key={server.name}
+                            title={
+                                server.mode === 'all'
+                                    ? t('runTab.panel.mcpAllTitle')
+                                    : t(
+                                          server.mode === 'only'
+                                              ? 'runTab.panel.mcpOnlyTitle'
+                                              : 'runTab.panel.mcpExcludeTitle',
+                                          { tools: server.tools.join(', ') },
+                                      )
+                            }
+                            className="ms-2 inline-flex items-center gap-1 rounded-full bg-info-bg px-1.5 py-0.5 text-caption whitespace-nowrap text-info-text"
+                        >
+                            <PlugZap aria-hidden="true" className="size-3" />
+                            {server.mode === 'all' && server.toolCount === null
+                                ? t('runTab.panel.mcpAll', { name: server.name })
+                                : t('runTab.panel.mcpTools', {
+                                      name: server.name,
+                                      count: server.toolCount ?? server.tools.length,
+                                  })}
+                        </span>
+                    ))}
                     {(agent?.commandsMode ?? step.node?.agentCommandsMode) === 'all' && (
                         <span
                             title={t('runTab.panel.allCommandsTitle')}

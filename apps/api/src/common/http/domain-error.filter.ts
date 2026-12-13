@@ -147,6 +147,21 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.CONFLICT,
         code: LibraryErrorCode.enum.InstructionNameTaken,
     },
+    // An MCP server the workspace does not have, or a caller who is not its member.
+    McpServerNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: LibraryErrorCode.enum.McpServerNotFound,
+    },
+    // Another MCP server of the workspace has the name.
+    McpServerNameTaken: {
+        status: HttpStatus.CONFLICT,
+        code: LibraryErrorCode.enum.McpServerNameTaken,
+    },
+    // An agent that attaches an MCP server the workspace does not have.
+    UnknownMcpServer: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: LibraryErrorCode.enum.UnknownMcpServer,
+    },
     // A memory the workspace does not have, or a caller who is not its member.
     MemoryNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.MemoryNotFound },
     // Another memory of the same scope has the name.

@@ -48,7 +48,7 @@ import {
     WorkerOffline,
 } from '../../domain/run.errors';
 import { memberOf } from '../access/run-access';
-import { agentInstructionsOf, agentSkillsOf } from '../engine/job-payload';
+import { agentInstructionsOf, agentMcpServersOf, agentSkillsOf } from '../engine/job-payload';
 import { chatMessageViewOf } from './chat.use-cases';
 import { recordPartialUsage } from '../usage/record-usage';
 
@@ -535,6 +535,7 @@ export class AgentChatUseCases {
             },
             ...agentSkillsOf(agent, what.contents),
             ...agentInstructionsOf(agent, what.contents),
+            ...agentMcpServersOf(agent, what.contents).parts,
             tools: tools.map((block, index) => ({ toolName: toolNames[index] ?? '', block })),
             task: '',
             outputs: [],

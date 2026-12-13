@@ -105,6 +105,8 @@ export type { RunWorker, Workers } from './domain/ports/workers';
 export type { Repositories, RunRepository } from './domain/ports/repositories';
 export type { SkillIndexSink } from './domain/ports/skill-index-sink';
 export { SkillIndexSinkAcl } from './infrastructure/acl/skill-index-sink.acl';
+export type { McpServerTests } from './domain/ports/mcp-server-tests';
+export { McpServerTestsAcl } from './infrastructure/acl/mcp-server-tests.acl';
 export { RepositoryDirectoryAcl } from './infrastructure/acl/repository-directory.acl';
 export { WorkerStatusAcl } from './infrastructure/acl/worker-status.acl';
 export { DrizzleTestRunRepository } from './infrastructure/db/drizzle-test-run.repository';
@@ -136,6 +138,7 @@ export {
     RUN_WAIT_HOOKS,
     RUN_REPOSITORIES,
     RUN_SKILL_INDEX,
+    RUN_MCP_SERVER_TESTS,
     RUN_WORKERS,
     TEST_RUN_REPOSITORY,
     TICKET_REPOSITORY,

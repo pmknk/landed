@@ -199,6 +199,24 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   agent's defaults), which creates the agent, puts it in the agent list's query data and picks
   it in the block (the map stays unsaved). web-pipeline only knows the `NewAgentSlot` the app
   routes pass (`PipelineEditor`/`SubPipelineEditor` `newAgent`, a React context inside).
+- **MCP servers** (contracts `library/mcp-server.schema.ts` + `mcp-filter.ts`, library
+  `application/mcp-servers`, table `mcp_servers` and `agents.mcp_servers`, migration
+  `library/0013`; web `/mcp-servers`, `/mcp-servers/$serverId`): a whole MCP server agents may
+  use, beside single-tool MCP blocks (which keep working). Name (`McpServerName`, never
+  `landed`), description, stdio command/args/env or http URL/headers (values read worker
+  secrets by name, `{secret, prefix}`), `readOnlyTools` a person marks. Owner/Admin only to
+  create, edit, delete or test. "Test connection" = `listTools` test run with `mcpServerId`
+  (the API swaps in the stored server); `FinishJob`/`FailJob` record the tools (name,
+  description, annotations) or the plain error on the server through run's `McpServerTests`
+  port. Agents attach `mcpServers: [{serverId, mode all|only|exclude, tools}]`; jobs carry
+  `AgentJobSpec.mcpServers` (also test runs and Chats); the worker (`run-folder.ts`
+  `runMcpServersOf`) writes them into the run's MCP config (a library server replaces a block's
+  server of the same name), `mcpServersAccessOf` gives `--allowedTools` `mcp__<server>` (all,
+  exclude) or `mcp__<server>__<tool>` (only), excluded tools to `--disallowedTools`, and the
+  agent file's `tools` both forms; a `mcpServers` run event shows on the Run tab and timeline.
+  stderr of a server has secret values masked. Ask AI: `list_mcp_servers` (fenced), proposal
+  `createMcpServer` (confirm, Undo deletes) and `updateAgent.changes.mcpServers` (widening
+  needs the extra confirm).
 - **Live agents vs the run's copy** (`run/application/engine/job-payload.ts` `agentForJob`/
   `agentPartsOf`, `carry-out.ts` `liveLibraryFor`, `agent-update.ts`; run migration 0018): when
   a run begins (`Ticket.begin`, "Start again", "Run pipeline") the ticket copies the pipeline and

@@ -15,6 +15,9 @@ import {
     ListMemories,
     ListBlocks,
     ListInstructions,
+    ListMcpServers,
+    McpServerForTest,
+    RecordMcpServerCheck,
     ListSkills,
     PinTicketMemories,
     RecordGlobalScan,
@@ -66,6 +69,9 @@ import {
     RUN_SKILL_INDEX,
     SkillIndexSinkAcl,
     type SkillIndexSink,
+    McpServerTestsAcl,
+    RUN_MCP_SERVER_TESTS,
+    type McpServerTests,
     CreateTicket,
     CreateSubTickets,
     UpdateTicketByAgent,
@@ -254,6 +260,12 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 projects: Projects,
                 clock: Clock,
             ) => new UsageQueries({ reads, people, workers, projects, clock }),
+        },
+        {
+            provide: RUN_MCP_SERVER_TESTS,
+            inject: [McpServerForTest, RecordMcpServerCheck],
+            useFactory: (forTest: McpServerForTest, record: RecordMcpServerCheck) =>
+                new McpServerTestsAcl(forTest, record),
         },
         {
             provide: RUN_SKILL_INDEX,
@@ -496,6 +508,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 ListBlocks,
                 ListWorkspaceRepositories,
                 ListInstructions,
+                ListMcpServers,
             ],
             useFactory: (
                 agents: ListAgents,
@@ -503,7 +516,16 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 blocks: ListBlocks,
                 repositories: ListWorkspaceRepositories,
                 instructions: ListInstructions,
-            ) => new LibrarySourceAcl(agents, skills, blocks, repositories, instructions),
+                mcpServers: ListMcpServers,
+            ) =>
+                new LibrarySourceAcl(
+                    agents,
+                    skills,
+                    blocks,
+                    repositories,
+                    instructions,
+                    mcpServers,
+                ),
         },
         {
             provide: RUN_PEOPLE,
@@ -614,6 +636,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 RUN_PEOPLE,
                 RUN_WORKERS,
                 RUN_REPOSITORIES,
+                RUN_MCP_SERVER_TESTS,
             ],
             useFactory: (
                 transaction: RunTransaction,
@@ -624,6 +647,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 people: People,
                 workers: Workers,
                 repositories: Repositories,
+                mcpServerTests: McpServerTests,
             ) =>
                 new CreateTestRun({
                     transaction,
@@ -634,6 +658,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     people,
                     workers,
                     repositories,
+                    mcpServerTests,
                 }),
         },
         {
@@ -883,7 +908,13 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: FinishJob,
-            inject: [...ENGINE, JOB_REPOSITORY, RUN_SKILL_INDEX, RefreshSkillIndex],
+            inject: [
+                ...ENGINE,
+                JOB_REPOSITORY,
+                RUN_SKILL_INDEX,
+                RefreshSkillIndex,
+                RUN_MCP_SERVER_TESTS,
+            ],
             useFactory: (
                 transaction: RunTransaction,
                 clock: Clock,
@@ -891,11 +922,13 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 jobs: JobRepository,
                 skillIndex: SkillIndexSink,
                 refresh: RefreshSkillIndex,
+                mcpServerTests: McpServerTests,
             ) =>
                 new FinishJob({
                     ...engineOf(transaction, clock, ids),
                     jobs,
                     skillIndex,
+                    mcpServerTests,
                     // A merged change, or a machine written to: its place is read again.
                     followUps: () => ({
                         rescanRepository: async (workspaceId, repositoryId) => {
@@ -907,18 +940,27 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     }),
                 }),
         },
-        ...[HeartbeatJob, ReportJobProgress, AskQuestion, FailJob, SweepLostJobs].map(
-            (UseCase) => ({
-                provide: UseCase,
-                inject: [...ENGINE, JOB_REPOSITORY],
-                useFactory: (
-                    transaction: RunTransaction,
-                    clock: Clock,
-                    ids: IdGenerator,
-                    jobs: JobRepository,
-                ) => new UseCase({ ...engineOf(transaction, clock, ids), jobs }),
-            }),
-        ),
+        {
+            provide: FailJob,
+            inject: [...ENGINE, JOB_REPOSITORY, RUN_MCP_SERVER_TESTS],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                jobs: JobRepository,
+                mcpServerTests: McpServerTests,
+            ) => new FailJob({ ...engineOf(transaction, clock, ids), jobs, mcpServerTests }),
+        },
+        ...[HeartbeatJob, ReportJobProgress, AskQuestion, SweepLostJobs].map((UseCase) => ({
+            provide: UseCase,
+            inject: [...ENGINE, JOB_REPOSITORY],
+            useFactory: (
+                transaction: RunTransaction,
+                clock: Clock,
+                ids: IdGenerator,
+                jobs: JobRepository,
+            ) => new UseCase({ ...engineOf(transaction, clock, ids), jobs }),
+        })),
         {
             provide: GetJobState,
             inject: [JOB_REPOSITORY],

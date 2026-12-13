@@ -206,6 +206,11 @@ const READ_TOOLS: Readonly<
         description: "List the workspace's Landed instructions: id, name, version.",
         inputSchema: noInput,
     },
+    list_mcp_servers: {
+        description:
+            "List the workspace's MCP servers (whole servers agents may use): id, name, how they are reached (secrets by name only), and the tools their last Test connection listed with read-only/destructive hints.",
+        inputSchema: noInput,
+    },
     get_instruction: {
         description: 'One Landed instruction with its Markdown body and version.',
         inputSchema: oneId('instruction', 'The instruction id (or its name).'),
@@ -254,6 +259,8 @@ const UNTRUSTED_TOOLS: ReadonlySet<ChatReadTool> = new Set<ChatReadTool>([
     'get_step_context',
     'summarize_runs',
     'list_inbox',
+    // Tool descriptions come from the MCP servers themselves.
+    'list_mcp_servers',
 ]);
 
 /**
@@ -282,7 +289,8 @@ const SUGGEST_DESCRIPTION = [
     '- createInstruction: name, body, ref? · updateInstruction: instructionId, name?, body · deleteInstruction: instructionId',
     '- createMemory: name (slug), description (≤200), body, scope ({kind:"workspace"} | {kind:"project",projectId} | {kind:"repository",repoKey}), status ("draft" default, "approved" only for an Owner/Admin) · updateMemory: memoryId, description?, body? · archiveMemory: memoryId (marks it outdated)',
     '- createPage: pageTitle, html (index.html), pageJson? (page.json text: title, description, icon, permissions), projectIds? (a new page waits for approval)',
-    '- updateAgent: agentId, changes (only what changes: description, model, instructions, filesAccess "read"|"edit", commands [patterns], commandsMode "listed"|"all", internet "off"|"any"|"sites", sites, subAgents, tools [block ids], skills [{kind:"landed",skillId}|{kind:"repo",repositoryId,folder}], useRepositorySkills, instructionRefs [{kind:"landed",instructionId}|…], maxTurns, maxSpendUsd, maxMinutes, checkTries)',
+    '- updateAgent: agentId, changes (only what changes: description, model, instructions, filesAccess "read"|"edit", commands [patterns], commandsMode "listed"|"all", internet "off"|"any"|"sites", sites, subAgents, tools [block ids], skills [{kind:"landed",skillId}|{kind:"repo",repositoryId,folder}], useRepositorySkills, instructionRefs [{kind:"landed",instructionId}|…], mcpServers [{serverId (from list_mcp_servers), mode "all"|"only"|"exclude", tools [tool names]}] (the whole list; prefer "only" with read-only tools), maxTurns, maxSpendUsd, maxMinutes, checkTries)',
+    '- createMcpServer: settings {name (lower-case, not "landed"), description, transport "stdio"|"http", command, args, url, env [{name, value: text | {secret:"NAME", prefix:""}}], headers [{name, value}], readOnlyTools [tool names]} (Owner/Admin; secrets by name only), ref?',
     '- agentInstructions: agentId, newText (full new instructions) · skillBody: skillId, newText · addSkillToAgent: agentId, skillId',
     '- createSkill: name (folder name), description, body, place ("landed"|"repository"|"machine"), repoKey, workerId, ref? · createAgent: name, description, model, skills (ids, folder names or refs), instructions, place, repoKey, workerId, ref?',
     'TICKETS',
@@ -468,6 +476,8 @@ function readPath(name: ChatReadTool, args: Record<string, unknown>): string | {
         }
         case 'list_instructions':
             return 'instructions';
+        case 'list_mcp_servers':
+            return 'mcp-servers';
         case 'get_instruction':
             return withId('instructions', 'instruction');
         case 'list_pages':

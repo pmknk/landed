@@ -72,6 +72,13 @@ import {
     UpdateMemory,
     SetMemoryStatus,
     DeleteMemory,
+    CreateMcpServer,
+    DeleteMcpServer,
+    ListMcpServers,
+    McpServerForTest,
+    RecordMcpServerCheck,
+    MCP_SERVER_REPOSITORY,
+    type McpServerRepository,
 } from '@landed/library';
 import { GetCurrentSession } from '@landed/identity';
 import { ListMembershipsOfUser } from '@landed/workspace';
@@ -86,6 +93,8 @@ import { SkillsController } from './http/skills.controller';
 import { InstructionsController } from './http/instructions.controller';
 import { MemoriesController } from './http/memories.controller';
 import { MEMORY_PROVIDERS } from './memory.providers';
+import { MCP_SERVER_PROVIDERS } from './mcp-server.providers';
+import { McpServersController } from './http/mcp-servers.controller';
 import { LibraryIndexController } from './http/library-index.controller';
 
 /**
@@ -102,10 +111,12 @@ import { LibraryIndexController } from './http/library-index.controller';
         BlocksController,
         InstructionsController,
         MemoriesController,
+        McpServersController,
         LibraryIndexController,
     ],
     providers: [
         ...MEMORY_PROVIDERS,
+        ...MCP_SERVER_PROVIDERS,
         {
             provide: AGENT_REPOSITORY,
             inject: [DATABASE],
@@ -277,6 +288,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 CLOCK,
                 VERSION_HISTORY,
                 LIBRARY_PEOPLE,
+                MCP_SERVER_REPOSITORY,
             ],
             useFactory: (
                 agents: AgentRepository,
@@ -288,12 +300,14 @@ import { LibraryIndexController } from './http/library-index.controller';
                 clock: Clock,
                 history: VersionHistory,
                 people: People,
+                mcpServers: McpServerRepository,
             ) =>
                 new CreateAgent({
                     agents,
                     skills,
                     blocks,
                     instructions,
+                    mcpServers,
                     workspaces,
                     ids,
                     clock,
@@ -312,6 +326,7 @@ import { LibraryIndexController } from './http/library-index.controller';
                 CLOCK,
                 VERSION_HISTORY,
                 LIBRARY_PEOPLE,
+                MCP_SERVER_REPOSITORY,
             ],
             useFactory: (
                 agents: AgentRepository,
@@ -322,12 +337,14 @@ import { LibraryIndexController } from './http/library-index.controller';
                 clock: Clock,
                 history: VersionHistory,
                 people: People,
+                mcpServers: McpServerRepository,
             ) =>
                 new UpdateAgent({
                     agents,
                     skills,
                     blocks,
                     instructions,
+                    mcpServers,
                     workspaces,
                     clock,
                     history,
@@ -530,6 +547,11 @@ import { LibraryIndexController } from './http/library-index.controller';
     ],
     exports: [
         AgentMemories,
+        ListMcpServers,
+        CreateMcpServer,
+        DeleteMcpServer,
+        McpServerForTest,
+        RecordMcpServerCheck,
         ListMemories,
         GetMemory,
         PinTicketMemories,

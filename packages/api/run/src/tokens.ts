@@ -14,6 +14,7 @@ export const RUN_WAIT_HOOKS = Symbol('run.WaitHooks');
 export const RUN_REPOSITORIES = Symbol('run.Repositories');
 export const CHAT_REPOSITORY = Symbol('run.ChatRepository');
 export const RUN_SKILL_INDEX = Symbol('run.SkillIndexSink');
+export const RUN_MCP_SERVER_TESTS = Symbol('run.McpServerTests');
 export const USAGE_READS = Symbol('run.UsageReads');
 export const RUN_MEMORIES = Symbol('run.Memories');
 export const RUN_LOG_REPOSITORY = Symbol('run.RunLogRepository');

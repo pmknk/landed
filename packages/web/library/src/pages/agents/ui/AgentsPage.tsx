@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { repoPathOf, type Agent, type SkillRef } from '@landed/contracts';
+import { repoPathOf, type Agent, type McpServerItem, type SkillRef } from '@landed/contracts';
 import { Badge, Button, SegmentedControl, splitFrontmatter } from '@landed/design-system';
 import { COMMON_NAMESPACE, LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
 import { BookOpen, Files, Plus } from 'lucide-react';
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentIcon, AllCommandsBadge, agentQueries } from '../../../entities/agent';
+import { McpServerChips, mcpServerQueries } from '../../../entities/mcp-server';
 import {
     useFileItemCatalog,
     useSkillCatalog,
@@ -85,6 +86,7 @@ export function AgentsPage({ workspaceId, stepCountOf }: AgentsPageProps) {
     const headingId = useId();
     const [creating, setCreating] = useState(false);
     const agents = useQuery(agentQueries.list(api, workspaceId));
+    const mcpServers = useQuery(mcpServerQueries.list(api, workspaceId));
     const catalog = useSkillCatalog(workspaceId);
     const files = useFileItemCatalog(workspaceId, 'agent');
     const [filter, setFilter] = useState<Filter>(Filter.All);
@@ -147,6 +149,7 @@ export function AgentsPage({ workspaceId, stepCountOf }: AgentsPageProps) {
                                     agent={entry.agent}
                                     skillOf={catalog.byRef}
                                     steps={stepCountOf?.(entry.agent.id)}
+                                    mcpServers={mcpServers.data?.servers ?? []}
                                     duplicates={duplicatesOf(entry)}
                                     mergeName={canEdit ? duplicateKey(entry) : null}
                                 />
@@ -279,6 +282,8 @@ interface AgentCardProps {
     readonly skillOf: (ref: SkillRef) => CatalogSkill | undefined;
     /** How many pipeline steps run it; undefined while unknown. */
     readonly steps: number | undefined;
+    /** The workspace's MCP servers, for its attached ones. */
+    readonly mcpServers: readonly McpServerItem[];
     /** How many agents share its name, itself included; 0 when none does. */
     readonly duplicates: number;
     /** The name "Merge…" opens, for an Owner or an Admin; null without. */
@@ -289,7 +294,7 @@ interface AgentCardProps {
  * One agent: its tile, its name (the link to its editor, covering the card), model and access,
  * where it comes from, its description, its skills and how many steps use it.
  */
-function AgentCard({ agent, skillOf, steps, duplicates, mergeName }: AgentCardProps) {
+function AgentCard({ agent, skillOf, steps, mcpServers, duplicates, mergeName }: AgentCardProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const skillsId = useId();
     const skills = agent.skills.flatMap((ref) => {
@@ -355,6 +360,7 @@ function AgentCard({ agent, skillOf, steps, duplicates, mergeName }: AgentCardPr
             ) : (
                 <p className="text-small text-muted-foreground">{t('agents.noSkills')}</p>
             )}
+            <McpServerChips attached={agent.mcpServers} servers={mcpServers} />
             <p className="mt-auto border-t border-line pt-3 text-small text-muted-foreground">
                 {steps === undefined ? '\u00a0' : t('agents.usedIn', { count: steps })}
             </p>

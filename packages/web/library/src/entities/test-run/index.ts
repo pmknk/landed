@@ -25,3 +25,5 @@ export {
     type RepoPickerProps,
 } from './ui/RepoPicker';
 export { ItemJobFailed, runItemJob, writeGlobalItem, writeRepoItem } from './model/item-jobs';
+export { TestTarget, type TestPlace, type TestTargetProps } from './ui/TestTarget';
+export { useTestRun, type TestStartFailure } from './model/useTestRun';

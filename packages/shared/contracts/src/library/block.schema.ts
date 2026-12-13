@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PipelineGraph } from '../pipeline/pipeline.schema';
-import { BlockId, BlockName, SecretName } from './block-base';
+import { BlockId, BlockName, McpToolName, SecretName } from './block-base';
 
 export { SecretName } from './block-base';
 
@@ -194,14 +194,7 @@ export type McpServerName = z.infer<typeof McpServerName>;
 /** The server name Landed's own tools server has; no MCP block may take it. */
 export const RESERVED_MCP_SERVER = 'landed';
 
-/** A tool's name on its MCP server. */
-export const McpToolName = z
-    .string()
-    .trim()
-    .min(1)
-    .max(64)
-    .regex(/^[A-Za-z0-9_.-]+$/);
-export type McpToolName = z.infer<typeof McpToolName>;
+export { McpToolName } from './block-base';
 
 /** An environment variable a `stdio` server is started with. */
 export const McpEnvVar = z.object({

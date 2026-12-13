@@ -13,6 +13,7 @@ import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import {
     BookOpen,
     ScrollText,
+    PlugZap,
     Check,
     ChevronRight,
     Clock,
@@ -622,6 +623,8 @@ function EventIcon({ event }: { readonly event: RunEvent }) {
             return <BookOpen aria-hidden="true" className={`${className} text-warn-text`} />;
         case 'instructions':
             return <ScrollText aria-hidden="true" className={`${className} text-ok-text`} />;
+        case 'mcpServers':
+            return <PlugZap aria-hidden="true" className={`${className} text-info-text`} />;
         case 'ticketUpdated':
             return <NotebookPen aria-hidden="true" className={`${className} text-link`} />;
     }
@@ -683,6 +686,19 @@ function eventText(event: RunEvent, t: TFunction<typeof TICKETS_NAMESPACE>): str
                 .join(', ');
             return t('run.event.instructions', { list });
         }
+        case 'mcpServers':
+            return t('run.event.mcpServers', {
+                list: event.servers
+                    .map(({ name, mode, toolCount, tools }) =>
+                        mode === 'all' && toolCount === null
+                            ? t('run.event.mcpServerAll', { name })
+                            : t('run.event.mcpServerTools', {
+                                  name,
+                                  count: toolCount ?? tools.length,
+                              }),
+                    )
+                    .join(', '),
+            });
         case 'ticketUpdated':
             return t('run.event.ticketUpdated', {
                 agent: event.agentName,
