@@ -86,6 +86,8 @@ export const PipelineChangeOp = z.discriminatedUnion('op', [
         agentRef: ChatItemRef.optional(),
         /** Library block or flow: by id (from list_blocks / list_flows). */
         blockId: z.uuid().optional(),
+        /** Library block or flow a step before this one creates, by its `ref`. */
+        blockRef: ChatItemRef.optional(),
         /** Agent: the task; person: the question. */
         instructions: text.optional(),
         /** Person: who answers, as a role. */
@@ -126,6 +128,7 @@ export const PipelineChangeOp = z.discriminatedUnion('op', [
         agentId: z.uuid().optional(),
         agentRef: ChatItemRef.optional(),
         blockId: z.uuid().optional(),
+        blockRef: ChatItemRef.optional(),
         instructions: text.optional(),
         who: z.string().trim().max(40).optional(),
         outputs: z.array(ChangeOutput).min(1).max(MAX_PIPELINE_LIST_LENGTH).optional(),
@@ -850,4 +853,29 @@ export function resolveChangeRefs(
         delete resolved.agentRef;
         return resolved;
     });
+}
+
+/**
+ * The ops with each `blockRef` swapped for the id of the block or flow it names (`idOf`); the
+ * refs `idOf` does not know are said in `unknown`.
+ */
+export function resolveBlockRefs(
+    ops: readonly PipelineChangeOp[],
+    idOf: (ref: string) => string | null,
+): { ops: PipelineChangeOp[]; unknown: string[] } {
+    const unknown: string[] = [];
+    const resolved = ops.map((op) => {
+        if ((op.op !== 'addBlock' && op.op !== 'changeBlock') || op.blockRef === undefined) {
+            return op;
+        }
+        const id = idOf(op.blockRef);
+        if (id === null) {
+            unknown.push(op.blockRef);
+            return op;
+        }
+        const resolved: PipelineChangeOp = { ...op, blockId: id };
+        delete (resolved as { blockRef?: string }).blockRef;
+        return resolved;
+    });
+    return { ops: resolved, unknown };
 }

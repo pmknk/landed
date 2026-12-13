@@ -1,5 +1,14 @@
-import type { TicketDetail, UpdateTicketInput } from '@landed/contracts';
 import {
+    UpdateTicketToolInput,
+    type TicketDetail,
+    type UpdateTicketInput,
+} from '@landed/contracts';
+import {
+    AgentTicketUpdateRefused,
+    type AgentEditableFields,
+} from '../../domain/ticket/agent-ticket-update';
+import {
+    InvalidTicketUpdate,
     TicketNotDraft,
     TicketNotFinished,
     TicketNotFound,
@@ -190,6 +199,76 @@ export class StartTicket {
                 await scope.jobs.listByTicket(ticket.id),
                 await scope.inbox.listOpenByTicket(ticket.id),
             );
+        });
+    }
+}
+
+/** What a person's update of a ticket may restore: the fields as they were before it. */
+export type TicketEditableFields = Partial<AgentEditableFields>;
+
+/**
+ * Any member sets a ticket's labels, priority, type or title, or writes an Agent notes section
+ * (Ask AI's proposals), on a ticket in any state, by the rules of an agent's `update_ticket`
+ * (a refusal is `InvalidTicketUpdate` with why). Answers what changed and the fields as they
+ * were before, so Undo can put them back with `restore`.
+ */
+export class UpdateTicketByPerson {
+    constructor(
+        private readonly deps: EngineDeps & {
+            transaction: RunTransaction;
+            tickets: TicketRepository;
+            projects: Projects;
+            people: People;
+        },
+    ) {}
+
+    async execute(
+        input: TicketInput & { update: UpdateTicketToolInput },
+    ): Promise<{ changes: string[]; before: TicketEditableFields; ticket: TicketDetail }> {
+        const project = await this.deps.projects.get(
+            input.userId,
+            input.workspaceId,
+            input.projectId,
+        );
+        const member = await memberOf(this.deps.people, input, () => new TicketNotFound());
+        const update = UpdateTicketToolInput.parse(input.update);
+        const found = await ticketByNumber(this.deps.tickets, input);
+        return this.deps.transaction.runLocked(`ticket:${found.id}`, async (scope) => {
+            const ticket = await ticketByNumber(scope.tickets, input);
+            const before: TicketEditableFields = {
+                title: ticket.title,
+                type: ticket.type,
+                labels: [...ticket.labels],
+                priority: ticket.priority,
+                agentNotes: [...ticket.agentNotes],
+            };
+            let changes: string[];
+            try {
+                changes = ticket.updateByPerson(
+                    update,
+                    member.name,
+                    project.ticketTypes,
+                    this.deps.clock.now(),
+                );
+            } catch (error) {
+                if (error instanceof AgentTicketUpdateRefused) {
+                    throw new InvalidTicketUpdate(error.message);
+                }
+                throw error;
+            }
+            if (changes.length > 0) await scope.tickets.save(ticket);
+            return { changes, before, ticket: detailOf(ticket, [], []) };
+        });
+    }
+
+    /** Undo: puts the fields back as they were. */
+    async restore(input: TicketInput & { fields: TicketEditableFields }): Promise<void> {
+        await memberOf(this.deps.people, input, () => new TicketNotFound());
+        const found = await ticketByNumber(this.deps.tickets, input);
+        await this.deps.transaction.runLocked(`ticket:${found.id}`, async (scope) => {
+            const ticket = await ticketByNumber(scope.tickets, input);
+            ticket.restoreEditable(input.fields, this.deps.clock.now());
+            await scope.tickets.save(ticket);
         });
     }
 }

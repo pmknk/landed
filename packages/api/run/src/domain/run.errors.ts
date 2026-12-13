@@ -376,3 +376,8 @@ export class NoWorkerOnline extends DomainError {
         );
     }
 }
+
+/** A person's update of a ticket (Ask AI) that does not fit, with why; nothing changed. */
+export class InvalidTicketUpdate extends DomainError {
+    override readonly name = 'InvalidTicketUpdate';
+}

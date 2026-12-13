@@ -4,8 +4,10 @@ import {
     CHAT_SUMMARY_MESSAGES,
     ChatContextKind,
     ChatRole,
+    ChatPersonalSettings,
     ChatSettings,
     DEFAULT_CHAT_SETTINGS,
+    type ChatSuggestion,
     JobKind,
     MAX_CHAT_MESSAGES,
     SendChatMessageInput,
@@ -48,6 +50,19 @@ const Id = z.uuid();
 const CHAT_BRANCH = 'landed/chat';
 
 type Member = { userId: string; workspaceId: string };
+
+/** What applying or undoing did to one proposal of an answer. */
+export type ProposalOutcome =
+    | {
+          type: 'applied';
+          suggestionId: string;
+          result: ChatAppliedResult | null;
+          /** What Undo needs; null when it cannot put it back. */
+          undo: unknown;
+          autoApplied: boolean;
+      }
+    | { type: 'failed'; suggestionId: string; error: string }
+    | { type: 'undone'; suggestionId: string };
 
 export function chatSummaryOf(conversation: ChatConversation): ChatConversationSummary {
     return {
@@ -321,6 +336,88 @@ export class ChatUseCases {
             }
             return chatViewOf(conversation, messages);
         });
+    }
+
+    /**
+     * An answer of the person's conversation and its suggestions, for applying proposals:
+     * `ChatConversationNotFound` for another person's conversation or a message it does not hold.
+     */
+    async answer(
+        input: Member & { conversationId: string; messageId: string },
+    ): Promise<{
+        suggestions: readonly ChatSuggestion[];
+        undo: Readonly<Record<string, unknown>>;
+    }> {
+        await memberOf(this.deps.people, input, () => new ChatConversationNotFound());
+        const conversation = await this.ownConversation(this.deps.chats, input);
+        const message = await this.answerIn(this.deps.chats, conversation.id, input.messageId);
+        return { suggestions: message.suggestions, undo: message.undoRecords };
+    }
+
+    /** Records what applying or undoing did on an answer's proposals; answers the conversation. */
+    async recordProposals(
+        input: Member & { conversationId: string; messageId: string },
+        outcomes: readonly ProposalOutcome[],
+    ): Promise<ChatConversationView> {
+        await memberOf(this.deps.people, input, () => new ChatConversationNotFound());
+        this.assertId(input.conversationId);
+        return this.deps.transaction.runLocked(`ticket:${input.conversationId}`, async (scope) => {
+            const conversation = await this.ownConversation(scope.chats, input);
+            const message = await this.answerIn(scope.chats, conversation.id, input.messageId);
+            for (const outcome of outcomes) {
+                if (message.suggestion(outcome.suggestionId) === null) continue;
+                switch (outcome.type) {
+                    case 'applied':
+                        message.recordApplied(outcome.suggestionId, outcome);
+                        break;
+                    case 'failed':
+                        message.recordFailed(outcome.suggestionId, outcome.error);
+                        break;
+                    case 'undone':
+                        message.recordUndone(outcome.suggestionId);
+                        break;
+                }
+            }
+            await scope.chats.saveMessage(message);
+            return chatViewOf(conversation, await scope.chats.listMessages(conversation.id));
+        });
+    }
+
+    /** The person's own Ask AI settings (auto-apply off until they turn it on). */
+    async personalSettings(input: Member): Promise<ChatPersonalSettings> {
+        await memberOf(this.deps.people, input, () => new ChatConversationNotFound());
+        return (
+            (await this.deps.chats.getPersonalSettings(input.workspaceId, input.userId)) ?? {
+                autoApplySafe: false,
+            }
+        );
+    }
+
+    async updatePersonalSettings(
+        input: Member & { settings: ChatPersonalSettings },
+    ): Promise<ChatPersonalSettings> {
+        await memberOf(this.deps.people, input, () => new ChatConversationNotFound());
+        const settings = ChatPersonalSettings.parse(input.settings);
+        await this.deps.chats.savePersonalSettings(
+            input.workspaceId,
+            input.userId,
+            settings,
+            this.deps.clock.now(),
+        );
+        return settings;
+    }
+
+    private async answerIn(
+        chats: ChatRepository,
+        conversationId: string,
+        messageId: string,
+    ): Promise<ChatMessage> {
+        if (!Id.safeParse(messageId).success) throw new ChatConversationNotFound();
+        const message = await chats.getMessage(messageId);
+        if (message === null || message.conversationId !== conversationId) {
+            throw new ChatConversationNotFound();
+        }
+        return message;
     }
 
     /** What one message may take in the workspace, for any member. */

@@ -7,6 +7,7 @@ import {
     integer,
     jsonb,
     pgTable,
+    primaryKey,
     text,
     timestamp,
     uniqueIndex,
@@ -299,10 +300,29 @@ export const chatMessages = pgTable(
             .default(sql`'[]'::jsonb`),
         /** An agent chat's answer: the question it asked (`ChatQuestion`) and the answer. */
         question: jsonb('question'),
+        /**
+         * Ask AI proposals the API applied: what Undo needs to put each back, by suggestion
+         * id. Never sent to the panel.
+         */
+        undo: jsonb('undo')
+            .notNull()
+            .default(sql`'{}'::jsonb`),
     },
     (table) => [
         index('chat_messages_conversation_index').on(table.conversationId, table.createdAt),
     ],
+);
+
+/** A person's own Ask AI settings in a workspace: "Apply small safe changes without asking". */
+export const chatPersonalSettings = pgTable(
+    'chat_personal_settings',
+    {
+        workspaceId: uuid('workspace_id').notNull(),
+        userId: uuid('user_id').notNull(),
+        autoApplySafe: boolean('auto_apply_safe').notNull().default(false),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [primaryKey({ columns: [table.workspaceId, table.userId] })],
 );
 
 /** What one "Ask AI" message may take in a workspace, as an Owner or an Admin set it. */

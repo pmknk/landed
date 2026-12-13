@@ -21,7 +21,11 @@ import {
     type TicketRepository,
     type TicketRunState,
 } from '@landed/contracts';
-import { applyAgentTicketUpdate, type AgentTicketAuthor } from './agent-ticket-update';
+import {
+    applyAgentTicketUpdate,
+    type AgentEditableFields,
+    type AgentTicketAuthor,
+} from './agent-ticket-update';
 
 /**
  * What a ticket is: a run through its project's pipeline, an ad-hoc `task` from the Inbox, or
@@ -578,6 +582,39 @@ export class Ticket {
             version: this.props.version + 1,
             updatedAt: now,
         };
+    }
+
+    /**
+     * A person (through Ask AI) sets labels, priority, type or title, or writes an Agent notes
+     * section, by the same rules as an agent's `update_ticket`; returns the changes in words.
+     */
+    updateByPerson(
+        input: UpdateTicketToolInput,
+        personName: string,
+        projectTypes: readonly string[],
+        now: Date,
+    ): string[] {
+        const { fields, changes } = applyAgentTicketUpdate(
+            this.props,
+            input,
+            {
+                agentName: personName,
+                agentVersion: null,
+                nodeId: '',
+                blockTitle: 'Ask AI',
+                runId: '',
+            },
+            projectTypes,
+            now,
+        );
+        if (changes.length === 0) return changes;
+        this.props = { ...this.props, ...fields, version: this.props.version + 1, updatedAt: now };
+        return changes;
+    }
+
+    /** Puts fields a person's update changed back as they were (Undo). */
+    restoreEditable(fields: Partial<AgentEditableFields>, now: Date): void {
+        this.props = { ...this.props, ...fields, version: this.props.version + 1, updatedAt: now };
     }
 
     /** Turns "Pin agent versions" on or off; its next jobs go by it. */

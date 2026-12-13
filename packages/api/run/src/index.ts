@@ -22,7 +22,7 @@ export {
     RemoveTicketWorktree,
 } from './application/ticket-worktrees/ticket-worktree.use-cases';
 export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-help.use-cases';
-export { ChatUseCases } from './application/chat/chat.use-cases';
+export { ChatUseCases, type ProposalOutcome } from './application/chat/chat.use-cases';
 export { AgentChatUseCases } from './application/chat/agent-chat.use-cases';
 export { ChatReadModel, type ChatToolAnswer } from './application/chat/chat-read-model';
 export { JobMemoryTools, type MemoryCaller } from './application/memory/job-memory.use-cases';
@@ -42,6 +42,8 @@ export {
     SetPinAgents,
     StartMode,
     StartTicket,
+    UpdateTicketByPerson,
+    type TicketEditableFields,
 } from './application/tickets/draft-tickets.use-cases';
 export { GetTicket } from './application/tickets/get-ticket.query';
 export { ListTickets } from './application/tickets/list-tickets.query';
@@ -96,6 +98,7 @@ export {
     UsageNotFound,
     UnknownTaskAgent,
     WorkerOffline,
+    InvalidTicketUpdate,
 } from './domain/run.errors';
 export type { TestRunRepository } from './domain/ports/test-run.repository';
 export type { RunWorker, Workers } from './domain/ports/workers';

@@ -7,6 +7,7 @@ import {
     ChatQuestion,
     ChatRole,
     ChatSettings,
+    type ChatPersonalSettings,
     ChatStep,
     ChatSuggestion,
 } from '@landed/contracts';
@@ -20,7 +21,13 @@ import {
 } from '../../domain/chat/chat.aggregate';
 import type { ChatRepository } from '../../domain/ports/chat.repository';
 import type { RunDatabase } from './database';
-import { chatConversations, chatMessages, chatSettings, tickets } from './schema';
+import {
+    chatConversations,
+    chatMessages,
+    chatPersonalSettings,
+    chatSettings,
+    tickets,
+} from './schema';
 
 type ConversationRow = typeof chatConversations.$inferSelect;
 type MessageRow = typeof chatMessages.$inferSelect;
@@ -76,6 +83,7 @@ function messageOf(row: MessageRow): ChatMessage {
         jobId: row.jobId,
         steps: Steps.parse(row.steps),
         question: row.question === null ? null : ChatQuestion.parse(row.question),
+        undo: (row.undo ?? {}) as Record<string, unknown>,
         createdAt: row.createdAt,
         finishedAt: row.finishedAt,
     });
@@ -94,6 +102,7 @@ const messageColumns = (message: ChatMessage) => ({
     finishedAt: message.finishedAt,
     steps: [...message.steps],
     question: message.question,
+    undo: { ...message.undoRecords },
 });
 
 /** Stores "Ask AI" conversations in Postgres, one statement per call. */
@@ -253,6 +262,38 @@ export class DrizzleChatRepository implements ChatRepository {
             .onConflictDoUpdate({
                 target: chatSettings.workspaceId,
                 set: { ...settings, updatedAt: now },
+            });
+    }
+
+    async getPersonalSettings(
+        workspaceId: string,
+        userId: string,
+    ): Promise<ChatPersonalSettings | null> {
+        const [row] = await this.db
+            .select()
+            .from(chatPersonalSettings)
+            .where(
+                and(
+                    eq(chatPersonalSettings.workspaceId, workspaceId),
+                    eq(chatPersonalSettings.userId, userId),
+                ),
+            )
+            .limit(1);
+        return row === undefined ? null : { autoApplySafe: row.autoApplySafe };
+    }
+
+    async savePersonalSettings(
+        workspaceId: string,
+        userId: string,
+        settings: ChatPersonalSettings,
+        now: Date,
+    ): Promise<void> {
+        await this.db
+            .insert(chatPersonalSettings)
+            .values({ workspaceId, userId, autoApplySafe: settings.autoApplySafe, updatedAt: now })
+            .onConflictDoUpdate({
+                target: [chatPersonalSettings.workspaceId, chatPersonalSettings.userId],
+                set: { autoApplySafe: settings.autoApplySafe, updatedAt: now },
             });
     }
 }

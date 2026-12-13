@@ -1,4 +1,4 @@
-import type { ChatSettings } from '@landed/contracts';
+import type { ChatPersonalSettings, ChatSettings } from '@landed/contracts';
 import type { ChatConversation, ChatKind, ChatMessage } from '../chat/chat.aggregate';
 
 /** Stores "Ask AI" conversations, their messages and each workspace's limits. */
@@ -30,4 +30,13 @@ export interface ChatRepository {
     /** The workspace's limits; null while an Owner or an Admin set none. */
     getSettings(workspaceId: string): Promise<ChatSettings | null>;
     saveSettings(workspaceId: string, settings: ChatSettings, now: Date): Promise<void>;
+
+    /** A person's own Ask AI settings; null while they set none. */
+    getPersonalSettings(workspaceId: string, userId: string): Promise<ChatPersonalSettings | null>;
+    savePersonalSettings(
+        workspaceId: string,
+        userId: string,
+        settings: ChatPersonalSettings,
+        now: Date,
+    ): Promise<void>;
 }

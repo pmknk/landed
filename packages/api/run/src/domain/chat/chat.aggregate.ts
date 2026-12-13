@@ -256,6 +256,11 @@ export interface ChatMessageProps {
     readonly steps: readonly ChatStep[];
     /** An agent chat's answer: the question it asked and its answer. */
     readonly question: ChatQuestion | null;
+    /**
+     * What Undo needs to put back each applied proposal, by suggestion id (the API's own
+     * snapshots; never sent to the panel). Missing on messages from before proposals.
+     */
+    readonly undo?: Readonly<Record<string, unknown>>;
     readonly createdAt: Date;
     readonly finishedAt: Date | null;
 }
@@ -524,6 +529,89 @@ export class ChatMessage {
             ),
         };
         return true;
+    }
+
+    /** The snapshot Undo needs for an applied proposal; null when none was kept. */
+    undoOf(suggestionId: string): unknown {
+        return this.props.undo?.[suggestionId] ?? null;
+    }
+
+    get undoRecords(): Readonly<Record<string, unknown>> {
+        return this.props.undo ?? {};
+    }
+
+    /** A suggestion of this answer, by id. */
+    suggestion(suggestionId: string): ChatSuggestion | null {
+        return this.props.suggestions.find(({ id }) => id === suggestionId) ?? null;
+    }
+
+    /**
+     * The API applied a proposal: what it made, whether Undo can put it back (with the snapshot
+     * it needs), and whether auto-apply did it.
+     */
+    recordApplied(
+        suggestionId: string,
+        outcome: {
+            result: ChatAppliedResult | null;
+            undo: unknown;
+            autoApplied: boolean;
+        },
+    ): void {
+        const undo = { ...(this.props.undo ?? {}) };
+        if (outcome.undo === null) delete undo[suggestionId];
+        else undo[suggestionId] = outcome.undo;
+        this.props = {
+            ...this.props,
+            undo,
+            suggestions: this.props.suggestions.map((suggestion) =>
+                suggestion.id === suggestionId
+                    ? {
+                          ...suggestion,
+                          applied: true,
+                          dismissed: false,
+                          undone: false,
+                          error: null,
+                          result: outcome.result,
+                          autoApplied: outcome.autoApplied,
+                          canUndo: outcome.undo !== null,
+                      }
+                    : suggestion,
+            ),
+        };
+    }
+
+    /** Applying a proposal failed, with why; nothing of it was applied. */
+    recordFailed(suggestionId: string, error: string): void {
+        this.props = {
+            ...this.props,
+            suggestions: this.props.suggestions.map((suggestion) =>
+                suggestion.id === suggestionId
+                    ? { ...suggestion, error: error.slice(0, 1_000) }
+                    : suggestion,
+            ),
+        };
+    }
+
+    /** Undo put an applied proposal back: it may be applied again. */
+    recordUndone(suggestionId: string): void {
+        const undo = { ...(this.props.undo ?? {}) };
+        delete undo[suggestionId];
+        this.props = {
+            ...this.props,
+            undo,
+            suggestions: this.props.suggestions.map((suggestion) =>
+                suggestion.id === suggestionId
+                    ? {
+                          ...suggestion,
+                          applied: false,
+                          undone: true,
+                          canUndo: false,
+                          autoApplied: false,
+                          error: null,
+                      }
+                    : suggestion,
+            ),
+        };
     }
 
     /** A person dismissed one of its suggestions; false when it has no such suggestion. */

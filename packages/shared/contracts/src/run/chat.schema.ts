@@ -13,6 +13,7 @@ import { RepositoryKey } from '../project/repository.schema';
 import { WorkerId } from '../worker/worker.schema';
 import { ChatItemRef, MAX_PIPELINE_CHANGE_OPS, PipelineChangeOp } from './pipeline-change';
 import { QuestionSuggestion, MAX_QUESTION_SUGGESTIONS } from './inbox.schema';
+import { PROPOSAL_INPUTS, ProposalKind, ProposalMeta } from './chat-proposals';
 import { MAX_TICKET_DESCRIPTION_LENGTH } from './ticket.schema';
 
 // "Ask AI": a person chats with Claude about their workspace from a panel docked in the
@@ -98,6 +99,10 @@ export const ChatReadTool = z.enum([
     'get_run_log_entry',
     'get_step_context',
     'summarize_runs',
+    'list_instructions',
+    'get_instruction',
+    'list_pages',
+    'get_project_settings',
 ]);
 export type ChatReadTool = z.infer<typeof ChatReadTool>;
 
@@ -154,6 +159,7 @@ export const ChatSuggestionKind = z.enum([
     'pipelineChange',
     'createSkill',
     'createAgent',
+    ...ProposalKind.options,
 ]);
 export type ChatSuggestionKind = z.infer<typeof ChatSuggestionKind>;
 
@@ -249,6 +255,7 @@ export const ChatSuggestionInput = z.discriminatedUnion('kind', [
         ...placeFields,
         reason,
     }),
+    ...PROPOSAL_INPUTS,
 ]);
 export type ChatSuggestionInput = z.input<typeof ChatSuggestionInput>;
 
@@ -305,6 +312,19 @@ export const ChatSuggestion = z.intersection(
         /** A person dismissed it: its card folds away. */
         dismissed: z.boolean().default(false),
         result: ChatAppliedResult.nullable().default(null),
+        /**
+         * What the API worked out when Claude made it (who may apply it, a second confirm,
+         * safe for auto-apply, Undo, the preview); null on suggestions from before proposals.
+         */
+        meta: ProposalMeta.nullable().default(null),
+        /** Why its last Apply failed; null when it did not fail. */
+        error: z.string().max(1_000).nullable().default(null),
+        /** Applied, then put back with Undo. */
+        undone: z.boolean().default(false),
+        /** Applied by "Apply small safe changes without asking". */
+        autoApplied: z.boolean().default(false),
+        /** Applied, and Undo can put it back (the API kept what it was). */
+        canUndo: z.boolean().default(false),
     }),
 );
 export type ChatSuggestion = z.infer<typeof ChatSuggestion>;
@@ -512,8 +532,27 @@ export const ChatSuggestionCheckInput = z.object({
         .array(
             z.object({
                 ref: ChatItemRef,
-                kind: z.enum(['skill', 'agent']),
+                kind: z.enum([
+                    'skill',
+                    'agent',
+                    'block',
+                    'flow',
+                    'instruction',
+                    'ticket',
+                    'pipeline',
+                ]),
                 name: z.string().max(200),
+                /** A block's or flow's outputs, so wires to them can be checked. */
+                outputs: z
+                    .array(
+                        z.object({
+                            key: z.string().max(60),
+                            label: z.string().max(60),
+                            fields: z.array(z.string().max(60)).max(40).default([]),
+                        }),
+                    )
+                    .max(40)
+                    .default([]),
             }),
         )
         .max(MAX_CHAT_SUGGESTIONS)

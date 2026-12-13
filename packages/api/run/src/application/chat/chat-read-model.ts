@@ -455,7 +455,7 @@ export class ChatReadModel {
         asker: { userId: string; workspaceId: string },
         library: TicketLibrary,
         suggestion: Extract<ChatSuggestionCheckInput['suggestion'], { kind: 'pipelineChange' }>,
-        refs: readonly { ref: string; kind: 'skill' | 'agent'; name: string }[],
+        refs: readonly { ref: string; kind: string; name: string }[],
     ): Promise<ChatSuggestionCheck> {
         const project = await this.projectBy(asker, suggestion.projectId);
         if (project === null) {
@@ -854,6 +854,10 @@ export class ChatReadModel {
      * The person a running chat job of the calling worker asks for: its conversation's. Any
      * other job is `JobNotFound`; one that is over, `JobOver`.
      */
+    async askerOf(caller: Caller): Promise<{ userId: string; workspaceId: string }> {
+        return this.asker(caller);
+    }
+
     private async asker(caller: Caller): Promise<{ userId: string; workspaceId: string }> {
         const job = await jobOfWorker(this.deps.jobs, caller.worker, caller.jobId);
         const chat = job.payload.chat;
