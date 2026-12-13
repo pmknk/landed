@@ -62,6 +62,7 @@ import {
 // person (`POST …/messages/:messageId/apply`), keeping what Undo needs to put things back
 // (`POST …/messages/:messageId/undo`). An answer's proposals form a change set: "Apply all"
 // applies them in order and stops at the first that fails, undoing the ones it applied before.
+// A proposal never has its own `title` field: the stored suggestion's `title` is its card's.
 // There is never a proposal about secrets or their values, worker tokens, members and roles,
 // deleting the workspace, or billing.
 
@@ -225,7 +226,7 @@ export const PROPOSAL_INPUTS = [
     z.object({ kind: z.literal(K.archiveMemory), memoryId: z.uuid(), reason }),
     z.object({
         kind: z.literal(K.createPage),
-        title: z.string().trim().min(1).max(120),
+        pageTitle: z.string().trim().min(1).max(120),
         /** index.html. */
         html: z.string().min(1).max(MAX_PAGE_BYTES),
         /** page.json's text (title, description, icon, permissions); empty for none. */
@@ -244,7 +245,7 @@ export const PROPOSAL_INPUTS = [
     z.object({
         kind: z.literal(K.createTicket),
         projectId: ProjectId,
-        title: TicketTitle,
+        ticketTitle: TicketTitle,
         description: z.string().trim().max(MAX_TICKET_DESCRIPTION_LENGTH).default(''),
         type: TicketTypeName.nullable().default(null),
         labels: z.array(TicketLabel).max(20).default([]),
@@ -283,7 +284,7 @@ export const PROPOSAL_INPUTS = [
     z.object({
         kind: z.literal(K.updateTicket),
         ticketId: z.uuid(),
-        title: TicketTitle.optional(),
+        newTitle: TicketTitle.optional(),
         type: TicketTypeName.nullable().optional(),
         priority: TicketPriority.nullable().optional(),
         labels: z
@@ -297,7 +298,7 @@ export const PROPOSAL_INPUTS = [
     z.object({
         kind: z.literal(K.agentNote),
         ticketId: z.uuid(),
-        title: z.string().trim().min(1).max(MAX_AGENT_NOTE_TITLE_LENGTH),
+        section: z.string().trim().min(1).max(MAX_AGENT_NOTE_TITLE_LENGTH),
         body: z.string().max(MAX_AGENT_NOTE_BODY_LENGTH),
         reason,
     }),

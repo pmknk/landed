@@ -651,7 +651,7 @@ export class LibraryProposals implements ProposalHandler {
             }
             case 'createPage':
                 return {
-                    title: proposal.title,
+                    title: proposal.pageTitle,
                     meta: meta({
                         preview: preview({
                             code: { language: 'plain', text: proposal.html, before: null },
@@ -940,7 +940,7 @@ export class LibraryProposals implements ProposalHandler {
                 const page = await this.deps.addPage.execute({
                     ...who,
                     input: AddPageInput.parse({
-                        source: { kind: 'landed', title: proposal.title, html: proposal.html },
+                        source: { kind: 'landed', title: proposal.pageTitle, html: proposal.html },
                         placements: {
                             onWorker: false,
                             projectIds: proposal.projectIds,

@@ -23,7 +23,10 @@ export function useProposalMutations(input: {
     const api = useApiClient();
     const queryClient = useQueryClient();
     const path = messagePath(input.workspaceId, input.conversationId, input.messageId);
-    const settle = () => queryClient.invalidateQueries();
+    // Not awaited: the buttons are free again as soon as the API answered.
+    const settle = () => {
+        void queryClient.invalidateQueries();
+    };
     const apply = useMutation({
         mutationFn: (body: { suggestionIds: string[]; confirmed?: boolean; auto?: boolean }) =>
             api.post(`${path}/apply`, body, ChatConversation),

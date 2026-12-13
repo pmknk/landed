@@ -92,14 +92,14 @@ export class TicketProposals implements ProposalHandler {
                 }
                 const draft = !proposal.start;
                 return {
-                    title: `${project.key} · ${proposal.title}`,
+                    title: `${project.key} · ${proposal.ticketTitle}`,
                     projectId: project.id,
                     meta: meta({
                         confirm: draft ? null : `This starts the ticket at once. ${COSTS_MONEY}`,
                         safe: draft,
                         preview: preview({
                             fields: rows(
-                                row('Title', null, proposal.title),
+                                row('Title', null, proposal.ticketTitle),
                                 row('Type', null, proposal.type),
                                 row(
                                     'Labels',
@@ -248,7 +248,7 @@ export class TicketProposals implements ProposalHandler {
             case 'updateTicket': {
                 const ticket = await this.ticket(ctx, proposal.ticketId);
                 const labels = proposal.labels;
-                const only = proposal.title === undefined && proposal.type === undefined;
+                const only = proposal.newTitle === undefined && proposal.type === undefined;
                 return {
                     title: `${ticket.key} · ${ticket.title}`,
                     projectId: ticket.projectId,
@@ -257,9 +257,9 @@ export class TicketProposals implements ProposalHandler {
                         safe: only,
                         preview: preview({
                             fields: rows(
-                                proposal.title === undefined
+                                proposal.newTitle === undefined
                                     ? null
-                                    : row('Title', ticket.title, proposal.title),
+                                    : row('Title', ticket.title, proposal.newTitle),
                                 proposal.type === undefined
                                     ? null
                                     : row('Type', ticket.type, proposal.type),
@@ -281,10 +281,10 @@ export class TicketProposals implements ProposalHandler {
             case 'agentNote': {
                 const ticket = await this.ticket(ctx, proposal.ticketId);
                 const existing = ticket.agentNotes.find(
-                    ({ title }) => title.toLowerCase() === proposal.title.toLowerCase(),
+                    ({ title }) => title.toLowerCase() === proposal.section.toLowerCase(),
                 );
                 return {
-                    title: `${ticket.key} · Agent notes: ${proposal.title}`,
+                    title: `${ticket.key} · Agent notes: ${proposal.section}`,
                     projectId: ticket.projectId,
                     number: ticket.number,
                     meta: meta({
@@ -414,7 +414,7 @@ export class TicketProposals implements ProposalHandler {
             workspaceId: ctx.workspaceId,
             projectId: proposal.projectId,
             ticket: CreateTicketInput.parse({
-                title: proposal.title,
+                title: proposal.ticketTitle,
                 description: proposal.description,
                 type: proposal.type,
                 labels: proposal.labels,
@@ -457,9 +457,9 @@ export class TicketProposals implements ProposalHandler {
         const ticket = await this.ticket(ctx, proposal.ticketId);
         const update: UpdateTicketToolInput =
             proposal.kind === 'agentNote'
-                ? { section: { title: proposal.title, body: proposal.body } }
+                ? { section: { title: proposal.section, body: proposal.body } }
                 : {
-                      ...(proposal.title === undefined ? {} : { title: proposal.title }),
+                      ...(proposal.newTitle === undefined ? {} : { title: proposal.newTitle }),
                       ...(proposal.type === undefined ? {} : { type: proposal.type }),
                       ...(proposal.priority === undefined ? {} : { priority: proposal.priority }),
                       ...(proposal.labels === undefined ? {} : { labels: proposal.labels }),
