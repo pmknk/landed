@@ -342,9 +342,7 @@ export class ChatUseCases {
      * An answer of the person's conversation and its suggestions, for applying proposals:
      * `ChatConversationNotFound` for another person's conversation or a message it does not hold.
      */
-    async answer(
-        input: Member & { conversationId: string; messageId: string },
-    ): Promise<{
+    async answer(input: Member & { conversationId: string; messageId: string }): Promise<{
         suggestions: readonly ChatSuggestion[];
         undo: Readonly<Record<string, unknown>>;
     }> {
@@ -485,7 +483,12 @@ export class ChatUseCases {
         workerId: string,
     ): Promise<JobProject> {
         let projectId: string | null = null;
-        if (context?.kind === ChatContextKind.enum.pipeline) projectId = context.id;
+        if (
+            context?.kind === ChatContextKind.enum.pipeline ||
+            context?.kind === ChatContextKind.enum.project
+        ) {
+            projectId = context.id;
+        }
         if (context?.kind === ChatContextKind.enum.ticket) {
             const ticket = await this.deps.tickets.get(input.workspaceId, context.id);
             projectId = ticket?.projectId ?? null;

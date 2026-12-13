@@ -127,6 +127,7 @@ export const ChatContextKind = z.enum([
     'pipeline',
     'ticket',
     'inboxItem',
+    'project',
 ]);
 export type ChatContextKind = z.infer<typeof ChatContextKind>;
 

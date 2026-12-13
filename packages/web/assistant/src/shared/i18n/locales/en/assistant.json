@@ -44,7 +44,8 @@
             "flow": "Flow",
             "pipeline": "Pipeline",
             "ticket": "Ticket",
-            "inboxItem": "Inbox item"
+            "inboxItem": "Inbox item",
+            "project": "Project"
         }
     },
     "message": {

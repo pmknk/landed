@@ -426,7 +426,7 @@ create-sub-tickets.use-case.ts`, `POST /api/worker-api/jobs/:jobId/sub-tickets`,
   ones (labels/priority, Agent notes, ticket drafts, memory drafts), triggered by the panel and
   re-checked by the API. Never: secrets/values (literal keys in blocks are refused), worker
   tokens, members/roles, workspace deletion, billing. New read tools: `list_instructions`,
-  `get_instruction`, `list_pages`, `get_project_settings`. Person ticket edits use run's
+  `get_instruction`, `list_pages`, `get_project_settings`. The project page registers a `project` context (Ask AI's chip; code readable there). Person ticket edits use run's
   `UpdateTicketByPerson` (same rules as `update_ticket`).
 - **Chats** (contracts `run/agent-chat.schema.ts`, `packages/api/run/src/application/chat/
 agent-chat.use-cases.ts`, `apps/api/src/modules/run/http/agent-chat.controller.ts`,

@@ -41,6 +41,7 @@ const CONTEXT_WORDS: Readonly<Record<ChatContextKind, string>> = {
     pipeline: 'the pipeline of the project',
     ticket: 'the ticket',
     inboxItem: 'the Inbox item',
+    project: 'the project',
 };
 
 /** Which tool reads each context's item. */
@@ -52,6 +53,7 @@ const CONTEXT_TOOL: Readonly<Record<ChatContextKind, string>> = {
     pipeline: 'get_pipeline (project, and pipeline when it is not the default)',
     ticket: 'get_ticket (ticket)',
     inboxItem: 'list_inbox',
+    project: 'get_project_settings (project)',
 };
 
 /** The system prompt of every message: who Claude is here and what it may not do. */

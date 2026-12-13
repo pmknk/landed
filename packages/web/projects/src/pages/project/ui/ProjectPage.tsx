@@ -9,6 +9,7 @@ import {
     WorkspacePath,
     useApiClient,
     useDocumentTitle,
+    useProvidePageContext,
     usePageBreadcrumb,
 } from '@landed/web-shell';
 import { useState, type ReactNode } from 'react';
@@ -74,6 +75,10 @@ export function ProjectPage({
                 ? t('project.title', { name })
                 : t('project.sectionTitle', { section: sectionLabel, name })
             : t('projects.title'),
+    );
+    // What "Ask AI" attaches to a message asked from this page.
+    useProvidePageContext(
+        project.data ? { kind: 'project', id: project.data.id, title: project.data.name } : null,
     );
     usePageBreadcrumb(
         name

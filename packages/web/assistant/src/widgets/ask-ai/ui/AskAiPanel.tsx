@@ -86,7 +86,7 @@ function requestContextOf(request: AskAiRequest): ChatContext | null {
 }
 
 /** Contexts that name a project, whose code Claude may read. */
-const CODE_CONTEXTS: readonly ChatContext['kind'][] = ['pipeline', 'ticket'];
+const CODE_CONTEXTS: readonly ChatContext['kind'][] = ['pipeline', 'ticket', 'project'];
 
 export interface AskAiPanelProps {
     readonly workspaceId: string;
