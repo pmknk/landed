@@ -271,7 +271,10 @@ function AttachedServer({ attached, server, readOnly, onChange, onRemove }: Atta
                         </legend>
                         <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
                             {tools.map((tool) => (
-                                <li key={tool.name} className="flex items-center gap-2">
+                                <li
+                                    key={tool.name}
+                                    className="flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                                >
                                     <Checkbox
                                         label={
                                             <span className="font-mono text-mono-sm">
