@@ -151,6 +151,8 @@ export const mcpServers = pgTable(
         headers: jsonb('headers').$type<HttpHeader[]>().notNull(),
         /** Tools the person marked as read-only. */
         readOnlyTools: stringList('read_only_tools'),
+        /** The template it was made from (`jira`); null for a custom server. */
+        templateId: text('template_id'),
         /** What its last successful "Test connection" listed; null before one. */
         tools: jsonb('tools').$type<McpServerTool[]>(),
         toolsCheckedAt: instant('tools_checked_at'),

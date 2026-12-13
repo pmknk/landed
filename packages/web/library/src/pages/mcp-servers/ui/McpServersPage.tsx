@@ -1,42 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import {
-    CreateMcpServerInput,
-    LibraryErrorCode,
-    McpServerItem,
-    McpTransport,
-    type Agent,
-} from '@landed/contracts';
-import {
-    Alert,
-    AlertDescription,
-    Badge,
-    Button,
-    Dialog,
-    DialogBody,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    Field,
-    Input,
-    SegmentedControl,
-} from '@landed/design-system';
-import { ApiError, LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
+import { mcpTemplateOf, type Agent, type McpServerItem } from '@landed/contracts';
+import { Badge, Button } from '@landed/design-system';
+import { LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import {
-    MCP_SERVER_QUERY_ROOT,
     McpServerIcon,
+    McpTemplateIcon,
     mcpServerQueries,
-    mcpServersPath,
     readOnlyToolNames,
 } from '../../../entities/mcp-server';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
+import { NewMcpServerDialog } from './NewMcpServerDialog';
 
 const CARD =
     'relative flex w-full flex-col gap-3 rounded-panel border border-line bg-background p-4 shadow-[0_1px_2px_var(--line)] transition-[border-color,box-shadow] duration-150 hover:border-line-3 has-focus-visible:shadow-focus';
@@ -51,8 +30,8 @@ export interface McpServersPageProps {
 /**
  * `/mcp-servers`: the workspace's MCP servers — whole servers agents may use (all their tools,
  * or some) — as cards: name, how it is reached, its tools (read-only ones counted) and the
- * agents that attach it. "New MCP server" (Owner or Admin) opens a short form, then the
- * server's page.
+ * agents that attach it. "New MCP server" (Owner or Admin) opens the template gallery
+ * (Jira, Linear, GitHub…) or a custom server's short form.
  */
 export function McpServersPage({ workspaceId }: McpServersPageProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -110,7 +89,7 @@ export function McpServersPage({ workspaceId }: McpServersPageProps) {
                 workspaceId={workspaceId}
                 open={creating}
                 onOpenChange={setCreating}
-                onCreated={(server) =>
+                onOpenServer={(server) =>
                     void navigate({ to: '/mcp-servers/$serverId', params: { serverId: server.id } })
                 }
             />
@@ -132,10 +111,15 @@ function ServerCard({
     const reach =
         server.transport === 'stdio' ? [server.command, ...server.args].join(' ') : server.url;
     const readOnly = readOnlyToolNames(server).length;
+    const template = mcpTemplateOf(server.templateId);
     return (
         <article className={CARD}>
             <div className="flex items-center gap-3">
-                <McpServerIcon />
+                {template ? (
+                    <McpTemplateIcon icon={template.icon} category={template.category} size="sm" />
+                ) : (
+                    <McpServerIcon />
+                )}
                 <h2 className="min-w-0 flex-1 font-mono text-body font-semibold [overflow-wrap:anywhere]">
                     <Link
                         to="/mcp-servers/$serverId"
@@ -147,6 +131,11 @@ function ServerCard({
                 </h2>
                 <Badge>{t(`mcp.transports.${server.transport}`)}</Badge>
             </div>
+            {template && (
+                <p className="text-caption text-muted-foreground">
+                    {t('mcpTemplates.fromTemplate', { name: template.name })}
+                </p>
+            )}
             {server.description !== '' && (
                 <p className="line-clamp-2 text-small text-text-2">{server.description}</p>
             )}
@@ -181,167 +170,5 @@ function ServerCard({
                       })}
             </p>
         </article>
-    );
-}
-
-interface NewMcpServerDialogProps {
-    readonly workspaceId: string;
-    readonly open: boolean;
-    readonly onOpenChange: (open: boolean) => void;
-    readonly onCreated: (server: McpServerItem) => void;
-}
-
-/** "New MCP server": its name and how it is reached; the rest on its page. */
-function NewMcpServerDialog(props: NewMcpServerDialogProps) {
-    const { t } = useTranslation(LIBRARY_NAMESPACE);
-    return (
-        <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-            <DialogContent closeLabel={t('close')} className="max-w-[36rem] gap-0 p-0">
-                {props.open && (
-                    <NewMcpServerForm {...props} close={() => props.onOpenChange(false)} />
-                )}
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function NewMcpServerForm({
-    workspaceId,
-    onCreated,
-    close,
-}: NewMcpServerDialogProps & { readonly close: () => void }) {
-    const { t } = useTranslation(LIBRARY_NAMESPACE);
-    const api = useApiClient();
-    const queryClient = useQueryClient();
-    const [name, setName] = useState('');
-    const [transport, setTransport] = useState<McpTransport>('stdio');
-    const [command, setCommand] = useState('');
-    const [args, setArgs] = useState('');
-    const [url, setUrl] = useState('');
-    const [error, setError] = useState<string | null>(null);
-    const create = useMutation({
-        mutationFn: (input: CreateMcpServerInput) =>
-            api.post(mcpServersPath(workspaceId), input, McpServerItem),
-        onSuccess: () => void queryClient.invalidateQueries({ queryKey: MCP_SERVER_QUERY_ROOT }),
-    });
-
-    async function submit(): Promise<void> {
-        setError(null);
-        const input = CreateMcpServerInput.safeParse({
-            name,
-            description: '',
-            transport,
-            command: transport === 'stdio' ? command : '',
-            args: transport === 'stdio' && args.trim() !== '' ? args.trim().split(/\s+/) : [],
-            url: transport === 'http' ? url : '',
-            env: [],
-            headers: [],
-            readOnlyTools: [],
-        });
-        if (!input.success) {
-            setError(t('mcpServer.nameRule'));
-            return;
-        }
-        try {
-            const made = await create.mutateAsync(input.data);
-            close();
-            onCreated(made);
-        } catch (failure) {
-            setError(
-                failure instanceof ApiError &&
-                    failure.code === LibraryErrorCode.enum.McpServerNameTaken
-                    ? t('mcpServer.nameTaken')
-                    : t('failed'),
-            );
-        }
-    }
-
-    return (
-        <form
-            noValidate
-            onSubmit={(event) => {
-                event.preventDefault();
-                void submit();
-            }}
-        >
-            <DialogHeader className="gap-1 px-6 pt-6">
-                <DialogTitle className="text-h2">{t('mcpServers.newTitle')}</DialogTitle>
-                <DialogDescription>{t('mcpServers.newText')}</DialogDescription>
-            </DialogHeader>
-            <DialogBody className="flex flex-col gap-5 px-6 py-5">
-                <Field label={t('mcpServer.name')} description={t('mcpServer.nameHint')}>
-                    <Input
-                        value={name}
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="font-mono"
-                        placeholder="jira"
-                        onChange={(event) => setName(event.target.value)}
-                    />
-                </Field>
-                <SegmentedControl
-                    legend={t('mcp.transport')}
-                    value={transport}
-                    onValueChange={(value) => setTransport(McpTransport.parse(value))}
-                    options={McpTransport.options.map((value) => ({
-                        value,
-                        label: t(`mcp.transports.${value}`),
-                    }))}
-                />
-                {transport === 'stdio' ? (
-                    <>
-                        <Field label={t('mcp.command')}>
-                            <Input
-                                value={command}
-                                autoComplete="off"
-                                spellCheck={false}
-                                className="font-mono"
-                                placeholder="uvx"
-                                onChange={(event) => setCommand(event.target.value)}
-                            />
-                        </Field>
-                        <Field label={t('mcp.args')} description={t('mcpServers.argsHint')}>
-                            <Input
-                                value={args}
-                                autoComplete="off"
-                                spellCheck={false}
-                                className="font-mono"
-                                placeholder="mcp-atlassian"
-                                onChange={(event) => setArgs(event.target.value)}
-                            />
-                        </Field>
-                    </>
-                ) : (
-                    <Field label={t('mcp.url')}>
-                        <Input
-                            value={url}
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="font-mono"
-                            placeholder="https://mcp.linear.app/mcp"
-                            onChange={(event) => setUrl(event.target.value)}
-                        />
-                    </Field>
-                )}
-                {error && (
-                    <Alert variant="err" role="alert">
-                        <AlertDescription>{error}</AlertDescription>
-                    </Alert>
-                )}
-            </DialogBody>
-            <DialogFooter className="border-t border-line px-6 py-4">
-                <Button type="button" variant="secondary" onClick={close}>
-                    {t('cancel')}
-                </Button>
-                <Button
-                    type="submit"
-                    disabled={name.trim() === ''}
-                    loading={create.isPending}
-                    loadingLabel=""
-                >
-                    {t('mcpServers.create')}
-                </Button>
-            </DialogFooter>
-        </form>
     );
 }

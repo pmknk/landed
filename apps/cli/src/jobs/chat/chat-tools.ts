@@ -10,6 +10,7 @@ import {
     ChatSuggestionKind,
     MAX_CHAT_SUGGESTIONS,
     SUGGEST_CHANGE_TOOL,
+    mcpTemplateSummaries,
     type ChatSuggestion,
     type ChatSuggestionCheckInput,
 } from '@landed/contracts';
@@ -211,6 +212,11 @@ const READ_TOOLS: Readonly<
             "List the workspace's MCP servers (whole servers agents may use): id, name, how they are reached (secrets by name only), and the tools their last Test connection listed with read-only/destructive hints.",
         inputSchema: noInput,
     },
+    list_mcp_templates: {
+        description:
+            'List the ready-made MCP servers Landed knows (Jira, Linear, GitHub, Sentry…): id, what it is for, the fields to fill, the worker secrets it reads (suggested names), what the worker needs installed, its default tool filter, and the hosted servers that are not supported yet (they need a browser sign-in). Use an id in createMcpServer.template.',
+        inputSchema: noInput,
+    },
     get_instruction: {
         description: 'One Landed instruction with its Markdown body and version.',
         inputSchema: oneId('instruction', 'The instruction id (or its name).'),
@@ -290,7 +296,7 @@ const SUGGEST_DESCRIPTION = [
     '- createMemory: name (slug), description (≤200), body, scope ({kind:"workspace"} | {kind:"project",projectId} | {kind:"repository",repoKey}), status ("draft" default, "approved" only for an Owner/Admin) · updateMemory: memoryId, description?, body? · archiveMemory: memoryId (marks it outdated)',
     '- createPage: pageTitle, html (index.html), pageJson? (page.json text: title, description, icon, permissions), projectIds? (a new page waits for approval)',
     '- updateAgent: agentId, changes (only what changes: description, model, instructions, filesAccess "read"|"edit", commands [patterns], commandsMode "listed"|"all", internet "off"|"any"|"sites", sites, subAgents, tools [block ids], skills [{kind:"landed",skillId}|{kind:"repo",repositoryId,folder}], useRepositorySkills, instructionRefs [{kind:"landed",instructionId}|…], mcpServers [{serverId (from list_mcp_servers), mode "all"|"only"|"exclude", tools [tool names]}] (the whole list; prefer "only" with read-only tools), maxTurns, maxSpendUsd, maxMinutes, checkTries)',
-    '- createMcpServer: settings {name (lower-case, not "landed"), description, transport "stdio"|"http", command, args, url, env [{name, value: text | {secret:"NAME", prefix:""}}], headers [{name, value}], readOnlyTools [tool names]} (Owner/Admin; secrets by name only), ref?',
+    '- createMcpServer: template {templateId (from list_mcp_templates; prefer one when it fits), values {field key: text, or "on"/"off" for a toggle}, secretNames? {secret key: worker secret NAME}, name?, description?} OR settings {name (lower-case, not "landed"), description, transport "stdio"|"http", command, args, url, env [{name, value: text | {secret:"NAME", prefix:""}}], headers [{name, value}], readOnlyTools [tool names]} (Owner/Admin; secrets by name only), ref?',
     '- agentInstructions: agentId, newText (full new instructions) · skillBody: skillId, newText · addSkillToAgent: agentId, skillId',
     '- createSkill: name (folder name), description, body, place ("landed"|"repository"|"machine"), repoKey, workerId, ref? · createAgent: name, description, model, skills (ids, folder names or refs), instructions, place, repoKey, workerId, ref?',
     'TICKETS',
@@ -478,6 +484,8 @@ function readPath(name: ChatReadTool, args: Record<string, unknown>): string | {
             return 'instructions';
         case 'list_mcp_servers':
             return 'mcp-servers';
+        case 'list_mcp_templates':
+            return { error: 'list_mcp_templates is answered on the worker.' };
         case 'get_instruction':
             return withId('instructions', 'instruction');
         case 'list_pages':
@@ -563,6 +571,9 @@ export class ChatToolServer extends LocalToolServer {
         if (name === SUGGEST_CHANGE_TOOL) return this.suggest(args);
         const tool = ChatReadTool.safeParse(name);
         if (!tool.success) return { text: `There is no tool ${name}.`, isError: true };
+        if (tool.data === 'list_mcp_templates') {
+            return { text: JSON.stringify({ templates: mcpTemplateSummaries() }), isError: false };
+        }
         const path = readPath(tool.data, args);
         if (typeof path !== 'string') return { text: path.error, isError: true };
         const answer = await this.read(path);

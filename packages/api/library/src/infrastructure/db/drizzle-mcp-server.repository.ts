@@ -26,6 +26,7 @@ function toDomain(row: McpServerRow): McpServer {
             env: z.array(McpEnvVar).parse(row.env),
             headers: z.array(HttpHeader).parse(row.headers),
             readOnlyTools: row.readOnlyTools,
+            templateId: row.templateId,
         },
         version: row.version,
         createdAt: row.createdAt,

@@ -12,6 +12,7 @@ import {
 } from '../library/block.schema';
 import { InstructionName, MAX_INSTRUCTION_BODY_LENGTH } from '../library/instruction.schema';
 import { McpServerSettings } from '../library/mcp-server.schema';
+import { McpTemplateUse } from '../library/mcp-templates';
 import {
     MAX_MEMORY_BODY_LENGTH,
     MAX_MEMORY_DESCRIPTION_LENGTH,
@@ -199,9 +200,12 @@ export const PROPOSAL_INPUTS = [
         kind: z.literal(K.createMcpServer),
         /**
          * Every setting of the new MCP server; env values and headers read worker secrets by
-         * name (`{"secret": "NAME", "prefix": ""}`), never a literal key.
+         * name (`{"secret": "NAME", "prefix": ""}`), never a literal key. Left out when
+         * `template` says it.
          */
-        settings: McpServerSettings,
+        settings: McpServerSettings.optional(),
+        /** A ready-made server (`list_mcp_templates`) and its field values; fills the rest. */
+        template: McpTemplateUse.optional(),
         ref,
         reason,
     }),

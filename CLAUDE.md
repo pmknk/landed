@@ -217,6 +217,23 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   stderr of a server has secret values masked. Ask AI: `list_mcp_servers` (fenced), proposal
   `createMcpServer` (confirm, Undo deletes) and `updateAgent.changes.mcpServers` (widening
   needs the extra confirm).
+- **MCP server templates** (contracts `library/mcp-templates.ts`, data only): `MCP_TEMPLATES`
+  (Jira, Confluence, Linear, GitHub, GitHub (Docker), GitLab, Sentry, Notion, Slack, Postgres,
+  Playwright, Figma; hosted OAuth-only ones as `support: 'needsSignIn'`, shown greyed with
+  "Use … instead"), each with category, lucide icon key, transport/command/args/url, `fields`
+  (text or toggle with on/off values) as `{field}` placeholders in args/url/env/headers (an
+  entry that comes out empty, or whose `when` field is blank, is left out), `secrets` (worker
+  secret suggested name + prefix), `prerequisites` (`MCP_PREREQUISITES`: uvx, node, docker),
+  token link and steps, `defaultFilter` (readOnly|all), `sources` and `verified`.
+  `mcpServerFromTemplate(McpTemplateUse)` makes the settings; the server keeps `templateId`
+  (`mcp_servers.template_id`, migration `library/0014`; "From template: Jira" on its card and
+  page). Web: "New MCP server" opens the gallery (search, categories, "Custom server"); a
+  template's form shows its fields, the secret names with `landed secret set` commands and
+  which workers have them, prerequisites and the token link, then creates the server, runs
+  Test connection on the picked worker and offers "Attach to an agent…" (the template's filter:
+  read-only tools only, or all). Ask AI: `list_mcp_templates` (answered on the worker from the
+  catalog) and `createMcpServer.template` `{templateId, values, secretNames}` instead of
+  `settings`.
 - **Live agents vs the run's copy** (`run/application/engine/job-payload.ts` `agentForJob`/
   `agentPartsOf`, `carry-out.ts` `liveLibraryFor`, `agent-update.ts`; run migration 0018): when
   a run begins (`Ticket.begin`, "Start again", "Run pipeline") the ticket copies the pipeline and

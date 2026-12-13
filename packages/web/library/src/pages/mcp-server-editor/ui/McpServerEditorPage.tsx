@@ -3,6 +3,8 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
     isTestRunOver,
     LibraryErrorCode,
+    MCP_PREREQUISITES,
+    mcpTemplateOf,
     McpServerItem,
     McpTransport,
     UpdateMcpServerInput,
@@ -24,6 +26,7 @@ import {
     Badge,
     Button,
     Checkbox,
+    CopyButton,
     Field,
     Input,
     SegmentedControl,
@@ -44,6 +47,7 @@ import { agentQueries } from '../../../entities/agent';
 import {
     MCP_SERVER_QUERY_ROOT,
     McpServerIcon,
+    McpTemplateIcon,
     ToolRiskChip,
     allowedToolCount,
     mcpServerPath,
@@ -180,6 +184,7 @@ function settingsOf(server: McpServerItem): McpServerSettings {
         env: server.env.map((one) => ({ ...one })),
         headers: server.headers.map((one) => ({ ...one })),
         readOnlyTools: [...server.readOnlyTools],
+        templateId: server.templateId,
     };
 }
 
@@ -287,6 +292,14 @@ function McpServerEditor({
         });
     }
 
+    const template = mcpTemplateOf(saved.templateId);
+    const secretNames = [
+        ...new Set(
+            [...saved.env, ...saved.headers].flatMap(({ value }) =>
+                typeof value === 'string' ? [] : [value.secret],
+            ),
+        ),
+    ];
     const tools = live.tools ?? [];
     const readOnlyCount = tools.filter(
         (tool) => toolRiskOf(tool, draft.readOnlyTools) === 'readOnly',
@@ -311,7 +324,11 @@ function McpServerEditor({
             className="grid gap-x-8 gap-y-6 min-[75rem]:grid-cols-[minmax(0,1fr)_19rem]"
         >
             <header className="flex flex-wrap items-center gap-4 border-b border-line pb-5 min-[75rem]:col-span-2">
-                <McpServerIcon size="lg" />
+                {template ? (
+                    <McpTemplateIcon icon={template.icon} category={template.category} size="lg" />
+                ) : (
+                    <McpServerIcon size="lg" />
+                )}
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="text-caption font-semibold tracking-[0.06em] text-info-text uppercase">
                         {t('mcpServer.eyebrow')}
@@ -325,6 +342,19 @@ function McpServerEditor({
                             {t('mcpServer.version', { version })}
                         </span>
                     </h1>
+                    {template && (
+                        <p className="text-small text-muted-foreground">
+                            {t('mcpTemplates.fromTemplate', { name: template.name })} ·{' '}
+                            <a
+                                href={template.docsUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-link underline underline-offset-3"
+                            >
+                                {t('mcpTemplates.docs')}
+                            </a>
+                        </p>
+                    )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Button type="button" variant="secondary" onClick={onCancel}>
@@ -719,6 +749,45 @@ function McpServerEditor({
                         </p>
                     )}
                 </RailCard>
+                {(template !== undefined || secretNames.length > 0) && (
+                    <RailCard title={t('mcpTemplates.onTheWorker')}>
+                        <div className="flex flex-col gap-2 text-small">
+                            {secretNames.map((secret) => (
+                                <span
+                                    key={secret}
+                                    className="flex min-w-0 items-center gap-1 rounded-box border border-line bg-surface py-0.5 pr-0.5 pl-2"
+                                >
+                                    <code className="min-w-0 flex-1 truncate font-mono text-mono-sm">
+                                        landed secret set {secret}
+                                    </code>
+                                    <CopyButton
+                                        text={`landed secret set ${secret}`}
+                                        label={t('mcpTemplates.copyCommand')}
+                                    />
+                                </span>
+                            ))}
+                            {template !== undefined && template.prerequisites.length > 0 && (
+                                <p className="text-text-2">
+                                    {t('mcpTemplates.needs', {
+                                        list: template.prerequisites
+                                            .map((id) => MCP_PREREQUISITES[id].label)
+                                            .join(', '),
+                                    })}
+                                </p>
+                            )}
+                            {template?.token && (
+                                <a
+                                    href={template.token.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-link underline underline-offset-3"
+                                >
+                                    {t('mcpTemplates.tokenLink')}
+                                </a>
+                            )}
+                        </div>
+                    </RailCard>
+                )}
                 <RailCard title={t('mcpServer.inRuns')}>
                     <p className="text-small text-text-2">
                         <Trans

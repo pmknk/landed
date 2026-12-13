@@ -7,6 +7,7 @@ export * from './library/agent.schema';
 export * from './library/agent-templates';
 export * from './library/block.schema';
 export * from './library/mcp-server.schema';
+export * from './library/mcp-templates';
 export * from './library/claude-command';
 export * from './library/curl-import';
 export * from './library/library.errors';

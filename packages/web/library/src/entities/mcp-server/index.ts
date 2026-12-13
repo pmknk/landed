@@ -12,6 +12,7 @@ export {
     type ToolRisk,
 } from './lib/tool-risk';
 export { McpServerIcon, type McpServerIconProps } from './ui/McpServerIcon';
+export { McpTemplateIcon, type McpTemplateIconProps } from './ui/McpTemplateIcon';
 export { ToolRiskChip, type ToolRiskChipProps } from './ui/ToolRiskChip';
 export { McpServerChips, type McpServerChipsProps } from './ui/McpServerChips';
 export { useWorkspaceMcpServers } from './model/useWorkspaceMcpServers';

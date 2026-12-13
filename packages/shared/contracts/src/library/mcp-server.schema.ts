@@ -61,6 +61,15 @@ export const LibraryMcpServerName = McpServerName.refine((name) => name !== RESE
     params: { reason: 'reservedName' },
 });
 
+/** A ready-made server's id in the template catalog (`mcp-templates.ts`), e.g. `jira`. */
+export const McpTemplateId = z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[a-z][a-z0-9-]*$/);
+export type McpTemplateId = z.infer<typeof McpTemplateId>;
+
 /** Everything a person sets on an MCP server. */
 export const McpServerSettings = McpServer.extend({
     name: LibraryMcpServerName,
@@ -71,6 +80,8 @@ export const McpServerSettings = McpServer.extend({
      * (`readOnlyHint`).
      */
     readOnlyTools: z.array(McpToolName).max(MAX_MCP_SERVER_TOOLS).default([]),
+    /** The template it was made from ("From template: Jira"); null for a custom server. */
+    templateId: McpTemplateId.nullable().default(null),
 });
 export type McpServerSettings = z.infer<typeof McpServerSettings>;
 

@@ -101,6 +101,7 @@ export const ChatReadTool = z.enum([
     'summarize_runs',
     'list_instructions',
     'list_mcp_servers',
+    'list_mcp_templates',
     'get_instruction',
     'list_pages',
     'get_project_settings',

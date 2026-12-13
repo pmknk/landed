@@ -22,6 +22,10 @@ import {
     type SubPipelineBlock,
     type SubPipelineOutput,
     type TicketLibrary,
+    MCP_PREREQUISITES,
+    mcpServerFromTemplate,
+    mcpTemplateOf,
+    type McpTemplateUse,
 } from '@landed/contracts';
 import type { ProposalDeps } from './proposal-deps';
 import {
@@ -344,6 +348,43 @@ function changedFlowOf(
         graph: built.graph,
     };
     return { flow, marks: built.marks };
+}
+
+/**
+ * The settings a `createMcpServer` proposal makes: its own, or a template's with the values it
+ * gives (refused with the reason when the template cannot make one).
+ */
+function mcpProposalSettings(proposal: {
+    settings?: McpServerSettings | undefined;
+    template?: McpTemplateUse | undefined;
+}): McpServerSettings {
+    if (proposal.template === undefined) {
+        if (proposal.settings === undefined) {
+            throw new ProposalRefused(
+                'createMcpServer needs settings, or a template ({templateId, values, secretNames}) from list_mcp_templates.',
+            );
+        }
+        return proposal.settings;
+    }
+    for (const value of Object.values(proposal.template.values)) {
+        if (looksLikeSecret(value)) {
+            throw new ProposalRefused(
+                'A template value looks like a key or a token. Never put secrets in a proposal: the template reads them as worker secrets by name (secretNames).',
+            );
+        }
+    }
+    const made = mcpServerFromTemplate(proposal.template);
+    if ('settings' in made) return made.settings;
+    const problem = made.problem;
+    throw new ProposalRefused(
+        problem.kind === 'unknownTemplate'
+            ? `There is no MCP template ${proposal.template.templateId}; use an id from list_mcp_templates.`
+            : problem.kind === 'needsSignIn'
+              ? `The template ${proposal.template.templateId} needs a browser sign-in, which Landed does not support yet; use its alternative.`
+              : problem.kind === 'missingField'
+                ? `The template ${proposal.template.templateId} needs the field ${problem.field} in values.`
+                : `The template's server is not valid: ${problem.message}`,
+    );
 }
 
 /** Plain env values or headers of a server that look like a key or a token. */
@@ -725,8 +766,9 @@ export class LibraryProposals implements ProposalHandler {
                     }),
                 };
             case 'createMcpServer': {
-                refuseServerSecrets(proposal.settings);
-                const settings = proposal.settings;
+                const settings = mcpProposalSettings(proposal);
+                refuseServerSecrets(settings);
+                const template = mcpTemplateOf(settings.templateId);
                 const secrets = [...settings.env, ...settings.headers].flatMap(({ value }) =>
                     typeof value === 'string' ? [] : [value.secret],
                 );
@@ -743,6 +785,7 @@ export class LibraryProposals implements ProposalHandler {
                                 row('Runs / reaches', null, reachOf(settings)),
                                 row('Secrets read', null, secrets),
                                 row('Read-only tools', null, settings.readOnlyTools),
+                                row('From template', null, template?.name ?? ''),
                             ),
                             code: {
                                 language: 'json',
@@ -751,6 +794,16 @@ export class LibraryProposals implements ProposalHandler {
                             },
                             notes: [
                                 'No agent uses it until one attaches it. Test connection on its page lists its tools.',
+                                ...(secrets.length > 0
+                                    ? [
+                                          `Set on the worker: ${secrets.map((name) => `landed secret set ${name}`).join(' · ')}`,
+                                      ]
+                                    : []),
+                                ...(template !== undefined && template.prerequisites.length > 0
+                                    ? [
+                                          `The worker needs ${template.prerequisites.map((id) => MCP_PREREQUISITES[id].label).join(', ')}.`,
+                                      ]
+                                    : []),
                             ],
                         }),
                         undoNote: 'Undo deletes the server.',
@@ -1066,10 +1119,11 @@ export class LibraryProposals implements ProposalHandler {
                 return { result: made_(page.id, page.title), undo: null };
             }
             case 'createMcpServer': {
-                refuseServerSecrets(proposal.settings);
+                const settings = mcpProposalSettings(proposal);
+                refuseServerSecrets(settings);
                 const made = await this.deps.createMcpServer.execute({
                     ...who,
-                    server: McpServerSettings.parse(proposal.settings),
+                    server: McpServerSettings.parse(settings),
                 });
                 return {
                     result: made_(made.id, made.name),
