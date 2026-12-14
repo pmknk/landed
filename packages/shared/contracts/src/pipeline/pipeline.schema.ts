@@ -9,6 +9,7 @@ import {
 import { BlockId, BlockName, SecretName } from '../library/block-base';
 import { MAX_PINNED_MEMORIES, MemoryId } from '../library/memory.schema';
 import { ProjectId } from '../project/project.schema';
+import { AgentNodeTests } from '../testing/test-tools';
 import { MAX_PROJECT_REPOSITORIES, RepositoryKey } from '../project/repository.schema';
 
 // Pipeline contracts shared by the web app and the API. A project has one or more pipelines
@@ -294,6 +295,12 @@ export const AgentNode = z.object({
      * ticket's agent notes and sets its labels, type, priority and title.
      */
     mayUpdateTicket: z.boolean().default(false),
+    /**
+     * Its tests permission (contracts `testing/test-tools.ts`): none, read, run or write; a
+     * "Run tests" block also says what it runs, a "Write tests" block that it writes tests.
+     * Absent on blocks saved before: none.
+     */
+    tests: AgentNodeTests.optional(),
 });
 export type AgentNode = z.infer<typeof AgentNode>;
 

@@ -18,6 +18,8 @@ import {
     WorkerPagesSyncAnswer,
     WorkerMcpRequests,
     LONG_POLL_HEADER,
+    TestToolAnswer,
+    type WorkerMachineTestsReport,
     type ClaimJobInput,
     type WorkerMcpReport,
     type ChatSuggestionCheckInput,
@@ -33,7 +35,9 @@ import {
     type WorkerPageBundle,
     type WorkerPagesSync,
 } from '@landed/contracts';
-import type { z } from 'zod';
+import { z } from 'zod';
+
+const MachineTestsAnswer = z.object({ recorded: z.number(), skipped: z.array(z.string()) });
 
 /** A request that has not been answered after this long is given up as unreachable. */
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -286,6 +290,26 @@ export class WorkerApiClient {
     ): Promise<UpdateTicketToolAnswer> {
         const body = await this.post(`/worker-api/jobs/${jobId}/ticket`, input, signal);
         return this.parse(UpdateTicketToolAnswer, body, 'the ticket update');
+    }
+
+    /** A test tool of a running job (contracts `testing/test-tools.ts`). */
+    async testTool(
+        jobId: string,
+        tool: string,
+        args: unknown,
+        signal: AbortSignal,
+    ): Promise<TestToolAnswer> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/tests/${tool}`, args, signal);
+        return this.parse(TestToolAnswer, body, 'the test tool');
+    }
+
+    /** This machine's tests (`~/.landed/tests`), as they are now. */
+    async reportMachineTests(
+        report: WorkerMachineTestsReport,
+        signal: AbortSignal,
+    ): Promise<{ recorded: number; skipped: string[] }> {
+        const body = await this.post('/worker-api/tests/machine', report, signal);
+        return this.parse(MachineTestsAnswer, body, 'the machine tests');
     }
 
     /** Tells the API the job is still at work; the answer says whether it was stopped. */

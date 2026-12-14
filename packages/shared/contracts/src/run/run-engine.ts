@@ -36,6 +36,11 @@ import {
     type WaitNode,
 } from '../pipeline/pipeline.schema';
 import { CiPollResult, type AgentFeedback, type AgentRestart } from './job.schema';
+import {
+    TESTS_FAILED_OUTPUT,
+    TESTS_FAILURES_FIELD,
+    type AgentTestFailures,
+} from '../testing/test-tools';
 import { evaluateJsonCondition, evaluateJsonPath } from './json-path';
 import {
     ConditionExpressionError,
@@ -319,6 +324,8 @@ export interface CreateJobEffect {
      * person's words, for the agent's prompt.
      */
     readonly feedback?: AgentFeedback | null;
+    /** Agents entered by a wire from a Run tests block's "failed": the failures' report. */
+    readonly testFailures?: AgentTestFailures | null;
     /** A CI wait's poll: the pushed commits it looks at. */
     readonly waitTargets?: readonly WaitTarget[];
     /**
@@ -1167,6 +1174,7 @@ class Engine {
                               ? (last?.sessionId ?? null)
                               : null,
                     feedback: this.feedbackVia(via),
+                    testFailures: this.testFailuresVia(via),
                     restart:
                         rerun === null
                             ? null
@@ -1795,6 +1803,21 @@ class Engine {
             output: source.outputs.find(({ key }) => key === run.output)?.label ?? run.output,
             note: note.trim(),
         };
+    }
+
+    /**
+     * The failures a Run tests block reported when the ticket came along `via` from its
+     * "failed" output: the report its run handed on, for the agent's prompt.
+     */
+    private testFailuresVia(via: PipelineEdge | undefined): AgentTestFailures | null {
+        if (via === undefined || via.sourceOutput !== TESTS_FAILED_OUTPUT) return null;
+        const source = this.nodes.get(via.source);
+        if (source?.kind !== PipelineNodeKind.enum.agent || source.tests?.run == null) return null;
+        const run = this.lastRunOf(source.id);
+        if (run === undefined || run.output !== via.sourceOutput || run.data === null) return null;
+        const report = run.data[TESTS_FAILURES_FIELD];
+        if (typeof report !== 'string' || report.trim() === '') return null;
+        return { block: run.title, report: report.slice(0, 40_000) };
     }
 
     /** The block's latest run on the ticket that was not left behind by a jump, if any. */

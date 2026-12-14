@@ -9,6 +9,7 @@ import {
     type JobMemoryContext,
     type WorkerJob,
 } from '@landed/contracts';
+import { testFailuresSection, testsSection } from '../tests/tests-prompt';
 import type { RepoWorktree } from '../workspace';
 
 // The prompt of an agent job: the ticket, the repositories it works in, the task with its inputs, the notes the agent left
@@ -202,7 +203,9 @@ export function agentPrompt(
         for (const [name, value] of inputs) parts.push(`### ${name}\n\n${valueText(value)}`);
     }
 
-    if (withFeedback) parts.push(...feedbackSection(spec), ...restartSection(spec));
+    if (withFeedback) {
+        parts.push(...feedbackSection(spec), ...testFailuresSection(spec), ...restartSection(spec));
+    }
 
     if (spec.lastRunNotes !== null && spec.lastRunNotes.trim() !== '') {
         parts.push('## Your notes from your last run on this ticket', spec.lastRunNotes.trim());
@@ -236,6 +239,8 @@ export function agentPrompt(
             `This step may write results back to the ticket with \`${UPDATE_TICKET_TOOL}\`: a \`section\` (title and Markdown body) of the ticket's Agent notes — calling it again with the same title replaces that section — and its \`labels\` (add/remove), \`type\` (one of the project's ticket types), \`priority\` (low, medium, high, urgent) and \`title\`. Results meant for people (a triage, a summary, a report) go in a section, not in files. Use \`appendToDescription\` only when the description itself must say more; never rewrite what the person wrote.`,
         );
     }
+
+    parts.push(...testsSection(spec));
 
     const checks = checkLines(spec);
     if (checks.length > 0) {
@@ -307,6 +312,7 @@ export function resumePrompt(
     return [
         `The ticket ${job.ticket.key} came back to you at "${job.node.title}" (run ${job.attempt})${after}. Go on in this session with what you know.`,
         ...feedback,
+        ...testFailuresSection(spec),
         agentPrompt(job, spec, where, memory, false),
     ].join('\n\n');
 }

@@ -18,6 +18,7 @@ import {
     repoPathOf,
     SKILL_FILE_NAME,
     UPDATE_TICKET_TOOL,
+    deniedTestToolNames,
     type AgentJobSpec,
     type Block,
     type CreateSubTicketsInput,
@@ -42,6 +43,9 @@ import { copySkillFolder, isFolder } from '../skill-folders';
 import { LANDED_FOLDER, workspaceEnv, type RepoWorktree } from '../workspace';
 import { ClaudeStream, type ClaudeResult } from './claude-stream';
 import { agentPrompt, checkRetryPrompt, resumePrompt } from './prompt';
+import { MachineTestsSync } from '../tests/machine-tests';
+import { WorkerTestTools, testToolNamesOf } from '../tests/test-tools';
+import { testSecretsEnv } from '../tests/test-secrets';
 import { MaxTimeClock } from './max-time';
 import {
     agentToolNamesOf,
@@ -745,6 +749,19 @@ export async function runAgentJob(
         });
         return { text: `Updated the ticket: ${answer.changes.join('; ')}.`, isError: false };
     };
+    const testAccess = spec.tests?.access ?? 'none';
+    const testTools =
+        testAccess === 'none'
+            ? null
+            : new WorkerTestTools({
+                  api: context.api,
+                  jobId: job.id,
+                  access: testAccess,
+                  signal,
+                  cwd,
+                  log: (line) => reporter.log(line),
+                  onMachineWrite: () => MachineTestsSync.nudge(),
+              });
     const memoryToolNames = [
         ...(memoryContext === null
             ? []
@@ -755,6 +772,8 @@ export async function runAgentJob(
               ]),
         ...(spec.split === null ? [] : [CREATE_SUB_TICKETS_TOOL]),
         ...(spec.updateTicket ? [UPDATE_TICKET_TOOL] : []),
+        // The test tools its block's tests permission gives (none, read, run, write).
+        ...testToolNamesOf(testAccess),
     ];
     // A repository agent's own allowed tools, with the memory tools.
     const runAllowedTools =
@@ -774,7 +793,12 @@ export async function runAgentJob(
                 ? null
                 : { remaining: spec.split.remaining, create: createSubTickets },
         updateTicket: spec.updateTicket ? updateTicket : null,
+        tests: testTools,
     });
+    // A test environment's worker secrets, by name, for signing in; never logged.
+    const testEnv = await testSecretsEnv(context, job.id, spec.tests, signal, (line) =>
+        reporter.log(line),
+    );
     try {
         const tools = await endpoint.start();
         reporter.status('Packing the agent');
@@ -863,7 +887,8 @@ export async function runAgentJob(
                     pluginDir: folder.pluginDir,
                     mcpConfig: folder.mcpConfig,
                     jsonSchema,
-                    disallowedTools: mcpAccess.denied,
+                    // The test tools its permission does not give are refused outright.
+                    disallowedTools: [...mcpAccess.denied, ...deniedTestToolNames(testAccess)],
                     resumeSessionId,
                     addDirs,
                     ...(runAllowedTools === undefined ? {} : { allowedTools: runAllowedTools }),
@@ -886,6 +911,7 @@ export async function runAgentJob(
                 cwd,
                 env: childEnv({
                     ...workspaceEnv(workspace),
+                    ...testEnv,
                     // The other repositories' CLAUDE.md load as the working directory's does.
                     ...(addDirs.length > 0
                         ? { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }
@@ -1031,7 +1057,18 @@ export async function runAgentJob(
                 };
             }
             sessionId = result.sessionId ?? sessionId;
-            const picked = checkAnswer(spec, result.structuredOutput);
+            const given = checkAnswer(spec, result.structuredOutput);
+            // A Run tests step's output is what its results say, not what the agent picked.
+            const picked: typeof given =
+                spec.tests?.run && testTools !== null
+                    ? {
+                          ...testTools.verdict(),
+                          notes: 'error' in given ? null : given.notes,
+                      }
+                    : given;
+            if (picked !== given && !('error' in picked)) {
+                reporter.log(`Tests verdict: ${picked.output} (${picked.data['summary'] ?? ''})`);
+            }
             reporter.record({
                 kind: 'result',
                 at: now(),

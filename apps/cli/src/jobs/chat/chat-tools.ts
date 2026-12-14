@@ -14,6 +14,7 @@ import {
     SKILL_FILE_NAME,
     SUGGEST_CHANGE_TOOL,
     mcpTemplateSummaries,
+    testToolsOf,
     type ChatSuggestion,
     type ChatSuggestionCheckInput,
 } from '@landed/contracts';
@@ -21,6 +22,7 @@ import { z } from 'zod';
 import type { WorkerApiClient } from '../../worker/api-client';
 import { claudeConfigDir } from '../agent/machine-agent';
 import { LocalToolServer, type ToolAnswer, type ToolDescription } from '../agent/tools-endpoint';
+import { testToolDescriptions } from '../tests/test-tools';
 
 // The tools of an "Ask AI" message, served on 127.0.0.1 for `landed mcp-tools --mode chat`:
 // the read-only Landed tools, each one `GET` of the job's chat routes with the worker's token
@@ -631,6 +633,7 @@ export class ChatToolServer extends LocalToolServer {
     protected describe(): ToolDescription[] {
         return [
             ...ChatReadTool.options.map((name) => ({ name, ...READ_TOOLS[name] })),
+            ...testToolDescriptions('read'),
             {
                 name: SUGGEST_CHANGE_TOOL,
                 description: SUGGEST_DESCRIPTION,
@@ -642,6 +645,18 @@ export class ChatToolServer extends LocalToolServer {
     protected async run(name: string, args: Record<string, unknown>): Promise<ToolAnswer> {
         this.options.onCall(name, args);
         if (name === SUGGEST_CHANGE_TOOL) return this.suggest(args);
+        if (testToolsOf('read').some((one) => one === name)) {
+            const answer = await this.options.api.testTool(
+                this.options.jobId,
+                name,
+                args,
+                this.options.signal,
+            );
+            return {
+                text: answer.isError ? answer.text : asUntrustedData(answer.text),
+                isError: answer.isError,
+            };
+        }
         const tool = ChatReadTool.safeParse(name);
         if (!tool.success) return { text: `There is no tool ${name}.`, isError: true };
         if (tool.data === 'list_mcp_templates') {

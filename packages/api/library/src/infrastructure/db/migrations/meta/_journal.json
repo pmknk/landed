@@ -127,6 +127,13 @@
             "when": 1797269692747,
             "tag": "0017_worker-mcp-claude-status",
             "breakpoints": true
+        },
+        {
+            "idx": 18,
+            "version": "7",
+            "when": 1797287773681,
+            "tag": "0018_test-environments",
+            "breakpoints": true
         }
     ]
 }

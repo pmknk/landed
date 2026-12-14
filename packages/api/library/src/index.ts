@@ -148,3 +148,7 @@ export {
     VERSION_HISTORY,
     WORKER_MCP_STORE,
 } from './tokens';
+export {
+    ListTestEnvironments,
+    type PlacedTestEnvironment,
+} from './application/skills/test-environments.query';

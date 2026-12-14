@@ -61,6 +61,7 @@ export class RecordRepoScan {
             invocation: skill.invocation,
             files: skill.files,
             skipped: skill.skipped,
+            environment: skill.environment,
             commit: skill.commit,
             scannedAt,
         }));
@@ -100,6 +101,7 @@ export class RecordGlobalScan {
             invocation: skill.invocation,
             files: skill.files,
             skipped: skill.skipped,
+            environment: skill.environment,
             scannedAt,
         }));
         await this.deps.index.replaceGlobal(input.workspaceId, input.workerId, skills);

@@ -9,6 +9,7 @@ import {
     MAX_CHAT_STEPS,
     READ_MEMORY_TOOL,
     SAVE_MEMORY_TOOL,
+    deniedTestToolNames,
     SEARCH_MEMORY_TOOL,
     type AgentJobSpec,
     type Block,
@@ -19,6 +20,10 @@ import {
     type JobMemoryContext,
     type WorkerJob,
 } from '@landed/contracts';
+import { MachineTestsSync } from '../tests/machine-tests';
+import { testSecretsEnv } from '../tests/test-secrets';
+import { WorkerTestTools, testToolNamesOf } from '../tests/test-tools';
+import { testsSection } from '../tests/tests-prompt';
 import { childEnv, runChild } from '../../shared/child-process';
 import { failedResult, type BlockResult } from '../block-result';
 import { runHttpBlock } from '../http-block';
@@ -431,10 +436,18 @@ export async function runAgentChatJob(
                       return answer;
                   },
               };
-    const memoryToolNames =
-        memory === null
+    const testAccess = spec.tests?.access ?? 'none';
+    const memoryToolNames = [
+        ...(memory === null
             ? []
-            : [READ_MEMORY_TOOL, SEARCH_MEMORY_TOOL, ...(memory.canSave ? [SAVE_MEMORY_TOOL] : [])];
+            : [
+                  READ_MEMORY_TOOL,
+                  SEARCH_MEMORY_TOOL,
+                  ...(memory.canSave ? [SAVE_MEMORY_TOOL] : []),
+              ]),
+        // A chat's agent reads, runs and reports Landed's tests.
+        ...testToolNamesOf(testAccess),
+    ];
 
     let folders: { cwd: string; addDirs: string[]; repos: { key: string; cwd: string }[] };
     try {
@@ -478,7 +491,22 @@ export async function runAgentChatJob(
         askPerson,
         milestone: async (): Promise<ToolAnswer> => ({ text: 'Noted.', isError: false }),
         memory: memoryHandlers,
+        tests:
+            testAccess === 'none'
+                ? null
+                : new WorkerTestTools({
+                      api: context.api,
+                      jobId: job.id,
+                      access: testAccess,
+                      signal,
+                      cwd: folders.cwd,
+                      log: (line) => reporter.log(line),
+                      onMachineWrite: () => MachineTestsSync.nudge(),
+                  }),
     });
+    const testEnv = await testSecretsEnv(context, job.id, spec.tests, signal, (line) =>
+        reporter.log(line),
+    );
     const runPath = await mkdtemp(join(tmpdir(), 'landed-agent-chat-'));
     try {
         const tools = await endpoint.start();
@@ -499,7 +527,11 @@ export async function runAgentChatJob(
                 ...spec,
                 agent: {
                     ...spec.agent,
-                    instructions: `${spec.agent.instructions.trimEnd()}\n\n${chatToolsSection(chat)}`,
+                    instructions: [
+                        spec.agent.instructions.trimEnd(),
+                        chatToolsSection(chat),
+                        ...testsSection(spec),
+                    ].join('\n\n'),
                 },
             },
             tools,
@@ -545,7 +577,7 @@ export async function runAgentChatJob(
                     pluginDir: folder.pluginDir,
                     mcpConfig: folder.mcpConfig,
                     jsonSchema: null,
-                    disallowedTools: mcpAccess.denied,
+                    disallowedTools: [...mcpAccess.denied, ...deniedTestToolNames(testAccess)],
                     partialMessages: true,
                     resumeSessionId,
                     addDirs: folders.addDirs,
@@ -559,6 +591,7 @@ export async function runAgentChatJob(
             const exit = await runChild('claude', args, {
                 cwd: folders.cwd,
                 env: childEnv({
+                    ...testEnv,
                     ...(folders.addDirs.length > 0
                         ? { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }
                         : {}),

@@ -22,6 +22,7 @@ function toDomain(row: SkillRow): Skill {
             description: row.description,
             invocation: SkillInvocation.parse(row.invocation),
             body: row.body,
+            extraFrontmatter: row.extraFrontmatter,
             // Files saved before folders, modes and binaries read with their defaults.
             files: z.array(SkillFile).parse(row.files),
         },
@@ -40,6 +41,7 @@ function settingsRow(skill: Skill) {
         description: settings.description,
         invocation: settings.invocation,
         body: settings.body,
+        extraFrontmatter: settings.extraFrontmatter,
         files: settings.files,
         version: skill.version,
         updatedAt: skill.updatedAt,

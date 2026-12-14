@@ -648,6 +648,9 @@ export class AgentChatUseCases {
             split: null,
             updateTicket: false,
             restart: null,
+            // A chat's agent reads tests and environments, runs them and reports results.
+            tests: { access: 'run', run: null, writes: false, selected: [] },
+            testFailures: null,
         };
         const answers = earlier.filter((message) => message.role === 'assistant').length;
         const payload: WorkerJob = {

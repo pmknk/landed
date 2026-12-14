@@ -1111,6 +1111,11 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         RUN_REPOSITORIES,
         RUN_PIPELINES,
         TICKET_REPOSITORY,
+        // The testing module reads jobs, test runs and chats, and starts test runs.
+        JOB_REPOSITORY,
+        TEST_RUN_REPOSITORY,
+        CHAT_REPOSITORY,
+        CreateTestRun,
     ],
 })
 export class RunModule implements NestModule, OnModuleInit {

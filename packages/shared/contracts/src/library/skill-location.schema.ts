@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TestEnvironment } from '../testing/test-environment';
 import { RepositoryId } from '../project/repository.schema';
 import { WorkerId } from '../worker/worker.schema';
 import { CommitSha, MAX_SKILL_PATH_LENGTH, SkillId, SkillInvocation } from './skill.schema';
@@ -79,6 +80,8 @@ const indexed = {
     files: z.array(SkillIndexFile).max(2000),
     /** What the scan left out, and why. */
     skipped: z.array(SkippedFile).max(2000).default([]),
+    /** The test environment SKILL.md describes (`kind: test-environment`); null otherwise. */
+    environment: TestEnvironment.nullable().default(null),
     scannedAt: z.iso.datetime(),
 };
 

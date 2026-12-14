@@ -37,6 +37,7 @@ import { JobWrite } from './write-spec.schema';
 import { ClaudeUsage, JobLiveUsage } from './usage.schema';
 import { OpenFolderSpec, TicketWorkspaceReport } from './ticket-worktree.schema';
 import { AgentJobSplit, MergeSubTicketsSpec } from './sub-tickets.schema';
+import { AgentJobTests, AgentTestFailures } from '../testing/test-tools';
 
 // The worker job protocol: how a worker gets the work of a ticket's agent and library blocks
 // and reports on it. Every route is under `/api/worker-api/jobs` and takes the worker's token
@@ -422,6 +423,10 @@ export const AgentJobSpec = z.object({
     updateTicket: z.boolean().default(false),
     /** A person started this step again: who, how and their note; null otherwise. */
     restart: AgentRestart.nullable().default(null),
+    /** Its tests permission and, for a Run tests step, what it runs; null: no test tools. */
+    tests: AgentJobTests.nullable().default(null),
+    /** The failures of a Run tests step that looped back to this block; null otherwise. */
+    testFailures: AgentTestFailures.nullable().default(null),
 });
 export type AgentJobSpec = z.infer<typeof AgentJobSpec>;
 

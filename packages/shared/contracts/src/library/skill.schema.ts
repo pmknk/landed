@@ -24,6 +24,8 @@ export const MAX_SKILL_FILES = 300;
 export const MAX_SKILL_BINARY_BYTES = 5 * 1024 * 1024;
 /** What one skill may hold in all (SKILL.md, text and binary files), in bytes. */
 export const MAX_SKILL_TOTAL_BYTES = 20 * 1024 * 1024;
+/** The longest extra front matter of a skill. */
+export const MAX_SKILL_EXTRA_FRONTMATTER_LENGTH = 10_000;
 /** The longest path of a file inside a skill folder. */
 export const MAX_SKILL_PATH_LENGTH = 300;
 
@@ -120,6 +122,11 @@ export const SkillSettingsShape = z.object({
     invocation: SkillInvocation,
     /** SKILL.md's body, in Markdown, without its frontmatter. */
     body: z.string().max(MAX_SKILL_TEXT_LENGTH),
+    /**
+     * More front matter lines than name, description and invocation, as YAML text (e.g. a test
+     * environment's `kind: test-environment`, `url`, `db_changes`, `secrets`); empty for none.
+     */
+    extraFrontmatter: z.string().max(MAX_SKILL_EXTRA_FRONTMATTER_LENGTH).default(''),
     /** The extra files, each path once. */
     files: z
         .array(SkillFile)

@@ -11,6 +11,7 @@ import {
     ProjectErrorCode,
     RepositoryErrorCode,
     TestRunErrorCode,
+    TestingErrorCode,
     TicketErrorCode,
     TicketWorktreeErrorCode,
     WaitHookErrorCode,
@@ -25,6 +26,7 @@ import { InvalidPipeline } from '@landed/pipeline';
 import { RepositoryInUse } from '@landed/project';
 import { NotAllowedToEditPage, PageTooLarge, TerminalOpenFailed } from '@landed/worker';
 import { DomainError } from '@landed/kernel';
+import { InvalidTest } from '@landed/testing';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
 
@@ -54,6 +56,7 @@ interface DomainErrorAnswer {
         | InboxErrorCode
         | JobErrorCode
         | TestRunErrorCode
+        | TestingErrorCode
         | ChatErrorCode
         | AgentChatErrorCode
         | WaitHookErrorCode
@@ -489,6 +492,19 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.FORBIDDEN,
         code: WorkspaceErrorCode.enum.NotAllowedForRole,
     },
+    // Tests: unknown, an id another test has, a text without id or title, a stale edit.
+    TestNotFound: { status: HttpStatus.NOT_FOUND, code: TestingErrorCode.enum.TestNotFound },
+    TestJobNotFound: { status: HttpStatus.NOT_FOUND, code: JobErrorCode.enum.JobNotFound },
+    TestKeyTaken: { status: HttpStatus.CONFLICT, code: TestingErrorCode.enum.TestKeyTaken },
+    InvalidTest: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: TestingErrorCode.enum.InvalidTest,
+    },
+    TestChanged: { status: HttpStatus.CONFLICT, code: TestingErrorCode.enum.TestChanged },
+    NotAllowedToEditTests: {
+        status: HttpStatus.FORBIDDEN,
+        code: WorkspaceErrorCode.enum.NotAllowedForRole,
+    },
     // A task for an agent the workspace does not have.
     UnknownTaskAgent: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.AgentNotFound },
 } as const satisfies Readonly<Record<string, DomainErrorAnswer>>;
@@ -513,6 +529,10 @@ export class DomainErrorFilter extends BaseExceptionFilter {
         }
         if (answer.code === undefined) {
             res.end();
+            return;
+        }
+        if (error instanceof InvalidTest) {
+            res.json({ code: answer.code, problems: error.problems });
             return;
         }
         if (error instanceof InvalidPipeline || error instanceof InvalidSubPipeline) {

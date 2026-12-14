@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentJobTests } from '../testing/test-tools';
 import { AgentSettings } from '../library/agent.schema';
 import {
     HttpBlockSettings,
@@ -128,6 +129,8 @@ export const CreateTestRunInput = z.discriminatedUnion('kind', [
         task: TestTask,
         /** In a project: the repositories it works in, by key; null for the project's defaults. */
         repositories: AgentRepositories.nullable().default(null),
+        /** Its test tools (a tests run from the library): null for none. */
+        tests: AgentJobTests.nullable().default(null),
     }),
     z.object({
         kind: z.literal(TestRunKind.enum.skillPick),

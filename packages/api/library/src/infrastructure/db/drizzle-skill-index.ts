@@ -2,6 +2,7 @@ import {
     SkillIndexFile,
     SkillInvocation,
     SkippedFile,
+    TestEnvironment,
     type GlobalSkill,
     type RepoSkill,
     type SkillIndex,
@@ -14,6 +15,12 @@ import { globalSkills, repoSkills } from './schema';
 
 const Files = z.array(SkillIndexFile);
 const Skipped = z.array(SkippedFile);
+
+/** A stored environment, or null when there is none or it no longer reads. */
+const environmentOf = (value: unknown): TestEnvironment | null => {
+    const parsed = TestEnvironment.safeParse(value);
+    return parsed.success ? parsed.data : null;
+};
 
 /** The index of Repo and Global skills in Postgres; a scan replaces its place's rows at once. */
 export class DrizzleSkillIndex implements SkillIndexRepository {
@@ -44,6 +51,7 @@ export class DrizzleSkillIndex implements SkillIndexRepository {
                     invocation: skill.invocation,
                     files: skill.files,
                     skipped: skill.skipped,
+                    environment: skill.environment,
                     commit: skill.commit,
                     scannedAt: new Date(skill.scannedAt),
                 })),
@@ -76,6 +84,7 @@ export class DrizzleSkillIndex implements SkillIndexRepository {
                     invocation: skill.invocation,
                     files: skill.files,
                     skipped: skill.skipped,
+                    environment: skill.environment,
                     scannedAt: new Date(skill.scannedAt),
                 })),
             );
@@ -104,6 +113,7 @@ export class DrizzleSkillIndex implements SkillIndexRepository {
                 invocation: SkillInvocation.parse(row.invocation),
                 files: Files.parse(row.files),
                 skipped: Skipped.parse(row.skipped),
+                environment: environmentOf(row.environment),
                 commit: row.commit,
                 scannedAt: row.scannedAt.toISOString(),
             })),
@@ -115,6 +125,7 @@ export class DrizzleSkillIndex implements SkillIndexRepository {
                 invocation: SkillInvocation.parse(row.invocation),
                 files: Files.parse(row.files),
                 skipped: Skipped.parse(row.skipped),
+                environment: environmentOf(row.environment),
                 scannedAt: row.scannedAt.toISOString(),
             })),
         };

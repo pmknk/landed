@@ -7,6 +7,7 @@ import type {
     McpOutput,
     ScriptOutput,
     SkillFile,
+    TestEnvironment,
     SkillIndexFile,
     InstructionRef,
     AgentMcpServer,
@@ -102,6 +103,8 @@ export const skills = pgTable(
         invocation: text('invocation').notNull(),
         /** SKILL.md's body, without its frontmatter. */
         body: text('body').notNull(),
+        /** Front matter lines besides name, description and invocation, as YAML text. */
+        extraFrontmatter: text('extra_frontmatter').notNull().default(''),
         files: jsonb('files').$type<SkillFile[]>().notNull(),
         version: integer('version').notNull(),
         createdAt: instant('created_at').notNull(),
@@ -280,6 +283,8 @@ export const repoSkills = pgTable(
         skipped: jsonb('skipped').$type<SkippedFile[]>().notNull().default([]),
         /** The last commit on the main branch that changed the folder. */
         commit: text('commit').notNull(),
+        /** Set when SKILL.md says `kind: test-environment`: the environment it describes. */
+        environment: jsonb('environment').$type<TestEnvironment>(),
         scannedAt: instant('scanned_at').notNull(),
     },
     (table) => [primaryKey({ columns: [table.workspaceId, table.repositoryId, table.folder] })],
@@ -300,6 +305,8 @@ export const globalSkills = pgTable(
         invocation: text('invocation').notNull(),
         files: jsonb('files').$type<SkillIndexFile[]>().notNull(),
         skipped: jsonb('skipped').$type<SkippedFile[]>().notNull().default([]),
+        /** Set when SKILL.md says `kind: test-environment`: the environment it describes. */
+        environment: jsonb('environment').$type<TestEnvironment>(),
         scannedAt: instant('scanned_at').notNull(),
     },
     (table) => [primaryKey({ columns: [table.workspaceId, table.workerId, table.folder] })],

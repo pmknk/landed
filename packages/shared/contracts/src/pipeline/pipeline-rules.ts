@@ -1235,6 +1235,8 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 canSaveMemories: false,
                 maySplit: false,
                 mayUpdateTicket: false,
+                // A coder reads the tests that will check it, never changes them.
+                tests: { access: 'read', run: null, writes: false },
                 outputs: [
                     {
                         key: 'done',
@@ -1532,6 +1534,10 @@ export function codeCiPipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
         canSaveMemories: false,
         maySplit: false,
         mayUpdateTicket: false,
+        // Coders read the tests that will check them, never change them.
+        ...(title === 'Write code' || title === 'Fix CI'
+            ? { tests: { access: 'read' as const, run: null, writes: false } }
+            : {}),
         outputs,
     });
     const done = (summary: string) => [

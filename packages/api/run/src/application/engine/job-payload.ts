@@ -370,6 +370,16 @@ export function jobPayloadOf(
                 // A child run's step would change the child, which nobody sees.
                 updateTicket: node.mayUpdateTicket && ticket.kind !== 'child',
                 restart: effect.restart ?? null,
+                tests:
+                    node.tests === undefined || node.tests.access === 'none'
+                        ? null
+                        : {
+                              access: node.tests.access,
+                              run: node.tests.run,
+                              writes: node.tests.writes,
+                              selected: [],
+                          },
+                testFailures: effect.testFailures ?? null,
             },
             block: null,
         };

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { testToolsOf } from '../testing/test-tools';
 import {
     AgentModel,
     AgentName,
@@ -117,6 +118,8 @@ export const chatToolName = (name: string): string => `mcp__${TOOLS_SERVER}__${n
 /** Every chat tool by its `claude` name, for `--allowedTools`. */
 export const CHAT_TOOL_NAMES: readonly string[] = [
     ...ChatReadTool.options.map(chatToolName),
+    // Ask AI reads Landed's tests and test environments (contracts `testing/test-tools.ts`).
+    ...testToolsOf('read').map(chatToolName),
     chatToolName(SUGGEST_CHANGE_TOOL),
 ];
 

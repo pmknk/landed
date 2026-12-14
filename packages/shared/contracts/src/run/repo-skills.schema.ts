@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TestEnvironment } from '../testing/test-environment';
 import {
     ScanSkipReason,
     SkillDirName,
@@ -55,6 +56,8 @@ export const ScannedSkill = z.object({
     /** Its files by path inside the folder, SKILL.md first. */
     files: z.array(SkillIndexFile),
     skipped: z.array(SkippedFile),
+    /** The test environment SKILL.md describes (`kind: test-environment`); null otherwise. */
+    environment: TestEnvironment.nullable().default(null),
 });
 export type ScannedSkill = z.infer<typeof ScannedSkill>;
 

@@ -437,6 +437,8 @@ export class CreateTestRun {
                         split: null,
                         updateTicket: false,
                         restart: null,
+                        tests: request.tests,
+                        testFailures: null,
                     },
                     testRun,
                 };

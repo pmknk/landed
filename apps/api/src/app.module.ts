@@ -11,6 +11,7 @@ import { AssistantModule } from './modules/assistant/assistant.module';
 import { DesktopModule } from './modules/desktop/desktop.module';
 import { PagesModule } from './modules/pages/pages.module';
 import { TerminalModule } from './modules/terminal/terminal.module';
+import { TestingModule } from './modules/testing/testing.module';
 import { WorkerModule } from './modules/worker/worker.module';
 import { WorkspaceModule } from './modules/workspace/workspace.module';
 
@@ -26,6 +27,7 @@ import { WorkspaceModule } from './modules/workspace/workspace.module';
         ProjectModule,
         PipelineModule,
         RunModule,
+        TestingModule,
         TerminalModule,
         PagesModule,
         AssistantModule,

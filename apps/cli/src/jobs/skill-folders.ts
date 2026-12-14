@@ -6,6 +6,7 @@ import {
     MAX_SCAN_TEXT_BYTES,
     MAX_SKILL_FILES,
     parseSkillMarkdown,
+    testEnvironmentOf,
     SKILL_FILE_NAME,
     SkillFilePath,
     SkillInvocation,
@@ -156,6 +157,7 @@ export function scannedSkillOf(
             executable,
         })),
         skipped: collected.skipped,
+        environment: testEnvironmentOf(text, folder),
     };
 }
 

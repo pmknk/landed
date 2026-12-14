@@ -267,6 +267,15 @@ export interface ToolHandlers {
     } | null;
     /** `update_ticket`, when its block may update the ticket. */
     readonly updateTicket?: ((input: UpdateTicketToolInput) => Promise<ToolAnswer>) | null;
+    /** The Landed test tools its tests permission gives; none without one. */
+    readonly tests?: TestToolHandlers | null;
+}
+
+/** A job's test tools (`WorkerTestTools`), as the endpoint serves them. */
+export interface TestToolHandlers {
+    describe(): ToolDescription[];
+    handles(name: string): boolean;
+    call(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
 }
 
 /** A milestone's tool, as MCP lists it: its fields are its parameters, all required. */
@@ -504,6 +513,7 @@ export class ToolsEndpoint extends LocalToolServer {
             ...(memory ? memoryToolDescriptions(memory) : []),
             ...(split ? [subTicketsToolDescription(split.remaining)] : []),
             ...(this.handlers.updateTicket ? [updateTicketToolDescription()] : []),
+            ...(this.handlers.tests?.describe() ?? []),
         ];
     }
 
@@ -528,6 +538,8 @@ export class ToolsEndpoint extends LocalToolServer {
                 }
                 return await split.create(input.data);
             }
+            const tests = this.handlers.tests;
+            if (tests && tests.handles(name)) return await tests.call(name, args);
             const updateTicket = this.handlers.updateTicket;
             if (updateTicket && name === serverToolName(UPDATE_TICKET_TOOL)) {
                 const input = UpdateTicketToolInput.safeParse(args);

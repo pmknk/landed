@@ -12,6 +12,7 @@ import { ghReady } from '../jobs/github';
 import { runJob } from '../jobs/run-job';
 import { PageSync, pagesDirsOf } from '../pages/page-sync';
 import { WorkerMcpSync } from '../mcp/worker-mcp-sync';
+import { MachineTestsSync } from '../jobs/tests/machine-tests';
 import { setWorkerName } from '../shared/worker-identity';
 import { SecretStore } from '../secrets/secret-store';
 import { SecretMask } from '../shared/secret-mask';
@@ -254,6 +255,7 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
     const pagesDirs = pagesDirsOf(config.pagesDirs);
     let pageSync: PageSync | undefined;
     let mcpSync: WorkerMcpSync | undefined;
+    let testsSync: MachineTestsSync | undefined;
     for (const dir of pagesDirs) console.log(`Pages from ${dir.shown} (--pages-dir)`);
     if (config.allowTerminal) {
         console.log('Terminals are on (--allow-terminal): its owner and Admins can open one here.');
@@ -287,6 +289,11 @@ async function run(config: WorkerConfig, tool: Tool): Promise<number> {
                 // This machine's Claude Code MCP servers: names only go to Landed.
                 mcpSync = new WorkerMcpSync(api, stop.signal);
                 mcpSync.start();
+            }
+            if (testsSync === undefined) {
+                // This machine's tests in ~/.landed/tests: shown read only, run only here.
+                testsSync = new MachineTestsSync(api, stop.signal);
+                testsSync.start();
             }
             jobs ??= work(api, config.token).catch((error: unknown) => {
                 if (stop.signal.aborted) return;

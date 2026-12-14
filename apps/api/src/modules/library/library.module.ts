@@ -50,6 +50,7 @@ import {
     LIBRARY_PEOPLE,
     LIBRARY_WORKSPACES,
     ListVersions,
+    ListTestEnvironments,
     PeopleNamesAcl,
     RestoreVersion,
     VERSION_HISTORY,
@@ -151,6 +152,12 @@ import { LibraryIndexController } from './http/library-index.controller';
             provide: SKILL_INDEX,
             inject: [DATABASE],
             useFactory: (db: NodePgDatabase) => new DrizzleSkillIndex(db),
+        },
+        {
+            provide: ListTestEnvironments,
+            inject: [SKILL_REPOSITORY, SKILL_INDEX],
+            useFactory: (skills: SkillRepository, index: SkillIndexRepository) =>
+                new ListTestEnvironments({ skills, index }),
         },
         {
             provide: GetSkillIndex,
@@ -609,6 +616,9 @@ import { LibraryIndexController } from './http/library-index.controller';
         UpdateSkill,
         CreateSkill,
         DeleteSkill,
+        ListTestEnvironments,
+        LIBRARY_WORKSPACES,
+        LIBRARY_PEOPLE,
     ],
 })
 export class LibraryModule implements NestModule {

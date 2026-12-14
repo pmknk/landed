@@ -25,6 +25,7 @@
             "@landed/project": ["./packages/api/project/src/index.ts"],
             "@landed/pipeline": ["./packages/api/pipeline/src/index.ts"],
             "@landed/run": ["./packages/api/run/src/index.ts"],
+            "@landed/testing": ["./packages/api/testing/src/index.ts"],
             "@landed/design-system": ["./packages/web/design-system/src/index.ts"],
             "@landed/design-system/theme-script": [
                 "./packages/web/design-system/src/theme/theme-script.ts"
