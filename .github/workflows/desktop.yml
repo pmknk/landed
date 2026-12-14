@@ -1,19 +1,70 @@
 # Landed Desktop: builds the installers on Windows, macOS (Apple silicon and Intel) and Linux
-# for a `desktop-v*` tag (or by hand), and attaches them to a draft GitHub Release.
-# Unsigned for now: the commented lines below are where the signing secrets go.
+# and publishes them as a GitHub Release `desktop-v<version>`. A release is made when:
+#   - `apps/desktop/package.json` on main gets a version that has no `desktop-v<version>` tag
+#     yet (bump the version and push: the tag and the release are made here), or
+#   - a `desktop-v*` tag is pushed.
+# "Run workflow" by hand only builds (artifacts, no release). Unsigned for now: the commented
+# lines below are where the signing secrets go.
 name: Desktop
 
 on:
     push:
+        branches: [main]
+        paths: ['apps/desktop/package.json']
         tags: ['desktop-v*']
     workflow_dispatch:
 
 permissions:
     contents: read
 
+concurrency:
+    group: desktop-${{ github.ref }}
+    cancel-in-progress: false
+
 jobs:
+    version:
+        name: Version
+        runs-on: ubuntu-latest
+        outputs:
+            tag: ${{ steps.pick.outputs.tag }}
+            release: ${{ steps.pick.outputs.release }}
+            build: ${{ steps.pick.outputs.build }}
+        steps:
+            - uses: actions/checkout@v4
+            - name: Pick the version and whether to release
+              id: pick
+              env:
+                  EVENT: ${{ github.event_name }}
+                  REF: ${{ github.ref }}
+                  REF_NAME: ${{ github.ref_name }}
+              run: |
+                  set -euo pipefail
+                  if [[ "$REF" == refs/tags/desktop-v* ]]; then
+                      echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
+                      echo "release=true" >> "$GITHUB_OUTPUT"
+                      echo "build=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  version=$(node -p "require('./apps/desktop/package.json').version")
+                  tag="desktop-v$version"
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  if [ "$EVENT" = "workflow_dispatch" ]; then
+                      echo "release=false" >> "$GITHUB_OUTPUT"
+                      echo "build=true" >> "$GITHUB_OUTPUT"
+                  elif git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+                      echo "$tag already exists: nothing to release."
+                      echo "release=false" >> "$GITHUB_OUTPUT"
+                      echo "build=false" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "New version $version: building and releasing $tag."
+                      echo "release=true" >> "$GITHUB_OUTPUT"
+                      echo "build=true" >> "$GITHUB_OUTPUT"
+                  fi
+
     build:
         name: Build (${{ matrix.name }})
+        needs: version
+        if: needs.version.outputs.build == 'true'
         strategy:
             fail-fast: false
             matrix:
@@ -50,7 +101,7 @@ jobs:
             - name: Package
               run: node apps/desktop/scripts/package.mjs
               env:
-                  LANDED_DESKTOP_VERSION: ${{ startsWith(github.ref, 'refs/tags/desktop-v') && github.ref_name || '' }}
+                  LANDED_DESKTOP_VERSION: ${{ needs.version.outputs.release == 'true' && needs.version.outputs.tag || '' }}
                   # SIGNING (macOS): uncomment once the secrets exist.
                   # CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
                   # CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
@@ -75,9 +126,9 @@ jobs:
                       dist/apps/desktop/release/latest*.yml
 
     release:
-        name: Draft release
-        needs: build
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        name: Release
+        needs: [version, build]
+        if: needs.version.outputs.release == 'true'
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -105,13 +156,17 @@ jobs:
                   find artifacts -type f -exec mv -n {} release/ \;
                   ls -la release
 
-            - name: Create the draft release
+            # Published at once (the app's updater only sees published releases). On a version
+            # bump the tag does not exist yet: `--target` makes it on the built commit.
+            - name: Publish the release
               env:
                   GH_TOKEN: ${{ github.token }}
-                  TAG: ${{ github.ref_name }}
+                  TAG: ${{ needs.version.outputs.tag }}
+                  SHA: ${{ github.sha }}
               run: |
                   gh release create "$TAG" release/* \
                       --repo "$GITHUB_REPOSITORY" \
-                      --draft \
+                      --target "$SHA" \
+                      --latest \
                       --title "Landed Desktop ${TAG#desktop-v}" \
                       --notes "Landed Desktop ${TAG#desktop-v}. Unsigned build: macOS asks to open it from System Settings → Privacy & Security; Windows SmartScreen asks once."

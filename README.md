@@ -103,8 +103,10 @@ npx nx run desktop:serve      # build and start the app from the checkout
 npx nx run desktop:package    # installers for this system in dist/apps/desktop/release
 ```
 
-CI (`.github/workflows/desktop.yml`) builds Windows, macOS (arm64, x64) and Linux for a
-`desktop-v*` tag and attaches them to a draft release.
+CI (`.github/workflows/desktop.yml`) builds Windows, macOS (arm64, x64) and Linux and
+publishes a release `desktop-v<version>`. To release, bump `version` in
+`apps/desktop/package.json` and push to main: the tag and the release are made for you (a
+pushed `desktop-v*` tag works too). "Run workflow" by hand only builds.
 
 ## Requirements
 
