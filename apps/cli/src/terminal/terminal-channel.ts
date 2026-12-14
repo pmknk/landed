@@ -253,17 +253,28 @@ export class TerminalChannel {
             const folder = await terminalFolder(message.target, message.repositoryFolders);
             const program = await terminalProgram(message.start, message.resumeSessionId);
             await ensureSpawnHelper();
-            const pty = spawnPty(program.file, [...program.args], {
-                name: 'xterm-256color',
-                cols: message.cols,
-                rows: message.rows,
-                cwd: folder,
-                env: childEnv({
-                    TERM: 'xterm-256color',
-                    COLORTERM: 'truecolor',
-                    LANDED_TERMINAL: '1',
-                }) as Record<string, string>,
-            });
+            let pty: IPty;
+            try {
+                // On Windows node-pty uses ConPTY (Windows 10 1809 and later); `program.file` is
+                // always a full path, as ConPTY does not search PATH for a bare name with no
+                // extension.
+                pty = spawnPty(program.file, [...program.args], {
+                    name: 'xterm-256color',
+                    cols: message.cols,
+                    rows: message.rows,
+                    cwd: folder,
+                    env: childEnv({
+                        TERM: 'xterm-256color',
+                        COLORTERM: 'truecolor',
+                        LANDED_TERMINAL: '1',
+                    }) as Record<string, string>,
+                });
+            } catch (error) {
+                console.error(`✗ Terminal did not start ${program.file}: ${messageOf(error)}`);
+                throw new TerminalOpenError(
+                    `${program.label} (${program.file}) could not be started on this machine: ${messageOf(error)}`,
+                );
+            }
             const session = new PtySession(sessionId, pty, () => {
                 if (this.sessions.get(sessionId) !== session) return;
                 this.sessions.delete(sessionId);

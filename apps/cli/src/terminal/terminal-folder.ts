@@ -1,10 +1,18 @@
 import { execFile } from 'node:child_process';
-import { access, constants, readdir, realpath, stat } from 'node:fs/promises';
+import { accessSync, constants, statSync } from 'node:fs';
+import { access, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
-import { basename, delimiter, isAbsolute, join, relative } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { TerminalStart, TerminalTarget } from '@landed/contracts';
 import { landedHome } from '../jobs/workspace';
+import {
+    findCommand,
+    ptyLaunch,
+    shellProgram,
+    type PtyProgram,
+    type ShellLookup,
+} from './terminal-shell';
 
 // Where a terminal opens and what it runs. The folder must be inside the home folder,
 // `<landed home>` or one of the worker's registered repository folders, checked on the real
@@ -99,21 +107,6 @@ export async function gitBranch(folder: string): Promise<string | null> {
     }
 }
 
-/** The full path of a program on PATH; null when it is not there. */
-async function onPath(program: string): Promise<string | null> {
-    for (const dir of (process.env['PATH'] ?? '').split(delimiter)) {
-        if (dir === '') continue;
-        const path = join(dir, program);
-        try {
-            await access(path, constants.X_OK);
-            return path;
-        } catch {
-            // Not here.
-        }
-    }
-    return null;
-}
-
 /** Whether Claude Code on this machine has the session (`~/.claude/projects/*\/<id>.jsonl`). */
 async function claudeHasSession(sessionId: string): Promise<boolean> {
     const config = process.env['CLAUDE_CONFIG_DIR']?.trim() || join(homedir(), '.claude');
@@ -134,22 +127,28 @@ async function claudeHasSession(sessionId: string): Promise<boolean> {
     return false;
 }
 
-/** What a terminal runs: a program and its arguments, and how the web app labels it. */
-export interface TerminalProgram {
-    readonly file: string;
-    readonly args: readonly string[];
-    readonly label: string;
-}
-
-/** The user's login shell: their account's, else `SHELL`, else `/bin/sh`. */
-function loginShell(): string {
-    let shell = '';
+/** This machine, for finding programs (synchronous file test; a few calls per open). */
+function machine(): ShellLookup {
+    let accountShell: string | null = null;
     try {
-        shell = userInfo().shell ?? '';
+        accountShell = userInfo().shell;
     } catch {
         // No passwd entry.
     }
-    return shell || process.env['SHELL'] || '/bin/sh';
+    return {
+        platform: process.platform,
+        env: process.env,
+        accountShell,
+        isFile: (path) => {
+            try {
+                if (!statSync(path).isFile()) return false;
+                if (process.platform !== 'win32') accessSync(path, constants.X_OK);
+                return true;
+            } catch {
+                return false;
+            }
+        },
+    };
 }
 
 /**
@@ -160,22 +159,20 @@ function loginShell(): string {
 export async function terminalProgram(
     start: TerminalStart,
     resumeSessionId: string | null,
-): Promise<TerminalProgram> {
-    if (start === 'shell') {
-        const file = loginShell();
-        return { file, args: ['-l'], label: basename(file) };
-    }
-    const claude = await onPath('claude');
+): Promise<PtyProgram> {
+    const lookup = machine();
+    if (start === 'shell') return shellProgram(lookup);
+    const claude = findCommand('claude', lookup);
     if (claude === null) {
         throw new TerminalOpenError('Claude Code (claude) is not installed on this machine.');
     }
     if (start === 'resume') {
         if (resumeSessionId === null) {
-            return { file: claude, args: ['--resume'], label: 'claude --resume' };
+            return ptyLaunch(claude, ['--resume'], 'claude --resume', lookup);
         }
         if (await claudeHasSession(resumeSessionId)) {
-            return { file: claude, args: ['--resume', resumeSessionId], label: 'claude --resume' };
+            return ptyLaunch(claude, ['--resume', resumeSessionId], 'claude --resume', lookup);
         }
     }
-    return { file: claude, args: [], label: 'claude' };
+    return ptyLaunch(claude, [], 'claude', lookup);
 }
