@@ -81,16 +81,25 @@ export class SecretStore {
         try {
             json = JSON.parse(text);
         } catch {
-            throw new SecretFileError(this.path, 'is not valid JSON');
+            throw new SecretFileError(
+                this.path,
+                'is not valid JSON',
+                'Move it away and set the secrets again with `landed secret set`.',
+            );
         }
         const file = SecretFile.safeParse(json);
         if (!file.success) {
-            throw new SecretFileError(
-                this.path,
-                looksLikeDesktopFile(json)
-                    ? "holds Landed Desktop's own secrets, not the worker's (Landed Desktop 0.1.0 on Windows saved them under this name; a newer Landed Desktop moves them to desktop-secrets.json when it starts)"
-                    : 'is not a Landed worker secrets file',
-            );
+            throw looksLikeDesktopFile(json)
+                ? new SecretFileError(
+                      this.path,
+                      "holds Landed Desktop's own secrets (Landed Desktop 0.1.0 on Windows saved them under this name)",
+                      "Update Landed Desktop and open it once: it moves its secrets to desktop-secrets.json. Do not delete the file: it holds Landed Desktop's database password.",
+                  )
+                : new SecretFileError(
+                      this.path,
+                      'is not a Landed worker secrets file',
+                      'Move it away and set the secrets again with `landed secret set`.',
+                  );
         }
         return file.data;
     }
@@ -125,11 +134,11 @@ export class SecretFileError extends Error {
     constructor(
         readonly path: string,
         reason: string,
+        fix: string,
     ) {
         super(
             `The worker keeps its secrets in ${path}, but that file ${reason}. ` +
-                'Until it is fixed the worker runs without secrets and `landed secret set` cannot save any. ' +
-                'Move the file away (or update Landed Desktop) and set the secrets again.',
+                `Until it is fixed the worker runs without secrets and \`landed secret set\` cannot save any. ${fix}`,
         );
         this.name = 'SecretFileError';
     }
