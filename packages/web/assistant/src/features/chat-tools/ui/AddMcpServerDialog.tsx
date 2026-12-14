@@ -115,7 +115,7 @@ export function AddMcpServerDialog({
                         </DialogTitle>
                         <DialogDescription>{t('chats.mcp.addIntro')}</DialogDescription>
                     </DialogHeader>
-                    <DialogBody className="grid gap-4">
+                    <DialogBody className="grid gap-4 pt-2">
                         <div className="grid gap-1.5">
                             <span id={ids.server} className="text-small font-semibold">
                                 {t('chats.mcp.server')}
@@ -125,16 +125,21 @@ export function AddMcpServerDialog({
                                 onValueChange={pickServer}
                                 disabled={editing !== undefined}
                             >
-                                <SelectTrigger aria-labelledby={ids.server} className="w-full">
+                                <SelectTrigger
+                                    aria-labelledby={ids.server}
+                                    className="w-full min-w-0 [&>span]:min-w-0 [&>span]:flex-1"
+                                >
                                     <SelectValue placeholder={t('chats.mcp.noServers')} />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {servers.map((one) => (
                                         <SelectItem key={one.id} value={one.id}>
-                                            <span className="flex items-center gap-1.5">
+                                            <span className="flex w-full min-w-0 items-center gap-1.5">
                                                 <McpServerIcon />
-                                                <span className="font-mono">{one.name}</span>
-                                                <span className="text-small text-muted-foreground">
+                                                <span className="flex-none font-mono">
+                                                    {one.name}
+                                                </span>
+                                                <span className="min-w-0 truncate text-small text-muted-foreground">
                                                     {' · '}
                                                     {one.tools === null
                                                         ? t('chats.mcp.notTested')
@@ -145,10 +150,12 @@ export function AddMcpServerDialog({
                                                         ` · ${t('chats.mcp.fromWorker', { on: one.worker.on })}`}
                                                 </span>
                                                 {one.worker !== undefined && (
-                                                    <McpStatusChip
-                                                        size="xs"
-                                                        status={one.worker.status}
-                                                    />
+                                                    <span className="ms-auto flex-none">
+                                                        <McpStatusChip
+                                                            size="xs"
+                                                            status={one.worker.status}
+                                                        />
+                                                    </span>
                                                 )}
                                             </span>
                                         </SelectItem>
