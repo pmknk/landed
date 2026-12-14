@@ -1,0 +1,12 @@
+{
+    "name": "landed-desktop",
+    "productName": "Landed",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Landed Desktop: the whole Landed stack and local workers on this computer.",
+    "author": "Landed",
+    "homepage": "https://github.com/pmknk/landed",
+    "type": "module",
+    "main": "main/main.js",
+    "desktopName": "landed-desktop.desktop"
+}

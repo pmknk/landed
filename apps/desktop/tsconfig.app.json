@@ -1,0 +1,11 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "outDir": "../../dist/out-tsc",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "target": "es2022",
+        "types": ["node"]
+    },
+    "include": ["src/main/**/*.ts", "scripts/**/*.d.ts"]
+}

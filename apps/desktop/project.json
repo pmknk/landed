@@ -1,0 +1,59 @@
+{
+    "name": "desktop",
+    "$schema": "../../node_modules/nx/schemas/project-schema.json",
+    "sourceRoot": "apps/desktop/src",
+    "projectType": "application",
+    "tags": ["type:app"],
+    "targets": {
+        "build": {
+            "executor": "nx:run-commands",
+            "outputs": ["{workspaceRoot}/dist/apps/desktop/app"],
+            "options": {
+                "command": "node apps/desktop/scripts/build-app.mjs"
+            }
+        },
+        "runtime": {
+            "executor": "nx:run-commands",
+            "dependsOn": [
+                {
+                    "projects": ["api", "cli", "web"],
+                    "target": "build"
+                },
+                "fetch-node"
+            ],
+            "outputs": ["{workspaceRoot}/dist/apps/desktop/runtime"],
+            "options": {
+                "command": "node apps/desktop/scripts/prepare-runtime.mjs"
+            }
+        },
+        "fetch-node": {
+            "executor": "nx:run-commands",
+            "cache": false,
+            "options": {
+                "command": "node apps/desktop/scripts/fetch-node.mjs"
+            }
+        },
+        "serve": {
+            "executor": "nx:run-commands",
+            "continuous": true,
+            "dependsOn": ["build", "runtime"],
+            "options": {
+                "command": "electron dist/apps/desktop/app"
+            }
+        },
+        "package": {
+            "executor": "nx:run-commands",
+            "cache": false,
+            "dependsOn": ["build", "runtime"],
+            "options": {
+                "command": "node apps/desktop/scripts/package.mjs"
+            }
+        },
+        "lint": {},
+        "typecheck": {
+            "options": {
+                "command": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.preload.json --noEmit && tsc -p tsconfig.renderer.json --noEmit"
+            }
+        }
+    }
+}

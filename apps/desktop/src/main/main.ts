@@ -1,0 +1,111 @@
+import { app, dialog } from 'electron';
+import { controller } from './controller.js';
+import { broadcast, desktopInfo, registerIpc } from './ipc.js';
+import { log, pruneLogs } from './log.js';
+import { configurePaths, dataDir, logsDir } from './paths.js';
+import { loadShellPath } from './runtime.js';
+import { loadSecrets, settings } from './store.js';
+import { createTray } from './tray.js';
+import { updates } from './updates.js';
+import { lockPermissions } from './windows.js';
+import { workers } from './workers.js';
+
+// Landed Desktop's main process: one instance per user, the stack started in order
+// (controller.ts), the tray, and a quit that asks while jobs run, then stops the workers, the
+// API and the database before the app exits.
+
+configurePaths();
+
+if (!app.requestSingleInstanceLock()) {
+    app.quit();
+} else {
+    app.on('second-instance', () => controller.show());
+    void main();
+}
+
+async function main(): Promise<void> {
+    await app.whenReady();
+    pruneLogs();
+    setInterval(pruneLogs, 6 * 60 * 60 * 1000).unref();
+    log(
+        `Landed ${app.getVersion()} starting (${process.platform} ${process.arch}); data in ${dataDir()}, logs in ${logsDir()}.`,
+    );
+    await loadSecrets();
+    await loadShellPath();
+    lockPermissions(() => controller.origin);
+    registerIpc();
+    createTray();
+    workers.on('changed', () => broadcast({ type: 'workers', workers: workers.list() }));
+    updates.on('changed', (update) => broadcast({ type: 'update', update }));
+    const hidden =
+        process.argv.includes('--hidden') ||
+        (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
+    await controller.start({ hidden });
+    broadcast({ type: 'info', info: desktopInfo() });
+    if (settings().autoUpdate) {
+        setTimeout(() => void updates.check(), 10_000).unref();
+        setInterval(() => void updates.check(), 6 * 60 * 60 * 1000).unref();
+    }
+}
+
+app.on('activate', () => controller.show());
+
+// With the tray, closing every window keeps Landed running.
+app.on('window-all-closed', () => {
+    if (!settings().keepInTray) app.quit();
+});
+
+let shutDown = false;
+let asking = false;
+let quitWhenIdle = false;
+
+/** "N jobs are running": wait for them, or quit anyway. */
+async function confirmQuit(): Promise<boolean> {
+    const jobs = workers.runningJobs();
+    if (jobs.length === 0) return true;
+    const names = jobs
+        .map(({ worker, job }) => `${job.key} · ${job.title} on ${worker}`)
+        .join(', ');
+    const answer = await dialog.showMessageBox({
+        type: 'question',
+        buttons: ['Wait for them', 'Quit anyway'],
+        defaultId: 0,
+        cancelId: 0,
+        message: `${jobs.length} job${jobs.length === 1 ? ' is' : 's are'} running`,
+        detail: `Quitting stops ${names}. They resume from the last finished step when you open Landed again.`,
+        checkboxLabel: 'Quit when they finish',
+        checkboxChecked: false,
+    });
+    if (answer.response === 1) return true;
+    if (answer.checkboxChecked && !quitWhenIdle) {
+        quitWhenIdle = true;
+        const watch = () => {
+            if (workers.runningJobs().length === 0) {
+                workers.off('changed', watch);
+                app.quit();
+            }
+        };
+        workers.on('changed', watch);
+    }
+    return false;
+}
+
+app.on('before-quit', (event) => {
+    if (shutDown) return;
+    event.preventDefault();
+    if (asking) return;
+    asking = true;
+    void (async () => {
+        const quit =
+            quitWhenIdle && workers.runningJobs().length === 0 ? true : await confirmQuit();
+        asking = false;
+        if (!quit) return;
+        controller.quitting = true;
+        log('Quitting: stopping workers, the API and the database.');
+        await controller
+            .shutdown()
+            .catch((error: unknown) => log(`Shutdown failed: ${String(error)}`));
+        shutDown = true;
+        app.quit();
+    })();
+});
