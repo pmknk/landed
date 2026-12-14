@@ -26,10 +26,13 @@ import { JobReporter } from './job-reporter';
 import { RunLogRecorder } from './run-log-recorder';
 import { claudeAuthMode } from './claude-auth';
 import { ClaudeUsageMeter } from './claude-usage';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { killProcessTree } from '../shared/child-process';
 import {
-    CONNECT_TIMEOUT_MS,
     connectionErrorOf,
     connectServer,
+    firstStartTimer,
+    installsPackages,
     listServerTools,
     missingSecretMessage,
     resolveServer,
@@ -213,8 +216,9 @@ export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<vo
         clearInterval(watch);
         options.workerStop.removeEventListener('abort', onWorkerStop);
         await workspace?.dispose().catch((error: unknown) => {
+            // Never fails the job: the folder is in the system's temporary folder.
             reporter.log(
-                `! Could not remove the test folder: ${error instanceof Error ? error.message : String(error)}`,
+                `! Could not remove the test folder (it is left in the temporary folder): ${error instanceof Error ? error.message : String(error)}`,
             );
         });
     }
@@ -394,14 +398,25 @@ async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcom
     context.reporter.status(`Listing the tools of ${server.name}`);
     const where = server.transport === 'stdio' ? server.command : server.url;
     context.reporter.log(`→ ${server.name} (${server.transport}: ${where})`);
-    const timeout = AbortSignal.timeout(CONNECT_TIMEOUT_MS);
-    const signal = AbortSignal.any([context.signal, timeout]);
+    if (server.transport === 'stdio' && installsPackages(server.command)) {
+        context.reporter.log(
+            `Installing the server's packages… (${server.command} downloads them on its first start; this can take a minute or two)`,
+        );
+    }
+    // Waits while the server prints (a first start installs packages), up to 3 minutes.
+    const timer = firstStartTimer();
+    const signal = AbortSignal.any([context.signal, timer.signal]);
     let client: Awaited<ReturnType<typeof connectServer>> | undefined;
+    let transport: Transport | undefined;
     try {
         client = await connectServer(server, resolved, {
             cwd: context.workspace.cwd,
-            log: (line) => context.reporter.log(line),
+            log: (line) => {
+                timer.touch();
+                context.reporter.log(line);
+            },
             signal,
+            onTransport: (started) => (transport = started),
         });
         const tools = await listServerTools(client, signal);
         context.reporter.log(
@@ -410,10 +425,19 @@ async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcom
         return { kind: 'finish', finish: { output: 'done', data: { tools } } };
     } catch (error) {
         if (context.signal.aborted) throw error;
-        const message = connectionErrorOf(server, error, timeout.aborted);
+        const timedOut = timer.signal.aborted;
+        const message = connectionErrorOf(server, error, timedOut, timer.waitedSeconds());
         context.reporter.log(`✗ ${message}`);
         return { kind: 'fail', failure: { error: message } };
     } finally {
+        timer.dispose();
+        // The SDK ends only the process it started; on Windows that is `cmd.exe`, and the
+        // `uvx`/`npx` and server under it would keep the test folder busy (EBUSY). So on
+        // Windows the whole tree is ended first (taskkill /T needs the parent still there);
+        // elsewhere the server gets the SDK's gentle close, then anything left is ended.
+        const pid = transport !== undefined && 'pid' in transport ? transport.pid : null;
+        if (process.platform === 'win32' && typeof pid === 'number') await killProcessTree(pid);
         await client?.close().catch(() => undefined);
+        if (process.platform !== 'win32' && typeof pid === 'number') await killProcessTree(pid);
     }
 }

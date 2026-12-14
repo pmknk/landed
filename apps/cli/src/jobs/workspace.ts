@@ -96,7 +96,9 @@ async function temporaryWorkspace(log: (line: string) => void): Promise<Workspac
         repos: [],
         cwd: folder,
         created: true,
-        dispose: () => rm(folder, { recursive: true, force: true }),
+        // Retried a few times: on Windows a process that just ended can hold the folder for
+        // a moment (EBUSY, EPERM).
+        dispose: () => rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 }),
     };
 }
 

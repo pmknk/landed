@@ -89,7 +89,13 @@ function maskValues(line: string, values: readonly string[]): string {
 export async function connectServer(
     server: McpServer,
     resolved: { env: Record<string, string>; headers: Record<string, string> },
-    options: { cwd: string; log: (line: string) => void; signal: AbortSignal },
+    options: {
+        cwd: string;
+        log: (line: string) => void;
+        signal: AbortSignal;
+        /** Called with the transport before it starts, e.g. to kill its process tree later. */
+        onTransport?: (transport: Transport) => void;
+    },
 ): Promise<Client> {
     let transport: Transport;
     if (server.transport === 'stdio') {
@@ -121,6 +127,7 @@ export async function connectServer(
     const client = new Client({ name: 'landed-worker', version: '1.0.0' });
     const onAbort = () => void client.close().catch(() => undefined);
     options.signal.addEventListener('abort', onAbort, { once: true });
+    options.onTransport?.(transport);
     await client.connect(transport, { signal: options.signal });
     return client;
 }
@@ -146,11 +153,16 @@ function annotationsOf(raw: unknown): McpToolInfo['annotations'] {
  * Why a server could not be reached, in plain words: its command is not installed, it refused
  * the credentials, it did not answer in time; else the error's own message.
  */
-export function connectionErrorOf(server: McpServer, error: unknown, timedOut: boolean): string {
+export function connectionErrorOf(
+    server: McpServer,
+    error: unknown,
+    timedOut: boolean,
+    waitedSeconds: number = CONNECT_TIMEOUT_MS / 1000,
+): string {
     const message = error instanceof Error ? error.message : String(error);
     const code =
         typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
-    if (timedOut) return `No answer from ${server.name} within ${CONNECT_TIMEOUT_MS / 1000} s.`;
+    if (timedOut) return `No answer from ${server.name} within ${waitedSeconds} s.`;
     if (code === 'ENOENT' || /ENOENT|not found/i.test(message)) {
         return server.transport === 'stdio'
             ? `Command not found on this worker: ${server.command}. Install it there or give its full path.`
@@ -166,8 +178,51 @@ export function connectionErrorOf(server: McpServer, error: unknown, timedOut: b
     return `${server.name} failed: ${message}`;
 }
 
-/** How long a "Test connection" waits for a server to start and answer. */
+/** How long a quick check waits for a server to start and answer. */
 export const CONNECT_TIMEOUT_MS = 30_000;
+
+/**
+ * How long a "Test connection" waits for a server to start and list its tools. A first start
+ * of `uvx …`/`npx …` downloads the server's packages first (a hundred and more, a minute or
+ * two), so it waits while the server is quiet for `idleMs` — each line it prints starts that
+ * wait again — and `totalMs` at most.
+ */
+export const FIRST_START_BUDGET = { idleMs: 120_000, totalMs: 180_000 } as const;
+
+/** Commands that fetch a server's packages before starting it (`uvx`, `npx`, `bunx`…). */
+export function installsPackages(command: string): boolean {
+    const name = (command.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.(cmd|exe|bat)$/, '');
+    return ['uvx', 'npx', 'bunx', 'pnpx', 'pipx', 'uv', 'pnpm', 'yarn', 'bun'].includes(name);
+}
+
+/**
+ * An abort signal for a first start: aborted after `idleMs` without `touch()` (any output of
+ * the server), or after `totalMs` in all. `waitedSeconds` says how long it waited.
+ */
+export function firstStartTimer(budget: { idleMs: number; totalMs: number } = FIRST_START_BUDGET): {
+    signal: AbortSignal;
+    touch: () => void;
+    dispose: () => void;
+    waitedSeconds: () => number;
+} {
+    const controller = new AbortController();
+    const started = Date.now();
+    let idle = setTimeout(() => controller.abort(), budget.idleMs);
+    const total = setTimeout(() => controller.abort(), budget.totalMs);
+    return {
+        signal: controller.signal,
+        touch: () => {
+            if (controller.signal.aborted) return;
+            clearTimeout(idle);
+            idle = setTimeout(() => controller.abort(), budget.idleMs);
+        },
+        dispose: () => {
+            clearTimeout(idle);
+            clearTimeout(total);
+        },
+        waitedSeconds: () => Math.round((Date.now() - started) / 1000),
+    };
+}
 
 /** The server's tools, with their input schemas. */
 export async function listServerTools(client: Client, signal: AbortSignal): Promise<McpToolInfo[]> {
