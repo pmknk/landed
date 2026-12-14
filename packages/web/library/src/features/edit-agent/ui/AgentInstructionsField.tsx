@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { InstructionIcon, instructionQueries } from '../../../entities/instruction';
 import { useFileItemCatalog } from '../../../entities/skill';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
+import { duplicateNameOf } from '../../../shared/lib/landed-name';
 import { LocationBadge } from '../../../shared/ui/LocationBadge';
 
 export interface AgentInstructionsFieldProps {
@@ -81,6 +82,10 @@ export function AgentInstructionsField({
     const addableLanded = landedChoices.filter((one) => !attached(one.ref));
     const addableRepo = repoChoices.filter((one) => !attached(one.ref));
     const addable = addableLanded.length + addableRepo.length;
+    // The names Landed keeps its instructions by: a repository file with a Landed copy says so.
+    const landedNames = new Set(
+        landedChoices.map((choice) => duplicateNameOf('instruction', choice.name)),
+    );
 
     return (
         <div className="flex flex-col gap-2.5">
@@ -205,6 +210,13 @@ export function AgentInstructionsField({
                                                     <span className="text-caption text-muted-foreground">
                                                         {choice.placeName}
                                                     </span>
+                                                    {landedNames.has(
+                                                        duplicateNameOf('instruction', choice.name),
+                                                    ) && (
+                                                        <span className="text-caption text-warn-text">
+                                                            {t('agent.hasLandedInstructionCopy')}
+                                                        </span>
+                                                    )}
                                                 </span>
                                             </DropdownMenuItem>
                                         ))}

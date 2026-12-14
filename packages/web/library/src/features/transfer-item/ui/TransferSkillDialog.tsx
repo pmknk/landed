@@ -57,6 +57,8 @@ export interface TransferSkillDialogProps {
     readonly mode: TransferMode;
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => void;
+    /** "Copy into Landed": Landed is the only target, so no place is offered. */
+    readonly toLanded?: boolean;
     readonly onDone: (done: TransferDone) => void;
 }
 
@@ -106,6 +108,7 @@ function TransferBody({
     skill,
     mode,
     onDone,
+    toLanded = false,
     close,
 }: Omit<TransferSkillDialogProps, 'open' | 'onOpenChange'> & { readonly close: () => void }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -279,9 +282,9 @@ function TransferBody({
         close();
     }
 
-    const title = t(mode === 'copy' ? 'transfer.copyTitle' : 'transfer.moveTitle', {
-        name: skill.name,
-    });
+    const title = toLanded
+        ? t('groups.copyInto.title', { name: skill.name })
+        : t(mode === 'copy' ? 'transfer.copyTitle' : 'transfer.moveTitle', { name: skill.name });
     const working = step.kind === 'working' || step.kind === 'reading';
 
     return (
@@ -291,7 +294,13 @@ function TransferBody({
                 <DialogDescription>
                     <Trans
                         t={t}
-                        i18nKey={mode === 'copy' ? 'transfer.copyText' : 'transfer.moveText'}
+                        i18nKey={
+                            toLanded
+                                ? 'groups.copyInto.text'
+                                : mode === 'copy'
+                                  ? 'transfer.copyText'
+                                  : 'transfer.moveText'
+                        }
                         values={{
                             path: itemPathAt(source, { kind: 'skill', name: skill.folder }),
                         }}
@@ -300,7 +309,7 @@ function TransferBody({
                 </DialogDescription>
             </DialogHeader>
             <DialogBody className="flex flex-col gap-5 px-6 py-5">
-                {(step.kind === 'target' || step.kind === 'reading') && (
+                {(step.kind === 'target' || step.kind === 'reading') && !toLanded && (
                     <fieldset
                         className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
                         disabled={working}

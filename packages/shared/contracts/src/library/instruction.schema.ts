@@ -21,8 +21,15 @@ import { RepositoryId } from '../project/repository.schema';
 export const CLAUDE_MD = 'CLAUDE.md';
 
 /**
- * An instruction file in a repository or `~/.claude`: `CLAUDE.md`, or a rule of
- * `.claude/rules/` by its path there without `.md` (`testing`, `frontend/react`).
+ * Whether an instruction file's name is a `CLAUDE.md` in a repository's sub-folder
+ * (`e2e/CLAUDE.md`), which Claude Code reads when it works in that folder. Named by its path.
+ */
+export const isNestedClaudeMd = (name: string): boolean => name.endsWith(`/${CLAUDE_MD}`);
+
+/**
+ * An instruction file in a repository or `~/.claude`: `CLAUDE.md`, a nested `CLAUDE.md` by
+ * its path (`e2e/CLAUDE.md`), or a rule of `.claude/rules/` by its path there without `.md`
+ * (`testing`, `frontend/react`).
  */
 export const InstructionFileName = z
     .string()

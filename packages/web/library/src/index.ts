@@ -47,6 +47,7 @@ export {
     MilestonesField,
     RuleSummary,
     RulesField,
+    agentFileNameOf,
     agentQueries,
     agentsPath,
     agentTone,

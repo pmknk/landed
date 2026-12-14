@@ -22,6 +22,10 @@ export interface AgentTestPanelProps {
     readonly workspaceId: string;
     /** The agent as the editor holds it now; a draft the schema refuses cannot run. */
     readonly agent: unknown;
+    /** Only this worker may run it (an agent of that machine's `~/.claude`). */
+    readonly onlyWorkerId?: string;
+    /** The panel's title; "Test run" by default. */
+    readonly title?: string;
 }
 
 /**
@@ -30,7 +34,7 @@ export interface AgentTestPanelProps {
  * them (the project's, or the ones ticked), the worker, a task, and what it costs at most; then its log as it works, and
  * its answer, milestones, cost and turns.
  */
-export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
+export function AgentTestPanel({ workspaceId, agent, onlyWorkerId, title }: AgentTestPanelProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const taskId = useId();
     const costId = useId();
@@ -55,7 +59,7 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
         parsed.success && (parsed.data.maxTurns === null || parsed.data.maxSpendUsd === null);
 
     return (
-        <RailCard title={t('testRun.agentTitle')}>
+        <RailCard title={title ?? t('testRun.agentTitle')}>
             <TestTarget
                 workspaceId={workspaceId}
                 value={place}
@@ -64,6 +68,7 @@ export function AgentTestPanel({ workspaceId, agent }: AgentTestPanelProps) {
                     setPlace(next);
                 }}
                 withProject
+                {...(onlyWorkerId === undefined ? {} : { onlyWorkerId })}
             />
             {project !== undefined && repositories.length === 0 && (
                 <p className="text-small text-muted-foreground">{t('testRun.noRepositories')}</p>

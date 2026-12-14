@@ -28,7 +28,9 @@ export function repoAgentOfValue(value: string): RepoAgentRef | null {
  * The agent picker's "From repository: <name>" groups: each of the project's repositories'
  * `.claude/agents/*.md` as its main branch has them (the library's index, which workers fill).
  * While it loads it says so; a repository no online worker has says the list is from the last
- * scan; the block's own repository agent is kept even when the list no longer has it.
+ * scan; the block's own repository agent is kept even when the list no longer has it. A
+ * repository agent that Landed has a copy of says so: the Landed one, listed first, is the one
+ * to pick.
  */
 export function RepoAgentGroups({
     place,
@@ -65,7 +67,7 @@ export function RepoAgentGroups({
             {groups.map((group, index) => {
                 const agents =
                     extra !== null && extra.repoKey === group.repoKey
-                        ? [...group.agents, { name: extra.name, description: '' }]
+                        ? [...group.agents, { name: extra.name, description: '', landedCopy: null }]
                         : group.agents;
                 return (
                     <SelectGroup key={group.repoKey}>
@@ -94,6 +96,8 @@ export function RepoAgentGroups({
                                           description: agent.description,
                                       })
                                     : agent.name}
+                                {agent.landedCopy !== null &&
+                                    ` · ${t('inspector.repoAgentLandedCopy', { name: agent.landedCopy })}`}
                             </SelectItem>
                         ))}
                     </SelectGroup>

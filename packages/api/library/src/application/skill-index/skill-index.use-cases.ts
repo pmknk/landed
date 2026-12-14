@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Clock } from '@landed/kernel';
 import {
     CLAUDE_MD,
+    isNestedClaudeMd,
     ItemKey,
     MAX_SKILL_BINARY_BYTES,
     SkillBlobSha,
@@ -112,8 +113,8 @@ export class RecordGlobalScan {
 
 /**
  * A scanned agent or instruction file as an index row, named by its path: `.claude/agents/x.md`
- * and `agents/x.md` are the agent `x`; `CLAUDE.md` is itself; `.claude/rules/a/b.md` is the
- * rule `a/b`. A path that names nothing Landed can keep is left out.
+ * and `agents/x.md` are the agent `x`; `CLAUDE.md` and a nested `e2e/CLAUDE.md` are
+ * themselves; `.claude/rules/a/b.md` is the rule `a/b`. A path that names nothing Landed can keep is left out.
  */
 function indexedItemOf(
     location: IndexedItem['location'],
@@ -130,8 +131,8 @@ function indexedItemOf(
     const name =
         file.kind === 'agent'
             ? (file.path.split('/').pop() ?? '').replace(/\.md$/, '')
-            : file.path === CLAUDE_MD
-              ? CLAUDE_MD
+            : file.path === CLAUDE_MD || isNestedClaudeMd(file.path)
+              ? file.path
               : file.path.replace(/^\.claude\/rules\//, '').replace(/\.md$/, '');
     const item = ItemKey.safeParse({ kind: file.kind, name });
     if (!item.success) return [];

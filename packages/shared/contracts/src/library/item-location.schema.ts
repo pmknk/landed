@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DEFAULT_GITHUB_TOKEN_SECRET } from '../pipeline/pipeline.schema';
 import { RepositoryId } from '../project/repository.schema';
 import { WorkerId } from '../worker/worker.schema';
-import { CLAUDE_MD, InstructionFileName } from './instruction.schema';
+import { CLAUDE_MD, InstructionFileName, isNestedClaudeMd } from './instruction.schema';
 import { SkillDirName } from './skill-location.schema';
 import {
     CommitSha,
@@ -69,7 +69,9 @@ export function repoPathOf(item: ItemKey): string {
         case 'agent':
             return `.claude/agents/${item.name}.md`;
         case 'instruction':
-            return item.name === CLAUDE_MD ? CLAUDE_MD : `.claude/rules/${item.name}.md`;
+            return item.name === CLAUDE_MD || isNestedClaudeMd(item.name)
+                ? item.name
+                : `.claude/rules/${item.name}.md`;
     }
 }
 

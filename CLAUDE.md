@@ -145,10 +145,22 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   `/agents/merge/$name`, `/instructions/merge/$name`): every copy read live, a per-file choice,
   a target, optional removal of the other copies.
 - Agents and instruction files outside Landed are indexed like skills: `scanRepo` reads
-  `.claude/agents/*.md`, the root `CLAUDE.md` and `.claude/rules/**/*.md`; `scanGlobal` reads
+  `.claude/agents/*.md`, the root `CLAUDE.md`, nested `CLAUDE.md` files (named by path,
+  `e2e/CLAUDE.md`; not in hidden folders or `node_modules`, at most 50) and
+  `.claude/rules/**/*.md`; `scanGlobal` reads
   `~/.claude/agents/*.md` and `~/.claude/CLAUDE.md`; rows in `indexed_items` (text kept, 256 KB
-  per file); a `readItem` test run reads one live. The Agents page shows Landed / Repo / Global
-  cards; copying an agent file into Landed maps name, description, model, tools and skills and
+  per file); a `readItem` test run reads one live. The Instructions, Skills and Agents pages
+  share `widgets/library-groups` (`LibraryGroups`): sections Landed → Repositories (a foldable
+  group per repository, `CLAUDE.md` pinned first, an empty one is one muted line) → Machines (a
+  group per opted-in worker), jump links with counts, one search over every group (headings
+  kept, empty groups hidden), groups over 8 items show 6 + "Show all N"; folds are kept in
+  `localStorage` `landed.library.groups.<page>`. Rows: source chip, Open, Copy into Landed
+  (`useCopyFileIntoLanded` / `useCopySkillIntoLanded`, the transfer dialogs with `toLanded`),
+  Test run on agents (a machine's agent file only on its worker; the file as `mappedAgentOf`
+  maps it). A source row whose name Landed also has says "copied to Landed"; when an agent lists
+  a Repo skill and its same-folder Landed copy, the Landed one wins (runs leave the Repo one
+  out; the skills picker says so), and the map's agent picker marks repository agents Landed
+  has a copy of. Copying an agent file into Landed maps name, description, model, tools and skills and
   reports (and keeps as a comment) what it could not map (`model/agent-file.ts`).
 - Instructions (`/instructions`, `instructions` table, migration `library/0010`): a Landed
   instruction is a name + Markdown body with versions; Repo ones are a repository's root

@@ -29,6 +29,8 @@ export interface TestTargetProps {
     /** Whether to offer a project's folder (agents); else a temporary folder. */
     readonly withProject?: boolean;
     readonly disabled?: boolean;
+    /** Only this worker may run it (an agent of that machine's `~/.claude`). */
+    readonly onlyWorkerId?: string;
 }
 
 /**
@@ -41,6 +43,7 @@ export function TestTarget({
     onChange,
     withProject = false,
     disabled = false,
+    onlyWorkerId,
 }: TestTargetProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const api = useApiClient();
@@ -51,7 +54,9 @@ export function TestTarget({
         ...testRunQueries.projects(api, workspaceId),
         enabled: withProject,
     });
-    const list = workers.data?.workers ?? [];
+    const list = (workers.data?.workers ?? []).filter(
+        (worker) => onlyWorkerId === undefined || worker.id === onlyWorkerId,
+    );
     const online = list.filter(isOnline);
     const firstOnline = online[0]?.id ?? null;
 

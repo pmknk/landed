@@ -205,7 +205,10 @@
         "noInstructionsYet": "No instructions yet. Make one on the Instructions page.",
         "noInstructionsToAdd": "Every instruction is attached.",
         "instructionRefsText": "Text every run of this agent keeps in mind. A Landed instruction is added to the agent's prompt; a repository's CLAUDE.md or rule is read from the ticket's branch, only in steps that work in that repository.",
-        "instructionRefs": "Attached instructions"
+        "instructionRefs": "Attached instructions",
+        "landedCopyWins": "Left out in runs: the Landed copy of this skill, listed too, is used.",
+        "hasLandedCopy": "Landed has a copy: when both are listed, the Landed one is used.",
+        "hasLandedInstructionCopy": "Landed has a copy of it: attach that one to edit it in Landed."
     },
     "skills": {
         "title": "Skills – Landed",
@@ -1973,5 +1976,100 @@
         "connectedRunTools_one": "Connected · {{count}} tool seen in a run",
         "connectedRunTools_other": "Connected · {{count}} tools seen in a run",
         "byClaudeTitle": "As Claude Code itself reports it on that worker (claude mcp list, the same check as /mcp)"
+    },
+    "groups": {
+        "section": {
+            "landed": "Landed",
+            "repositories": "Repositories",
+            "machines": "Machines"
+        },
+        "jump": "Sections",
+        "matches_zero": "No matches.",
+        "matches_one": "{{count}} match.",
+        "matches_other": "{{count}} matches.",
+        "noMatches": "Nothing matches “{{query}}”.",
+        "hiddenSections": "No matches in {{sections}}: hidden. A search looks inside folded groups too.",
+        "ofCount": "{{shown}} of {{count}}",
+        "read": "read {{time}}",
+        "readAgain": "Read {{name}} again",
+        "reading": "Reading {{name}}…",
+        "showFewer": "Show fewer",
+        "more": "{{count}} more · remembered on this computer",
+        "projectMemory": "project memory",
+        "sourceRepo": "Repository",
+        "sourceMachine": "Machine",
+        "open": "Open",
+        "openLabel": "Open {{name}}",
+        "copyInto": {
+            "action": "Copy into Landed",
+            "label": "Copy {{name}} into Landed",
+            "title": "Copy {{name}} into Landed",
+            "text": "Makes an editable copy in this workspace from <code>{{path}}</code>. The original stays as it is; later changes there are not copied."
+        },
+        "copiedToLanded": "copied to Landed",
+        "copiedNow": "{{name}} is in Landed now. Both copies stay listed.",
+        "landedMeta": "{{used}} · edited {{time}}",
+        "usedBy_zero": "Not used yet",
+        "usedBy_one": "Used by 1 agent",
+        "usedBy_other": "Used by {{count}} agents",
+        "type": {
+            "instruction": "Instruction",
+            "rule": "Rule"
+        },
+        "notes": {
+            "landed": "the workspace's own · editable"
+        },
+        "noMachineItems": "No machine items",
+        "fillsItself": "Nothing to do: this fills in by itself.",
+        "noRepositories": "No repositories yet",
+        "goToRepositories": "Go to Repositories",
+        "instructions": {
+            "intro": "Rules and project memory your agents read. Items from repositories and machines are read-only here: open them to read, or copy one into Landed to edit it.",
+            "search": "Search instructions",
+            "repoNote": "read from each repository's default branch",
+            "machineNote": "read from the worker's home folder",
+            "showAll": "Show all {{count}} instructions",
+            "emptyRepo": "No CLAUDE.md or .claude/rules on {{branch}}",
+            "emptyMachine": "No ~/.claude/CLAUDE.md",
+            "emptyLanded": "No instructions in Landed yet",
+            "emptyLandedText": "Write one here, or copy one from a repository or a machine below to edit it.",
+            "noRepositories": "Connect one in Repositories. Landed then reads CLAUDE.md, .claude/rules, skills and agents from its default branch.",
+            "noMachinesText": "A worker that shows its machine's items reads ~/.claude when it starts. Items appear here after its next start."
+        },
+        "skills": {
+            "intro": "Step-by-step know-how an agent loads when a task needs it. Skills in repositories and on machines are read-only here; copy one into Landed to change it or give it to agents.",
+            "repoNote": ".claude/skills on each default branch",
+            "machineNote": "~/.claude/skills on each worker",
+            "showAll": "Show all {{count}} skills",
+            "emptyRepo": "No .claude/skills on {{branch}}",
+            "emptyMachine": "No ~/.claude/skills",
+            "emptyLanded": "No skills in Landed yet",
+            "emptyLandedText": "Write one, import a folder with SKILL.md, or copy one from a repository or a machine below.",
+            "noRepositories": "Connect one in Repositories. Landed then reads the skills in its .claude/skills from its default branch.",
+            "noMachinesText": "A worker that shows its machine's skills reads ~/.claude/skills when it starts. They appear here after its next start."
+        },
+        "agents": {
+            "intro": "Who does the work in pipelines and chats. Landed agents are yours to edit; agents from repositories and machines run as they are. Copy one into Landed to change its tools, skills or MCP servers.",
+            "search": "Search agents",
+            "repoNote": ".claude/agents on each default branch",
+            "machineNote": "~/.claude/agents on each worker",
+            "showAll": "Show all {{count}} agents",
+            "emptyRepo": "No .claude/agents on {{branch}}",
+            "emptyMachine": "No ~/.claude/agents",
+            "noRepositories": "Connect one in Repositories. Landed then reads the agents in its .claude/agents from its default branch.",
+            "noMachinesText": "A worker that shows its machine's items reads ~/.claude/agents when it starts. They appear here after its next start.",
+            "skills_one": "{{count}} skill",
+            "skills_other": "{{count}} skills",
+            "commands_one": "{{count}} command",
+            "commands_other": "{{count}} commands",
+            "mcpLabel": "MCP servers of {{name}}",
+            "testRun": "Test run",
+            "testRunLabel": "Test run {{name}}",
+            "testTitle": "Test run: {{name}}",
+            "testPanel": "Try it",
+            "testLanded": "Runs the agent as saved, with a task of yours, on a worker. Nothing is saved.",
+            "testRepo": "Runs this agent file of {{repository}} as Landed reads it (name, model, tools, skills), with a task of yours. Nothing is saved.",
+            "testMachine": "This agent exists only in {{worker}}'s ~/.claude, so it runs only on {{worker}}. Nothing is saved."
+        }
     }
 }

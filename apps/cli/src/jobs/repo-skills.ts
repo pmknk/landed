@@ -630,7 +630,10 @@ async function scannedTreeFile(
     return { path, commit, content: text ?? '', skipped: text === null ? 'binary' : null };
 }
 
-/** The instruction files on a commit: `CLAUDE.md` at the folder's root and the rules. */
+/**
+ * The instruction files on a commit: `CLAUDE.md` at the folder's root, the rules, and the
+ * `CLAUDE.md` of its sub-folders.
+ */
 async function repoInstructions(
     top: string,
     head: string,
@@ -650,7 +653,43 @@ async function repoInstructions(
         }
         found.push(await scannedTreeFile(top, head, entry, `.claude/rules/${rest}`));
     }
+    const nested = await nestedClaudeMds(top, head, prefix);
+    for (const entry of nested.length > 0 ? await listTree(top, head, nested) : []) {
+        found.push(await scannedTreeFile(top, head, entry, entry.path.slice(prefix.length)));
+    }
     return found;
+}
+
+/** The most nested `CLAUDE.md` files a scan keeps. */
+const MAX_NESTED_CLAUDE_MDS = 50;
+
+/**
+ * The `CLAUDE.md` files in the folder's sub-folders on a commit (`e2e/CLAUDE.md`), which Claude
+ * Code reads when it works there: by path, outside hidden folders and `node_modules`.
+ */
+async function nestedClaudeMds(top: string, head: string, prefix: string): Promise<string[]> {
+    const out = await exec(
+        'git',
+        [
+            'ls-tree',
+            '-r',
+            '-z',
+            '--name-only',
+            '--full-tree',
+            head,
+            ...(prefix ? ['--', prefix] : []),
+        ],
+        { cwd: top, env: childEnv({ GIT_TERMINAL_PROMPT: '0' }), maxBuffer: 64 * 1024 * 1024 },
+    );
+    return out.stdout
+        .split('\0')
+        .filter((path) => {
+            if (!path.startsWith(prefix) || !path.endsWith(`/${CLAUDE_MD}`)) return false;
+            const parts = path.slice(prefix.length).split('/');
+            return parts.every((part) => !part.startsWith('.') && part !== 'node_modules');
+        })
+        .sort()
+        .slice(0, MAX_NESTED_CLAUDE_MDS);
 }
 
 /** A file in `~/.claude` as a scan keeps it; a link or anything but a file is left out. */

@@ -94,7 +94,7 @@ export const RepoScan = z.object({
     headCommit: CommitSha,
     skills: z.array(ScannedRepoSkill),
     agents: z.array(ScannedAgent),
-    /** `CLAUDE.md` at the root and every `.md` file under `.claude/rules/`. */
+    /** `CLAUDE.md` at the root, every `.md` file under `.claude/rules/`, nested `CLAUDE.md` files. */
     instructions: z.array(ScannedItemFile).default([]),
 });
 export type RepoScan = z.infer<typeof RepoScan>;

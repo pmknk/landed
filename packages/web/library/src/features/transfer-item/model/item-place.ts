@@ -1,5 +1,6 @@
 import { CLAUDE_MD, globalPathOf, repoPathOf, type ItemKey } from '@landed/contracts';
 import type { CatalogSkill } from '../../../entities/skill';
+import { duplicateNameOf, landedFileName } from '../../../shared/lib/landed-name';
 
 /** Where a library item can live: Landed, a repository, or a machine's `~/.claude`. */
 export type ItemPlace =
@@ -51,21 +52,14 @@ export function placeLabel(place: ItemPlace, landed: string): string {
 
 /**
  * The name a file takes at a place. An instruction is `CLAUDE.md` on a machine (the only one
- * there), a rule name in Landed (`CLAUDE.md` becomes `claude`, `frontend/react` becomes
- * `frontend-react`), and keeps its name in a repository. An agent keeps its name everywhere.
+ * there), a rule name in Landed (`landedFileName`), and keeps its name in a repository. An
+ * agent keeps its name everywhere.
  */
 export function fileNameAt(kind: 'agent' | 'instruction', place: ItemPlace, name: string): string {
     if (kind === 'agent') return name;
     if (place.location === 'global') return CLAUDE_MD;
-    if (place.location === 'landed') {
-        return name === CLAUDE_MD ? 'claude' : name.replace(/\//g, '-');
-    }
+    if (place.location === 'landed') return landedFileName(kind, name);
     return name;
 }
 
-/**
- * What makes two files copies of the same item: their name as Landed would keep it, case
- * aside (`CLAUDE.md` in a repository and `claude` in Landed are the same instruction).
- */
-export const duplicateNameOf = (kind: 'agent' | 'instruction', name: string): string =>
-    fileNameAt(kind, { location: 'landed' }, name).toLowerCase();
+export { duplicateNameOf };

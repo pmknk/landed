@@ -7,7 +7,7 @@ import {
 } from '@landed/contracts';
 import { splitFrontmatter } from '@landed/design-system';
 import { importedAgentOf, toolNamesOf } from '../../../shared/lib/scanned-agent';
-import { slugOf } from '../../../shared/lib/slug';
+import { agentFileNameOf } from '../../../entities/agent';
 
 // A Landed agent as a Claude Code agent file (`.claude/agents/<name>.md`), and back.
 
@@ -22,9 +22,7 @@ function yamlValue(value: string): string {
         : JSON.stringify(line);
 }
 
-/** The agent file's name for a Landed agent: its name as a slug (`Code reviewer` → `code-reviewer`). */
-export const agentFileNameOf = (agent: Pick<Agent, 'name'>): string =>
-    slugOf(agent.name) || 'agent';
+export { agentFileNameOf };
 
 /**
  * A Landed agent as an agent file: name, description, model, the tools its access gives

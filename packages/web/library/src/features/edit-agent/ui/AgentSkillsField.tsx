@@ -17,6 +17,7 @@ import { Info, Plus, X } from 'lucide-react';
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+    duplicateKey,
     SkillIcon,
     SkillLocationBadge,
     skillRefKey,
@@ -36,7 +37,9 @@ export interface AgentSkillsFieldProps {
  * The agent's skills: one row each (its book, name and "when to use it", its location badge —
  * a Repo skill says it is only there when the step uses its repository — and remove), then
  * "Add skill", a menu of the Landed and Repo skills it does not list yet. Global skills are
- * shown in the menu but cannot be picked; a tooltip says why.
+ * shown in the menu but cannot be picked; a tooltip says why. Where a Repo skill and a Landed
+ * skill share a folder name the Landed copy wins, as in runs: the menu says a Repo skill has a
+ * Landed copy, and a listed Repo skill whose Landed copy is listed too says it is left out.
  */
 export function AgentSkillsField({ workspaceId, refs, onChange, readOnly }: AgentSkillsFieldProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -47,6 +50,11 @@ export function AgentSkillsField({ workspaceId, refs, onChange, readOnly }: Agen
     const addableLanded = catalog.landed.filter((skill) => !listedKeys.has(skill.key));
     const addableRepo = catalog.repo.filter((skill) => !listedKeys.has(skill.key));
     const addable = addableLanded.length + addableRepo.length;
+    // Folder names of the Landed skills, and of those the agent lists: a Landed copy wins.
+    const landedFolders = new Set(catalog.landed.map(duplicateKey));
+    const listedLandedFolders = new Set(
+        catalog.landed.filter((skill) => listedKeys.has(skill.key)).map(duplicateKey),
+    );
 
     return (
         <div className="flex flex-col gap-2.5">
@@ -68,7 +76,12 @@ export function AgentSkillsField({ workspaceId, refs, onChange, readOnly }: Agen
                                     <span className="font-semibold [overflow-wrap:anywhere]">
                                         {name}
                                     </span>
-                                    {skill?.location === 'repo' ? (
+                                    {skill?.location === 'repo' &&
+                                    listedLandedFolders.has(duplicateKey(skill)) ? (
+                                        <span className="text-small text-warn-text">
+                                            {t('agent.landedCopyWins')}
+                                        </span>
+                                    ) : skill?.location === 'repo' ? (
                                         <span className="text-small text-info-text">
                                             {t('agent.repoSkillHint', {
                                                 repository: skill.repositoryKey,
@@ -164,6 +177,11 @@ export function AgentSkillsField({ workspaceId, refs, onChange, readOnly }: Agen
                                                             repository: skill.repositoryKey,
                                                         })}
                                                     </span>
+                                                    {landedFolders.has(duplicateKey(skill)) && (
+                                                        <span className="text-caption text-warn-text">
+                                                            {t('agent.hasLandedCopy')}
+                                                        </span>
+                                                    )}
                                                 </span>
                                             </DropdownMenuItem>
                                         ))}

@@ -45,6 +45,8 @@ export interface TransferFileDialogProps {
     readonly mode: TransferMode;
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => void;
+    /** "Copy into Landed": Landed is the only target, so no place is offered. */
+    readonly toLanded?: boolean;
     readonly onDone: (done: FileTransferDone) => void;
     /** The name the file takes at a place (Landed agents are slugs; a rule is `CLAUDE.md` on a machine). */
     readonly nameFor?: (place: ItemPlace, name: string) => string;
@@ -87,6 +89,7 @@ function TransferFileBody({
     mode,
     onDone,
     nameFor = (place, name) => fileNameAt(io.kind, place, name),
+    toLanded = false,
     close,
 }: Omit<TransferFileDialogProps, 'open' | 'onOpenChange'> & { readonly close: () => void }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
@@ -248,13 +251,21 @@ function TransferFileBody({
         <>
             <DialogHeader className="gap-1 px-6 pt-6">
                 <DialogTitle className="text-h2">
-                    {t(mode === 'copy' ? 'transfer.copyTitle' : 'transfer.moveTitle', { name })}
+                    {toLanded
+                        ? t('groups.copyInto.title', { name })
+                        : t(mode === 'copy' ? 'transfer.copyTitle' : 'transfer.moveTitle', {
+                              name,
+                          })}
                 </DialogTitle>
                 <DialogDescription>
                     <Trans
                         t={t}
                         i18nKey={
-                            mode === 'copy' ? 'transferFile.copyText' : 'transferFile.moveText'
+                            toLanded
+                                ? 'groups.copyInto.text'
+                                : mode === 'copy'
+                                  ? 'transferFile.copyText'
+                                  : 'transferFile.moveText'
                         }
                         values={{ path: itemPathAt(source, copy.item) }}
                         components={{ code: <Code /> }}
@@ -262,7 +273,7 @@ function TransferFileBody({
                 </DialogDescription>
             </DialogHeader>
             <DialogBody className="flex flex-col gap-5 px-6 py-5">
-                {(step.kind === 'target' || step.kind === 'reading') && (
+                {(step.kind === 'target' || step.kind === 'reading') && !toLanded && (
                     <fieldset
                         className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
                         disabled={working}
