@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import {
     LOCAL_WORKER_BATCH,
     LOCAL_WORKER_NAME_PATTERN,
+    SecretName,
     type AddLocalWorkersInput,
     type DesktopPreferences,
     type LocalWorkerSettings,
@@ -87,5 +88,25 @@ export function bool(value: unknown, what: string): boolean {
 
 export function text(value: unknown, what: string, max = 500): string {
     if (typeof value !== 'string' || value.length > max) throw new InvalidInput(what);
+    return value;
+}
+
+/** A worker secret's name (upper case, digits, underscores). */
+export function secretName(value: unknown): string {
+    const parsed = SecretName.safeParse(value);
+    if (!parsed.success) throw new InvalidInput('secret name');
+    return parsed.data;
+}
+
+/** A worker secret's value: some text, one line or more, at most 64 KB. */
+export function secretValue(value: unknown): string {
+    if (
+        typeof value !== 'string' ||
+        value === '' ||
+        value.length > 65_536 ||
+        value.includes('\0')
+    ) {
+        throw new InvalidInput('secret value');
+    }
     return value;
 }

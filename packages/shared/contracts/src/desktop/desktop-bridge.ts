@@ -136,6 +136,16 @@ export interface SetupCheck {
     readonly signedIn?: boolean | null;
 }
 
+/**
+ * The secrets of this computer's workers (`landed secret`, the worker's own file): its path and
+ * the names that are set. A value is never sent back. `error` when the file cannot be used.
+ */
+export interface WorkerSecretsInfo {
+    readonly path: string;
+    readonly names: readonly string[];
+    readonly error: string | null;
+}
+
 /** What the app tells the web app happened. */
 export type DesktopEvent =
     | { readonly type: 'workers'; readonly workers: readonly LocalWorker[] }
@@ -174,6 +184,12 @@ export interface LandedDesktopBridge {
         openLog(name: string): Promise<void>;
         pauseAll(): Promise<void>;
         resumeAll(): Promise<void>;
+    };
+    /** The local workers' secrets, kept by `landed secret` (values go in, never come out). */
+    workerSecrets: {
+        list(): Promise<WorkerSecretsInfo>;
+        set(name: string, value: string): Promise<WorkerSecretsInfo>;
+        unset(name: string): Promise<WorkerSecretsInfo>;
     };
     updates: {
         state(): Promise<DesktopUpdateState>;

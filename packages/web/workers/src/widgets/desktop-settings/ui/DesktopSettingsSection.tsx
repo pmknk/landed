@@ -6,6 +6,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDesktopInfo } from '../../../entities/local-worker';
 import { WORKERS_NAMESPACE } from '../../../shared/i18n/workers-messages';
+import { WorkerSecretsRow } from './WorkerSecretsRow';
 
 const CHECK_NAMES: Record<SetupCheck['id'], string> = {
     claude: 'Claude Code',
@@ -110,7 +111,7 @@ function UpdateNote({ update }: { readonly update: DesktopUpdateState | null }) 
 
 /**
  * Settings → Desktop (Landed Desktop only): start at login and the tray, the data folder, the
- * ports, network access, the logs folder, the setup checks and the version with updates.
+ * ports, network access, the workers' secrets, the logs folder, the setup checks and the version with updates.
  */
 export function DesktopSettingsSection() {
     const { t } = useTranslation(WORKERS_NAMESPACE);
@@ -260,6 +261,9 @@ export function DesktopSettingsSection() {
                             port: info.ports.app,
                         })}
                     </p>
+                </Row>
+                <Row title={t('desktopSettings.secrets')} hint={t('desktopSettings.secretsHint')}>
+                    <WorkerSecretsRow bridge={bridge} />
                 </Row>
                 <Row title={t('desktopSettings.logs')} hint={t('desktopSettings.logsHint')}>
                     <PathLine

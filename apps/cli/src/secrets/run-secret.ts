@@ -71,6 +71,17 @@ export async function runSecret(argv: readonly string[]): Promise<number> {
         return action === undefined ? 2 : 0;
     }
     const store = new SecretStore();
+    if (action === 'list' && rawName === '--json') {
+        // For Landed Desktop's "Worker secrets": the file's path and the names, never a value.
+        try {
+            const names = await store.names();
+            console.log(JSON.stringify({ path: store.path, names, error: null }));
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            console.log(JSON.stringify({ path: store.path, names: [], error: message }));
+        }
+        return 0;
+    }
     if (action === 'list') {
         const names = await store.names();
         if (names.length === 0) console.log(`No secrets set (${store.path}).`);

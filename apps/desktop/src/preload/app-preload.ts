@@ -41,6 +41,11 @@ const bridge: LandedDesktopBridge = {
         pauseAll: call('workers.pauseAll'),
         resumeAll: call('workers.resumeAll'),
     },
+    workerSecrets: {
+        list: call('workerSecrets.list'),
+        set: call('workerSecrets.set'),
+        unset: call('workerSecrets.unset'),
+    },
     updates: {
         state: call('updates.state'),
         check: call('updates.check'),

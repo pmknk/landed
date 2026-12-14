@@ -19,6 +19,7 @@ import { settings, updateSettings } from './store.js';
 import { RELEASES_URL, selfUpdating, updates } from './updates.js';
 import * as check from './validate.js';
 import { closeChecksWindow, currentMainWindow, showChecksWindow } from './windows.js';
+import { listWorkerSecrets, setWorkerSecret, unsetWorkerSecret } from './worker-secrets.js';
 import { workers } from './workers.js';
 
 // The IPC behind both bridges. `desktop:*` answers only the web app's own frames (its origin,
@@ -252,6 +253,11 @@ export function registerIpc(): void {
     });
     appHandle('workers.pauseAll', () => workers.pauseAll());
     appHandle('workers.resumeAll', () => workers.resumeAll());
+    appHandle('workerSecrets.list', () => listWorkerSecrets());
+    appHandle('workerSecrets.set', (_event, name, value) =>
+        setWorkerSecret(check.secretName(name), check.secretValue(value)),
+    );
+    appHandle('workerSecrets.unset', (_event, name) => unsetWorkerSecret(check.secretName(name)));
     appHandle('updates.state', () => updates.state);
     appHandle('updates.check', () => updates.check());
     appHandle('updates.restart', () => updates.installAndRestart());
