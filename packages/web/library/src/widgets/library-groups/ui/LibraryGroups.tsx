@@ -329,7 +329,13 @@ function GroupBox({ group, rows, needle, folds, showAll }: GroupBoxProps) {
             >
                 <h3 className="flex min-w-0 flex-1 items-center">
                     {isEmpty ? (
-                        <span className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 ps-7">
+                        <span className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2">
+                            {/* The fold chevron, shown disabled: nothing to unfold, but the
+                                headings stay lined up with the groups that have items. */}
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="size-4 flex-none text-muted-foreground opacity-35"
+                            />
                             {title}
                             <span className="text-small font-normal text-muted-foreground">
                                 {group.empty}
