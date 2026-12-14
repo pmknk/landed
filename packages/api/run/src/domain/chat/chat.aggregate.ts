@@ -10,6 +10,7 @@ import {
     MAX_CHAT_STEPS,
     type AgentChatAgent,
     type AgentChatTicket,
+    type AgentMcpServer,
     type AgentModel,
     type ChatAppliedResult,
     type ChatContext,
@@ -29,6 +30,8 @@ export interface AgentChatProps {
     readonly spendLimitUsd: number;
     readonly memoryIds: readonly string[];
     readonly editCode: boolean;
+    /** MCP servers the chat attaches besides its agent's; they apply from the next message. */
+    readonly mcpServers: readonly AgentMcpServer[];
     readonly ticket: AgentChatTicket | null;
     /** Its worker was switched: the next message starts a new session, not a resume. */
     readonly freshSession: boolean;
@@ -157,9 +160,13 @@ export class ChatConversation {
         this.props = { ...this.props, title: title.trim(), updatedAt: now };
     }
 
-    /** A chat's pinned memories, or its spend limit, changed. */
+    /** A chat's pinned memories, its MCP servers, or its spend limit changed. */
     changeAgentChat(
-        change: { memoryIds?: readonly string[]; spendLimitUsd?: number },
+        change: {
+            memoryIds?: readonly string[];
+            mcpServers?: readonly AgentMcpServer[];
+            spendLimitUsd?: number;
+        },
         now: Date,
     ): void {
         const agentChat = this.props.agentChat;
@@ -169,6 +176,7 @@ export class ChatConversation {
             agentChat: {
                 ...agentChat,
                 memoryIds: change.memoryIds ?? agentChat.memoryIds,
+                mcpServers: change.mcpServers ?? agentChat.mcpServers,
                 spendLimitUsd: change.spendLimitUsd ?? agentChat.spendLimitUsd,
             },
             updatedAt: now,

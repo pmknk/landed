@@ -258,6 +258,7 @@ export class ChatUseCases {
                     summary: summaryOf(earlier),
                     limits: settings,
                     editCode: false,
+                    mcpServers: [],
                 },
             };
             const job = Job.queue({

@@ -337,6 +337,19 @@ function ChatView({
                     skills={skills.data?.skills ?? []}
                     worker={worker}
                     pinning={update.isPending}
+                    mayWriteTools={role === 'Owner' || role === 'Admin'}
+                    onMcpServersChange={(mcpServers) =>
+                        update.mutate(
+                            { mcpServers },
+                            {
+                                onSuccess: () => announce(t('chats.mcp.saved')),
+                                onError: (error) =>
+                                    announce(t(`chats.errors.${chatFailureOf(error)}`), {
+                                        snackbar: 'err',
+                                    }),
+                            },
+                        )
+                    }
                     onPinnedChange={(memoryIds) =>
                         update.mutate(
                             { memoryIds },

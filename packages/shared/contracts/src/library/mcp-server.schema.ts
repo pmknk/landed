@@ -135,6 +135,27 @@ export function isReadOnlyTool(
     return tool.annotations?.readOnlyHint === true || readOnlyTools.includes(tool.name);
 }
 
+/**
+ * Whether a filter lets through only tools that read: an "only" filter whose every tool the
+ * server is known to have (it was tested) and that is read-only. A Member may attach a server
+ * to a chat only so; "All tools", "All but" or a tool that may change data needs an Owner or
+ * an Admin, as attaching servers to agents does.
+ */
+export function isReadOnlyMcpFilter(
+    filter: Pick<AgentMcpServer, 'mode' | 'tools'>,
+    server: {
+        readonly tools: readonly Pick<McpServerTool, 'name' | 'annotations'>[] | null;
+        readonly readOnlyTools: readonly string[];
+    },
+): boolean {
+    if (filter.mode !== 'only' || filter.tools.length === 0 || server.tools === null) return false;
+    const known = server.tools;
+    return filter.tools.every((name) => {
+        const tool = known.find((one) => one.name === name);
+        return tool !== undefined && isReadOnlyTool(tool, server.readOnlyTools);
+    });
+}
+
 /** The tools of a server an agent may use, by name, under a filter; null when not known. */
 export function filteredToolNames(
     filter: Pick<AgentMcpServer, 'mode' | 'tools'>,

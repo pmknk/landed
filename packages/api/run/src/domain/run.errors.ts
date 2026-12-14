@@ -381,3 +381,38 @@ export class NoWorkerOnline extends DomainError {
 export class InvalidTicketUpdate extends DomainError {
     override readonly name = 'InvalidTicketUpdate';
 }
+
+/** A chat attaches an MCP server the workspace does not have (any more). */
+export class ChatMcpServerUnknown extends DomainError {
+    override readonly name = 'ChatMcpServerUnknown';
+
+    constructor() {
+        super('That MCP server is not in the workspace any more. Pick another one.');
+    }
+}
+
+/** A chat attaches a server from workers that no Owner or Admin enabled for agents. */
+export class ChatMcpServerNotEnabled extends DomainError {
+    override readonly name = 'ChatMcpServerNotEnabled';
+
+    constructor(server: string) {
+        super(
+            `${server} is not enabled for agents. An Owner or an Admin turns it on in MCP servers › From workers.`,
+        );
+    }
+}
+
+/**
+ * A Member attaches more than read-only tools of an MCP server to a chat: "All tools", "All
+ * but", or a tool that may change data needs an Owner or an Admin, as attaching a server to
+ * an agent does.
+ */
+export class ChatMcpServerNeedsAdmin extends DomainError {
+    override readonly name = 'ChatMcpServerNeedsAdmin';
+
+    constructor(server: string) {
+        super(
+            `Only an Owner or an Admin may let a chat use tools of ${server} that may change data. Attach its read-only tools, or ask an Admin.`,
+        );
+    }
+}

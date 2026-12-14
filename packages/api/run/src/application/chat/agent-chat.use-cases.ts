@@ -3,6 +3,9 @@ import {
     AnswerAgentChatInput,
     blockToolNames,
     CHAT_PREVIEW_LENGTH,
+    chatMcpServersOf,
+    filteredToolNames,
+    isReadOnlyMcpFilter,
     DEFAULT_AGENT_CHAT_TURNS,
     GENERAL_CHAT_AGENT,
     JobKind,
@@ -17,6 +20,8 @@ import {
     type AgentChatList,
     type AgentChatSummary,
     type AgentJobSpec,
+    type AgentMcpServer,
+    type ChatToolServer,
     type SavedAgentChatMemory,
     type Block,
     type JobProject,
@@ -39,6 +44,9 @@ import {
     ChatAgentNotFound,
     ChatBusy,
     ChatConversationNotFound,
+    ChatMcpServerNeedsAdmin,
+    ChatMcpServerNotEnabled,
+    ChatMcpServerUnknown,
     ChatMemoryNameTaken,
     ChatNotWaiting,
     ChatSpendLimitReached,
@@ -115,6 +123,10 @@ export const agentChatViewOf = (
     memoryIds: [...(conversation.agentChat?.memoryIds ?? [])],
     editCode: conversation.agentChat?.editCode ?? false,
     freshSession: conversation.agentChat?.freshSession ?? false,
+    mcpServers: (conversation.agentChat?.mcpServers ?? []).map((one) => ({
+        ...one,
+        tools: [...one.tools],
+    })),
     messages: messages.map(chatMessageViewOf),
 });
 
@@ -127,6 +139,30 @@ function summaryOf(messages: readonly ChatMessage[]) {
             role: message.role,
             text: message.text.length > 1_200 ? `${message.text.slice(0, 1_199)}…` : message.text,
         }));
+}
+
+/** The MCP servers a chat's agent may use, as its prompt lists them. */
+function toolServersOf(
+    servers: readonly AgentMcpServer[],
+    ofChat: readonly AgentMcpServer[],
+    contents: TicketLibrary,
+): ChatToolServer[] {
+    return servers.flatMap((attached) => {
+        const library = contents.mcpServers.find(({ id }) => id === attached.serverId);
+        const server =
+            library ?? contents.workerMcpServers.find(({ id }) => id === attached.serverId);
+        if (server === undefined) return [];
+        const tools = filteredToolNames(attached, server.tools?.map(({ name }) => name) ?? null);
+        if (tools !== null && tools.length === 0) return [];
+        return [
+            {
+                name: server.name,
+                description: (library?.description ?? '').slice(0, 2_000),
+                fromChat: ofChat.some(({ serverId }) => serverId === attached.serverId),
+                tools,
+            },
+        ];
+    });
 }
 
 /**
@@ -177,6 +213,7 @@ export class AgentChatUseCases {
         const request = StartAgentChatInput.parse(input.request);
         const contents = await this.deps.library.contentsOf(input.userId, input.workspaceId);
         const agent = this.agentOf(contents, request.agentId);
+        await this.assertMayAttach(input, contents, request.mcpServers, []);
         const project =
             request.projectId === null
                 ? null
@@ -202,6 +239,7 @@ export class AgentChatUseCases {
                 projectId: project?.id ?? null,
                 spendLimitUsd: request.spendLimitUsd,
                 memoryIds: [...new Set(request.memoryIds)],
+                mcpServers: request.mcpServers,
                 editCode: project !== null && this.worksInScratch(agent),
             },
             now: this.deps.clock.now(),
@@ -312,7 +350,7 @@ export class AgentChatUseCases {
         });
     }
 
-    /** A new title, other pinned memories, or a new spend limit. */
+    /** A new title, other pinned memories, other MCP servers, or a new spend limit. */
     async update(
         input: Member & { chatId: string; request: UpdateAgentChatInput },
     ): Promise<AgentChat> {
@@ -325,9 +363,21 @@ export class AgentChatUseCases {
         ) {
             throw new WorkerOffline();
         }
+        const contents =
+            request.mcpServers === undefined
+                ? null
+                : await this.deps.library.contentsOf(input.userId, input.workspaceId);
         return this.deps.transaction.runLocked(`ticket:${input.chatId}`, async (scope) => {
             const conversation = await this.own(scope.chats, input);
             const now = this.deps.clock.now();
+            if (request.mcpServers !== undefined && contents !== null) {
+                await this.assertMayAttach(
+                    input,
+                    contents,
+                    request.mcpServers,
+                    conversation.agentChat?.mcpServers ?? [],
+                );
+            }
             if (request.title !== undefined) conversation.rename(request.title, now);
             if (request.workerId !== undefined) {
                 const messages = await scope.chats.listMessages(conversation.id);
@@ -348,6 +398,7 @@ export class AgentChatUseCases {
                     ...(request.memoryIds === undefined
                         ? {}
                         : { memoryIds: [...new Set(request.memoryIds)] }),
+                    ...(request.mcpServers === undefined ? {} : { mcpServers: request.mcpServers }),
                     ...(request.spendLimitUsd === undefined
                         ? {}
                         : { spendLimitUsd: request.spendLimitUsd }),
@@ -409,6 +460,43 @@ export class AgentChatUseCases {
         );
         if ('error' in saved) throw new ChatMemoryNameTaken(saved.error);
         return { id: saved.memory.id, name: saved.memory.entry.name, status: saved.status };
+    }
+
+    /**
+     * Throws unless the person may attach these MCP servers to their chat: each one the
+     * workspace has (`ChatMcpServerUnknown`), a server from workers enabled for agents
+     * (`ChatMcpServerNotEnabled`), and — for anyone but an Owner or an Admin — read-only tools
+     * only (`ChatMcpServerNeedsAdmin`), as only they attach servers to agents. A server the chat
+     * had already with the same filter may stay as it is.
+     */
+    private async assertMayAttach(
+        member: Member,
+        contents: TicketLibrary,
+        servers: readonly AgentMcpServer[],
+        before: readonly AgentMcpServer[],
+    ): Promise<void> {
+        if (servers.length === 0) return;
+        let admin: boolean | null = null;
+        for (const attached of servers) {
+            const library = contents.mcpServers.find(({ id }) => id === attached.serverId);
+            const worker = contents.workerMcpServers.find(({ id }) => id === attached.serverId);
+            const server = library ?? worker;
+            if (server === undefined) throw new ChatMcpServerUnknown();
+            const kept = before.some(
+                (one) =>
+                    one.serverId === attached.serverId &&
+                    one.mode === attached.mode &&
+                    one.tools.length === attached.tools.length &&
+                    one.tools.every((tool) => attached.tools.includes(tool)),
+            );
+            if (kept) continue;
+            if (library === undefined && worker !== undefined && !worker.enabled) {
+                throw new ChatMcpServerNotEnabled(worker.name);
+            }
+            if (isReadOnlyMcpFilter(attached, server)) continue;
+            admin ??= await this.deps.people.isOwnerOrAdmin(member.userId, member.workspaceId);
+            if (!admin) throw new ChatMcpServerNeedsAdmin(server.name);
+        }
     }
 
     /** The chat's agent: a library agent, or General; `ChatAgentNotFound` when it was deleted. */
@@ -528,6 +616,8 @@ export class AgentChatUseCases {
             .map((id) => what.contents.blocks.find((block) => block.id === id))
             .filter((block): block is Block => block !== undefined);
         const toolNames = blockToolNames(tools);
+        // The chat's own MCP servers add to the agent's; on both, the chat's filter wins.
+        const mcpServers = chatMcpServersOf(agent.mcpServers, chat.mcpServers);
         const spec: AgentJobSpec = {
             repoAgent: null,
             agent: {
@@ -536,7 +626,7 @@ export class AgentChatUseCases {
             },
             ...agentSkillsOf(agent, what.contents),
             ...agentInstructionsOf(agent, what.contents),
-            ...agentMcpServersOf(agent, what.contents).parts,
+            ...agentMcpServersOf({ mcpServers }, what.contents).parts,
             tools: tools.map((block, index) => ({ toolName: toolNames[index] ?? '', block })),
             task: '',
             outputs: [],
@@ -597,6 +687,7 @@ export class AgentChatUseCases {
                     maxBudgetUsd: left,
                 },
                 editCode: chat.editCode && what.project !== null,
+                mcpServers: toolServersOf(mcpServers, chat.mcpServers, what.contents),
             },
         };
         const job = Job.queue({

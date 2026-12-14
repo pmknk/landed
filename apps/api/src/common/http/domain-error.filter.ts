@@ -463,6 +463,18 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         code: AgentChatErrorCode.enum.NoWorkerOnline,
     },
+    ChatMcpServerUnknown: {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: AgentChatErrorCode.enum.ChatMcpServerUnknown,
+    },
+    ChatMcpServerNotEnabled: {
+        status: HttpStatus.CONFLICT,
+        code: AgentChatErrorCode.enum.ChatMcpServerNotEnabled,
+    },
+    ChatMcpServerNeedsAdmin: {
+        status: HttpStatus.FORBIDDEN,
+        code: AgentChatErrorCode.enum.ChatMcpServerNeedsAdmin,
+    },
     NotAllowedToChangeChatSettings: {
         status: HttpStatus.FORBIDDEN,
         code: WorkspaceErrorCode.enum.NotAllowedForRole,

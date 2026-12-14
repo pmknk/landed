@@ -1,4 +1,11 @@
-import type { AgentChat, AgentSettings, Memory, Skill, WorkerSummary } from '@landed/contracts';
+import type {
+    AgentChat,
+    AgentMcpServer,
+    AgentSettings,
+    Memory,
+    Skill,
+    WorkerSummary,
+} from '@landed/contracts';
 import { MemoryPicker } from '@landed/web-library';
 import { isOnline } from '@landed/web-workers';
 import { Eye, FileCode2, Globe, Pin, Wrench, X } from 'lucide-react';
@@ -6,6 +13,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clockTime } from '../../../entities/agent-chat';
 import { formatCost } from '../../../entities/chat';
+import { ChatToolsField } from '../../../features/chat-tools';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 
 export interface ContextPanelProps {
@@ -21,6 +29,9 @@ export interface ContextPanelProps {
     readonly worker: WorkerSummary | undefined;
     readonly onPinnedChange: (memoryIds: string[]) => void;
     readonly pinning: boolean;
+    /** An Owner or an Admin: may attach tools that change data. */
+    readonly mayWriteTools: boolean;
+    readonly onMcpServersChange: (mcpServers: AgentMcpServer[]) => void;
 }
 
 /** The memories an agent of this chat sees: the workspace's, the project's and its repositories'. */
@@ -54,6 +65,8 @@ export function ContextPanel({
     worker,
     onPinnedChange,
     pinning,
+    mayWriteTools,
+    onMcpServersChange,
 }: ContextPanelProps) {
     const { t, i18n } = useTranslation(ASSISTANT_NAMESPACE);
     const headingId = useId();
@@ -217,6 +230,19 @@ export function ContextPanel({
                     </dd>
                 </dl>
                 <p className="text-muted-foreground">{t('chats.context.editNote')}</p>
+                <h4 id="chat-mcp-servers" tabIndex={-1} className="mt-1 font-semibold">
+                    {t('chats.mcp.title')}
+                </h4>
+                <ChatToolsField
+                    workspaceId={workspaceId}
+                    value={chat.mcpServers}
+                    onChange={onMcpServersChange}
+                    agentServers={agent?.mcpServers ?? []}
+                    agentName={chat.agent.name}
+                    mayWrite={mayWriteTools}
+                    saving={pinning}
+                    note={t('chats.mcp.nextMessage')}
+                />
             </Section>
             <Section title={t('chats.context.session')}>
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">

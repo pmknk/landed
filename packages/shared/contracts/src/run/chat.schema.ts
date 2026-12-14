@@ -483,6 +483,17 @@ export const ChatSummaryLine = z.object({ role: ChatRole, text: z.string() });
 export type ChatSummaryLine = z.infer<typeof ChatSummaryLine>;
 
 /** The work of a `chat` job, as the worker gets it. */
+/** An MCP server an agent chat's agent may use, as its prompt names it. */
+export const ChatToolServer = z.object({
+    name: z.string().max(200),
+    description: z.string().max(2_000),
+    /** Attached to the chat (not to its agent). */
+    fromChat: z.boolean(),
+    /** The tools it may call; null when the server was never tested. */
+    tools: z.array(z.string().max(200)).max(300).nullable(),
+});
+export type ChatToolServer = z.infer<typeof ChatToolServer>;
+
 export const ChatJobSpec = z.object({
     conversationId: z.uuid(),
     messageId: z.uuid(),
@@ -505,6 +516,11 @@ export const ChatJobSpec = z.object({
      * scratch copy of the project's repositories on the worker (no branch, no push).
      */
     editCode: z.boolean().default(false),
+    /**
+     * Agent chats: the MCP servers the agent may use (its own and the chat's), by name, with
+     * what they are for and the tools it may call (null when not known): its prompt lists them.
+     */
+    mcpServers: z.array(ChatToolServer).max(100).default([]),
 });
 export type ChatJobSpec = z.infer<typeof ChatJobSpec>;
 

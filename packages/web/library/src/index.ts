@@ -15,9 +15,15 @@ export { McpServerEditorPage, type McpServerEditorPageProps } from './pages/mcp-
 export {
     McpServerChips,
     McpServerIcon,
+    ToolRiskChip,
     allowedToolCount,
+    attachableServersOf,
     mcpServerQueries,
+    readOnlyToolNames,
+    riskyAllowedTools,
+    toolRiskOf,
     useWorkspaceMcpServers,
+    type AttachableMcpServer,
     type McpServerChipsProps,
     type McpServerIconProps,
 } from './entities/mcp-server';

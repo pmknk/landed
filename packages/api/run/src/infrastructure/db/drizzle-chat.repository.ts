@@ -1,5 +1,6 @@
 import {
     AgentChatAgent,
+    AgentMcpServer,
     AgentChatTicket,
     AgentModel,
     ChatContext,
@@ -42,6 +43,7 @@ const StoredAgentChat = z.object({
     spendLimitUsd: z.number(),
     memoryIds: z.array(z.uuid()).default([]),
     editCode: z.boolean().default(false),
+    mcpServers: z.array(AgentMcpServer).default([]),
     ticket: AgentChatTicket.nullable().default(null),
     freshSession: z.boolean().default(false),
 });
@@ -61,7 +63,13 @@ const conversationOf = (row: ConversationRow): ChatConversation =>
     });
 
 const agentChatColumn = (agentChat: AgentChatProps | null) =>
-    agentChat === null ? null : { ...agentChat, memoryIds: [...agentChat.memoryIds] };
+    agentChat === null
+        ? null
+        : {
+              ...agentChat,
+              memoryIds: [...agentChat.memoryIds],
+              mcpServers: agentChat.mcpServers.map((one) => ({ ...one, tools: [...one.tools] })),
+          };
 
 function messageOf(row: MessageRow): ChatMessage {
     return ChatMessage.restore({

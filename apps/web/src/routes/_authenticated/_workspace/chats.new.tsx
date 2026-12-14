@@ -16,6 +16,7 @@ function NewChatRoute() {
     return (
         <NewChatPage
             workspaceId={workspaceId}
+            role={workspace.role}
             renderNewAgentDialog={(props) => (
                 <QuickAgentDialog workspaceId={workspaceId} {...props} />
             )}

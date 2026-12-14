@@ -177,6 +177,34 @@ function chatStartPrompt(
     return parts.join('\n\n');
 }
 
+/**
+ * The agent file's last section in a chat (read again on every message, a resumed one too):
+ * the MCP servers it may use, by name, what they are for and their tools, and what to say when
+ * one it needs is missing — never hunt for configuration on disk.
+ */
+export function chatToolsSection(chat: Pick<ChatJobSpec, 'mcpServers'>): string {
+    const lines = ['## Tools in this chat', ''];
+    if (chat.mcpServers.length === 0) {
+        lines.push(
+            "No MCP server is attached to this chat: besides your own tools you have only Landed's (`mcp__landed__…`).",
+        );
+    } else {
+        lines.push('You may use these MCP servers; their tools are `mcp__<server>__<tool>`:', '');
+        for (const server of chat.mcpServers) {
+            const about = server.description.replace(/\s+/g, ' ').trim();
+            const tools = server.tools === null ? 'every tool it has' : server.tools.join(', ');
+            lines.push(
+                `- **${server.name}**${about === '' ? '' : ` — ${about}`} (tools: ${tools})`,
+            );
+        }
+    }
+    lines.push(
+        '',
+        "When a tool or an MCP server you need is not available here, do not look for MCP configuration, tokens or credentials on disk (no ~/.claude.json, .mcp.json or env files) and do not start a server yourself. Say which one is missing and ask the person to attach it in the chat's Tools panel (Context › Tools › Add MCP server); it is available from their next message.",
+    );
+    return lines.join('\n');
+}
+
 /** A tool call, as one step of the chat. */
 export function stepOf(name: string, input: unknown, cwd: string): ChatStep | null {
     const record =
@@ -442,13 +470,22 @@ export async function runAgentChatJob(
         const folder = await writeRunFolder(
             runPath,
             job.id,
-            spec,
+            {
+                ...spec,
+                agent: {
+                    ...spec.agent,
+                    instructions: `${spec.agent.instructions.trimEnd()}\n\n${chatToolsSection(chat)}`,
+                },
+            },
             tools,
             servers,
             (sha256) => context.api.skillBlob(sha256, signal),
             undefined,
             memoryToolNames,
             mcpAccess.agentTools,
+        );
+        reporter.log(
+            `MCP servers: ${chat.mcpServers.map(({ name, fromChat }) => `${name}${fromChat ? ' (chat)' : ''}`).join(', ') || 'none'}`,
         );
         reporter.log(
             `Chat with ${spec.agent.name} in ${folders.cwd}${chat.editCode ? ' (scratch copy)' : ''}; skills: ${spec.skills.map(({ folderName }) => folderName).join(', ') || 'none'}`,

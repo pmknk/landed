@@ -5,9 +5,11 @@ import {
     MAX_CHAT_SPEND_LIMIT_USD,
     repositoryLabelOf,
     type Agent,
+    type AgentMcpServer,
     type MemoryScope,
     type Project,
     type Repository,
+    type Role,
     type WorkerSummary,
 } from '@landed/contracts';
 import {
@@ -38,6 +40,7 @@ import {
     useStartAgentChat,
 } from '../../../entities/agent-chat';
 import { formatCost } from '../../../entities/chat';
+import { ChatToolsField } from '../../../features/chat-tools';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import {
     agentOptionsOf,
@@ -65,6 +68,8 @@ export interface NewChatPageProps {
     readonly workspaceId: string;
     /** The dialog "New agent…" opens; the item is not offered without it. */
     readonly renderNewAgentDialog?: (props: NewAgentDialogSlotProps) => ReactNode;
+    /** The person's role: an Owner or an Admin may attach tools that change data. */
+    readonly role?: Role;
 }
 
 /** The project's worker: the first online one with every repository of the project. */
@@ -91,7 +96,7 @@ function projectWorkerOf(
  * the chat runs on (offline ones shown disabled), the pinned memories and the spend limit; the
  * first message with "Start chat"; and the person's recent chats. Titled "New chat – Landed".
  */
-export function NewChatPage({ workspaceId, renderNewAgentDialog }: NewChatPageProps) {
+export function NewChatPage({ workspaceId, renderNewAgentDialog, role }: NewChatPageProps) {
     const { t, i18n } = useTranslation(ASSISTANT_NAMESPACE);
     useDocumentTitle(t('chats.newChat.title'));
     usePageBreadcrumb([
@@ -107,6 +112,7 @@ export function NewChatPage({ workspaceId, renderNewAgentDialog }: NewChatPagePr
         worker: useId(),
         workerHint: useId(),
         memory: useId(),
+        tools: useId(),
         limit: useId(),
         limitHint: useId(),
         message: useId(),
@@ -124,6 +130,7 @@ export function NewChatPage({ workspaceId, renderNewAgentDialog }: NewChatPagePr
     const [projectValue, setProjectValue] = useState(NO_PROJECT);
     const [workerChoice, setWorkerChoice] = useState<string | null>(null);
     const [memoryIds, setMemoryIds] = useState<string[]>([]);
+    const [mcpServers, setMcpServers] = useState<AgentMcpServer[]>([]);
     const [limitText, setLimitText] = useState<string | null>(null);
     const [text, setText] = useState('');
 
@@ -166,6 +173,7 @@ export function NewChatPage({ workspaceId, renderNewAgentDialog }: NewChatPagePr
                 projectId: project?.id ?? null,
                 workerId: worker.id,
                 memoryIds,
+                mcpServers,
                 spendLimitUsd: Math.round(limitUsd * 100) / 100,
                 text: text.trim(),
             },
@@ -411,6 +419,24 @@ export function NewChatPage({ workspaceId, renderNewAgentDialog }: NewChatPagePr
                     <p className="text-small text-muted-foreground">
                         {t('chats.newChat.memoryHint')}
                     </p>
+                </div>
+                <div className="flex flex-col gap-1.5 text-small">
+                    <span id={ids.tools} className="font-semibold">
+                        {t('chats.context.tools')}
+                        <span className="font-normal text-muted-foreground">
+                            {' · '}
+                            {t('chats.newChat.optional')}
+                        </span>
+                    </span>
+                    <ChatToolsField
+                        workspaceId={workspaceId}
+                        value={mcpServers}
+                        onChange={setMcpServers}
+                        agentServers={option.settings.mcpServers}
+                        agentName={option.settings.name}
+                        mayWrite={role === 'Owner' || role === 'Admin'}
+                        note={t('chats.mcp.newChatHint')}
+                    />
                 </div>
                 <div
                     {...focusRingField}

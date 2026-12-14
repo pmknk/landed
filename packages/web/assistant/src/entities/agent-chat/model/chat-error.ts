@@ -11,6 +11,9 @@ export const CHAT_FAILURES = [
     'NoWorkerOnline',
     'RepositoryNotOnWorker',
     'ChatMemoryNameTaken',
+    'ChatMcpServerUnknown',
+    'ChatMcpServerNotEnabled',
+    'ChatMcpServerNeedsAdmin',
 ] as const;
 export type ChatFailure = (typeof CHAT_FAILURES)[number] | 'failed';
 

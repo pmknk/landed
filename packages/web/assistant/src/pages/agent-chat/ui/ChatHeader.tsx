@@ -8,9 +8,18 @@ import {
     DropdownMenuTrigger,
     Input,
 } from '@landed/design-system';
+import { allowedToolCount, useWorkspaceMcpServers } from '@landed/web-library';
 import { isOnline } from '@landed/web-workers';
 import { Link } from '@tanstack/react-router';
-import { CircleDollarSign, Ellipsis, MessagesSquare, Pencil, Ticket, Trash2 } from 'lucide-react';
+import {
+    CircleDollarSign,
+    Ellipsis,
+    MessagesSquare,
+    Pencil,
+    Plug,
+    Ticket,
+    Trash2,
+} from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentChatStatusBadge, AgentChip, ProjectChip } from '../../../entities/agent-chat';
@@ -129,6 +138,7 @@ export function ChatHeader({
                 <div className="flex flex-wrap items-center gap-2 text-small text-text-2">
                     <AgentChip agent={chat.agent} />
                     {projectName !== null && <ProjectChip name={projectName} />}
+                    <ChatToolsChip chat={chat} />
                     <span className="inline-flex items-center gap-1.5">
                         <span
                             aria-hidden="true"
@@ -201,5 +211,41 @@ export function ChatHeader({
                 </DropdownMenu>
             </div>
         </header>
+    );
+}
+
+/**
+ * "+N tools": what the chat attaches besides its agent's MCP servers (the tools when known, else
+ * the servers); it moves focus to the Context panel's MCP servers. Nothing when none.
+ */
+function ChatToolsChip({ chat }: { readonly chat: AgentChat }) {
+    const { t } = useTranslation(ASSISTANT_NAMESPACE);
+    const servers = useWorkspaceMcpServers(chat.mcpServers.length > 0);
+    if (chat.mcpServers.length === 0) return null;
+    const counts = chat.mcpServers.map((attached) =>
+        allowedToolCount(
+            attached,
+            servers.find(({ id }) => id === attached.serverId),
+        ),
+    );
+    const known = counts.every((count) => count !== null);
+    const names = chat.mcpServers
+        .map(({ serverId }) => servers.find(({ id }) => id === serverId)?.name ?? '…')
+        .join(', ');
+    return (
+        <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-sm bg-info-bg px-1.5 py-0.5 text-info-text hover:underline"
+            aria-label={t('chats.mcp.headerChipLabel', { names })}
+            title={names}
+            onClick={() => document.getElementById('chat-mcp-servers')?.focus()}
+        >
+            <Plug aria-hidden="true" className="size-3" />
+            {known
+                ? t('chats.mcp.headerChip', {
+                      count: counts.reduce<number>((sum, count) => sum + (count ?? 0), 0),
+                  })
+                : t('chats.mcp.headerChipServers', { count: chat.mcpServers.length })}
+        </button>
     );
 }

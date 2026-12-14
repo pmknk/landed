@@ -530,6 +530,18 @@ agent-chat.use-cases.ts`, `apps/api/src/modules/run/http/agent-chat.controller.t
   NewTicketDialog with a `prefill` (title, Question/Answer description, pinned and read
   memories) and "Attach this chat" (`CreateTicketInput.chatId`); `TicketDetail.chat` links back
   and the chat shows "Ticket KEY-n". The web app polls (detail while answering, list 3 s/30 s).
+  Chat-level MCP servers: `agent_chat.mcpServers` (`AgentMcpServer[]`, `ChatMcpServers`, ≤ 10; no
+  migration) from `StartAgentChatInput`/`UpdateAgentChatInput.mcpServers` (whole list, from the
+  next message; the session resumes). `chatMcpServersOf` adds them to the agent's (same server:
+  the chat's filter wins); `assertMayAttach`: a server the workspace has (`ChatMcpServerUnknown`
+  422), a server from workers enabled for agents (`ChatMcpServerNotEnabled` 409), and for a Member
+  only read-only tools of a tested server (`isReadOnlyMcpFilter`, else `ChatMcpServerNeedsAdmin`
+  403; an unchanged entry may stay). `ChatJobSpec.mcpServers` (name, description, tools) feeds
+  `chatToolsSection` in the agent file (re-read every message): the servers, and "ask the person
+  to attach it in the chat's Tools panel" instead of hunting config on disk. Web: feature
+  `chat-tools` (`ChatToolsField`, `AddMcpServerDialog`: read-only default, pick, all for
+  Owner/Admin, risk warning, "Test connection" link when untested) in the Context panel's Tools,
+  on New chat, and the header's "+N tools" chip.
 - **Usage** (contracts `run/usage.schema.ts`, `packages/api/run/src/{domain,application}/usage`,
   `packages/web/usage`, `/usage` in the web app): what Claude spent on the workers. The worker
   meters every `claude` invocation of a job (`apps/cli/src/jobs/claude-usage.ts`) and PRICES it
