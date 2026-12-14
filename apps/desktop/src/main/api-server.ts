@@ -1,7 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { LogFile, log, maskSecret } from './log.js';
-import { terminate } from './processes.js';
+import { userDataDir } from './paths.js';
+import { isRunning, run, terminate } from './processes.js';
 import { apiMain, childEnv, migrateScript, nodeBinary, runtimeDir, webDir } from './runtime.js';
 import { SecretKey, persistentSecret } from './store.js';
 
@@ -62,12 +65,45 @@ let onCrash: ((code: number | null) => void) | null = null;
 
 export const apiOrigin = (port: number): string => `http://127.0.0.1:${port}`;
 
+const pidFile = () => join(userDataDir(), 'api.pid');
+
+/**
+ * An API left running by an earlier run of the app that was killed holds the port: stop it.
+ * Only a process whose command line is our API's is stopped.
+ */
+async function stopLeftoverApi(): Promise<void> {
+    let pid: number;
+    try {
+        pid = Number(readFileSync(pidFile(), 'utf8').trim());
+    } catch {
+        return;
+    }
+    if (!Number.isInteger(pid) || pid <= 0 || !isRunning(pid)) return;
+    const command =
+        process.platform === 'win32'
+            ? (await run('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'])).stdout
+            : (await run('ps', ['-p', String(pid), '-o', 'command='])).stdout;
+    const ours =
+        process.platform === 'win32' ? /node\.exe/i.test(command) : command.includes(apiMain());
+    if (!ours) return;
+    log(`An API from an earlier run is still running (PID ${pid}); stopping it.`);
+    try {
+        process.kill(pid);
+    } catch {
+        return;
+    }
+    for (let waited = 0; waited < 10_000 && isRunning(pid); waited += 250) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+}
+
 /** Starts the API and waits until `/api/health` answers (60 s at most). */
 export async function startApi(
     options: ApiOptions,
     crashed: (code: number | null) => void,
 ): Promise<void> {
     const pageFrameKey = persistentSecret(SecretKey.PageFrameKey);
+    await stopLeftoverApi();
     stopping = false;
     onCrash = crashed;
     const started = spawn(nodeBinary(), [apiMain()], {
@@ -88,6 +124,7 @@ export async function startApi(
         windowsHide: true,
     });
     child = started;
+    if (started.pid !== undefined) writeFileSync(pidFile(), `${started.pid}\n`);
     const recent: string[] = [];
     const keep = (chunk: string) => {
         recent.push(...chunk.split('\n').filter((line) => line.trim() !== ''));
@@ -105,7 +142,10 @@ export async function startApi(
     started.on('exit', (code) => {
         exited = code;
         apiLog.write('api', `exited with code ${code ?? 'null'}`);
-        if (child === started) child = null;
+        if (child === started) {
+            child = null;
+            rmSync(pidFile(), { force: true });
+        }
         if (!stopping) onCrash?.(code);
     });
     started.on('error', (error) => apiLog.write('api', `could not start: ${error.message}`));
