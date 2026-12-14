@@ -12,7 +12,7 @@ import {
     type WorkerMcpRequests,
     type WorkerMcpSignIn,
 } from '@landed/contracts';
-import { listServerTools } from '../jobs/mcp-block';
+import { FIRST_START_BUDGET, installsPackages, listServerTools } from '../jobs/mcp-block';
 import { childEnv } from '../shared/child-process';
 import type { WorkerApiClient } from '../worker/api-client';
 import {
@@ -115,6 +115,9 @@ export async function checkServer(
     let transport: Transport;
     let suggestedTemplate: string | null = null;
     let hasAuthorization = false;
+    // `uvx …`/`npx …` download the server's packages on a first start (a minute or two), so
+    // those get the first-start budget instead of the short check.
+    let budgetMs = timeoutMs;
     try {
         if (server.transport === 'stdio') {
             const env = Object.fromEntries(
@@ -139,6 +142,8 @@ export async function checkServer(
                 },
             });
             if (found === null) return failed('Command not found on this worker.');
+            if (installsPackages(command))
+                budgetMs = Math.max(timeoutMs, FIRST_START_BUDGET.totalMs);
             const args = Array.isArray(definition['args'])
                 ? definition['args'].filter((one): one is string => typeof one === 'string')
                 : [];
@@ -166,7 +171,7 @@ export async function checkServer(
                 : 'Its URL is not valid.',
         );
     }
-    const timeout = AbortSignal.timeout(timeoutMs);
+    const timeout = AbortSignal.timeout(budgetMs);
     const signal = AbortSignal.any([stop, timeout]);
     const client = new Client({ name: 'landed-worker', version: '1.0.0' });
     const onAbort = () => void client.close().catch(() => undefined);
@@ -187,7 +192,7 @@ export async function checkServer(
         };
     } catch (error) {
         if (timeout.aborted)
-            return failed(`No answer within ${timeoutMs / 1000} s.`, suggestedTemplate);
+            return failed(`No answer within ${Math.round(budgetMs / 1000)} s.`, suggestedTemplate);
         const message = error instanceof Error ? error.message : String(error);
         const code =
             typeof error === 'object' && error !== null && 'code' in error
