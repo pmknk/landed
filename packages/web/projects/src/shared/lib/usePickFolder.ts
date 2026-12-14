@@ -8,7 +8,7 @@ import {
     TestRunState,
     type FolderPick,
 } from '@landed/contracts';
-import { ApiError, useApiClient } from '@landed/web-shell';
+import { ApiError, desktopBridge, useApiClient } from '@landed/web-shell';
 import { useEffect, useRef, useState } from 'react';
 
 /** How often the pick is read while the dialog is open, in milliseconds. */
@@ -83,8 +83,36 @@ export function usePickFolder(workspaceId: string, onEnd: (end: PickFolderEnd) =
         }
     }, [current]);
 
+    const [nativeOpen, setNativeOpen] = useState(false);
+
+    /**
+     * Landed Desktop, for a worker on this computer: the app's own folder dialog, read with git
+     * like the worker would, with no job in between.
+     */
+    const pickHere = async (workerId: string): Promise<boolean> => {
+        const bridge = desktopBridge();
+        if (bridge === null) return false;
+        const local = await bridge.workers.list().catch(() => []);
+        if (!local.some((worker) => worker.workerId === workerId)) return false;
+        setNativeOpen(true);
+        try {
+            latestOnEnd.current({ kind: 'pick', pick: await bridge.pickRepositoryFolder() });
+        } catch {
+            latestOnEnd.current({ kind: 'failed', error: null });
+        } finally {
+            setNativeOpen(false);
+        }
+        return true;
+    };
+
     const start = (workerId: string) => {
-        if (create.isPending || runId !== null) return;
+        if (create.isPending || runId !== null || nativeOpen) return;
+        void pickHere(workerId).then((picked) => {
+            if (!picked) startOnWorker(workerId);
+        });
+    };
+
+    const startOnWorker = (workerId: string) => {
         create.mutate(workerId, {
             onSuccess: (created) => setRunId(created.id),
             onError: (error) =>
@@ -104,5 +132,5 @@ export function usePickFolder(workspaceId: string, onEnd: (end: PickFolderEnd) =
         setRunId(null);
     };
 
-    return { start, cancel, waiting: create.isPending || runId !== null };
+    return { start, cancel, waiting: create.isPending || runId !== null || nativeOpen };
 }
