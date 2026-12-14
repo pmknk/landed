@@ -397,7 +397,7 @@ async function runWork(job: WorkerJob, context: JobContext): Promise<JobOutcome>
 }
 
 /** "List tools": the MCP server's tools, with their input schemas. */
-async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcome> {
+export async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcome> {
     const server = job.testRun?.server ?? null;
     if (server === null) throw new Error('The job has no MCP server to list.');
     const resolved = resolveServer(server, context.secrets);
@@ -414,9 +414,24 @@ async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcom
     }
     // Waits while the server prints (a first start installs packages), up to 3 minutes.
     const timer = firstStartTimer();
-    const signal = AbortSignal.any([context.signal, timer.signal]);
     let client: Awaited<ReturnType<typeof connectServer>> | undefined;
     let transport: Transport | undefined;
+    const pidOf = () => (transport !== undefined && 'pid' in transport ? transport.pid : null);
+    // On time-out or stop, the server's whole process tree is ended first, while its root is
+    // still there to find it by; only then is the connection aborted (which makes the SDK end
+    // just the root: on Windows `cmd.exe`, leaving `uvx`/`npx` and the server running and the
+    // test folder busy, EBUSY).
+    const stopped = new AbortController();
+    const signal = stopped.signal;
+    const stop = () => {
+        const pid = pidOf();
+        void (typeof pid === 'number' ? killProcessTree(pid) : Promise.resolve()).finally(() =>
+            stopped.abort(),
+        );
+    };
+    const quit = AbortSignal.any([context.signal, timer.signal]);
+    if (quit.aborted) stop();
+    else quit.addEventListener('abort', stop, { once: true });
     try {
         client = await connectServer(server, resolved, {
             cwd: context.workspace.cwd,
@@ -440,13 +455,9 @@ async function listTools(job: WorkerJob, context: JobContext): Promise<JobOutcom
         return { kind: 'fail', failure: { error: message } };
     } finally {
         timer.dispose();
-        // The SDK ends only the process it started; on Windows that is `cmd.exe`, and the
-        // `uvx`/`npx` and server under it would keep the test folder busy (EBUSY). So on
-        // Windows the whole tree is ended first (taskkill /T needs the parent still there);
-        // elsewhere the server gets the SDK's gentle close, then anything left is ended.
-        const pid = transport !== undefined && 'pid' in transport ? transport.pid : null;
-        if (process.platform === 'win32' && typeof pid === 'number') await killProcessTree(pid);
+        quit.removeEventListener('abort', stop);
+        const pid = pidOf();
+        if (typeof pid === 'number') await killProcessTree(pid);
         await client?.close().catch(() => undefined);
-        if (process.platform !== 'win32' && typeof pid === 'number') await killProcessTree(pid);
     }
 }

@@ -47,50 +47,70 @@ export function treeKillCommand(pid: number): { file: string; args: string[] } {
     return { file: 'taskkill', args: ['/pid', String(pid), '/T', '/F'] };
 }
 
+/** The ids of every process under `pid` (children, theirs…), from `ps`; none when it fails. */
+function descendantsOf(pid: number): Promise<number[]> {
+    return new Promise((resolve) => {
+        execFile('ps', ['-A', '-o', 'pid=,ppid='], { timeout: 5_000 }, (error, stdout) => {
+            if (error) return resolve([]);
+            const children = new Map<number, number[]>();
+            for (const line of stdout.split('\n')) {
+                const [child, parent] = line.trim().split(/\s+/).map(Number);
+                if (child === undefined || parent === undefined || Number.isNaN(parent)) continue;
+                children.set(parent, [...(children.get(parent) ?? []), child]);
+            }
+            const out: number[] = [];
+            const queue = [pid];
+            while (queue.length > 0 && out.length < 1_000) {
+                for (const child of children.get(queue.shift() as number) ?? []) {
+                    out.push(child);
+                    queue.push(child);
+                }
+            }
+            resolve(out);
+        });
+    });
+}
+
+const alive = (pid: number): boolean => {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+};
+
 /**
- * Ends a process and the processes it started, for a child that is not in its own process
- * group (e.g. an MCP server the SDK started: `cmd.exe` → `uvx` → `python` on Windows): on
- * Windows `taskkill /pid <pid> /T /F`; elsewhere SIGTERM, then SIGKILL after a second if it is
- * still there. Resolves when done; never throws (a process that is gone is fine).
+ * Ends a process and every process under it, for a child that is not in its own process group
+ * (e.g. an MCP server the SDK started: `cmd.exe` → `uvx` → `python` on Windows, `uvx` →
+ * `python` elsewhere): on Windows `taskkill /pid <pid> /T /F`; elsewhere SIGTERM to the process
+ * and its descendants (found with `ps`), then SIGKILL to what is left after a second. Call it
+ * while the process is still there: once it is gone its children cannot be found. Resolves
+ * when done; never throws.
  */
-export function killProcessTree(pid: number): Promise<void> {
+export async function killProcessTree(pid: number): Promise<void> {
     if (process.platform === 'win32') {
         const { file, args } = treeKillCommand(pid);
         return new Promise((resolve) => {
             execFile(file, args, { windowsHide: true, timeout: 10_000 }, () => resolve());
         });
     }
-    const alive = () => {
-        try {
-            process.kill(pid, 0);
-            return true;
-        } catch {
-            return false;
+    if (!alive(pid)) return;
+    const tree = [pid, ...(await descendantsOf(pid))];
+    const signal = (name: NodeJS.Signals) => {
+        for (const one of tree) {
+            try {
+                process.kill(one, name);
+            } catch {
+                // Already gone.
+            }
         }
     };
-    try {
-        process.kill(pid, 'SIGTERM');
-    } catch {
-        return Promise.resolve();
+    signal('SIGTERM');
+    for (let wait = 0; wait < 10 && tree.some(alive); wait += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    return new Promise((resolve) => {
-        let checks = 0;
-        const timer = setInterval(() => {
-            checks += 1;
-            if (!alive()) {
-                clearInterval(timer);
-                resolve();
-            } else if (checks >= 10) {
-                clearInterval(timer);
-                try {
-                    process.kill(pid, 'SIGKILL');
-                } catch {
-                    // Gone in the meantime.
-                }
-                resolve();
-            }
-        }, 100);
-    });
+    if (tree.some(alive)) signal('SIGKILL');
 }
 
 /** How a child ended. */
