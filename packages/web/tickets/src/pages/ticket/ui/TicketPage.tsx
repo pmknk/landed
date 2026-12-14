@@ -472,12 +472,12 @@ function TicketView({
                             <Details workspaceId={workspaceId} ticket={ticket} />
                             <TicketWorktreeCard workspaceId={workspaceId} ticket={ticket} />
                             <TicketRepositories ticket={ticket} />
-                            <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
+                            <section className="flex flex-col gap-2 rounded-box border border-line px-4.5 py-4">
                                 <h2 className="text-h3">{t('memory.about')}</h2>
                                 <p className="text-small text-text-2">{t('memory.aboutText')}</p>
                             </section>
                             {ticket.description !== '' && (
-                                <section className="flex flex-col gap-2 rounded-card border border-line px-4.5 py-4">
+                                <section className="flex flex-col gap-2 rounded-box border border-line px-4.5 py-4">
                                     <h2 className="text-h3">{t('ticket.description')}</h2>
                                     <TranslatedMarkdown className="text-text-2">
                                         {ticket.description}
@@ -551,7 +551,7 @@ function Details({
         ],
     ];
     return (
-        <section className="flex flex-col gap-4 rounded-card border border-line px-4.5 py-4">
+        <section className="flex flex-col gap-4 rounded-box border border-line px-4.5 py-4">
             <h2 className="text-h3">{t('details.heading')}</h2>
             <dl className="flex flex-col gap-3">
                 {rows.map(([label, value]) => (

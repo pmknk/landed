@@ -1,6 +1,7 @@
-/** A multi-line text field, drawn like the design system's Input. */
-export const TEXTAREA =
-    'w-full min-w-0 rounded-ctl border border-control bg-background px-3 py-2 text-body-lg text-foreground placeholder:text-muted-foreground transition-[border-color] duration-150 focus-visible:border-indicator focus-visible:shadow-focus-control focus-visible:outline-2 focus-visible:outline-transparent aria-invalid:border-err read-only:bg-surface sm:text-body';
+import { textareaVariants } from '@landed/design-system';
+
+/** A multi-line text field: the design system's Textarea look. */
+export const TEXTAREA = textareaVariants();
 
 /** A log or a block of data, in mono on the code background. */
 export const LOG_BLOCK =

@@ -235,7 +235,7 @@ function RunCardView({
     if (card.current) {
         return (
             <li
-                className="flex flex-col gap-2.5 rounded-card border border-line bg-background px-4 py-3"
+                className="flex flex-col gap-2.5 rounded-box border border-line bg-background px-4 py-3"
                 aria-current="true"
             >
                 {header}
@@ -245,7 +245,7 @@ function RunCardView({
     }
     const runs: NodeRunView[] = card.runs.map((one) => ({ ...one, statusLine: null, logTail: [] }));
     return (
-        <li className="flex flex-col gap-2.5 rounded-card border border-line bg-background px-4 py-3">
+        <li className="flex flex-col gap-2.5 rounded-box border border-line bg-background px-4 py-3">
             {header}
             {body}
             <details className="group">

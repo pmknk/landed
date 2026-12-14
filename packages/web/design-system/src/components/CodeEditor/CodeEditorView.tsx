@@ -11,6 +11,7 @@ import {
     type ReactNode,
 } from 'react';
 import { cn } from '../../lib/cn';
+import { fieldFocusRing, focusRingField, focusRingInside } from '../../lib/focus-ring';
 import { Button } from '../Button/Button';
 import {
     Dialog,
@@ -183,11 +184,17 @@ export default function CodeEditorView(props: CodeEditorViewProps) {
         ...(props.required ? { 'aria-required': 'true' } : {}),
         ...(singleLine ? { 'aria-multiline': 'false' } : {}),
         ...(props.chrome && props.hint ? { 'aria-keyshortcuts': 'Escape Tab' } : {}),
+        // The rounded box around the editor draws the ring (focus-within), here and in forced
+        // colours, not the square text inside it.
+        ...focusRingInside,
     };
     const fullAttributes: Record<string, string> = {
         ...Object.fromEntries(
             Object.entries(attributes).filter(
-                ([name]) => !['id', 'aria-labelledby', 'aria-describedby'].includes(name),
+                ([name]) =>
+                    !['id', 'aria-labelledby', 'aria-describedby', 'data-focus-ring'].includes(
+                        name,
+                    ),
             ),
         ),
         'aria-label': props.title ?? props.ariaLabel ?? languageLabel,
@@ -215,9 +222,10 @@ export default function CodeEditorView(props: CodeEditorViewProps) {
         return (
             <div
                 data-slot="code-editor"
+                {...focusRingField}
                 className={cn(
                     'flex min-w-0 items-center rounded-ctl border border-control bg-background transition-[border-color] duration-150',
-                    'focus-within:border-indicator focus-within:shadow-focus-control',
+                    fieldFocusRing,
                     invalid && 'border-err',
                     readOnly && 'bg-surface',
                     props.className,
@@ -281,9 +289,10 @@ export default function CodeEditorView(props: CodeEditorViewProps) {
             className={cn('flex min-w-0 flex-col gap-1.5', props.className)}
         >
             <div
+                {...focusRingField}
                 className={cn(
                     'flex min-w-0 flex-col overflow-hidden rounded-box border border-control bg-background transition-[border-color,box-shadow] duration-150',
-                    'focus-within:border-indicator focus-within:shadow-focus-control',
+                    fieldFocusRing,
                     invalid && 'border-err focus-within:border-err',
                 )}
             >

@@ -59,12 +59,28 @@
      * transparent outline is what forced-colours mode draws, since it drops box-shadow; the
      * forced-colours rule below the layer makes it 3px. The one exception is the Alert: a
      * banner focused from script so a screen reader announces it, not a control, already
-     * marked by its colour and icon. `:where()` keeps the specificity of `:focus-visible`.
+     * marked by its colour and icon. The other is the borderless text entry inside a
+     * composite field (`data-focus-ring="inside"`: a chat composer, a chip list, the code
+     * editor): its own box is square, so the rounded field around it draws the ring
+     * (`fieldFocusRing`). `:where()` keeps the specificity of `:focus-visible`.
      */
-    :focus-visible:not(:where([data-slot='alert'])) {
+    :focus-visible:not(:where([data-slot='alert'], [data-focus-ring='inside'])) {
         outline: 2px solid transparent;
         outline-offset: 2px;
         box-shadow: var(--focus-ring);
+    }
+
+    /*
+     * Native radios and checkboxes report no radius, so a ring would be square around a
+     * round radio; these follow the shape the browser draws. Zero specificity: a control
+     * that styles itself keeps its own radius.
+     */
+    :where(input[type='radio']) {
+        border-radius: 9999px;
+    }
+
+    :where(input[type='checkbox']) {
+        border-radius: 3px;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -142,14 +158,25 @@
 }
 
 /*
- * Forced colours drop box-shadow, so the focus ring is a 3px CanvasText outline. Outside every
- * cascade layer, so it wins over the components' own `focus-visible:outline-*` utilities
- * (which would otherwise leave a 2px outline) and over any a caller adds.
+ * Forced colours drop box-shadow, so the focus ring is a 3px CanvasText outline, which follows
+ * the element's corners like the ring. Outside every cascade layer, so it wins over the
+ * components' own `focus-visible:outline-*` utilities (which would otherwise leave a 2px
+ * outline) and over any a caller adds.
  */
 @media (forced-colors: active) {
-    :focus-visible:not(:where([data-slot='alert'])) {
+    :focus-visible:not(:where([data-slot='alert'], [data-focus-ring='inside'])) {
         outline: 3px solid CanvasText;
         outline-offset: 3px;
+    }
+
+    /*
+     * A composite field's outline goes around its rounded box, not its square entry. A field
+     * whose outside is covered (the command palette's search row) draws it inside with
+     * `--field-outline-offset`.
+     */
+    [data-focus-ring='field']:has([data-focus-ring='inside']:focus-visible) {
+        outline: 3px solid CanvasText;
+        outline-offset: var(--field-outline-offset, 3px);
     }
 }
 

@@ -169,7 +169,7 @@ export function RunLogView({
     return (
         <section
             aria-label={t('runTab.log.label')}
-            className="relative flex min-w-0 flex-col rounded-card border border-line bg-background"
+            className="relative flex min-w-0 flex-col rounded-box border border-line bg-background"
         >
             {step !== undefined && <StepHeader ticket={ticket} step={step} now={now} />}
             <div className="flex flex-col gap-2 border-b border-line px-4 py-2.5">

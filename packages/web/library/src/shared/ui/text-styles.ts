@@ -1,11 +1,11 @@
 // Class lists shared by the library's controls that the design system has no component for.
+import { textareaVariants } from '@landed/design-system';
 
-/** A multi-line text control, with the design system's input edge, focus and error states. */
-export const TEXTAREA =
-    'w-full min-w-0 rounded-ctl border border-control bg-background px-3 py-2 text-body-lg text-foreground placeholder:text-muted-foreground transition-[border-color] duration-150 focus-visible:border-indicator focus-visible:shadow-focus-control focus-visible:outline-2 focus-visible:outline-transparent aria-invalid:border-err read-only:bg-surface sm:text-body';
+/** A multi-line text control: the design system's Textarea look. */
+export const TEXTAREA = textareaVariants();
 
 /** The same, for code and Markdown: mono, a little smaller. */
-export const CODE_TEXTAREA = `${TEXTAREA} font-mono text-[0.8125rem]! leading-5`;
+export const CODE_TEXTAREA = textareaVariants({ mono: true });
 
 /** Inline code in running text: commands, paths, tool names. */
 export const INLINE_CODE =

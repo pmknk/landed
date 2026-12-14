@@ -1,3 +1,4 @@
+import { fieldFocusRing, focusRingField, focusRingInside } from '@landed/design-system';
 import { MAX_TICKET_LABEL_LENGTH, MAX_TICKET_LABELS } from '@landed/contracts';
 import { X } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
@@ -39,7 +40,10 @@ export function LabelsInput({ id, value, onChange, describedBy }: LabelsInputPro
         }
     };
     return (
-        <div className="flex min-h-8 w-full flex-wrap items-center gap-1 rounded-ctl border border-control bg-background px-2 py-0.5 transition-[border-color] duration-150 focus-within:border-indicator focus-within:shadow-focus-control">
+        <div
+            {...focusRingField}
+            className={`flex min-h-8 w-full flex-wrap items-center gap-1 rounded-ctl border border-control bg-background px-2 py-0.5 transition-[border-color] duration-150 ${fieldFocusRing}`}
+        >
             {value.length > 0 && (
                 <ul aria-label={t('newTicket.labelsAdded')} className="contents">
                     {value.map((label) => (
@@ -68,6 +72,7 @@ export function LabelsInput({ id, value, onChange, describedBy }: LabelsInputPro
                 maxLength={MAX_TICKET_LABEL_LENGTH}
                 placeholder={value.length === 0 ? t('newTicket.labelsPlaceholder') : undefined}
                 aria-describedby={describedBy}
+                {...focusRingInside}
                 className="h-[1.625rem] min-w-32 flex-1 bg-transparent px-1 text-body-lg outline-none placeholder:text-muted-foreground sm:text-body"
                 onChange={(event) => {
                     const text = event.target.value;

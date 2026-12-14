@@ -124,7 +124,8 @@ const theme = EditorView.theme({
         overflow: 'auto',
     },
     '.cm-content': { padding: '6px 0', caretColor: 'var(--text)' },
-    // The editor's box shows the focus ring (focus-within), not the text inside it.
+    // The editor's box shows the focus ring (focus-within), not the text inside it: inline,
+    // the content is marked `data-focus-ring="inside"`; full screen, the dialog is the box.
     '.cm-content:focus-visible': { boxShadow: 'none' },
     '.cm-line': { padding: '0 12px 0 8px' },
     '.cm-cursor, .cm-dropCursor': { borderLeft: '1.5px solid var(--text)' },

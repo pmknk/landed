@@ -26,7 +26,7 @@ export function InboxMemory({ workspaceId, drafts }: InboxMemoryProps) {
                     <p className="max-w-96 text-muted-foreground">{t('inbox.memoryEmptyText')}</p>
                 </div>
             ) : (
-                <ul className="overflow-hidden rounded-card border border-line bg-background">
+                <ul className="overflow-hidden rounded-box border border-line bg-background">
                     {drafts.map((memory) => (
                         <li
                             key={memory.id}

@@ -73,7 +73,7 @@ export function TicketMap(props: TicketMapProps) {
     const agents = useQuery(agentQueries.list(api, props.workspaceId));
     const blocks = useQuery(blockQueries.list(api, props.workspaceId));
     if (!agents.data || !blocks.data) {
-        return <span aria-hidden="true" className="m-skel h-[30rem] w-full rounded-card" />;
+        return <span aria-hidden="true" className="m-skel h-[30rem] w-full rounded-box" />;
     }
     return (
         <ReactFlowProvider>

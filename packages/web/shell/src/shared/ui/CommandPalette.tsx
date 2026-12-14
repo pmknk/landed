@@ -1,5 +1,12 @@
 import { useRouter } from '@tanstack/react-router';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@landed/design-system';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+    focusRingField,
+    focusRingInside,
+} from '@landed/design-system';
 import { CornerDownLeft, Search, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -81,7 +88,12 @@ export function CommandPalette({ open, onOpenChange, targets }: CommandPalettePr
                 <DialogDescription className="sr-only">
                     {t('commandPalette.hint')}
                 </DialogDescription>
-                <div className="flex items-center gap-2.5 border-b border-line px-4 pe-12">
+                {/* The search row's bottom edge marks the focus: the panel's corners are the
+                    dialog's, and a ring around the borderless input would be square. */}
+                <div
+                    {...focusRingField}
+                    className="flex items-center gap-2.5 border-b border-line px-4 pe-12 transition-[border-color] duration-150 [--field-outline-offset:-3px] focus-within:border-indicator"
+                >
                     <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                     <input
                         role="combobox"
@@ -94,6 +106,7 @@ export function CommandPalette({ open, onOpenChange, targets }: CommandPalettePr
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         onKeyDown={onKeyDown}
+                        {...focusRingInside}
                         className="h-12 min-w-0 flex-1 bg-transparent text-body-lg text-foreground outline-none placeholder:text-muted-foreground"
                     />
                 </div>

@@ -174,7 +174,7 @@ function RunHeader({
     return (
         <section
             aria-label={t('runTab.header.label')}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-box border border-line px-4 py-3"
         >
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                 <Fact>
@@ -290,7 +290,7 @@ function HungNotice({
     return (
         <div
             role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-warn-line bg-warn-bg/50 px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-box border border-warn-line bg-warn-bg/50 px-4 py-3"
         >
             <div className="flex items-start gap-3">
                 <PauseCircle
@@ -324,7 +324,7 @@ function OfflineNotice({
     return (
         <div
             role="status"
-            className="flex items-start gap-3 rounded-card border border-warn-line bg-warn-bg/50 px-4 py-3"
+            className="flex items-start gap-3 rounded-box border border-warn-line bg-warn-bg/50 px-4 py-3"
         >
             <WifiOff aria-hidden="true" className="mt-0.5 size-4 flex-none text-warn-text" />
             <div className="flex flex-col gap-0.5">
@@ -360,7 +360,7 @@ function AllStepsAside({
     return (
         <aside
             aria-label={t('runTab.summary.label')}
-            className="flex flex-col gap-3 rounded-card border border-line px-4 py-3.5 lg:col-span-2 xl:col-span-1"
+            className="flex flex-col gap-3 rounded-box border border-line px-4 py-3.5 lg:col-span-2 xl:col-span-1"
         >
             <h3 className="text-small font-semibold">{t('runTab.summary.heading')}</h3>
             <p className="text-small text-text-2">
@@ -427,7 +427,7 @@ function RunSummary({
     return (
         <section
             aria-labelledby="run-summary"
-            className="flex flex-col rounded-card border border-line"
+            className="flex flex-col rounded-box border border-line"
         >
             <header className="flex flex-wrap items-start justify-between gap-3 px-4.5 py-4">
                 <div className="flex items-start gap-3">
@@ -598,7 +598,7 @@ function NotStarted({
               })
             : t('runTab.empty.thePipeline');
     return (
-        <section className="flex flex-col items-center gap-3 rounded-card border border-dashed border-line-3 px-6 py-14 text-center">
+        <section className="flex flex-col items-center gap-3 rounded-box border border-dashed border-line-3 px-6 py-14 text-center">
             <span
                 aria-hidden="true"
                 className="grid size-10 place-items-center rounded-box bg-muted-bg text-text-2"

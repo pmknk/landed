@@ -177,7 +177,7 @@ function JumpMarker({ run }: { readonly run: NodeRunView }) {
     const now = useNow();
     if (run.rerun === null) return null;
     return (
-        <li className="flex items-center gap-2 rounded-card border border-dashed border-info-line bg-info-bg/50 px-3.5 py-2 text-small text-info-text">
+        <li className="flex items-center gap-2 rounded-box border border-dashed border-info-line bg-info-bg/50 px-3.5 py-2 text-small text-info-text">
             <Undo2 aria-hidden="true" className="size-4 flex-none" />
             <span className="flex-1">
                 {t('rerun.jump', { step: run.title, name: run.rerun.by })}
@@ -211,10 +211,10 @@ function FlowItem({
     return (
         <li
             data-node-id={run.nodeId}
-            className="scroll-mt-20 rounded-card border border-dashed border-line-3 bg-surface/60 transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)]"
+            className="scroll-mt-20 rounded-box border border-dashed border-line-3 bg-surface/60 transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)]"
         >
             <details open className="group">
-                <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-card px-3.5 py-2.5 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-box px-3.5 py-2.5 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
                     <ChevronRight
                         aria-hidden="true"
                         className="size-4 flex-none text-muted-foreground transition-transform group-open:rotate-90"
@@ -313,7 +313,7 @@ function RunItem({
         <li
             id={`run-item-${run.id}`}
             data-node-id={run.nodeId}
-            className={`relative flex scroll-mt-20 gap-3.5 rounded-card transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)] ${run.superseded ? 'opacity-55' : ''}`}
+            className={`relative flex scroll-mt-20 gap-3.5 rounded-box transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)] ${run.superseded ? 'opacity-55' : ''}`}
         >
             {!last && (
                 <span
@@ -337,7 +337,7 @@ function RunItem({
             <article
                 aria-labelledby={`run-${run.id}`}
                 tabIndex={-1}
-                className={`flex min-w-0 flex-1 flex-col gap-2.5 rounded-card border px-4.5 py-3.5 outline-none focus-visible:outline-2 focus-visible:outline-primary ${
+                className={`flex min-w-0 flex-1 flex-col gap-2.5 rounded-box border px-4.5 py-3.5 outline-none focus-visible:outline-2 focus-visible:outline-primary ${
                     needsPerson ? 'border-warn-line bg-warn-bg/40' : 'border-line bg-background'
                 }`}
             >

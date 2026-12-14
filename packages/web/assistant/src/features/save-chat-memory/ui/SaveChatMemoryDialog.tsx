@@ -22,6 +22,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    Textarea,
 } from '@landed/design-system';
 import { useAnnounce } from '@landed/web-shell';
 import { Link } from '@tanstack/react-router';
@@ -191,12 +192,12 @@ function SaveForm({
                             {description.length} / {MAX_MEMORY_DESCRIPTION_LENGTH}
                         </span>
                     </div>
-                    <textarea
+                    <Textarea
                         id={ids.description}
                         value={description}
                         rows={2}
                         maxLength={MAX_MEMORY_DESCRIPTION_LENGTH}
-                        className="resize-y rounded-ctl border border-line-2 bg-raised px-3 py-2 text-body"
+                        className="resize-y"
                         onChange={(event) => setDescription(event.target.value)}
                     />
                 </div>
@@ -208,11 +209,12 @@ function SaveForm({
                             {t('chats.memory.bodyHint', { agent: chat.agent.name })}
                         </span>
                     </label>
-                    <textarea
+                    <Textarea
                         id={ids.body}
                         value={body}
                         rows={9}
-                        className="resize-y rounded-ctl border border-line-2 bg-raised px-3 py-2 font-mono text-mono-sm"
+                        mono
+                        className="resize-y"
                         onChange={(event) => setBody(event.target.value)}
                     />
                 </div>

@@ -25,6 +25,7 @@ import {
     SelectTrigger,
     SelectValue,
     Spinner,
+    Textarea,
     Tooltip,
     TooltipContent,
     TooltipProvider,
@@ -314,7 +315,7 @@ function HelpDialogBody({
                         <label htmlFor={ids.request} className="sr-only">
                             {t('writeHelp.requestLabel')}
                         </label>
-                        <textarea
+                        <Textarea
                             id={ids.request}
                             rows={2}
                             value={request}
@@ -322,7 +323,6 @@ function HelpDialogBody({
                             aria-invalid={askMissing || undefined}
                             aria-describedby={askMissing ? `${ids.request}-error` : undefined}
                             placeholder={t('writeHelp.requestPlaceholder')}
-                            className="w-full min-w-0 rounded-ctl border border-control bg-background px-3 py-2 text-body-lg text-foreground placeholder:text-muted-foreground focus-visible:border-indicator focus-visible:shadow-focus-control focus-visible:outline-2 focus-visible:outline-transparent aria-invalid:border-err sm:text-body"
                             onChange={(event) => {
                                 setRequest(event.target.value);
                                 setAskMissing(false);

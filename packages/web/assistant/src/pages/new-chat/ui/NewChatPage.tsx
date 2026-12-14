@@ -12,6 +12,9 @@ import {
 } from '@landed/contracts';
 import {
     Button,
+    fieldFocusRing,
+    focusRingField,
+    focusRingInside,
     Input,
     Select,
     SelectContent,
@@ -409,7 +412,10 @@ export function NewChatPage({ workspaceId, renderNewAgentDialog }: NewChatPagePr
                         {t('chats.newChat.memoryHint')}
                     </p>
                 </div>
-                <div className="flex flex-col rounded-panel border border-line-2 bg-raised focus-within:border-primary">
+                <div
+                    {...focusRingField}
+                    className={`flex flex-col rounded-panel border border-line-2 bg-raised transition-[border-color] duration-150 ${fieldFocusRing}`}
+                >
                     <label htmlFor={ids.message} className="sr-only">
                         {t('chats.newChat.message')}
                     </label>
@@ -420,7 +426,8 @@ export function NewChatPage({ workspaceId, renderNewAgentDialog }: NewChatPagePr
                         maxLength={MAX_CHAT_MESSAGE_LENGTH}
                         placeholder={t('chats.newChat.placeholder')}
                         aria-describedby={failure ? ids.error : undefined}
-                        className="min-h-28 resize-y bg-transparent px-4 py-3 text-body outline-none focus-visible:outline-none placeholder:text-muted-foreground"
+                        {...focusRingInside}
+                        className="min-h-28 resize-y rounded-t-panel bg-transparent px-4 py-3 text-body outline-none placeholder:text-muted-foreground"
                         onChange={(event) => setText(event.target.value)}
                         onKeyDown={onKeyDown}
                     />

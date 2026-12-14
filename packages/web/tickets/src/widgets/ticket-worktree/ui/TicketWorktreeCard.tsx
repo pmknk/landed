@@ -43,7 +43,7 @@ export function TicketWorktreeCard({ workspaceId, ticket }: TicketWorktreeCardPr
     return (
         <section
             aria-labelledby={headingId}
-            className="flex flex-col gap-3 rounded-card border border-line px-4.5 py-4"
+            className="flex flex-col gap-3 rounded-box border border-line px-4.5 py-4"
         >
             <h2 id={headingId} className="text-h3">
                 {t('worktree.heading')}

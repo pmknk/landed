@@ -104,7 +104,7 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
     return (
         <section
             aria-label={t('runTab.panel.label', { step: step.title })}
-            className="flex min-w-0 flex-col rounded-card border border-line bg-background"
+            className="flex min-w-0 flex-col rounded-box border border-line bg-background"
         >
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
                 <p className="text-small text-muted-foreground">

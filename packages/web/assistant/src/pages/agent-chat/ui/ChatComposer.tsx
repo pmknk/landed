@@ -1,5 +1,5 @@
 import { MAX_CHAT_MESSAGE_LENGTH } from '@landed/contracts';
-import { Button } from '@landed/design-system';
+import { Button, fieldFocusRing, focusRingField, focusRingInside } from '@landed/design-system';
 import { ArrowUp, Square } from 'lucide-react';
 import { useId, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -68,7 +68,10 @@ export function ChatComposer({
                     {error}
                 </p>
             )}
-            <div className="flex items-end gap-2 rounded-panel border border-line-2 bg-raised px-3 py-2 focus-within:border-primary">
+            <div
+                {...focusRingField}
+                className={`flex items-end gap-2 rounded-panel border border-line-2 bg-raised px-3 py-2 transition-[border-color] duration-150 ${fieldFocusRing}`}
+            >
                 <label htmlFor={inputId} className="sr-only">
                     {t('chats.chat.composer', { agent })}
                 </label>
@@ -84,7 +87,8 @@ export function ChatComposer({
                             : t('chats.chat.placeholder')
                     }
                     aria-describedby={error !== null ? `${hintId} ${errorId}` : hintId}
-                    className="max-h-60 min-h-12 flex-1 resize-none bg-transparent py-1 text-body outline-none focus-visible:outline-none placeholder:text-muted-foreground"
+                    {...focusRingInside}
+                    className="max-h-60 min-h-12 flex-1 resize-none bg-transparent py-1 text-body outline-none placeholder:text-muted-foreground"
                     onChange={(event) => setText(event.target.value)}
                     onKeyDown={onKeyDown}
                 />

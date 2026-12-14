@@ -20,6 +20,14 @@ export {
 } from './components/ThemeToggle/ThemeToggle';
 export { Button, buttonVariants, type ButtonProps } from './components/Button/Button';
 export { Input, inputVariants, type InputProps } from './components/Input/Input';
+export { Textarea, textareaVariants, type TextareaProps } from './components/Textarea/Textarea';
+export {
+    actionFocusRing,
+    controlFocusRing,
+    fieldFocusRing,
+    focusRingField,
+    focusRingInside,
+} from './lib/focus-ring';
 export { Label, type LabelProps } from './components/Label/Label';
 export { Field, type FieldProps } from './components/Field/Field';
 export { Alert, AlertDescription, AlertTitle, type AlertProps } from './components/Alert/Alert';

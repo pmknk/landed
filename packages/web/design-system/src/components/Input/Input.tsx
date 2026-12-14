@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
 import { cn } from '../../lib/cn';
+import { controlFocusRing } from '../../lib/focus-ring';
 
 /**
  * shadcn's input, restyled with the Landed tokens: a `control-border` edge and a muted
@@ -12,7 +13,7 @@ export const inputVariants = cva(
     [
         'w-full min-w-0 rounded-ctl border border-control bg-background text-foreground placeholder:text-muted-foreground',
         'transition-[border-color] duration-150',
-        'focus-visible:border-indicator focus-visible:shadow-focus-control focus-visible:outline-2 focus-visible:outline-transparent',
+        controlFocusRing,
         'autofill:shadow-autofill autofill:focus-visible:shadow-autofill-focus-control',
         'aria-invalid:border-err aria-invalid:placeholder:text-err',
         'disabled:cursor-not-allowed disabled:opacity-50',

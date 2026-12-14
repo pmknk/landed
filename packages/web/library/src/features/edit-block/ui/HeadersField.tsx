@@ -1,5 +1,11 @@
 import { isSecretValue, type HttpHeader } from '@landed/contracts';
-import { Button, Input } from '@landed/design-system';
+import {
+    Button,
+    fieldFocusRing,
+    focusRingField,
+    focusRingInside,
+    Input,
+} from '@landed/design-system';
 import { CircleAlert, Lock, LockOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
@@ -99,7 +105,10 @@ export function HeadersField({
                                                 }
                                             />
                                         )}
-                                        <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-ctl border border-warn/40 bg-warn-bg px-2 text-warn-text">
+                                        <span
+                                            {...focusRingField}
+                                            className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-ctl border border-warn/40 bg-warn-bg px-2 text-warn-text transition-[border-color] duration-150 ${fieldFocusRing}`}
+                                        >
                                             <Lock
                                                 aria-hidden="true"
                                                 className="size-3.5 flex-none"
@@ -112,6 +121,7 @@ export function HeadersField({
                                                 readOnly={readOnly}
                                                 autoComplete="off"
                                                 spellCheck={false}
+                                                {...focusRingInside}
                                                 className="min-h-8 w-full min-w-0 bg-transparent font-mono text-mono-sm text-warn-text outline-none placeholder:text-warn-text/60"
                                                 placeholder="API_TOKEN"
                                                 onChange={(event) =>

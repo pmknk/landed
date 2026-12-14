@@ -9,6 +9,7 @@ import {
 import { cn } from '../../lib/cn';
 import { Markdown } from '../Markdown/Markdown';
 import { CodeEditor } from '../CodeEditor/CodeEditor';
+import { textareaVariants } from '../Textarea/Textarea';
 import type { CodeEditorLabels } from '../CodeEditor/code-language';
 
 // A Markdown text field with Write, Preview and Split (side by side when the field is wide, one above
@@ -25,10 +26,6 @@ const MODES: readonly MarkdownMode[] = [
     MarkdownMode.Split,
 ];
 const STORAGE_PREFIX = 'landed.markdown-mode.';
-
-/** The textarea's look: the design system's input edge, focus and error states, mono type. */
-const TEXTAREA =
-    'w-full min-w-0 rounded-ctl border border-control bg-background px-3 py-2 font-mono text-[0.8125rem] leading-5 text-foreground placeholder:text-muted-foreground transition-[border-color] duration-150 focus-visible:border-indicator focus-visible:shadow-focus-control focus-visible:outline-2 focus-visible:outline-transparent aria-invalid:border-err read-only:bg-surface';
 
 /** The words of the tabs and the empty preview. */
 export interface MarkdownEditorLabels {
@@ -204,7 +201,10 @@ export function MarkdownEditor({
                 role="tabpanel"
                 aria-labelledby={tabId(mode)}
                 tabIndex={mode === MarkdownMode.Preview ? 0 : undefined}
-                className={cn('grid min-w-0 gap-3', split && '@min-[46rem]:grid-cols-2')}
+                className={cn(
+                    'grid min-w-0 gap-3 rounded-ctl',
+                    split && '@min-[46rem]:grid-cols-2',
+                )}
             >
                 {editor === 'code' ? (
                     <div hidden={!showWrite} className="min-w-0">
@@ -241,7 +241,7 @@ export function MarkdownEditor({
                         hidden={!showWrite}
                         spellCheck={false}
                         onChange={(event) => onValueChange(event.target.value)}
-                        className={cn(TEXTAREA, textareaClassName)}
+                        className={cn(textareaVariants({ mono: true }), textareaClassName)}
                         {...textareaProps}
                     />
                 )}

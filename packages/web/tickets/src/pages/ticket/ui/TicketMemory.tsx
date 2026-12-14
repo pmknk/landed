@@ -104,7 +104,7 @@ export function TicketMemory({ workspaceId, ticket }: TicketMemoryProps) {
                     ]}
                 />
             </div>
-            <div className="overflow-hidden rounded-card border border-line bg-background">
+            <div className="overflow-hidden rounded-box border border-line bg-background">
                 <h3 className="border-b border-line bg-surface px-3.5 py-2 text-small font-medium text-text-2">
                     {t('memory.read')}
                 </h3>

@@ -25,7 +25,7 @@ export function AgentNotes({ ticket, onOpenStep }: AgentNotesProps) {
     return (
         <section
             aria-labelledby={headingId}
-            className="flex flex-col gap-3 rounded-card border border-line px-4.5 py-4"
+            className="flex flex-col gap-3 rounded-box border border-line px-4.5 py-4"
         >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id={headingId} className="flex items-center gap-2 text-h3">
