@@ -7,6 +7,15 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
 
 - `apps/api`: NestJS API. `src/main.ts` sets the global `/api` prefix; `GET /api/health`.
 - `apps/web`: React + Vite app. `src/main.tsx` mounts `src/app.tsx`.
+- `apps/desktop`: Landed Desktop (Electron, README "Landed Desktop"). The main process
+  (`src/main`) starts an embedded Postgres (`embedded-postgres`, 127.0.0.1:54329), runs
+  `tools/db-migrate.mjs`, starts the API (`LANDED_WEB_DIR` serves the web app, `LANDED_API_HOST`,
+  `LANDED_DESKTOP_SECRET` enables `POST /api/desktop/session`: loopback + secret, local Owner)
+  on 127.0.0.1:4310 and manages local workers (`landed worker` children with an IPC status
+  channel, `apps/cli/src/worker/desktop-status.ts`), all on a bundled Node 26
+  (`scripts/fetch-node.mjs`, `prepare-runtime.mjs`). The web app reaches it through
+  `window.landedDesktop` (preload; types `contracts/desktop/desktop-bridge.ts`; web helpers in
+  web-shell `desktopBridge`).
 - `apps/cli`: the `landed` command. `landed worker --token … --host …` (or `LANDED_TOKEN`,
   `LANDED_HOST`, `LANDED_API`) connects this machine to a workspace: says hello, sends
   heartbeats (each with the names of its secrets, never their values, and whether `gh` is
@@ -483,7 +492,7 @@ create-sub-tickets.use-case.ts`, `POST /api/worker-api/jobs/:jobId/sub-tickets`,
   notes)}. The person applies with `POST …/chat/conversations/:id/messages/:messageId/apply`
   (`ApplyProposalsInput`; in order, each re-inspected and applied with the owning context's use
   case as the person; the first failure puts back what that call applied and stops; `409
-  ProposalNeedsConfirmation` when a warning was not confirmed) and `…/undo` (snapshots in
+ProposalNeedsConfirmation` when a warning was not confirmed) and `…/undo` (snapshots in
   `chat_messages.undo`, never sent to the panel; refused when the item changed since). The
   original kinds go through it too (Apply all, Undo); repository/machine skills and agents stay
   card-only. Extra confirm: wider agent access, deletes, start/stop/re-run/Inbox actions, Push &

@@ -20,13 +20,91 @@ What is in the box:
 
 ## Apps
 
-| App        | What it is                                                           |
-| ---------- | -------------------------------------------------------------------- |
-| `apps/api` | NestJS API and the run engine (Postgres)                             |
-| `apps/web` | React + Vite web app; in development `/api` is proxied to the API    |
-| `apps/cli` | The `landed` command: `landed worker` connects a machine as a worker |
+| App            | What it is                                                           |
+| -------------- | -------------------------------------------------------------------- |
+| `apps/api`     | NestJS API and the run engine (Postgres)                             |
+| `apps/web`     | React + Vite web app; in development `/api` is proxied to the API    |
+| `apps/cli`     | The `landed` command: `landed worker` connects a machine as a worker |
+| `apps/desktop` | Landed Desktop: the whole stack and local workers in one app         |
 
 `apps/worker` is a placeholder for server-side background work; Landed does not need it.
+
+## Landed Desktop
+
+Landed Desktop runs everything on one computer: an embedded Postgres, the API with the web app,
+and local workers, in one app for Windows, macOS and Linux. No Docker, no account.
+
+### Download
+
+Get it from the [GitHub Releases](https://github.com/pmknk/landed/releases) (`desktop-v*`):
+the installer (`.exe`) or the zip on Windows, the `.dmg` or the zip on macOS (Apple silicon or
+Intel), the `.AppImage` on Linux. The builds are not signed yet: macOS asks you to allow the app
+in System Settings → Privacy & Security, Windows SmartScreen asks once. The Windows installer
+and the macOS app update themselves (Settings → Desktop, or the "Restart to update" banner); the
+AppImage and the Windows zip show a link to the new release instead.
+
+### First run
+
+Landed starts the database (port 54329), runs the migrations and starts the API and the app on
+`http://127.0.0.1:4310`, only reachable from this computer. Then it asks for a workspace name,
+your name and where your data lives, creates the workspace with you as its Owner and a first
+local worker, `worker-1` (terminal allowed), and shows the setup checks: Claude Code (installed
+and signed in), git, and optionally gh, uvx and npx. "Install Claude Code" runs
+`npm install -g @anthropic-ai/claude-code` with the bundled Node after asking; "Sign in" opens a
+terminal with `claude /login`. The checks are in Settings → Desktop later. After the first run
+Landed signs you in by itself. If a port is taken, the startup screen says by what and offers
+the next free one.
+
+The API, the migrations and the workers run on a Node 26 that comes with the app, not on the
+app's own Electron. Closing the window keeps Landed in the menu bar or tray, so workers keep
+taking jobs; quitting while jobs run asks first (Wait for them / Quit anyway).
+
+### Local workers
+
+Workers → "On this computer" lists the workers Landed runs here: their state, current job, CPU
+and memory, Start/Stop/Restart, a live log, and their settings (terminal, start with Landed,
+pages folders). "Add local worker" (or "+" next to Workers in the sidebar) adds one to four
+identical workers at once and starts them. Each local worker has its own token (kept with the
+operating system's protection), its own run folder `<data folder>/workers/<name>` and its own
+log; one that stops by itself is started again after a short wait. "Choose folder" for a
+repository on a local worker opens this computer's folder dialog directly.
+
+### Where data and logs live
+
+| System  | Data and settings                      | Logs                    |
+| ------- | -------------------------------------- | ----------------------- |
+| macOS   | `~/Library/Application Support/Landed` | `~/Library/Logs/Landed` |
+| Windows | `%APPDATA%\Landed`                     | `%APPDATA%\Landed\logs` |
+| Linux   | `~/.config/Landed`                     | `~/.config/Landed/logs` |
+
+The data folder holds the database (`db/`) and the workers' run folders; you can pick another
+one on the welcome screen. Logs (`main`, `api`, `database`, `worker-<name>`) are kept seven
+days, with secret values masked.
+
+### Workers on other machines (LAN)
+
+Off by default: Landed listens only on `127.0.0.1`. Workers → Other machines → "Allow access
+from my network" (or Settings → Desktop → Network access) asks first, then Landed also listens
+on your network address. Only do this on a network you trust: anyone there with a worker token
+can run jobs on this computer. Then create a token there and, on the other machine, run:
+
+```sh
+landed worker --token landed_wk_… --host http://<this computer's address>:4310
+```
+
+### Building it yourself
+
+With Node 26 and npm, from a checkout:
+
+```sh
+npm install
+npx nx run desktop:runtime    # bundled Node 26 (checked against SHASUMS256.txt), API, CLI, web app
+npx nx run desktop:serve      # build and start the app from the checkout
+npx nx run desktop:package    # installers for this system in dist/apps/desktop/release
+```
+
+CI (`.github/workflows/desktop.yml`) builds Windows, macOS (arm64, x64) and Linux for a
+`desktop-v*` tag and attaches them to a draft release.
 
 ## Requirements
 
