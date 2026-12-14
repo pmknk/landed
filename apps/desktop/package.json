@@ -1,7 +1,7 @@
 {
     "name": "landed-desktop",
     "productName": "Landed",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "private": true,
     "description": "Landed Desktop: the whole Landed stack and local workers on this computer.",
     "author": "Landed",
