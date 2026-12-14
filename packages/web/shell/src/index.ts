@@ -93,3 +93,9 @@ export {
     TranslatedCodeEditor,
     type TranslatedCodeEditorProps,
 } from './shared/ui/TranslatedCodeEditor';
+export {
+    desktopBridge,
+    useDesktopBridge,
+    useDesktopEvents,
+    useDesktopUpdate,
+} from './shared/lib/desktop/desktop-bridge';

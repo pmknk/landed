@@ -26,8 +26,10 @@ import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode
 import { useTranslation } from 'react-i18next';
 import { NAVIGATION_GROUPS, WORKSPACE_PAGES, WorkspacePath } from '../config/workspace-pages';
 import { COMMON_NAMESPACE } from '../i18n/common-messages';
+import { useDesktopBridge, useDesktopUpdate } from '../lib/desktop/desktop-bridge';
 import { AccountMenu } from './AccountMenu';
 import { CommandPalette, type CommandTarget } from './CommandPalette';
+import { DesktopUpdateBanner } from './DesktopUpdateBanner';
 import { MainLandmark } from './MainLandmark';
 import { navigationCurrent } from './navigation-current';
 import { NavigationLink, NavigationMark } from './NavigationLink';
@@ -198,6 +200,12 @@ export function AppLayout({
     const [searchOpen, setSearchOpen] = useState(false);
     const navigationWidth = useNavigationWidth();
     const [pageTrail, setPageTrail] = useState<readonly BreadcrumbLevel[] | undefined>();
+    // Landed Desktop: "Local" by the workspace's name, and its update banner over the frame.
+    const desktop = useDesktopBridge() !== null;
+    const update = useDesktopUpdate();
+    const [updateLater, setUpdateLater] = useState(false);
+    const updateShown =
+        update !== null && !updateLater && (update.state === 'ready' || update.state === 'manual');
     // The path of the page on screen: the deepest rendered match's, not `location`, which moves
     // as soon as a navigation starts, while the previous page is still rendered. Keying the
     // page by `location` remounted the previous page under the new key for the frames until
@@ -254,12 +262,16 @@ export function AppLayout({
         '--dock-right': `${dock?.side === 'right' ? dock.size : 0}px`,
         '--dock-bottom': `${dock?.side === 'bottom' ? dock.size : 0}px`,
         '--nav-w': `${navigationWidth.width}px`,
+        '--banner-h': updateShown ? '2.75rem' : '0px',
     } as CSSProperties;
     return (
         <div
             style={dockStyle}
-            className="pe-(--dock-right) pb-(--dock-bottom) [--frame-h:calc(100dvh-var(--dock-bottom))]"
+            className="pe-(--dock-right) pb-(--dock-bottom) [--frame-h:calc(100dvh-var(--dock-bottom)-var(--banner-h))]"
         >
+            {updateShown && (
+                <DesktopUpdateBanner update={update} onLater={() => setUpdateLater(true)} />
+            )}
             <div
                 className={`grid min-h-(--frame-h) grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-surface px-2 pb-2 min-[51.25rem]:grid-cols-[var(--nav-w)_minmax(0,1fr)] min-[51.25rem]:grid-rows-[auto_1fr] min-[51.25rem]:p-0 ${FILLED_FRAME}`}
             >
@@ -308,6 +320,14 @@ export function AppLayout({
                             >
                                 {workspaceName}
                             </span>
+                            {desktop && (
+                                <span
+                                    title={t('desktop.localLabel')}
+                                    className="shrink-0 rounded-sm bg-info-bg px-1.5 font-mono text-[0.625rem] leading-4 font-bold tracking-[0.06em] text-info-text uppercase"
+                                >
+                                    {t('desktop.local')}
+                                </span>
+                            )}
                         </div>
                         <button
                             type="button"
@@ -401,7 +421,11 @@ export function AppLayout({
                         <AccountMenu
                             userName={userName}
                             userEmail={userEmail}
-                            roleLabel={roleLabel}
+                            roleLabel={
+                                desktop && roleLabel !== ''
+                                    ? t('desktop.thisComputer', { role: roleLabel })
+                                    : roleLabel
+                            }
                             accountActions={accountActions}
                         />
                     </div>

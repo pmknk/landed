@@ -113,5 +113,19 @@
         "count_one": "{{count}} result",
         "count_other": "{{count}} results"
     },
-    "appPageTitle": "{{page}} – Landed"
+    "appPageTitle": "{{page}} – Landed",
+    "desktop": {
+        "local": "Local",
+        "localLabel": "Runs on this computer",
+        "thisComputer": "{{role}} · this computer",
+        "update": {
+            "ready": "Landed {{version}} is ready.",
+            "readyText": "Restart to update — about 10 seconds; running jobs stop and resume from their last finished step.",
+            "available": "Landed {{version}} is out.",
+            "availableText": "This build can’t update itself: download the new version from its release.",
+            "later": "Later",
+            "restart": "Restart to update",
+            "download": "Download"
+        }
+    }
 }
