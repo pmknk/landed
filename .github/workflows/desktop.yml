@@ -1,0 +1,117 @@
+# Landed Desktop: builds the installers on Windows, macOS (Apple silicon and Intel) and Linux
+# for a `desktop-v*` tag (or by hand), and attaches them to a draft GitHub Release.
+# Unsigned for now: the commented lines below are where the signing secrets go.
+name: Desktop
+
+on:
+    push:
+        tags: ['desktop-v*']
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        name: Build (${{ matrix.name }})
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - name: Windows x64
+                      os: windows-latest
+                    - name: macOS arm64
+                      os: macos-latest
+                    - name: macOS x64
+                      os: macos-15-intel
+                    - name: Linux x64
+                      os: ubuntu-latest
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+
+            - name: Install
+              run: npm ci
+
+            # The official Node build the app bundles, checked against SHASUMS256.txt. The
+            # runtime's packages (node-pty among them) are then installed with that Node's npm,
+            # so node-pty is built for (or its prebuild matches) exactly the bundled Node.
+            - name: Bundled Node and runtime
+              run: npx nx run desktop:runtime --output-style=static
+
+            - name: Build the app
+              run: npx nx run desktop:build --output-style=static
+
+            - name: Package
+              run: node apps/desktop/scripts/package.mjs
+              env:
+                  LANDED_DESKTOP_VERSION: ${{ startsWith(github.ref, 'refs/tags/desktop-v') && github.ref_name || '' }}
+                  # SIGNING (macOS): uncomment once the secrets exist.
+                  # CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+                  # CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+                  # NOTARIZATION (macOS): also set `mac.notarize: true` in electron-builder.config.mjs.
+                  # APPLE_ID: ${{ secrets.APPLE_ID }}
+                  # APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+                  # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+                  # SIGNING (Windows):
+                  # WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+                  # WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: landed-desktop-${{ matrix.os }}
+                  if-no-files-found: error
+                  path: |
+                      dist/apps/desktop/release/*.exe
+                      dist/apps/desktop/release/*.zip
+                      dist/apps/desktop/release/*.dmg
+                      dist/apps/desktop/release/*.AppImage
+                      dist/apps/desktop/release/*.blockmap
+                      dist/apps/desktop/release/latest*.yml
+
+    release:
+        name: Draft release
+        needs: build
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  path: artifacts
+                  merge-multiple: false
+
+            # Both macOS jobs write latest-mac.yml; merge their file lists so the updater finds
+            # both architectures' zips.
+            - name: Merge the macOS update files
+              run: |
+                  set -euo pipefail
+                  arm=artifacts/landed-desktop-macos-latest/latest-mac.yml
+                  intel=artifacts/landed-desktop-macos-15-intel/latest-mac.yml
+                  mkdir -p release
+                  if [ -f "$arm" ] && [ -f "$intel" ]; then
+                      { sed -n '1,/^files:/p' "$arm"
+                        sed -n '/^files:/,/^path:/{/^files:/d;/^path:/d;p}' "$arm"
+                        sed -n '/^files:/,/^path:/{/^files:/d;/^path:/d;p}' "$intel"
+                        sed -n '/^path:/,$p' "$arm"; } > release/latest-mac.yml
+                      rm "$arm" "$intel"
+                  fi
+                  find artifacts -type f -exec mv -n {} release/ \;
+                  ls -la release
+
+            - name: Create the draft release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  gh release create "$TAG" release/* \
+                      --repo "$GITHUB_REPOSITORY" \
+                      --draft \
+                      --title "Landed Desktop ${TAG#desktop-v}" \
+                      --notes "Landed Desktop ${TAG#desktop-v}. Unsigned build: macOS asks to open it from System Settings → Privacy & Security; Windows SmartScreen asks once."
