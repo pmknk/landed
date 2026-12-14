@@ -19,3 +19,5 @@ export {
 } from './entities/worker';
 export { WORKERS_PATH } from './shared/config/workers-path';
 export { WORKERS_NAMESPACE, workersMessages } from './shared/i18n/workers-messages';
+export { DesktopSettingsSection } from './widgets/desktop-settings';
+export { localWorkerIds, useLocalWorkers } from './entities/local-worker';

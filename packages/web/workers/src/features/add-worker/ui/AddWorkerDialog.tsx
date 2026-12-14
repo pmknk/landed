@@ -40,6 +40,11 @@ export interface AddWorkerDialogProps {
     readonly workspaceId: string;
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => void;
+    /**
+     * The address the other machine reaches Landed at, for its command; this page's origin when
+     * not given (Landed Desktop gives its network address).
+     */
+    readonly host?: string;
 }
 
 /**
@@ -50,7 +55,7 @@ export interface AddWorkerDialogProps {
  * this dialog's state only and is gone once it closes. Closing early ("Finish later") keeps the
  * worker: it shows on the Workers page as waiting.
  */
-export function AddWorkerDialog({ workspaceId, open, onOpenChange }: AddWorkerDialogProps) {
+export function AddWorkerDialog({ workspaceId, open, onOpenChange, host }: AddWorkerDialogProps) {
     const { t } = useTranslation(WORKERS_NAMESPACE);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -58,7 +63,11 @@ export function AddWorkerDialog({ workspaceId, open, onOpenChange }: AddWorkerDi
             <DialogContent closeLabel={t('add.close')} className="max-w-[36.25rem] gap-0 p-0">
                 {/* Mounted only while open, so every opening starts at the first step. */}
                 {open && (
-                    <AddWorkerSteps workspaceId={workspaceId} close={() => onOpenChange(false)} />
+                    <AddWorkerSteps
+                        workspaceId={workspaceId}
+                        host={host}
+                        close={() => onOpenChange(false)}
+                    />
                 )}
             </DialogContent>
         </Dialog>
@@ -67,9 +76,11 @@ export function AddWorkerDialog({ workspaceId, open, onOpenChange }: AddWorkerDi
 
 function AddWorkerSteps({
     workspaceId,
+    host,
     close,
 }: {
     readonly workspaceId: string;
+    readonly host: string | undefined;
     readonly close: () => void;
 }) {
     const { t } = useTranslation(WORKERS_NAMESPACE);
@@ -223,7 +234,7 @@ function AddWorkerSteps({
                                 components={{ b: <b className="font-semibold text-foreground" /> }}
                             />
                         </DialogDescription>
-                        <TokenAndCommand token={issued.token} />
+                        <TokenAndCommand token={issued.token} host={host} />
                         <div
                             role="status"
                             className="flex items-center gap-3 rounded-[10px] border border-dashed border-info-line bg-info-deep p-3.5"

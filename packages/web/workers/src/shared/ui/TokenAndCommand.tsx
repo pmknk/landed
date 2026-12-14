@@ -7,6 +7,8 @@ import { CopyableCode } from './CopyableCode';
 export interface TokenAndCommandProps {
     /** The worker's token, as the API issued it this once. */
     readonly token: string;
+    /** Where the worker connects; this page's origin when not given. */
+    readonly host?: string;
 }
 
 /** A muted line with a small icon before it. */
@@ -18,9 +20,9 @@ const NOTE_ICON = 'mt-px size-3.5 shrink-0';
  * each with Copy and a note: the token is shown once, the command runs until Ctrl+C. Held in
  * memory only: never stored, never in the address.
  */
-export function TokenAndCommand({ token }: TokenAndCommandProps) {
+export function TokenAndCommand({ token, host }: TokenAndCommandProps) {
     const { t } = useTranslation(WORKERS_NAMESPACE);
-    const command = workerCommand({ token, host: window.location.origin });
+    const command = workerCommand({ token, host: host ?? window.location.origin });
     return (
         <div className="flex flex-col gap-3.5">
             <div className="flex flex-col gap-1.5">

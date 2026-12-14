@@ -1,12 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@landed/design-system';
-import { COMMON_NAMESPACE, LoadFailed, useApiClient, useDocumentTitle } from '@landed/web-shell';
+import {
+    COMMON_NAMESPACE,
+    LoadFailed,
+    useApiClient,
+    useDesktopBridge,
+    useDocumentTitle,
+} from '@landed/web-shell';
 import { Plus, ShieldCheck } from 'lucide-react';
 import { useId, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { localWorkerIds, useLocalWorkers } from '../../../entities/local-worker';
 import { isOnline, workerQueries, workerRepositoriesQuery } from '../../../entities/worker';
+import { AddLocalWorkerDialog } from '../../../features/add-local-worker';
 import { AddWorkerDialog } from '../../../features/add-worker';
 import { WORKERS_NAMESPACE } from '../../../shared/i18n/workers-messages';
+import { LocalWorkersSection } from '../../../widgets/local-workers';
+import { OtherMachinesSection } from '../../../widgets/other-machines';
 import { WorkerCard } from '../../../widgets/worker-card';
 
 /** How often the page reads the workers again, and moves "last seen" on. */
@@ -29,6 +39,64 @@ export interface WorkersPageProps {
  * worker is and how to set one up. Read every 10 s. Titled "Workers – Landed".
  */
 export function WorkersPage({ workspaceId }: WorkersPageProps) {
+    return useDesktopBridge() === null ? (
+        <BrowserWorkersPage workspaceId={workspaceId} />
+    ) : (
+        <DesktopWorkersPage workspaceId={workspaceId} />
+    );
+}
+
+/**
+ * `/workers` in Landed Desktop: "Add local worker", then "On this computer" (the workers the
+ * app runs here, live) and "Other machines" (the rest, how to connect one, network access).
+ */
+function DesktopWorkersPage({ workspaceId }: WorkersPageProps) {
+    const { t } = useTranslation(WORKERS_NAMESPACE);
+    useDocumentTitle(t('title'));
+    const api = useApiClient();
+    const [adding, setAdding] = useState(false);
+    const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+    const local = useLocalWorkers();
+    const list = useQuery({
+        ...workerQueries.list(api, workspaceId),
+        refetchInterval: REFRESH_INTERVAL_MS,
+    });
+    const localIds = localWorkerIds(local.workers);
+    const others = (list.data?.workers ?? []).filter((worker) => !localIds.has(worker.id));
+    return (
+        <div className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                    <h1 className="text-h1 tracking-[-0.015em]">{t('heading')}</h1>
+                    <p className="text-muted-foreground">{t('local.subtitle')}</p>
+                </div>
+                <Button type="button" className="font-medium" onClick={() => setAdding(true)}>
+                    <Plus aria-hidden="true" strokeWidth={2.2} className="size-3.5!" />
+                    {t('local.addButton')}
+                </Button>
+            </div>
+            {local.workers === undefined ? (
+                <span aria-hidden="true" className="m-skel h-[10rem] w-full rounded-box" />
+            ) : (
+                <LocalWorkersSection
+                    workers={local.workers}
+                    summaries={list.data?.workers ?? []}
+                    added={added}
+                />
+            )}
+            <OtherMachinesSection workspaceId={workspaceId} workers={others} />
+            <AddLocalWorkerDialog
+                open={adding}
+                onOpenChange={setAdding}
+                workers={local.workers ?? []}
+                onAdded={(names) => setAdded((current) => new Set([...current, ...names]))}
+            />
+        </div>
+    );
+}
+
+/** `/workers` in a browser: every worker of the workspace as a card. */
+function BrowserWorkersPage({ workspaceId }: WorkersPageProps) {
     const { t } = useTranslation(WORKERS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
     useDocumentTitle(t('title'));
