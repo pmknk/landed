@@ -90,6 +90,15 @@ async function confirmQuit(): Promise<boolean> {
     return false;
 }
 
+// Before an update's installer runs, everything Landed started is stopped, and the quit that
+// follows goes straight through (no "jobs are running" question: the person chose to update).
+updates.beforeInstall = async () => {
+    log('Installing an update: stopping workers, the API and the database first.');
+    controller.quitting = true;
+    await controller.shutdown();
+    shutDown = true;
+};
+
 app.on('before-quit', (event) => {
     if (shutDown) return;
     event.preventDefault();

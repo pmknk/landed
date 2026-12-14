@@ -64,6 +64,8 @@ export default {
         icon: join(here, 'resources/icon.png'),
     },
     nsis: {
+        // Ends Landed's own processes before files are replaced (build/installer.nsh).
+        include: join(here, 'build/installer.nsh'),
         oneClick: false,
         perMachine: false,
         allowToChangeInstallationDirectory: true,

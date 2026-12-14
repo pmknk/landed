@@ -46,6 +46,12 @@ function isNewer(a: string, b: string): boolean {
 class Updates extends EventEmitter<{ changed: [DesktopUpdateState] }> {
     private current: DesktopUpdateState = { state: 'idle' };
     private wired = false;
+    /**
+     * Stops the workers, the API and the database before the installer runs: their files live
+     * in the install folder, and a running one would leave it half replaced (set by main.ts).
+     */
+    beforeInstall: () => Promise<void> = async () => undefined;
+    private installing = false;
 
     get state(): DesktopUpdateState {
         return this.current;
@@ -140,9 +146,20 @@ class Updates extends EventEmitter<{ changed: [DesktopUpdateState] }> {
         }
     }
 
-    /** Installs the downloaded update: the app quits (through its normal quit) and restarts. */
-    installAndRestart(): void {
-        if (this.current.state === 'ready') autoUpdater.quitAndInstall(false, true);
+    /**
+     * Installs the downloaded update: first everything Landed started is stopped (the
+     * installer must find no process running from the install folder), then the installer runs
+     * silently and Landed starts again.
+     */
+    async installAndRestart(): Promise<void> {
+        if (this.current.state !== 'ready' || this.installing) return;
+        this.installing = true;
+        try {
+            await this.beforeInstall();
+        } catch (error) {
+            log(`Stopping before the update failed: ${String(error)}`);
+        }
+        autoUpdater.quitAndInstall(true, true);
     }
 
     async openRelease(): Promise<void> {
