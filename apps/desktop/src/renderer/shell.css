@@ -494,3 +494,6 @@ ul.check-list {
     margin: 0;
     padding: 0;
 }
+.error-card > :not(.icon) {
+    grid-column: 2;
+}

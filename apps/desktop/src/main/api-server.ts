@@ -34,7 +34,8 @@ export function runMigrations(databaseUrl: string): Promise<number> {
         });
         child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
             apiLog.writeChunk('migr', chunk);
-            lastError = chunk.trim().split('\n').at(-1) ?? lastError;
+            const lines = chunk.trim().split('\n');
+            lastError = lines.find((line) => /error/i.test(line))?.trim() ?? lastError;
         });
         child.on('error', (error) => reject(error));
         child.on('exit', (code) => {
@@ -120,7 +121,8 @@ export async function startApi(
             LANDED_DESKTOP_SECRET: desktopSecret,
             LANDED_WEB_DIR: webDir(),
         }),
-        stdio: ['ignore', 'pipe', 'pipe'],
+        // The IPC channel only tells the API when the app is gone (apps/api/src/main.ts).
+        stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         windowsHide: true,
     });
     child = started;

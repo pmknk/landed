@@ -34,7 +34,19 @@ export default {
     asar: false,
     npmRebuild: false,
     // The API, the CLI, the web app, the migrations and the bundled Node.
-    extraResources: [{ from: join(root, 'dist/apps/desktop/runtime'), to: 'runtime' }],
+    extraResources: [
+        {
+            from: join(root, 'dist/apps/desktop/runtime'),
+            to: 'runtime',
+            filter: ['**/*'],
+        },
+        // A separate entry: electron-builder leaves a folder's node_modules out otherwise.
+        {
+            from: join(root, 'dist/apps/desktop/runtime/node_modules'),
+            to: 'runtime/node_modules',
+            filter: ['**/*'],
+        },
+    ],
     artifactName: 'Landed-${version}-${os}-${arch}.${ext}',
     publish: [{ provider: 'generic', url: RELEASES }],
     mac: {

@@ -25,6 +25,11 @@ async function bootstrap(): Promise<void> {
     // allows their network); unset, every address, as before.
     const host = process.env['LANDED_API_HOST']?.trim() || undefined;
     await (host === undefined ? app.listen(port) : app.listen(port, host));
+    // Started by Landed Desktop, the API has an IPC channel to the app: when the app goes away
+    // (even killed), the API stops too instead of holding its port.
+    if (typeof process.send === 'function') {
+        process.once('disconnect', () => void app.close().finally(() => process.exit(0)));
+    }
     Logger.log(`API listening on http://${host ?? 'localhost'}:${port}/api`);
 }
 
