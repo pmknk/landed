@@ -9,7 +9,9 @@ import {
     type LocalWorkerSettings,
     type LocalWorkerState,
 } from '@landed/contracts';
+import { recordWorker } from './leftovers.js';
 import { LogFile, log } from './log.js';
+import { stopChild } from './processes.js';
 import { workersDir } from './paths.js';
 import { sampleUsage, type Usage } from './usage.js';
 import { childEnv, cliMain, nodeBinary } from './runtime.js';
@@ -35,7 +37,10 @@ const FIRST_BACKOFF_S = 2;
 const LONGEST_BACKOFF_S = 60;
 /** A worker that exits sooner than this after its start "stopped right after start". */
 const EARLY_EXIT_MS = 10_000;
-const STOP_GRACE_MS = 10_000;
+/** How long an idle worker gets to exit after it was asked to stop, before its tree is killed. */
+const STOP_GRACE_MS = 3_000;
+/** A worker on a job gets longer: it stops the job and reports it as failed first. */
+const STOP_BUSY_GRACE_MS = 6_000;
 
 interface Running {
     readonly child: ChildProcess;
@@ -292,6 +297,7 @@ export class WorkerManager extends EventEmitter<{ changed: [] }> {
             stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
             windowsHide: true,
         });
+        if (child.pid !== undefined) recordWorker(name, child.pid);
         const running: Running = { child, startedAt: new Date(), stopRequested: null };
         runtime.running = running;
         runtime.state = 'starting';
@@ -354,6 +360,7 @@ export class WorkerManager extends EventEmitter<{ changed: [] }> {
     ): void {
         runtime.log.write('app', `exited (code ${code ?? 'null'}${signal ? `, ${signal}` : ''})`);
         if (runtime.running !== running) return;
+        recordWorker(name, null);
         runtime.running = null;
         runtime.job = null;
         runtime.usage = null;
@@ -413,27 +420,23 @@ export class WorkerManager extends EventEmitter<{ changed: [] }> {
         runtime.state = 'stopping';
         this.changed();
         const { child } = running;
-        await new Promise<void>((resolve) => {
-            if (child.exitCode !== null || child.signalCode !== null) {
-                resolve();
-                return;
-            }
-            const timer = setTimeout(() => {
-                if (process.platform === 'win32' && child.pid !== undefined) {
-                    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-                        windowsHide: true,
-                    });
-                } else {
-                    child.kill('SIGKILL');
+        const busy = runtime.job !== null;
+        const outcome = await stopChild(
+            child,
+            () => {
+                // Asked over the channel it stops at once: its scans, requests and job.
+                if (child.connected) {
+                    child.send({ type: 'landed-worker-stop' });
+                    return true;
                 }
-            }, STOP_GRACE_MS);
-            child.once('exit', () => {
-                clearTimeout(timer);
-                resolve();
-            });
-            if (child.connected) child.send({ type: 'landed-worker-stop' });
-            else if (process.platform !== 'win32') child.kill('SIGTERM');
-        });
+                // No channel: SIGTERM, which it handles the same way; Windows has none.
+                return process.platform !== 'win32' && child.kill('SIGTERM');
+            },
+            busy ? STOP_BUSY_GRACE_MS : STOP_GRACE_MS,
+        );
+        const message = `stopped in ${outcome.ms} ms (${outcome.how === 'killed' ? 'did not exit in time: its processes were killed' : outcome.how === 'asked' ? 'exited when asked' : 'had exited'}${busy ? ', was on a job' : ''}${outcome.leftovers > 0 ? `, ${outcome.leftovers} leftover processes killed` : ''})`;
+        runtime.log.write('app', message);
+        log(`Local worker ${name} ${message}.`);
     }
 
     async restart(name: string): Promise<void> {

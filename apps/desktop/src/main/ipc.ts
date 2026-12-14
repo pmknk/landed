@@ -266,9 +266,11 @@ export function registerIpc(): void {
     // ---- the app's own windows (window.landedShell) ----
     shellHandle('state', () => controller.state());
     shellHandle('retry', () => controller.retry());
+    shellHandle('stopLeftoverAndRetry', () => controller.stopLeftoverAndRetry());
     shellHandle('useDatabasePort', (_event, value) =>
         controller.useDatabasePort(check.port(value)),
     );
+    shellHandle('useAppPort', (_event, value) => controller.useAppPort(check.port(value)));
     shellHandle('showLog', (_event, step) => {
         const id = check.text(step, 'step', 20);
         if (!['database', 'migrations', 'api', 'workers', 'open'].includes(id))

@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { LogFile, log, maskSecret } from './log.js';
 import { userDataDir } from './paths.js';
-import { isRunning, run, terminate } from './processes.js';
+import { recordApi, runsScript, stopLeftover } from './leftovers.js';
+import { isRunning, stopChild } from './processes.js';
 import { apiMain, childEnv, migrateScript, nodeBinary, runtimeDir, webDir } from './runtime.js';
 import { SecretKey, persistentSecret } from './store.js';
 
@@ -66,36 +67,28 @@ let onCrash: ((code: number | null) => void) | null = null;
 
 export const apiOrigin = (port: number): string => `http://127.0.0.1:${port}`;
 
-const pidFile = () => join(userDataDir(), 'api.pid');
+/** Where 0.1.4 and earlier kept the API's pid (now in processes.json, leftovers.ts). */
+const oldPidFile = () => join(userDataDir(), 'api.pid');
+
+/** How long the API gets to close (its connections, the database pool) before it is killed. */
+const STOP_GRACE_MS = 3_000;
 
 /**
- * An API left running by an earlier run of the app that was killed holds the port: stop it.
- * Only a process whose command line is our API's is stopped.
+ * An API left running by an earlier run of the app (0.1.4 and earlier kept its pid in
+ * api.pid) holds the port: stop it. Only a process whose command line is our API's is stopped.
  */
-async function stopLeftoverApi(): Promise<void> {
+async function stopOldPidFileApi(): Promise<void> {
     let pid: number;
     try {
-        pid = Number(readFileSync(pidFile(), 'utf8').trim());
+        pid = Number(readFileSync(oldPidFile(), 'utf8').trim());
     } catch {
         return;
     }
+    rmSync(oldPidFile(), { force: true });
     if (!Number.isInteger(pid) || pid <= 0 || !isRunning(pid)) return;
-    const command =
-        process.platform === 'win32'
-            ? (await run('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'])).stdout
-            : (await run('ps', ['-p', String(pid), '-o', 'command='])).stdout;
-    const ours =
-        process.platform === 'win32' ? /node\.exe/i.test(command) : command.includes(apiMain());
-    if (!ours) return;
+    if (!(await runsScript(pid, apiMain()))) return;
     log(`An API from an earlier run is still running (PID ${pid}); stopping it.`);
-    try {
-        process.kill(pid);
-    } catch {
-        return;
-    }
-    for (let waited = 0; waited < 10_000 && isRunning(pid); waited += 250) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-    }
+    await stopLeftover(pid, 'the API');
 }
 
 /** Starts the API and waits until `/api/health` answers (60 s at most). */
@@ -104,7 +97,7 @@ export async function startApi(
     crashed: (code: number | null) => void,
 ): Promise<void> {
     const pageFrameKey = persistentSecret(SecretKey.PageFrameKey);
-    await stopLeftoverApi();
+    await stopOldPidFileApi();
     stopping = false;
     onCrash = crashed;
     const started = spawn(nodeBinary(), [apiMain()], {
@@ -126,7 +119,7 @@ export async function startApi(
         windowsHide: true,
     });
     child = started;
-    if (started.pid !== undefined) writeFileSync(pidFile(), `${started.pid}\n`);
+    if (started.pid !== undefined) recordApi(started.pid);
     const recent: string[] = [];
     const keep = (chunk: string) => {
         recent.push(...chunk.split('\n').filter((line) => line.trim() !== ''));
@@ -146,7 +139,7 @@ export async function startApi(
         apiLog.write('api', `exited with code ${code ?? 'null'}`);
         if (child === started) {
             child = null;
-            rmSync(pidFile(), { force: true });
+            recordApi(null);
         }
         if (!stopping) onCrash?.(code);
     });
@@ -178,7 +171,21 @@ export async function stopApi(): Promise<void> {
     child = null;
     if (running === null) return;
     log('Stopping the API.');
-    await terminate(running, 5_000);
+    const outcome = await stopChild(
+        running,
+        () => {
+            // Asked over its channel it closes at once (apps/api/src/main.ts); else SIGTERM.
+            if (running.connected) {
+                running.send({ type: 'landed-api-stop' });
+                return true;
+            }
+            return process.platform !== 'win32' && running.kill('SIGTERM');
+        },
+        STOP_GRACE_MS,
+    );
+    log(
+        `The API stopped in ${outcome.ms} ms (${outcome.how === 'killed' ? 'did not exit in time: killed' : 'exited when asked'}).`,
+    );
 }
 
 export const apiRunning = (): boolean => child !== null;

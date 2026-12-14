@@ -8,6 +8,8 @@ import { workers } from './workers.js';
 // so workers keep taking jobs. Green dot while workers run, amber while paused.
 
 let tray: Tray | null = null;
+/** What the menu last showed: it is built again only when that changes (not on every CPU sample). */
+let shown = '';
 
 const trayIcon = (kind: 'idle' | 'running' | 'paused') => {
     const dir = join(app.getAppPath(), 'resources', 'tray');
@@ -27,6 +29,12 @@ function build(): void {
     );
     const jobs = list.filter((worker) => worker.job !== null).length;
     const paused = workers.paused;
+    const signature = JSON.stringify([
+        paused,
+        list.map((worker) => [worker.name, worker.state, worker.job?.key, worker.job?.title]),
+    ]);
+    if (signature === shown) return;
+    shown = signature;
     const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
     const menu = Menu.buildFromTemplate([
         { label: 'Open Landed', accelerator: 'CmdOrCtrl+O', click: () => controller.show() },
@@ -54,6 +62,14 @@ function build(): void {
     tray.setContextMenu(menu);
     tray.setToolTip(`Landed — ${plural(running.length, 'worker')} running`);
     tray.setImage(trayIcon(paused ? 'paused' : running.length > 0 ? 'running' : 'idle'));
+}
+
+/** While Landed quits: one disabled "Shutting down…" line, so it does not look hung. */
+export function showTrayShuttingDown(): void {
+    if (tray === null) return;
+    workers.off('changed', build);
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Shutting down…', enabled: false }]));
+    tray.setToolTip('Landed — shutting down…');
 }
 
 export function createTray(): void {

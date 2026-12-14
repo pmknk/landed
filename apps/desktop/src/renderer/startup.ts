@@ -3,6 +3,7 @@ import type {
     ShellState,
     StartupStep,
     StartupStepId,
+    StopStep,
 } from '../shared/shell-bridge';
 import { applyTheme, h, logo, seconds, statusIcon } from './dom';
 
@@ -57,7 +58,47 @@ function stepList(state: ShellState): HTMLElement {
     );
 }
 
+const STOP_LABELS: Record<StopStep['id'], string> = {
+    workers: 'Stopping workers',
+    api: 'Stopping API',
+    database: 'Stopping database',
+};
+
+/** While Landed quits: "Shutting down…" and each step, so it does not look hung. */
+function stoppingView(state: ShellState): HTMLElement {
+    return h(
+        'div',
+        { class: 'startup' },
+        logo(),
+        h('h2', { role: 'status' }, 'Shutting down…'),
+        h(
+            'ol',
+            { class: 'steps', 'aria-label': 'Shutting down Landed' },
+            ...state.stopSteps.map((step) =>
+                h(
+                    'li',
+                    { class: `step ${step.status}` },
+                    statusIcon(step.status, STATUS_WORDS[step.status]),
+                    h(
+                        'span',
+                        { class: 'label' },
+                        step.status === 'running'
+                            ? `${STOP_LABELS[step.id]}…`
+                            : STOP_LABELS[step.id],
+                    ),
+                    h(
+                        'span',
+                        { class: 'detail' },
+                        [step.detail, seconds(step.ms)].filter((part) => part !== '').join(' · '),
+                    ),
+                ),
+            ),
+        ),
+    );
+}
+
 function startupView(state: ShellState): HTMLElement {
+    if (state.phase === 'stopping') return stoppingView(state);
     const children: HTMLElement[] = [logo(), stepList(state)];
     const error = state.error;
     if (state.phase === 'error' && error !== null) {
@@ -71,26 +112,36 @@ function startupView(state: ShellState): HTMLElement {
                 h(
                     'div',
                     { class: 'actions' },
-                    error.nextPort !== null
+                    error.canStopLeftover
                         ? h(
                               'button',
                               {
                                   class: 'btn primary',
                                   type: 'button',
-                                  onclick: () =>
-                                      void shell.useDatabasePort(error.nextPort as number),
+                                  onclick: () => void shell.stopLeftoverAndRetry(),
                               },
-                              `Use port ${error.nextPort} instead`,
+                              'Stop it and retry',
                           )
-                        : h(
-                              'button',
-                              {
-                                  class: 'btn primary',
-                                  type: 'button',
-                                  onclick: () => void shell.retry(),
-                              },
-                              'Try again',
-                          ),
+                        : error.nextPort !== null
+                          ? h(
+                                'button',
+                                {
+                                    class: 'btn primary',
+                                    type: 'button',
+                                    onclick: () =>
+                                        void shell.useDatabasePort(error.nextPort as number),
+                                },
+                                `Use port ${error.nextPort} instead`,
+                            )
+                          : h(
+                                'button',
+                                {
+                                    class: 'btn primary',
+                                    type: 'button',
+                                    onclick: () => void shell.retry(),
+                                },
+                                'Try again',
+                            ),
                     h(
                         'button',
                         {
@@ -100,6 +151,13 @@ function startupView(state: ShellState): HTMLElement {
                         },
                         'Show log',
                     ),
+                    error.canStopLeftover || error.nextPort !== null
+                        ? h(
+                              'button',
+                              { class: 'btn', type: 'button', onclick: () => void shell.retry() },
+                              'Try again',
+                          )
+                        : null,
                     h(
                         'button',
                         { class: 'btn ghost', type: 'button', onclick: () => void shell.quit() },

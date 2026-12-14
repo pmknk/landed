@@ -14,12 +14,29 @@ export interface StartupStep {
     readonly ms: number | null;
 }
 
+export type StopStepId = 'workers' | 'api' | 'database';
+
+/** A step of shutting down, as the startup window shows it while Landed quits. */
+export interface StopStep {
+    readonly id: StopStepId;
+    readonly status: 'pending' | 'running' | 'done' | 'failed';
+    readonly detail: string;
+    readonly ms: number | null;
+}
+
 export interface StartupError {
     readonly step: StartupStepId;
     readonly title: string;
     readonly message: string;
-    /** For a busy database port: the next free one to offer. */
+    /** For a port another program holds: the next free one to offer. */
     readonly nextPort: number | null;
+    /** Which port `nextPort` replaces: the database's or the app's (API and web app). */
+    readonly nextPortFor: 'database' | 'app';
+    /**
+     * A process Landed itself started (left by an earlier run) holds the port: "Stop it and
+     * retry" stops it. Never set for another program's process.
+     */
+    readonly canStopLeftover: boolean;
     /** The last lines of the failing part's log. */
     readonly logTail: readonly string[];
 }
@@ -33,10 +50,12 @@ export interface WelcomeDefaults {
 }
 
 export interface ShellState {
-    readonly phase: 'starting' | 'error' | 'welcome' | 'creating';
+    readonly phase: 'starting' | 'error' | 'welcome' | 'creating' | 'stopping';
     readonly version: string;
     readonly platform: string;
     readonly steps: readonly StartupStep[];
+    /** While quitting (`stopping`): workers, API, database. */
+    readonly stopSteps: readonly StopStep[];
     readonly error: StartupError | null;
     readonly welcome: WelcomeDefaults | null;
     /** Why the welcome form was refused, in a line. */
@@ -53,7 +72,10 @@ export interface LandedShellBridge {
     state(): Promise<ShellState>;
     onState(listener: (state: ShellState) => void): () => void;
     retry(): Promise<void>;
+    /** Stops Landed's own leftover process that holds a port, then starts again. */
+    stopLeftoverAndRetry(): Promise<void>;
     useDatabasePort(port: number): Promise<void>;
+    useAppPort(port: number): Promise<void>;
     showLog(step: StartupStepId): Promise<void>;
     quit(): Promise<void>;
     chooseDataFolder(): Promise<string | null>;

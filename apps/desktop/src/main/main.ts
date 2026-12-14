@@ -1,11 +1,11 @@
-import { app, dialog } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 import { controller } from './controller.js';
 import { broadcast, desktopInfo, registerIpc } from './ipc.js';
 import { log, pruneLogs } from './log.js';
 import { configurePaths, dataDir, logsDir } from './paths.js';
 import { loadShellPath } from './runtime.js';
 import { loadSecrets, settings } from './store.js';
-import { createTray } from './tray.js';
+import { createTray, showTrayShuttingDown } from './tray.js';
 import { updates } from './updates.js';
 import { lockPermissions } from './windows.js';
 import { workers } from './workers.js';
@@ -19,7 +19,15 @@ configurePaths();
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
-    app.on('second-instance', () => controller.show());
+    app.on('second-instance', () => {
+        // Opened again while this one still shuts down: start again once it is down, so the
+        // second launch is not lost (and never meets a half-stopped Landed).
+        if (controller.quitting) {
+            relaunchWhenDown = true;
+            log('Opened again while shutting down: Landed starts again once it is down.');
+        }
+        controller.show();
+    });
     void main();
 }
 
@@ -58,11 +66,20 @@ app.on('window-all-closed', () => {
 let shutDown = false;
 let asking = false;
 let quitWhenIdle = false;
+let relaunchWhenDown = false;
+
+/** Quit goes through even if a step hangs: every step has its own limit, this is the last one. */
+const SHUTDOWN_DEADLINE_MS = 30_000;
+
+/** Smoke runs only: answers the "jobs are running" question without a dialog (`wait` | `quit`). */
+const presetQuitAnswer = process.env['LANDED_DESKTOP_QUIT_ANSWER'];
 
 /** "N jobs are running": wait for them, or quit anyway. */
 async function confirmQuit(): Promise<boolean> {
     const jobs = workers.runningJobs();
     if (jobs.length === 0) return true;
+    if (presetQuitAnswer === 'quit') return true;
+    if (presetQuitAnswer === 'wait') return false;
     const names = jobs
         .map(({ worker, job }) => `${job.key} · ${job.title} on ${worker}`)
         .join(', ');
@@ -111,10 +128,25 @@ app.on('before-quit', (event) => {
         if (!quit) return;
         controller.quitting = true;
         log('Quitting: stopping workers, the API and the database.');
-        await controller
-            .shutdown()
-            .catch((error: unknown) => log(`Shutdown failed: ${String(error)}`));
+        // The windows go at once and the tray says "Shutting down…"; the small startup window
+        // shows each step when a window was open, so it never looks hung.
+        const visible = BrowserWindow.getAllWindows().some((window) => window.isVisible());
+        for (const window of BrowserWindow.getAllWindows()) window.hide();
+        showTrayShuttingDown();
+        const deadline = new Promise<void>((resolve) =>
+            setTimeout(() => {
+                log(`Shutdown took longer than ${SHUTDOWN_DEADLINE_MS / 1000} s: quitting anyway.`);
+                resolve();
+            }, SHUTDOWN_DEADLINE_MS).unref(),
+        );
+        await Promise.race([
+            controller
+                .shutdown({ show: visible })
+                .catch((error: unknown) => log(`Shutdown failed: ${String(error)}`)),
+            deadline,
+        ]);
         shutDown = true;
+        if (relaunchWhenDown) app.relaunch();
         app.quit();
     })();
 });

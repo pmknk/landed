@@ -8,6 +8,8 @@ import type {
     StartupError,
     StartupStep,
     StartupStepId,
+    StopStep,
+    StopStepId,
     WelcomeInput,
 } from '../shared/shell-bridge.js';
 import { apiLog, apiOrigin, runMigrations, startApi, stopApi } from './api-server.js';
@@ -17,11 +19,14 @@ import {
     databaseUrl,
     startDatabase,
     stopDatabase,
+    stopOurPostgresOn,
 } from './database.js';
+import { runsScript, stopLeftover, stopRecordedLeftovers } from './leftovers.js';
 import { LocalApi } from './local-api.js';
 import { log } from './log.js';
 import { dataDir, databaseDir, setDataDir } from './paths.js';
-import { nextFreePort } from './processes.js';
+import { nextFreePort, pidListeningOn, portIsFree, whoListensOn } from './processes.js';
+import { apiMain, cliMain } from './runtime.js';
 import { settings, updateSettings } from './store.js';
 import { signInWindow } from './web-session.js';
 import {
@@ -45,11 +50,39 @@ const STEPS: readonly StartupStepId[] = ['database', 'migrations', 'api', 'worke
 
 const LONGEST_NAME = 100;
 
+const STOP_STEPS: readonly StopStepId[] = ['workers', 'api', 'database'];
+
+/** Thrown when another program holds the app's port. */
+class AppPortInUse extends Error {
+    constructor(
+        readonly port: number,
+        readonly by: string | null,
+        readonly ours: boolean,
+    ) {
+        super(
+            ours
+                ? `Port ${port} is held by a Landed API that is still running`
+                : `Port ${port} is already used by another program`,
+        );
+        this.name = 'AppPortInUse';
+    }
+}
+
 /** The listeners of the startup state (the shell windows). */
 type StateListener = (state: ShellState) => void;
 
 class Controller {
     private steps: StartupStep[] = this.freshSteps();
+    private stopSteps: StopStep[] = STOP_STEPS.map((id) => ({
+        id,
+        status: 'pending',
+        detail: '',
+        ms: null,
+    }));
+    /** What "Stop it and retry" stops: a process of ours that holds a port. */
+    private leftover: { readonly kind: 'api' | 'database'; readonly port: number } | null = null;
+    /** Whether the earlier run's leftovers were looked for (once per launch). */
+    private leftoversChecked = false;
     private phase: ShellState['phase'] = 'starting';
     private error: StartupError | null = null;
     private welcomeError: string | null = null;
@@ -73,6 +106,7 @@ class Controller {
             version: app.getVersion(),
             platform: process.platform,
             steps: this.steps,
+            stopSteps: this.stopSteps,
             error: this.error,
             welcome:
                 this.phase === 'welcome' || this.phase === 'creating'
@@ -135,7 +169,36 @@ class Controller {
         await this.run();
     }
 
+    /**
+     * Before anything starts: stops what an earlier run left running (its API and workers, by
+     * the pids in processes.json, only while they still run our own scripts). A leftover
+     * database is handled by startDatabase (postmaster.pid).
+     */
+    private async cleanLeftovers(): Promise<void> {
+        if (this.leftoversChecked) return;
+        this.leftoversChecked = true;
+        const started = Date.now();
+        try {
+            const stopped = await stopRecordedLeftovers({ api: apiMain(), cli: cliMain() });
+            if (stopped.length > 0)
+                log(
+                    `Stopped ${stopped.join(', ')} left by an earlier run in ${Date.now() - started} ms.`,
+                );
+        } catch (error) {
+            log(`Could not look for leftovers of an earlier run: ${String(error)}`);
+        }
+    }
+
+    /** Throws `AppPortInUse` when the app's port is taken (after our own leftovers are gone). */
+    private async checkAppPort(port: number): Promise<void> {
+        if (await portIsFree(port)) return;
+        const pid = await pidListeningOn(port);
+        const ours = pid !== null && (await runsScript(pid, apiMain()));
+        throw new AppPortInUse(port, await whoListensOn(port), ours);
+    }
+
     private async run(): Promise<void> {
+        await this.cleanLeftovers();
         this.phase = 'starting';
         this.error = null;
         this.steps = this.freshSteps();
@@ -176,6 +239,7 @@ class Controller {
             });
             id = 'api';
             await this.step('api', async () => {
+                await this.checkAppPort(current.ports.app);
                 await this.startApiProcess(signup);
                 return `127.0.0.1:${current.ports.app}`;
             });
@@ -255,7 +319,12 @@ class Controller {
     /** Shows Landed (from the tray, a second launch, the dock). */
     show(): void {
         this.hidden = false;
-        if (this.phase === 'starting' || this.phase === 'error' || settings().owner === null) {
+        if (
+            this.phase === 'starting' ||
+            this.phase === 'error' ||
+            this.phase === 'stopping' ||
+            settings().owner === null
+        ) {
             showShellWindow();
             return;
         }
@@ -281,21 +350,39 @@ class Controller {
     private async fail(id: StartupStepId, error: unknown): Promise<void> {
         const message = error instanceof Error ? error.message : String(error);
         log(`Startup step ${id} failed: ${message}`);
+        const busyPort =
+            error instanceof DatabaseStartError && error.portInUse
+                ? error.portInUse.port
+                : error instanceof AppPortInUse
+                  ? error.port
+                  : null;
         this.setStep(id, {
             status: 'failed',
-            detail:
-                error instanceof DatabaseStartError && error.portInUse
-                    ? `port ${error.portInUse.port} in use`
-                    : 'failed',
+            detail: busyPort !== null ? `port ${busyPort} in use` : 'failed',
         });
         let title = 'Landed could not start';
         let text = message;
         let nextPort: number | null = null;
+        this.leftover = null;
         if (error instanceof DatabaseStartError && error.portInUse !== null) {
             title = 'Database could not start';
-            const { port, by } = error.portInUse;
-            text = `Port ${port} is already used by another program${by ? ` (${by})` : ''}, probably a Postgres you installed yourself.`;
-            nextPort = await nextFreePort(port + 1);
+            const { port, by, ours } = error.portInUse;
+            if (ours) {
+                text = `Port ${port} is held by a Landed database that is still running${by ? ` (${by})` : ''}, probably left by an earlier run. Stop it and try again.`;
+                this.leftover = { kind: 'database', port };
+            } else {
+                text = `Port ${port} is already used by another program${by ? ` (${by})` : ''}, probably a Postgres you installed yourself. Landed does not stop programs it did not start.`;
+                nextPort = await nextFreePort(port + 1);
+            }
+        } else if (error instanceof AppPortInUse) {
+            title = 'The API could not start';
+            if (error.ours) {
+                text = `Port ${error.port} is held by a Landed API that is still running${error.by ? ` (${error.by})` : ''}, probably left by an earlier run. Stop it and try again.`;
+                this.leftover = { kind: 'api', port: error.port };
+            } else {
+                text = `Port ${error.port} is already used by another program${error.by ? ` (${error.by})` : ''}. Landed does not stop programs it did not start: quit that program and try again, or use another port.`;
+                nextPort = await nextFreePort(error.port + 1);
+            }
         } else if (id === 'database') {
             title = 'Database could not start';
         } else if (id === 'migrations') {
@@ -306,7 +393,15 @@ class Controller {
         const logTail = (
             id === 'database' ? databaseLog : id === 'open' || id === 'workers' ? apiLog : apiLog
         ).tail(8);
-        this.error = { step: id, title, message: text, nextPort, logTail };
+        this.error = {
+            step: id,
+            title,
+            message: text,
+            nextPort,
+            nextPortFor: error instanceof AppPortInUse ? 'app' : 'database',
+            canStopLeftover: this.leftover !== null,
+            logTail,
+        };
         this.phase = 'error';
         showShellWindow();
         sizeShellWindow('progress');
@@ -317,6 +412,30 @@ class Controller {
     async retry(): Promise<void> {
         await this.stopServices();
         await this.run();
+    }
+
+    /** "Stop it and retry": stops our own leftover that holds a port, then starts again. */
+    async stopLeftoverAndRetry(): Promise<void> {
+        const leftover = this.leftover;
+        this.leftover = null;
+        if (leftover !== null) {
+            if (leftover.kind === 'database') {
+                await stopOurPostgresOn(leftover.port);
+            } else {
+                const pid = await pidListeningOn(leftover.port);
+                // Checked again: only our own API is ever stopped.
+                if (pid !== null && (await runsScript(pid, apiMain())))
+                    await stopLeftover(pid, 'the API');
+            }
+        }
+        await this.retry();
+    }
+
+    /** "Use port N instead" for the app (API and web app): remembers it, then tries again. */
+    async useAppPort(port: number): Promise<void> {
+        updateSettings((current) => ({ ...current, ports: { ...current.ports, app: port } }));
+        log(`The app port is now ${port}.`);
+        await this.retry();
     }
 
     /** "Use port N instead": remembers the database port, then tries again. */
@@ -418,13 +537,52 @@ class Controller {
         await stopApi();
         await stopDatabase();
     }
+    private setStopStep(id: StopStepId, change: Partial<StopStep>): void {
+        this.stopSteps = this.stopSteps.map((step) =>
+            step.id === id ? { ...step, ...change } : step,
+        );
+        this.publish();
+    }
 
-    /** Everything stops: workers, API, database. */
-    async shutdown(): Promise<void> {
+    /** Runs a stop step, timing it; a failure is logged and the next step runs anyway. */
+    private async stopStep(id: StopStepId, work: () => Promise<string | void>): Promise<void> {
+        const started = Date.now();
+        this.setStopStep(id, { status: 'running' });
+        try {
+            const detail = await work();
+            this.setStopStep(id, {
+                status: 'done',
+                detail: detail ?? '',
+                ms: Date.now() - started,
+            });
+        } catch (error) {
+            log(`Stopping ${id} failed: ${String(error)}`);
+            this.setStopStep(id, { status: 'failed', ms: Date.now() - started });
+        }
+        log(`Shutdown: ${id} took ${Date.now() - started} ms.`);
+    }
+
+    /**
+     * Everything stops: workers (in parallel, each asked to stop at once), API, database; each
+     * step timed in the log. With `show`, the small startup window says "Shutting down…" meanwhile.
+     */
+    async shutdown(options: { show?: boolean } = {}): Promise<void> {
         this.quitting = true;
-        await workers.stopAll();
-        await this.stopServices();
-        log('Stopped.');
+        const started = Date.now();
+        this.phase = 'stopping';
+        this.publish();
+        if (options.show) {
+            showShellWindow();
+            sizeShellWindow('progress');
+        }
+        await this.stopStep('workers', async () => {
+            const count = workers.list().filter((worker) => worker.pid !== null).length;
+            await workers.stopAll();
+            return count === 0 ? 'none running' : `${count} stopped`;
+        });
+        await this.stopStep('api', () => stopApi());
+        await this.stopStep('database', () => stopDatabase());
+        log(`Stopped in ${Date.now() - started} ms.`);
     }
 }
 
