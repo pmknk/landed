@@ -79,6 +79,14 @@ async function abilities(): Promise<WorkerAbilities> {
     };
 }
 
+const warned = new Set<string>();
+/** Prints a warning the first time this process meets it, not before every job. */
+function warnOnce(message: string): void {
+    if (warned.has(message)) return;
+    warned.add(message);
+    console.error(message);
+}
+
 /** Sends a heartbeat every `seconds` until the worker is stopped; throws when one fails. */
 async function beat(api: WorkerApiClient, seconds: number): Promise<void> {
     for (;;) {
@@ -115,7 +123,7 @@ async function work(api: WorkerApiClient, token: string): Promise<void> {
             continue;
         }
         const secrets = await new SecretStore().all().catch((error: unknown) => {
-            console.error(`! ${error instanceof Error ? error.message : String(error)}`);
+            warnOnce(`! ${error instanceof Error ? error.message : String(error)}`);
             return {};
         });
         const mask = new SecretMask([...Object.values(secrets), token]);

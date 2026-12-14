@@ -81,11 +81,16 @@ export class SecretStore {
         try {
             json = JSON.parse(text);
         } catch {
-            throw new Error(`The secrets file ${this.path} is not valid JSON.`);
+            throw new SecretFileError(this.path, 'is not valid JSON');
         }
         const file = SecretFile.safeParse(json);
         if (!file.success) {
-            throw new Error(`The secrets file ${this.path} is not a Landed secrets file.`);
+            throw new SecretFileError(
+                this.path,
+                looksLikeDesktopFile(json)
+                    ? "holds Landed Desktop's own secrets, not the worker's (Landed Desktop 0.1.0 on Windows saved them under this name; a newer Landed Desktop moves them to desktop-secrets.json when it starts)"
+                    : 'is not a Landed worker secrets file',
+            );
         }
         return file.data;
     }
@@ -113,6 +118,35 @@ export class SecretStore {
             throw error;
         }
     }
+}
+
+/** The secrets file exists but cannot be used; the message says where and why. */
+export class SecretFileError extends Error {
+    constructor(
+        readonly path: string,
+        reason: string,
+    ) {
+        super(
+            `The worker keeps its secrets in ${path}, but that file ${reason}. ` +
+                'Until it is fixed the worker runs without secrets and `landed secret set` cannot save any. ' +
+                'Move the file away (or update Landed Desktop) and set the secrets again.',
+        );
+        this.name = 'SecretFileError';
+    }
+}
+
+/** Landed Desktop 0.1.0's file: a flat object of `enc:…`/`plain:…` values. */
+function looksLikeDesktopFile(json: unknown): boolean {
+    if (typeof json !== 'object' || json === null || Array.isArray(json)) return false;
+    const values = Object.values(json);
+    return (
+        values.length > 0 &&
+        values.every(
+            (value) =>
+                typeof value === 'string' &&
+                (value.startsWith('enc:') || value.startsWith('plain:')),
+        )
+    );
 }
 
 const isMissing = (error: unknown): boolean =>

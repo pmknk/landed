@@ -1,14 +1,21 @@
 import { safeStorage } from 'electron';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LocalWorkerSettings } from '@landed/contracts';
 import { log, maskSecret } from './log.js';
 import { userDataDir } from './paths.js';
 
 // `desktop.json` in the userData folder: the app's settings and its local workers. Secrets
-// (the database password, the page frame key, each worker's token) are in `secrets.json`, each
-// encrypted with the operating system's protection (`safeStorage`: Keychain, DPAPI, libsecret).
+// (the database password, the page frame key, each worker's token) are in `desktop-secrets.json`,
+// each encrypted with the operating system's protection (`safeStorage`: Keychain, DPAPI,
+// libsecret).
+//
+// Not `secrets.json`: on Windows the userData folder `%APPDATA%\Landed` is the same folder as
+// the `landed` command's config folder `%APPDATA%\landed` (file names are case-insensitive), and
+// the command keeps its worker secrets in `secrets.json` there. Landed Desktop 0.1.0 used that
+// name; `migrateSecretsFile` moves such a file once. A file in the command's format is never
+// touched. Nothing else Landed Desktop writes in userData shares a name with the command's files.
 
 /** The ports Landed Desktop uses unless the person changed them. */
 export const DEFAULT_PORTS = { app: 4310, database: 54329 } as const;
@@ -52,7 +59,9 @@ const DEFAULTS: DesktopSettings = {
 };
 
 const settingsFile = () => join(userDataDir(), 'desktop.json');
-const secretsFile = () => join(userDataDir(), 'secrets.json');
+const secretsFile = () => join(userDataDir(), 'desktop-secrets.json');
+/** Where Landed Desktop 0.1.0 kept its secrets (the `landed` command's file on Windows). */
+const oldSecretsFile = () => join(userDataDir(), 'secrets.json');
 
 /** Writes `text` to `path` through a temporary file, so a crash never leaves half a file. */
 function writeAtomically(path: string, text: string): void {
@@ -88,12 +97,54 @@ type SecretFile = Record<string, string>;
 const cache = new Map<string, string>();
 let writing: Promise<void> = Promise.resolve();
 
-function readSecretFile(): SecretFile {
-    if (!existsSync(secretsFile())) return {};
+function readSecretFile(path: string = secretsFile()): SecretFile {
+    if (!existsSync(path)) return {};
     try {
-        return JSON.parse(readFileSync(secretsFile(), 'utf8')) as SecretFile;
+        return JSON.parse(readFileSync(path, 'utf8')) as SecretFile;
     } catch {
         return {};
+    }
+}
+
+/**
+ * Whether `json` is Landed Desktop's own secrets file: a flat object whose values are all
+ * `enc:…` or `plain:…`. The `landed` command's file (`{ version: 1, secrets: {…} }`) is not.
+ */
+export function isDesktopSecretFile(json: unknown): json is SecretFile {
+    if (typeof json !== 'object' || json === null || Array.isArray(json)) return false;
+    return Object.values(json).every(
+        (value) =>
+            typeof value === 'string' && (value.startsWith('enc:') || value.startsWith('plain:')),
+    );
+}
+
+/**
+ * Moves Landed Desktop 0.1.0's `secrets.json` to `desktop-secrets.json`, so the `landed`
+ * command's worker secrets file of the same name (on Windows) is free again. Only a file in
+ * Landed Desktop's format is moved; when both files exist, the entries only the old one has
+ * are kept. Call before `loadSecrets`.
+ */
+export function migrateSecretsFile(): void {
+    const old = oldSecretsFile();
+    if (!existsSync(old)) return;
+    let json: unknown;
+    try {
+        json = JSON.parse(readFileSync(old, 'utf8'));
+    } catch {
+        return; // Not ours to judge: leave it.
+    }
+    if (!isDesktopSecretFile(json)) return; // The `landed` command's file: never touched.
+    try {
+        if (existsSync(secretsFile())) {
+            const merged = { ...json, ...readSecretFile() };
+            writeAtomically(secretsFile(), `${JSON.stringify(merged, null, 4)}\n`);
+            rmSync(old, { force: true });
+        } else {
+            renameSync(old, secretsFile());
+        }
+        log(`Moved Landed Desktop's secrets from ${old} to ${secretsFile()}.`);
+    } catch (error) {
+        log(`Could not move ${old}: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 
@@ -111,6 +162,7 @@ export async function loadSecrets(): Promise<void> {
             'The operating system offers no secret storage here: secrets are only obfuscated on disk.',
         );
     }
+    migrateSecretsFile();
     let reEncrypt = false;
     for (const [key, stored] of Object.entries(readSecretFile())) {
         try {
