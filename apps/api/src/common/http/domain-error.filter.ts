@@ -167,6 +167,16 @@ export const DOMAIN_ERROR_ANSWERS = {
         status: HttpStatus.CONFLICT,
         code: LibraryErrorCode.enum.WorkerMcpServerNotEnabled,
     },
+    // "Forget" a server from workers that a worker still reports.
+    WorkerMcpServerStillReported: {
+        status: HttpStatus.CONFLICT,
+        code: LibraryErrorCode.enum.WorkerMcpServerStillReported,
+    },
+    // "Forget" a server from workers that an agent still attaches.
+    WorkerMcpServerInUse: {
+        status: HttpStatus.CONFLICT,
+        code: LibraryErrorCode.enum.WorkerMcpServerInUse,
+    },
     // A memory the workspace does not have, or a caller who is not its member.
     MemoryNotFound: { status: HttpStatus.NOT_FOUND, code: LibraryErrorCode.enum.MemoryNotFound },
     // Another memory of the same scope has the name.

@@ -13,6 +13,10 @@ export interface McpStatusChipProps {
     readonly toolCount?: number | null;
     /** `failed`: the short reason, shown after "Failed:". */
     readonly reason?: string | null;
+    /** `connected`: whether the tools are only those a real run saw (names, no listing). */
+    readonly toolsFromRun?: boolean;
+    /** Who said it: Claude Code itself (`claude mcp list` on the worker) or Landed's check. */
+    readonly source?: 'claudeCode' | 'landed' | null;
     readonly size?: 'sm' | 'xs';
 }
 
@@ -21,21 +25,48 @@ export interface McpStatusChipProps {
  * "✗ Failed: command not found", "… Checking", "Not checked yet". The words carry the meaning;
  * the icon and colour only repeat it. A server that is only discovered is never "connected".
  */
-export function McpStatusChip({ status, toolCount, reason, size = 'sm' }: McpStatusChipProps) {
+export function McpStatusChip({
+    status,
+    toolCount,
+    reason,
+    toolsFromRun = false,
+    source = null,
+    size = 'sm',
+}: McpStatusChipProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const small = size === 'xs' ? 'text-[11px]' : undefined;
+    const byClaude = source === 'claudeCode';
     switch (status) {
         case 'connected':
             return (
-                <Badge variant="ok" className={small} icon={<CircleCheck aria-hidden="true" />}>
+                <Badge
+                    variant="ok"
+                    className={small}
+                    icon={<CircleCheck aria-hidden="true" />}
+                    title={byClaude ? t('mcpStatus.byClaudeTitle') : undefined}
+                >
                     {toolCount === null || toolCount === undefined
-                        ? t('mcpStatus.connected')
-                        : t('mcpStatus.connectedTools', { count: toolCount })}
+                        ? byClaude
+                            ? t('mcpStatus.connectedByClaude')
+                            : t('mcpStatus.connected')
+                        : t(
+                              toolsFromRun
+                                  ? 'mcpStatus.connectedRunTools'
+                                  : byClaude
+                                    ? 'mcpStatus.connectedByClaudeTools'
+                                    : 'mcpStatus.connectedTools',
+                              { count: toolCount },
+                          )}
                 </Badge>
             );
         case 'needsSignIn':
             return (
-                <Badge variant="warn" className={small} icon={<LockKeyhole aria-hidden="true" />}>
+                <Badge
+                    variant="warn"
+                    className={small}
+                    icon={<LockKeyhole aria-hidden="true" />}
+                    title={byClaude ? t('mcpStatus.byClaudeTitle') : undefined}
+                >
                     {t('mcpStatus.needsSignIn')}
                 </Badge>
             );
@@ -96,6 +127,8 @@ export function McpStatusChip({ status, toolCount, reason, size = 'sm' }: McpSta
 /** "Command not found on this worker." → "command not found on this worker". */
 function shortReason(reason: string): string {
     const text = reason.replace(/\.$/, '');
+    // A name keeps its capital: "Claude Code could not connect…".
+    if (/^Claude\b/.test(text)) return text;
     return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 }
 

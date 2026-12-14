@@ -1,4 +1,5 @@
 import { STRUCTURED_OUTPUT_TOOL, utf8Length, type RunLogEntry } from '@landed/contracts';
+import { rememberRunInit } from '../../mcp/worker-mcp-status';
 
 // Reads `claude -p --output-format stream-json --verbose`: one JSON message per line. The
 // worker logs what the agent says and each tool it uses, keeps the session id, and reads the
@@ -53,7 +54,7 @@ export function mcpInitWarnings(message: Record<string, unknown>): string[] {
         const name = text(server['name']) ?? '?';
         const why =
             status === 'needs-auth'
-                ? 'needs a browser sign-in, which agents cannot do'
+                ? 'needs authentication (sign in with `claude` → /mcp on this worker)'
                 : status === 'failed'
                   ? 'failed to connect'
                   : `is ${status}`;
@@ -174,6 +175,7 @@ export class ClaudeStream {
 
     private system(message: Json): void {
         if (message['subtype'] !== 'init') return;
+        rememberRunInit(message);
         const version = text(message['claude_code_version']);
         const model = text(message['model']);
         this.events.log(

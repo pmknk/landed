@@ -20,6 +20,7 @@ export {
     WorkerMcpHostsNote,
     allowedToolCount,
     attachableServersOf,
+    isGoneFromWorkers,
     mcpServerQueries,
     readOnlyToolNames,
     riskyAllowedTools,

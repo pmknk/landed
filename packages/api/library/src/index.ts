@@ -39,6 +39,8 @@ export {
     UpdateMcpServer,
 } from './application/mcp-servers/mcp-server.use-cases';
 export {
+    ForgetGoneWorkerMcpServers,
+    ForgetWorkerMcpServer,
     RecordWorkerMcpReport,
     RefreshWorkerMcpServers,
     RequestWorkerMcpToolList,
@@ -85,6 +87,8 @@ export {
     McpServerNotFound,
     UnknownMcpServer,
     WorkerMcpServerNotEnabled,
+    WorkerMcpServerStillReported,
+    WorkerMcpServerInUse,
     MemoryNameTaken,
     MemoryNotFound,
     InvalidSubPipeline,

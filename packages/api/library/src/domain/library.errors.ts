@@ -223,6 +223,24 @@ export class UnknownMcpServer extends DomainError {
     }
 }
 
+/** "Forget" a server from workers that a worker still reports (it would come back). */
+export class WorkerMcpServerStillReported extends DomainError {
+    override readonly name = 'WorkerMcpServerStillReported';
+
+    constructor() {
+        super('A worker still reports this server: remove it from Claude Code there first.');
+    }
+}
+
+/** "Forget" a server from workers that an agent still attaches. */
+export class WorkerMcpServerInUse extends DomainError {
+    override readonly name = 'WorkerMcpServerInUse';
+
+    constructor(readonly agentNames: readonly string[]) {
+        super(`Agents still attach this server: ${agentNames.join(', ')}. Detach it first.`);
+    }
+}
+
 /**
  * The agent attaches a server from workers that no Owner or Admin turned on for agents
  * ("Enable for agents"): a server from a machine's own config is unknown code until then.

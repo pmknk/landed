@@ -19,6 +19,7 @@ export { useWorkspaceMcpServers } from './model/useWorkspaceMcpServers';
 export {
     attachableOfWorker,
     attachableServersOf,
+    isGoneFromWorkers,
     type AttachableMcpServer,
 } from './model/attachable';
 export {

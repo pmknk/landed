@@ -12,6 +12,8 @@ import {
 import {
     CreateMcpServer,
     DeleteMcpServer,
+    ForgetGoneWorkerMcpServers,
+    ForgetWorkerMcpServer,
     GetMcpServer,
     ListMcpServers,
     RefreshWorkerMcpServers,
@@ -23,6 +25,7 @@ import {
     CreateMcpServerInput,
     SetWorkerMcpServerEnabledInput,
     UpdateMcpServerInput,
+    type ForgetWorkerMcpServersResult,
     type McpServerItem,
     type McpServerList,
     type WorkerMcpServerItem,
@@ -47,6 +50,8 @@ export class McpServersController {
         private readonly setEnabled: SetWorkerMcpServerEnabled,
         private readonly requestList: RequestWorkerMcpToolList,
         private readonly refreshWorkers: RefreshWorkerMcpServers,
+        private readonly forgetServer: ForgetWorkerMcpServer,
+        private readonly forgetGone: ForgetGoneWorkerMcpServers,
     ) {}
 
     /**
@@ -60,6 +65,30 @@ export class McpServersController {
         @Param('workspaceId') workspaceId: string,
     ): Promise<void> {
         return this.refreshWorkers.execute({ userId, workspaceId });
+    }
+
+    /**
+     * Forgets every server from workers that no worker reports any more, but those an agent
+     * still attaches (Owner or Admin). Landed's record only: no Claude Code config is touched.
+     */
+    @Post('from-workers/forget-gone')
+    @HttpCode(HttpStatus.OK)
+    forgetAllGone(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+    ): Promise<ForgetWorkerMcpServersResult> {
+        return this.forgetGone.execute({ userId, workspaceId });
+    }
+
+    /** Forgets one server from workers that no worker reports any more (Owner or Admin). */
+    @Delete('from-workers/:serverId')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    forget(
+        @SignedIn() { userId }: SignedInSession,
+        @Param('workspaceId') workspaceId: string,
+        @Param('serverId') serverId: string,
+    ): Promise<void> {
+        return this.forgetServer.execute({ userId, workspaceId, serverId });
     }
 
     /** Turns a server from workers on or off for agents (Owner or Admin; who and when kept). */

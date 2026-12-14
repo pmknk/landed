@@ -8,7 +8,7 @@ import {
     Post,
     UseGuards,
 } from '@nestjs/common';
-import type { ProposalCheck } from '@landed/contracts';
+import { isWorkerMcpServerGone, type ProposalCheck } from '@landed/contracts';
 import { GetInstruction, ListInstructions, ListMcpServers } from '@landed/library';
 import { ListPipelines } from '@landed/pipeline';
 import { GetProject, ListProjects, ListWorkspaceRepositories } from '@landed/project';
@@ -55,28 +55,42 @@ export class WorkerProposalsController {
         return {
             // Servers from workers: names and tools only. Their commands, URLs, env and headers
             // never leave the worker's machine.
-            workerServers: workerServers.map((server) => ({
-                id: server.id,
-                name: server.name,
-                source: 'worker',
-                enabledForAgents: server.enabled,
-                on: server.hosts.map(({ workerName, scope }) => `${workerName} (${scope})`),
-                // Each worker's last check: connected, needsSignIn (agents cannot use it),
-                // failed (why) or unchecked.
-                status: server.hosts.map(({ workerName, status, statusReason, toolCount }) => ({
-                    worker: workerName,
-                    status,
-                    reason: statusReason,
-                    toolCount,
+            // A server no worker reports any more is left out: it cannot be used.
+            workerServers: workerServers
+                .filter((server) => !isWorkerMcpServerGone(server))
+                .map((server) => ({
+                    id: server.id,
+                    name: server.name,
+                    source: 'worker',
+                    enabledForAgents: server.enabled,
+                    on: server.hosts.map(({ workerName, scope }) => `${workerName} (${scope})`),
+                    // Each worker's last check, by Claude Code itself where it answered: connected,
+                    // needsSignIn (a person signs in with `claude` → /mcp there), failed (why) or
+                    // unchecked.
+                    status: server.hosts.map(
+                        ({
+                            workerName,
+                            status,
+                            statusReason,
+                            statusSource,
+                            toolCount,
+                            runTools,
+                        }) => ({
+                            worker: workerName,
+                            status,
+                            by: statusSource,
+                            reason: statusReason,
+                            toolCount: toolCount ?? runTools?.length ?? null,
+                        }),
+                    ),
+                    tools:
+                        server.tools?.map(({ name, description, annotations }) => ({
+                            name,
+                            description: description.slice(0, 300),
+                            readOnly: annotations?.readOnlyHint ?? null,
+                            destructive: annotations?.destructiveHint ?? null,
+                        })) ?? null,
                 })),
-                tools:
-                    server.tools?.map(({ name, description, annotations }) => ({
-                        name,
-                        description: description.slice(0, 300),
-                        readOnly: annotations?.readOnlyHint ?? null,
-                        destructive: annotations?.destructiveHint ?? null,
-                    })) ?? null,
-            })),
             servers: servers.map((server) => ({
                 id: server.id,
                 name: server.name,

@@ -407,7 +407,7 @@ export async function listTools(job: WorkerJob, context: JobContext): Promise<Jo
     context.reporter.status(`Listing the tools of ${server.name}`);
     const where = server.transport === 'stdio' ? server.command : server.url;
     context.reporter.log(`→ ${server.name} (${server.transport}: ${where})`);
-    if (server.transport === 'stdio' && installsPackages(server.command)) {
+    if (server.transport === 'stdio' && installsPackages(server.command, server.args)) {
         context.reporter.log(
             `Installing the server's packages… (${server.command} downloads them on its first start; this can take a minute or two)`,
         );

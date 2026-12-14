@@ -45,6 +45,13 @@ export const attachableOfWorker = (server: WorkerMcpServerItem): AttachableMcpSe
     },
 });
 
+/**
+ * Whether a server is a server from workers that no worker reports any more: never offered in
+ * a picker (one already attached still shows).
+ */
+export const isGoneFromWorkers = (server: AttachableMcpServer): boolean =>
+    server.worker !== undefined && server.worker.hosts.length === 0;
+
 /** Every server of the list an agent may attach: the library's, then those from workers. */
 export function attachableServersOf(list: McpServerList | undefined): AttachableMcpServer[] {
     if (list === undefined) return [];

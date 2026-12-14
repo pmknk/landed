@@ -1,12 +1,19 @@
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
     McpServerId,
+    WORKER_MCP_FORGET_AFTER_DAYS,
+    type ForgetWorkerMcpServersResult,
     type McpServerTool,
     type WorkerMcpReport,
     type WorkerMcpRequests,
     type WorkerMcpServerItem,
 } from '@landed/contracts';
-import { McpServerNotFound } from '../../domain/library.errors';
+import {
+    McpServerNotFound,
+    WorkerMcpServerInUse,
+    WorkerMcpServerStillReported,
+} from '../../domain/library.errors';
+import type { AgentRepository } from '../../domain/ports/agent.repository';
 import type { People } from '../../domain/ports/people';
 import type { StoredWorkerMcpServer, WorkerMcpStore } from '../../domain/ports/worker-mcp.store';
 import type { Workspaces } from '../../domain/ports/workspaces';
@@ -79,9 +86,12 @@ function viewOf(
                       seenAt: host.seenAt.toISOString(),
                       status: host.status,
                       statusReason: host.statusReason,
-                      signIn: host.status === 'needsSignIn' ? host.signIn : null,
+                      signIn: host.signIn,
+                      statusSource: host.statusSource,
                       toolCount: host.status === 'connected' ? host.toolCount : null,
                       tools: host.tools === null ? null : [...host.tools],
+                      runTools: host.runTools === null ? null : [...host.runTools],
+                      runToolsAt: host.runToolsAt?.toISOString() ?? null,
                       checkedAt: host.listedAt?.toISOString() ?? null,
                       checking: asked > (host.listedAt?.getTime() ?? 0),
                       suggestedTemplate: host.suggestedTemplate,
@@ -113,14 +123,24 @@ function viewOf(
 
 /**
  * Every tool any worker's definition listed (each worker's own last list), by name; the server's
- * last list when no worker has one (a worker left).
+ * last list when no worker has one (a worker left); else the tools real runs saw (names only:
+ * a server that signs in through Claude Code, which the worker cannot list itself).
  */
 function toolsOnAnyWorker(
     server: StoredWorkerMcpServer,
-    hosts: readonly { tools: readonly McpServerTool[] | null }[],
+    hosts: readonly {
+        tools: readonly McpServerTool[] | null;
+        runTools: readonly string[] | null;
+    }[],
 ): McpServerTool[] | null {
     const lists = hosts.flatMap(({ tools }) => (tools === null ? [] : [tools]));
-    if (lists.length === 0) return server.tools === null ? null : [...server.tools];
+    if (lists.length === 0 && server.tools !== null) return [...server.tools];
+    if (lists.length === 0) {
+        const seen = [...new Set(hosts.flatMap(({ runTools }) => runTools ?? []))];
+        return seen.length === 0
+            ? null
+            : seen.map((name) => ({ name, description: '', annotations: null }));
+    }
     const byName = new Map<string, McpServerTool>();
     for (const tool of lists.flat()) if (!byName.has(tool.name)) byName.set(tool.name, tool);
     return [...byName.values()];
@@ -235,6 +255,74 @@ export class WorkerMcpRequestsFor {
     }
 }
 
+/** Whether a server still has a host on a worker of the workspace (a deleted one's don't count). */
+const reportedBy = (server: StoredWorkerMcpServer, workerIds: ReadonlySet<string>): boolean =>
+    server.hosts.some(({ workerId }) => workerIds.has(workerId));
+
+/** The agents that attach a server, by name. */
+async function agentsAttaching(
+    agents: AgentRepository,
+    workspaceId: string,
+    serverId: string,
+): Promise<string[]> {
+    return (await agents.listByWorkspace(workspaceId))
+        .filter((agent) => agent.usesMcpServer(serverId))
+        .map((agent) => agent.settings.name);
+}
+
+interface ForgetDeps {
+    readonly store: WorkerMcpStore;
+    readonly workspaces: Workspaces;
+    readonly workers: LibraryWorkers;
+    readonly agents: AgentRepository;
+}
+
+/**
+ * An Owner or an Admin forgets a server no worker reports any more ("Forget"): Landed's record
+ * of it goes; no worker's Claude Code config is touched. Refused while a worker still reports it
+ * (it would come back) or an agent still attaches it.
+ */
+export class ForgetWorkerMcpServer {
+    constructor(private readonly deps: ForgetDeps) {}
+
+    async execute(input: { userId: string; workspaceId: string; serverId: string }): Promise<void> {
+        await assertEditor(this.deps.workspaces, input, notFound);
+        const server = await serverOf(this.deps.store, input);
+        const workers = await this.deps.workers.list(input.workspaceId);
+        if (reportedBy(server, new Set(workers.map(({ id }) => id)))) {
+            throw new WorkerMcpServerStillReported();
+        }
+        const using = await agentsAttaching(this.deps.agents, input.workspaceId, server.id);
+        if (using.length > 0) throw new WorkerMcpServerInUse(using);
+        await this.deps.store.forget([server.id]);
+    }
+}
+
+/** "Forget all": every server no worker reports, but those an agent still attaches. */
+export class ForgetGoneWorkerMcpServers {
+    constructor(private readonly deps: ForgetDeps) {}
+
+    async execute(input: {
+        userId: string;
+        workspaceId: string;
+    }): Promise<ForgetWorkerMcpServersResult> {
+        await assertEditor(this.deps.workspaces, input, notFound);
+        const [servers, workers, agents] = await Promise.all([
+            this.deps.store.listByWorkspace(input.workspaceId),
+            this.deps.workers.list(input.workspaceId),
+            this.deps.agents.listByWorkspace(input.workspaceId),
+        ]);
+        const workerIds = new Set(workers.map(({ id }) => id));
+        const gone = servers.filter((server) => !reportedBy(server, workerIds));
+        const inUse = gone.filter((server) =>
+            agents.some((agent) => agent.usesMcpServer(server.id)),
+        );
+        const forget = gone.filter((server) => !inUse.includes(server));
+        await this.deps.store.forget(forget.map(({ id }) => id));
+        return { forgotten: forget.length, keptInUse: inUse.length };
+    }
+}
+
 /** A worker's report of its Claude Code MCP config. */
 export class RecordWorkerMcpReport {
     constructor(
@@ -242,6 +330,9 @@ export class RecordWorkerMcpReport {
             readonly store: WorkerMcpStore;
             readonly ids: IdGenerator;
             readonly clock: Clock;
+            /** For the clean-up of servers no worker reported for a week; none when not wired. */
+            readonly workers?: LibraryWorkers;
+            readonly agents?: AgentRepository;
         },
     ) {}
 
@@ -257,6 +348,32 @@ export class RecordWorkerMcpReport {
             at: this.deps.clock.now(),
             newId: () => this.deps.ids.next(),
         });
+        await this.forgetStale(input.workspaceId);
+    }
+
+    /**
+     * Forgets servers no worker has reported for `WORKER_MCP_FORGET_AFTER_DAYS` days that are
+     * off for agents and attached to no agent. Landed's record only: no config is touched.
+     */
+    private async forgetStale(workspaceId: string): Promise<void> {
+        const { workers, agents, store, clock } = this.deps;
+        if (workers === undefined || agents === undefined) return;
+        const before = clock.now().getTime() - WORKER_MCP_FORGET_AFTER_DAYS * 24 * 60 * 60_000;
+        const servers = await store.listByWorkspace(workspaceId);
+        const workerIds = new Set((await workers.list(workspaceId)).map(({ id }) => id));
+        const stale = servers.filter(
+            (server) =>
+                !reportedBy(server, workerIds) &&
+                server.enabledAt === null &&
+                server.lastSeenAt.getTime() < before,
+        );
+        if (stale.length === 0) return;
+        const attached = await agents.listByWorkspace(workspaceId);
+        await store.forget(
+            stale
+                .filter((server) => !attached.some((agent) => agent.usesMcpServer(server.id)))
+                .map(({ id }) => id),
+        );
     }
 }
 

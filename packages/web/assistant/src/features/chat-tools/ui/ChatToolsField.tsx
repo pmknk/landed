@@ -4,6 +4,7 @@ import { Button } from '@landed/design-system';
 import {
     McpServerIcon,
     attachableServersOf,
+    isGoneFromWorkers,
     mcpServerQueries,
     type AttachableMcpServer,
     McpStatusChip,
@@ -58,7 +59,10 @@ export function ChatToolsField({
     const onChat = new Set(value.map(({ serverId }) => serverId));
     const fromAgent = agentServers.filter(({ serverId }) => !onChat.has(serverId));
     const addable = all.filter(
-        (server) => !onChat.has(server.id) && server.worker?.enabled !== false,
+        (server) =>
+            !onChat.has(server.id) &&
+            server.worker?.enabled !== false &&
+            !isGoneFromWorkers(server),
     );
 
     const save = (attached: AgentMcpServer) => {

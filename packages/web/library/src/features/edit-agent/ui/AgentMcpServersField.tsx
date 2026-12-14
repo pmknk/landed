@@ -24,6 +24,7 @@ import {
     WorkerMcpHostsNote,
     allowedToolCount,
     attachableServersOf,
+    isGoneFromWorkers,
     type AttachableMcpServer,
     mcpServerQueries,
     readOnlyToolNames,
@@ -59,8 +60,10 @@ export function AgentMcpServersField({
     const all = attachableServersOf(servers.data);
     const byId = new Map(all.map((server) => [server.id, server]));
     // A server from workers is attachable once an Owner or an Admin enabled it for agents.
+    // One no worker reports any more is not offered.
     const notAttached = all.filter(
-        (server) => !value.some(({ serverId }) => serverId === server.id),
+        (server) =>
+            !value.some(({ serverId }) => serverId === server.id) && !isGoneFromWorkers(server),
     );
     const addable = notAttached.filter((server) => server.worker?.enabled !== false);
     const turnedOff = notAttached.filter((server) => server.worker?.enabled === false);

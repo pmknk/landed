@@ -208,10 +208,59 @@ export const CONNECT_TIMEOUT_MS = 30_000;
  */
 export const FIRST_START_BUDGET = { idleMs: 120_000, totalMs: 180_000 } as const;
 
-/** Commands that fetch a server's packages before starting it (`uvx`, `npx`, `bunx`…). */
-export function installsPackages(command: string): boolean {
-    const name = (command.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.(cmd|exe|bat)$/, '');
-    return ['uvx', 'npx', 'bunx', 'pnpx', 'pipx', 'uv', 'pnpm', 'yarn', 'bun'].includes(name);
+const PACKAGE_RUNNERS = ['uvx', 'npx', 'bunx', 'pnpx', 'pipx', 'uv', 'pnpm', 'yarn', 'bun'];
+
+/** A program's bare name: `C:\\…\\npx.cmd` → `npx`. */
+const programName = (command: string): string =>
+    (
+        command
+            .trim()
+            .replace(/^"(.*)"$/, '$1')
+            .split(/[\\/]/)
+            .pop() ?? ''
+    )
+        .toLowerCase()
+        .replace(/\.(cmd|exe|bat|ps1)$/, '');
+
+/**
+ * The command a shell wrapper runs: `cmd /c npx …`, `cmd.exe /d /s /c "npx …"`,
+ * `powershell -Command npx …`, `pwsh -c …`, `bash -c "npx …"`; null when it is no wrapper.
+ */
+export function wrappedCommand(command: string, args: readonly string[]): string | null {
+    const shell = programName(command);
+    // The flag that takes the command, and whether it may carry it in the same argument
+    // (`/c npx …` as one argument).
+    const flag =
+        shell === 'cmd'
+            ? /^\/[ck](?=\s|$)/i
+            : shell === 'powershell' || shell === 'pwsh'
+              ? /^-(c|command)(?=\s|$)/i
+              : ['sh', 'bash', 'zsh', 'dash'].includes(shell)
+                ? /^-[a-z]*c[a-z]*(?=\s|$)/i
+                : null;
+    if (flag === null) return null;
+    const at = args.findIndex((one) => flag.test(one.trim()));
+    if (at < 0) return null;
+    const rest = [(args[at] ?? '').trim().replace(flag, ''), ...args.slice(at + 1)]
+        .join(' ')
+        .trim()
+        .replace(/^[&\s]+/, '');
+    const first = /^"([^"]+)"|^'([^']+)'|^(\S+)/.exec(rest);
+    return first === null ? null : (first[1] ?? first[2] ?? first[3] ?? null);
+}
+
+/**
+ * Commands that fetch a server's packages before starting it (`uvx`, `npx`, `bunx`…), also
+ * behind a shell wrapper (`cmd /c npx …`, common on Windows).
+ */
+export function installsPackages(command: string, args: readonly string[] = []): boolean {
+    if (PACKAGE_RUNNERS.includes(programName(command))) return true;
+    const inner = wrappedCommand(command, args);
+    if (inner === null) return false;
+    // A quoted whole command line (`/c "npx -y …"`) or a quoted path with spaces.
+    return [inner, inner.split(/\s+/)[0] ?? ''].some((one) =>
+        PACKAGE_RUNNERS.includes(programName(one)),
+    );
 }
 
 /**

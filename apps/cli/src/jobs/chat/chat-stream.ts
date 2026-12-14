@@ -1,4 +1,5 @@
 import { mcpInitWarnings, toolSummary } from '../agent/claude-stream';
+import { rememberRunInit } from '../../mcp/worker-mcp-status';
 
 // Reads one chat message's `claude -p --output-format stream-json --verbose
 // --include-partial-messages`: the answer's text as it is written (`stream_event` text deltas;
@@ -74,6 +75,7 @@ export class ChatStream {
         switch (message['type']) {
             case 'system':
                 if (message['subtype'] === 'init') {
+                    rememberRunInit(message);
                     this.events.log(
                         `Session ${sessionId ?? '?'} on ${str(message['model']) ?? '?'}`,
                     );

@@ -3,6 +3,7 @@ import {
     WorkerMcpScope,
     WorkerMcpSignIn,
     WorkerMcpStatus,
+    WorkerMcpStatusSource,
     WorkerMcpTransport,
     type WorkerMcpReportedServer,
 } from '@landed/contracts';
@@ -29,8 +30,14 @@ function hostOf(row: HostRow): StoredWorkerMcpHost {
         status: WorkerMcpStatus.catch('unchecked').parse(row.status),
         statusReason: row.statusReason,
         signIn: row.signIn === null ? null : WorkerMcpSignIn.catch('unknown').parse(row.signIn),
+        statusSource:
+            row.statusSource === null
+                ? null
+                : WorkerMcpStatusSource.catch('landed').parse(row.statusSource),
         toolCount: row.toolCount,
         tools: row.tools === null ? null : z.array(McpServerTool).parse(row.tools),
+        runTools: row.runTools === null ? null : z.array(z.string()).catch([]).parse(row.runTools),
+        runToolsAt: row.runToolsAt,
         suggestedTemplate: row.suggestedTemplate,
     };
 }
@@ -146,12 +153,22 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
                 const listed =
                     server.status !== null || server.tools !== null || server.toolsError !== null;
                 const had = checkedBefore.get(`${serverId}|${server.scope}`);
+                // Tools a run saw survive a report without new ones.
+                const seen =
+                    server.runTools !== null
+                        ? {
+                              runTools: [...server.runTools],
+                              runToolsAt:
+                                  server.runToolsAt === null ? at : new Date(server.runToolsAt),
+                          }
+                        : { runTools: had?.runTools ?? null, runToolsAt: had?.runToolsAt ?? null };
                 const check = listed
                     ? {
                           listedAt: at,
                           status: server.status ?? (server.tools !== null ? 'connected' : 'failed'),
                           statusReason: server.statusReason ?? server.toolsError,
                           signIn: server.signIn,
+                          statusSource: server.statusSource,
                           toolCount: server.tools?.length ?? null,
                           tools: server.tools === null ? null : [...server.tools],
                           suggestedTemplate: server.suggestedTemplate,
@@ -161,6 +178,7 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
                           status: had?.status ?? 'unchecked',
                           statusReason: had?.statusReason ?? null,
                           signIn: had?.signIn ?? null,
+                          statusSource: had?.statusSource ?? null,
                           toolCount: had?.toolCount ?? null,
                           tools: had?.tools ?? null,
                           suggestedTemplate:
@@ -176,6 +194,7 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
                         transport: server.transport,
                         seenAt: at,
                         ...check,
+                        ...seen,
                     })
                     .onConflictDoNothing();
                 await tx
@@ -240,6 +259,16 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
                     set: { rescanRequestedAt: at },
                 });
         }
+    }
+
+    async forget(serverIds: readonly string[]): Promise<void> {
+        if (serverIds.length === 0) return;
+        await this.db.transaction(async (tx) => {
+            await tx
+                .delete(workerMcpServerHosts)
+                .where(inArray(workerMcpServerHosts.serverId, [...serverIds]));
+            await tx.delete(workerMcpServers).where(inArray(workerMcpServers.id, [...serverIds]));
+        });
     }
 
     async rescanWanted(workerId: string): Promise<boolean> {

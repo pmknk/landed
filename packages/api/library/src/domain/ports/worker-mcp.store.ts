@@ -4,6 +4,7 @@ import type {
     WorkerMcpScope,
     WorkerMcpSignIn,
     WorkerMcpStatus,
+    WorkerMcpStatusSource,
     WorkerMcpTransport,
 } from '@landed/contracts';
 
@@ -35,9 +36,13 @@ export interface StoredWorkerMcpHost {
     readonly status: WorkerMcpStatus;
     readonly statusReason: string | null;
     readonly signIn: WorkerMcpSignIn | null;
+    readonly statusSource: WorkerMcpStatusSource | null;
     readonly toolCount: number | null;
     /** The tools this worker's definition listed at its last check; null before one. */
     readonly tools: readonly McpServerTool[] | null;
+    /** The tool names a real run on this worker saw for it; null before one. */
+    readonly runTools: readonly string[] | null;
+    readonly runToolsAt: Date | null;
     readonly suggestedTemplate: string | null;
 }
 
@@ -66,4 +71,9 @@ export interface WorkerMcpStore {
     requestRescan(workspaceId: string, workerIds: readonly string[], at: Date): Promise<void>;
     /** Whether a person asked this worker to read its config again since its last report. */
     rescanWanted(workerId: string): Promise<boolean>;
+    /**
+     * Forgets servers (their rows and any hosts): Landed's record only, never a worker's
+     * Claude Code config.
+     */
+    forget(serverIds: readonly string[]): Promise<void>;
 }

@@ -1890,7 +1890,7 @@
     },
     "workerMcp": {
         "heading": "From workers",
-        "intro": "MCP servers that Claude Code already has on your workers' machines (added with `claude mcp add` or a repository's .mcp.json). Each worker checks every server it has — starts it or calls it and lists its tools — and sends Landed only the names, scopes, each check's outcome and the tools; commands, URLs and keys stay on the machine. Agents can't use one until an Owner or an Admin enables it.",
+        "intro": "MCP servers that Claude Code already has on your workers' machines (added with `claude mcp add` or a repository's .mcp.json). Each worker asks Claude Code for their status (`claude mcp list`, the same check as /mcp) and lists their tools; it sends Landed only the names, scopes, statuses and tools — commands, URLs and keys stay on the machine. Agents can't use one until an Owner or an Admin enables it.",
         "refresh": "Refresh and check all",
         "refreshAsked": "Asked the workers",
         "empty": "No worker has reported an MCP server from its Claude Code config yet.",
@@ -1918,35 +1918,60 @@
         "toolsOn_other": "{{count}} tools on {{worker}}",
         "enableAnyway": "Enable anyway",
         "confirmNotConnected": {
-            "needsSignIn": "{{name}} isn't connected: it needs a browser sign-in on at least one worker. Agents run Claude Code without a browser, so its tools won't be available to them there until it connects.",
+            "needsSignIn": "{{name}} isn't connected: Claude Code needs a sign-in for it on at least one worker. Its tools won't be available to agents there until someone signs in with `claude` → /mcp on that machine.",
             "failed": "{{name}} isn't connected: its last check failed on at least one worker. Its tools won't be available to agents there until it connects.",
             "checking": "{{name}} hasn't been checked yet. It may not work for agents until a check shows it connected.",
             "unchecked": "{{name}} hasn't been checked yet. It may not work for agents until a check shows it connected.",
             "gone": "No worker has {{name}} now, so agents can't use it until a worker reports it again."
         },
         "signIn": {
-            "title": "{{name}} signs in through the browser",
-            "text": "Agents run Claude Code without a browser, so servers that sign in through the browser don't work for them. Use an API-token server instead.",
+            "title": "{{name}} needs a sign-in in Claude Code",
+            "text": "Claude Code on the worker says it needs authentication. On that machine, run `claude`, then /mcp → {{name}} → Authenticate, and Re-check here. Claude Code keeps the sign-in and renews it by itself, also for agents' runs. Or use an API-token server instead.",
             "state": {
-                "signedIn": "On {{worker}}: signed in in Claude Code, but sign-in may expire; headless runs can't renew it.",
-                "expired": "On {{worker}}: the sign-in stored in Claude Code has expired; headless runs can't renew it.",
+                "signedIn": "On {{worker}}: Claude Code has a stored sign-in, but it may have expired or been revoked.",
+                "expired": "On {{worker}}: the sign-in stored in Claude Code has expired; sign in again with /mcp.",
                 "notSignedIn": "On {{worker}}: not signed in in Claude Code.",
                 "unknown": "On {{worker}}: Landed can't tell whether Claude Code has a sign-in for it (on macOS it's in the keychain, which Landed doesn't read)."
             },
             "setUp": "Set up with an API token…",
             "setUpWith": "Set up with an API token… ({{template}})"
+        },
+        "toolsSeenOn_one": "{{count}} tool seen in the last run on {{worker}}",
+        "toolsSeenOn_other": "{{count}} tools seen in the last run on {{worker}}",
+        "toolsNotListed": "Tools not listed yet: Landed couldn't list them itself on this worker. They show here once a run uses the server.",
+        "oauthNote": "Signs in through Claude Code. If the sign-in expires, run `claude` on {{worker}}, then /mcp → {{name}} → Re-authenticate.",
+        "setUpTokenLink": "Or set up with an API token…",
+        "gone": {
+            "heading_one": "Not on any worker ({{count}})",
+            "heading_other": "Not on any worker ({{count}})",
+            "text": "No worker reports these any more (removed from Claude Code, or the repository is gone). Forgetting one only removes Landed's record; nothing on a worker changes. Unused ones are forgotten by themselves after {{days}} days.",
+            "forget": "Forget",
+            "forgetNamed": "Forget {{name}}",
+            "forgetAll": "Forget all",
+            "forgotten_one": "Forgot {{count}} server.",
+            "forgotten_other": "Forgot {{count}} servers.",
+            "keptInUse_one": "{{count}} is still attached to an agent: detach it first.",
+            "keptInUse_other": "{{count}} are still attached to agents: detach them first.",
+            "inUse": "Attached to {{names}}: detach it first.",
+            "failed": "Couldn't forget it. Try again."
         }
     },
     "mcpStatus": {
         "connected": "Connected",
         "connectedTools_one": "Connected · {{count}} tool",
         "connectedTools_other": "Connected · {{count}} tools",
-        "needsSignIn": "Needs browser sign-in",
+        "needsSignIn": "Needs sign-in",
         "failed": "Failed",
         "failedWhy": "Failed: {{reason}}",
         "checking": "Checking…",
         "gone": "On no worker now",
         "notTested": "Not tested yet",
-        "unchecked": "Not checked yet"
+        "unchecked": "Not checked yet",
+        "connectedByClaude": "Connected (Claude Code)",
+        "connectedByClaudeTools_one": "Connected (Claude Code) · {{count}} tool",
+        "connectedByClaudeTools_other": "Connected (Claude Code) · {{count}} tools",
+        "connectedRunTools_one": "Connected · {{count}} tool seen in a run",
+        "connectedRunTools_other": "Connected · {{count}} tools seen in a run",
+        "byClaudeTitle": "As Claude Code itself reports it on that worker (claude mcp list, the same check as /mcp)"
     }
 }

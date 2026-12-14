@@ -214,8 +214,13 @@ export const workerMcpServerHosts = pgTable(
         status: text('status').notNull().default('unchecked'),
         /** A short reason for `failed` and `needsSignIn`; never a definition's text. */
         statusReason: text('status_reason'),
-        /** `needsSignIn`: whether Claude Code there has a sign-in stored for it. */
+        /** A browser sign-in (OAuth) server: whether Claude Code there has one stored. */
         signIn: text('sign_in'),
+        /** Who said `status`: `claudeCode` (`claude mcp list` there) or `landed` (own check). */
+        statusSource: text('status_source'),
+        /** The tool names a real run on this worker saw for it (`system/init`); null before. */
+        runTools: jsonb('run_tools').$type<string[]>(),
+        runToolsAt: instant('run_tools_at'),
         /** How many tools it listed (`connected`). */
         toolCount: integer('tool_count'),
         /**

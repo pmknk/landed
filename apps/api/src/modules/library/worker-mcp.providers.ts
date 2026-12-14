@@ -2,7 +2,10 @@ import type { Provider } from '@nestjs/common';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
+    AGENT_REPOSITORY,
     DrizzleWorkerMcpStore,
+    ForgetGoneWorkerMcpServers,
+    ForgetWorkerMcpServer,
     LIBRARY_PEOPLE,
     LIBRARY_WORKSPACES,
     RecordWorkerMcpReport,
@@ -13,6 +16,7 @@ import {
     WorkerMcpPresence,
     WorkerMcpRequestsFor,
     WorkerMcpViews,
+    type AgentRepository,
     type LibraryRepositoryFolders,
     type LibraryWorkers,
     type People,
@@ -91,11 +95,26 @@ export const WORKER_MCP_PROVIDERS: Provider[] = [
         useFactory: (store: WorkerMcpStore, repositories: LibraryRepositoryFolders) =>
             new WorkerMcpRequestsFor({ store, repositories }),
     },
+    ...[ForgetWorkerMcpServer, ForgetGoneWorkerMcpServers].map((UseCase) => ({
+        provide: UseCase,
+        inject: [WORKER_MCP_STORE, LIBRARY_WORKSPACES, LIBRARY_WORKERS, AGENT_REPOSITORY],
+        useFactory: (
+            store: WorkerMcpStore,
+            workspaces: Workspaces,
+            workers: LibraryWorkers,
+            agents: AgentRepository,
+        ) => new UseCase({ store, workspaces, workers, agents }),
+    })),
     {
         provide: RecordWorkerMcpReport,
-        inject: [WORKER_MCP_STORE, IDS, CLOCK],
-        useFactory: (store: WorkerMcpStore, ids: IdGenerator, clock: Clock) =>
-            new RecordWorkerMcpReport({ store, ids, clock }),
+        inject: [WORKER_MCP_STORE, IDS, CLOCK, LIBRARY_WORKERS, AGENT_REPOSITORY],
+        useFactory: (
+            store: WorkerMcpStore,
+            ids: IdGenerator,
+            clock: Clock,
+            workers: LibraryWorkers,
+            agents: AgentRepository,
+        ) => new RecordWorkerMcpReport({ store, ids, clock, workers, agents }),
     },
     {
         provide: WorkerMcpPresence,

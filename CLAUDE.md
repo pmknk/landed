@@ -252,7 +252,7 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   `apps/cli/src/mcp/`): servers Claude Code itself has on a worker's machine — user scope
   `~/.claude.json` `mcpServers`, and for each repository folder Landed knows there its
   `projects[<folder>].mcpServers` (local) and `<folder>/.mcp.json` (`$CLAUDE_CONFIG_DIR` honoured).
-  The worker reads the FILES (never `claude mcp list`) on start, every 10 min, on a file change and
+  The worker reads the FILES for names/scopes on start, every 10 min, on a file change and
   when asked (`GET worker-api/mcp-servers/requests` every 20 s: repositories, `rescan`, `listTools`
   names) and posts `worker-api/mcp-servers/report`: name, scope (`user` | `repo:<key>`), transport,
   and — only for servers a person asked to list — tools (name, description, annotations) from a
@@ -274,28 +274,49 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   `.mcp.json` servers (`repo-agent.ts`; a file without `tools` may use them all, else the
   `mcp__<server>…` it lists). Ask AI's `list_mcp_servers` adds `workerServers` (names/tools only);
   attaching one is a widening (extra confirm).
-  **Status per worker** (library migration `0016`, columns on `worker_mcp_server_hosts`; worker
-  `apps/cli/src/mcp/worker-mcp-sync.ts` `checkServer`): every scan (and "Re-check" =
-  `…/list-tools`, "Refresh and check all") checks each server, 20 s at most, 4 at once — stdio:
-  `resolveCommand` (`mcp/command-path.ts`, PATH + PATHEXT, Windows `.cmd` shims) then start +
-  initialize + tools/list; http/sse: initialize + tools/list with the definition's headers. Outcome
-  `connected` (its OWN tools, per worker — workers may run other versions), `needsSignIn` (401/403
-  or `invalid_token` and no Authorization header: OAuth, which headless `claude -p` cannot do;
-  `signIn` from `~/.claude/.credentials.json` `mcpOAuth` — only a key's presence and `expiresAt`,
-  key `name|sha256({type,url,headers})[:16]`; macOS keychain never read → `unknown`), `failed`
-  (short reason) or `unchecked`. `suggestedTemplate` is worked out on the worker from the URL host
-  (`MCP_TEMPLATE_BY_HOST`; `LANDED_MCP_HOST_ALIASES` maps a host for trying it out); the URL never
-  leaves. UI: a row per worker with `McpStatusChip`, its tools, "checked …"; a sign-in explainer
-  with "Set up with an API token…" (opens the template, server name prefilled — a library server
-  of the same name then wins); enabling a server that is not connected confirms. Agent editor:
-  status + tools per worker, warnings for not-connected workers and for "only" tools a worker lacks
-  (`workerMissingTools`). Claims prefer workers where it is not failed/needsSignIn. At run time
-  (`run-folder.ts`) the worker takes its own last check (`worker-mcp-status.ts`, in memory):
-  `withThisWorkersMcpTools` uses its own tool list (an "only" tool it lacks is left out, logged);
-  a server not connected there logs a warning note and adds one sentence to the prompt
-  (`withMcpNotes`); `system/init` `mcp_servers` that are not connected become warn notes (Run tab)
-  and `warning` chat steps (`ChatStepKind.warning`). Library servers show `libraryMcpStatusOf` from
-  their last Test connection.
+  **Status per worker** (library migrations `0016`, `0017`, columns on `worker_mcp_server_hosts`;
+  worker `apps/cli/src/mcp/worker-mcp-sync.ts`): every scan (and "Re-check" = `…/list-tools`,
+  "Refresh and check all") first asks CLAUDE CODE ITSELF — `claude mcp list`
+  (`mcp/claude-mcp-list.ts`, 120 s, in the home folder for user scope and in each repository folder
+  with servers of its own; a user server "Not checked" in an untrusted home is taken from a
+  repository folder's run). Its lines are `<name>: <command or URL> - <status>` (`✓ Connected`,
+  `! Needs authentication`, `✗ Failed to connect`, `⏸ Pending approval…`, `⊘ Disabled…`,
+  `- Not checked (folder not trusted…)`): parsed in memory for `{name, status}` only (the line
+  holds the definition) — never logged, stored or sent; an unknown line falls back. Claude Code's
+  word wins (`mergeOutcome`, `statusSource: claudeCode`): it uses its stored OAuth sign-ins (and
+  renews them with the refresh token headless) and its own way of starting servers, as runs do.
+  Then the worker's OWN check (`checkServer`, 4 at once) for tools and as the fallback status
+  (`statusSource: landed`): stdio 90 s, package runners 180 s (`installsPackages` also sees
+  `cmd /c npx`, `cmd.exe /d /s /c "…"`, `powershell -Command`, `bash -c`; `wrappedCommand`),
+  http/sse 30 s; `resolveCommand` (`mcp/command-path.ts`, PATH + PATHEXT). A connected server's
+  tools are kept for an hour on periodic scans. An OAuth server Claude Code reports connected
+  (own check 401) is `connected` with `signIn: signedIn` (UI note: renew with `claude` → /mcp →
+  Re-authenticate on that worker; "Or set up with an API token…"). Its tools come from real runs:
+  `system/init` (`tools` `mcp__<server>__<tool>`, `mcp_servers[].status`) is read by
+  `rememberRunInit` (`worker-mcp-status.ts`, agent and chat streams) and reported as `runTools`
+  (a light report, no re-check); views fall back to them (`toolsOnAnyWorker`), and runs use them
+  (`toolNamesHere` in `run-folder.ts`). `needsSignIn` = Claude Code says it needs authentication
+  (`signIn` from `~/.claude/.credentials.json` `mcpOAuth` key presence/`expiresAt` only; macOS
+  keychain never read). `suggestedTemplate` from the URL host (`MCP_TEMPLATE_BY_HOST`;
+  `LANDED_MCP_HOST_ALIASES` maps a host for trying it out). UI: a row per worker with
+  `McpStatusChip` ("Connected (Claude Code) · N tools", "Connected · N tools seen in a run",
+  "Needs sign-in", "Failed: …"), tools, "checked …"; a sign-in explainer (sign in with `claude` →
+  /mcp on that machine) with "Set up with an API token…". **Gone servers** (no worker of the
+  workspace reports them, `isWorkerMcpServerGone`): folded "Not on any worker (N)" with "Forget"
+  (`DELETE …/from-workers/:id`; refused `WorkerMcpServerStillReported`/`WorkerMcpServerInUse`, 409)
+  and "Forget all" (`POST …/from-workers/forget-gone`, skips ones agents attach); forgotten by
+  themselves `WORKER_MCP_FORGET_AFTER_DAYS` (7) after last seen when off for agents and attached
+  to no agent (`RecordWorkerMcpReport`); never offered in agent/chat pickers (`isGoneFromWorkers`)
+  or Ask AI's `list_mcp_servers`. Forgetting never touches a worker's Claude Code config.
+  Enabling a server that is not connected confirms. Agent editor: status + tools per worker,
+  warnings for not-connected workers and for "only" tools a worker lacks (`workerMissingTools`).
+  Claims prefer workers where it is not failed/needsSignIn. At run time (`run-folder.ts`) the
+  worker takes its own last check (`worker-mcp-status.ts`, in memory): `withThisWorkersMcpTools`
+  uses its own tool list (an "only" tool it lacks is left out, logged); a server not connected
+  there logs a warning note and adds one sentence to the prompt (`withMcpNotes`); `system/init`
+  `mcp_servers` that are not connected become warn notes (Run tab) and `warning` chat steps
+  (`ChatStepKind.warning`). Library servers show `libraryMcpStatusOf` from their last Test
+  connection.
 - **Live agents vs the run's copy** (`run/application/engine/job-payload.ts` `agentForJob`/
   `agentPartsOf`, `carry-out.ts` `liveLibraryFor`, `agent-update.ts`; run migration 0018): when
   a run begins (`Ticket.begin`, "Start again", "Run pipeline") the ticket copies the pipeline and

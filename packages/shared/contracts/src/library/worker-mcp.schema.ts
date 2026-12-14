@@ -18,6 +18,8 @@ import { RESERVED_MCP_SERVER } from './block.schema';
 //   PUT  /api/workspaces/:ws/mcp-servers/from-workers/:serverId/enabled → 200 WorkerMcpServerItem
 //   POST /api/workspaces/:ws/mcp-servers/from-workers/:serverId/list-tools → 204
 //   POST /api/workspaces/:ws/mcp-servers/from-workers/refresh → 204
+//   DELETE /api/workspaces/:ws/mcp-servers/from-workers/:serverId → 204 (Forget: no worker has it)
+//   POST /api/workspaces/:ws/mcp-servers/from-workers/forget-gone → 200 ForgetWorkerMcpServersResult
 //
 // The list (`GET …/mcp-servers`) has them as `workerServers`.
 
@@ -43,17 +45,29 @@ export type WorkerMcpTransport = z.infer<typeof WorkerMcpTransport>;
 
 /**
  * Whether the worker could really use a server, from its last check (on every scan and on
- * "Re-check"): `connected` (it started or answered, and listed its tools), `needsSignIn` (a
- * remote server that wants a browser sign-in — OAuth — which agents, running Claude Code
- * without a browser, cannot do), `failed` (with a short reason), `unchecked` (no check yet).
- * Only a check's outcome is reported: never a URL, a command or a header.
+ * "Re-check"): `connected`, `needsSignIn` (Claude Code there says it needs authentication: a
+ * person runs `claude` → /mcp on that machine), `failed` (with a short reason), `unchecked`
+ * (no check yet). The worker asks Claude Code itself (`claude mcp list`, see
+ * `WorkerMcpStatusSource`) and falls back to its own check. Only a check's outcome is
+ * reported: never a URL, a command or a header.
  */
 export const WorkerMcpStatus = z.enum(['connected', 'needsSignIn', 'failed', 'unchecked']);
 export type WorkerMcpStatus = z.infer<typeof WorkerMcpStatus>;
 
 /**
- * For a server that needs a browser sign-in: whether Claude Code on that machine has a stored
- * sign-in for it (`signedIn`; read from its credential file — only that an entry is there and
+ * Who said the status: `claudeCode` — `claude mcp list` on that machine, the same check
+ * Claude Code's own `/mcp` makes, with its stored sign-ins; `landed` — the worker's own check
+ * (start it or call it, initialize, list its tools), when Claude Code gave no answer for it.
+ */
+export const WorkerMcpStatusSource = z.enum(['claudeCode', 'landed']);
+export type WorkerMcpStatusSource = z.infer<typeof WorkerMcpStatusSource>;
+
+/** A server no worker reports any more is forgotten after this many days (when unused). */
+export const WORKER_MCP_FORGET_AFTER_DAYS = 7;
+
+/**
+ * For a server that signs in through the browser (OAuth): whether Claude Code on that machine
+ * has a stored sign-in for it (`signedIn`; read from its credential file — only that an entry is there and
  * when it expires, never a value), had one that expired (`expired`), has none (`notSignedIn`)
  * or cannot be told (`unknown`: macOS keeps them in the keychain, which is not read).
  */
@@ -79,8 +93,22 @@ export const WorkerMcpReportedServer = z.object({
     status: WorkerMcpStatus.nullable().default(null),
     /** A short reason for `failed` and `needsSignIn` (plain words, no definition text). */
     statusReason: z.string().max(MAX_WORKER_MCP_REASON_LENGTH).nullable().default(null),
-    /** `needsSignIn` only: whether Claude Code there has a sign-in stored for it. */
+    /**
+     * A server that signs in through the browser (OAuth): whether Claude Code there has a
+     * sign-in stored for it; null for any other server.
+     */
     signIn: WorkerMcpSignIn.nullable().default(null),
+    /** Who said `status`; null when it was not checked this time. */
+    statusSource: WorkerMcpStatusSource.nullable().default(null),
+    /**
+     * The server's tools as a real run on this worker saw them (`system/init` of `claude -p`:
+     * `mcp__<server>__<tool>`), names only, for a server whose tools the worker cannot list
+     * itself (one that signs in through Claude Code); null when no run saw it since the last
+     * report.
+     */
+    runTools: z.array(z.string().max(200)).max(MAX_MCP_SERVER_TOOLS).nullable().default(null),
+    /** When that run saw them. */
+    runToolsAt: z.iso.datetime().nullable().default(null),
     /**
      * A ready-made library template that reaches the same service with an API token (`jira`
      * for mcp.atlassian.com…), worked out on the worker from the URL's host, which never
@@ -125,6 +153,8 @@ export const WorkerMcpHost = z.object({
     status: WorkerMcpStatus.default('unchecked'),
     statusReason: z.string().nullable().default(null),
     signIn: WorkerMcpSignIn.nullable().default(null),
+    /** Who said `status` there; null before a check. */
+    statusSource: WorkerMcpStatusSource.nullable().default(null),
     /** How many tools it listed there (`connected`); null otherwise. */
     toolCount: z.number().int().min(0).nullable().default(null),
     /**
@@ -132,6 +162,9 @@ export const WorkerMcpHost = z.object({
      * different versions of a server of one name. Null before one.
      */
     tools: z.array(McpServerTool).nullable().default(null),
+    /** The tools the last run on that worker saw (names only); null when none did. */
+    runTools: z.array(z.string()).nullable().default(null),
+    runToolsAt: z.iso.datetime().nullable().default(null),
     /** When it was checked there; null before. */
     checkedAt: z.iso.datetime().nullable().default(null),
     /** A Re-check (or a refresh) was asked for after that check: one comes shortly. */
@@ -189,6 +222,17 @@ export const McpServerList = z.object({
     workerServers: z.array(WorkerMcpServerItem).default([]),
 });
 export type McpServerList = z.infer<typeof McpServerList>;
+
+/** Whether no worker reports the server any more: it is listed apart, and never offered. */
+export const isWorkerMcpServerGone = (server: Pick<WorkerMcpServerItem, 'hosts'>): boolean =>
+    server.hosts.length === 0;
+
+/** `POST …/from-workers/forget-gone`: how many were forgotten, and how many agents still use. */
+export const ForgetWorkerMcpServersResult = z.object({
+    forgotten: z.number().int().min(0),
+    keptInUse: z.number().int().min(0),
+});
+export type ForgetWorkerMcpServersResult = z.infer<typeof ForgetWorkerMcpServersResult>;
 
 /** `PUT …/from-workers/:serverId/enabled`. */
 export const SetWorkerMcpServerEnabledInput = z.object({ enabled: z.boolean() });

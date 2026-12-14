@@ -120,6 +120,13 @@
             "when": 1797258366101,
             "tag": "0016_worker-mcp-status",
             "breakpoints": true
+        },
+        {
+            "idx": 17,
+            "version": "7",
+            "when": 1797269692747,
+            "tag": "0017_worker-mcp-claude-status",
+            "breakpoints": true
         }
     ]
 }

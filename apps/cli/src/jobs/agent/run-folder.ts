@@ -20,7 +20,25 @@ import {
     type ClaudeMcpServer,
     type KnownRepository,
 } from '../../mcp/claude-mcp-config';
-import { checkProblemText, lastCheckOf } from '../../mcp/worker-mcp-status';
+import {
+    checkProblemText,
+    lastCheckOf,
+    runSeenToolsOf,
+    type WorkerMcpCheck,
+} from '../../mcp/worker-mcp-status';
+
+/**
+ * The tool names a connected server has on THIS worker: its own listing, else the tools a real
+ * run here saw (a server that signs in through Claude Code); null when neither is known.
+ */
+function toolNamesHere(name: string, check: WorkerMcpCheck | undefined): string[] | null {
+    if (check !== undefined && check.status !== 'connected') return null;
+    if (check?.tools !== null && check?.tools !== undefined) {
+        return check.tools.map((tool) => tool.name);
+    }
+    const seen = runSeenToolsOf(name);
+    return seen === undefined ? null : [...seen.tools];
+}
 import { childEnv } from '../../shared/child-process';
 import { workerNameOr } from '../../shared/worker-identity';
 import { writeSkill, type SkillBlobSource } from '../skill-folders';
@@ -72,8 +90,9 @@ export async function withThisWorkersMcpTools<T extends Pick<AgentJobSpec, 'work
         spec.workerMcpServers.map(async (one) => {
             const found = await findClaudeMcpServer(one.name, repositories);
             const check = found === null ? undefined : lastCheckOf(one.name, found.scope);
-            if (check?.status !== 'connected' || check.tools === null) return one;
-            const own = check.tools.map(({ name }) => name);
+            if (check?.status !== 'connected') return one;
+            const own = toolNamesHere(one.name, check);
+            if (own === null) return one;
             // "Only these tools": a tool this worker's version does not have is left out.
             const missing =
                 one.filter.mode === 'only'
@@ -223,12 +242,11 @@ export async function runMcpServersOf(
             const problem = checkProblemText(check);
             where.unavailable?.({
                 line: `${one.name} (from ${worker}) isn't connected: ${problem} — its tools are unavailable`,
-                sentence: `The MCP server ${one.name} is unavailable in this run (${check.status === 'needsSignIn' ? 'it needs a browser sign-in, which agents cannot do' : problem}); do not look for its configuration, and say so if you need it.`,
+                sentence: `The MCP server ${one.name} may be unavailable in this run (${check.status === 'needsSignIn' ? 'Claude Code on this worker needs a sign-in for it' : problem}); do not look for its configuration, and say so if you need it.`,
             });
         }
         // Which definition and which tools this run really allows, from THIS worker's list.
-        const own = check?.status === 'connected' ? check.tools : null;
-        const ownNames = own === null || own === undefined ? null : own.map(({ name }) => name);
+        const ownNames = toolNamesHere(one.name, check);
         const allowedHere =
             one.filter.mode === 'only'
                 ? one.filter.tools.filter((tool) => ownNames === null || ownNames.includes(tool))

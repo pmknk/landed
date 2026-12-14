@@ -40,5 +40,9 @@ export const LibraryErrorCode = z.enum([
     'UnknownMcpServer',
     /** An agent attaches a server from workers that is not enabled for agents (409). */
     'WorkerMcpServerNotEnabled',
+    /** Forget a server from workers that a worker still reports (409). */
+    'WorkerMcpServerStillReported',
+    /** Forget a server from workers that an agent still attaches (409). */
+    'WorkerMcpServerInUse',
 ]);
 export type LibraryErrorCode = z.infer<typeof LibraryErrorCode>;
