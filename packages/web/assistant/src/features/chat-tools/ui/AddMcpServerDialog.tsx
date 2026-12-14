@@ -25,6 +25,8 @@ import {
     riskyAllowedTools,
     toolRiskOf,
     type AttachableMcpServer,
+    McpStatusChip,
+    WorkerMcpHostsNote,
 } from '@landed/web-library';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -142,6 +144,12 @@ export function AddMcpServerDialog({
                                                     {one.worker !== undefined &&
                                                         ` · ${t('chats.mcp.fromWorker', { on: one.worker.on })}`}
                                                 </span>
+                                                {one.worker !== undefined && (
+                                                    <McpStatusChip
+                                                        size="xs"
+                                                        status={one.worker.status}
+                                                    />
+                                                )}
                                             </span>
                                         </SelectItem>
                                     ))}
@@ -153,6 +161,13 @@ export function AddMcpServerDialog({
                                 </p>
                             )}
                         </div>
+                        {server?.worker !== undefined && attached !== null && (
+                            <WorkerMcpHostsNote
+                                attached={attached}
+                                worker={server.worker}
+                                name={server.name}
+                            />
+                        )}
                         {server !== undefined && untested && (
                             <Alert variant="info">
                                 <AlertDescription>

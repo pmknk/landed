@@ -15,7 +15,9 @@ export { McpServerEditorPage, type McpServerEditorPageProps } from './pages/mcp-
 export {
     McpServerChips,
     McpServerIcon,
+    McpStatusChip,
     ToolRiskChip,
+    WorkerMcpHostsNote,
     allowedToolCount,
     attachableServersOf,
     mcpServerQueries,

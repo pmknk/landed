@@ -27,3 +27,4 @@ export {
     type McpStatusChipProps,
     type McpStatusKind,
 } from './ui/McpStatusChip';
+export { WorkerMcpHostsNote } from './ui/WorkerMcpHostsNote';

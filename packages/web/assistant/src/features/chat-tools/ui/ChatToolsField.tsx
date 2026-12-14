@@ -6,6 +6,7 @@ import {
     attachableServersOf,
     mcpServerQueries,
     type AttachableMcpServer,
+    McpStatusChip,
 } from '@landed/web-library';
 import { useApiClient } from '@landed/web-shell';
 import { Plus, X } from 'lucide-react';
@@ -226,6 +227,21 @@ function ServerChip({
             )}
             {replacesAgent && (
                 <span className="text-muted-foreground">{t('chats.mcp.replacesAgent')}</span>
+            )}
+            {server?.worker !== undefined && server.worker.status !== 'connected' && (
+                <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                    <McpStatusChip
+                        size="xs"
+                        status={server.worker.status}
+                        reason={
+                            server.worker.hosts.find(({ status }) => status === 'failed')
+                                ?.statusReason ?? null
+                        }
+                    />
+                    {(server.worker.status === 'failed' ||
+                        server.worker.status === 'needsSignIn') &&
+                        t('chats.mcp.notConnected')}
+                </span>
             )}
             {summary.untested && server !== undefined && (
                 <span className="text-muted-foreground">
