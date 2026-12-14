@@ -10,6 +10,7 @@ import { SecretStore } from '../secrets/secret-store';
 import { SecretMask } from '../shared/secret-mask';
 import { TerminalChannel } from '../terminal/terminal-channel';
 import { WorkerApiClient, WorkerApiError, WorkerApiFailure } from './api-client';
+import { closeDesktopChannel, reportBusy, reportIdle, stopWithDesktop } from './desktop-status';
 import { parseWorkerArguments, WORKER_USAGE, type WorkerConfig } from './worker-arguments';
 
 // `landed worker`: connects this machine to a workspace with its token, says hello, then
@@ -118,7 +119,12 @@ async function work(api: WorkerApiClient, token: string): Promise<void> {
             return {};
         });
         const mask = new SecretMask([...Object.values(secrets), token]);
-        await runJob(job, { api, workerStop: stop.signal, secrets, mask });
+        reportBusy(job);
+        try {
+            await runJob(job, { api, workerStop: stop.signal, secrets, mask });
+        } finally {
+            reportIdle();
+        }
     }
 }
 
@@ -219,5 +225,10 @@ export async function runWorker(
     }
     process.once('SIGINT', onSignal);
     process.once('SIGTERM', onSignal);
-    return run(command.config, tool);
+    stopWithDesktop(() => onSignal('SIGTERM'));
+    try {
+        return await run(command.config, tool);
+    } finally {
+        closeDesktopChannel();
+    }
 }
