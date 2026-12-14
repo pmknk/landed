@@ -1,6 +1,7 @@
 import {
     claudePriceOf,
     costOfTokens,
+    normalModelId,
     type ClaudeAuthMode,
     type ClaudeModelUsage,
     type ClaudePrice,
@@ -18,6 +19,13 @@ import {
 // runs. When a run that started a new session ends, what its `modelUsage` counts beyond the
 // messages (a subagent's turns, which the stream may not show) is added and priced too; for a
 // resumed session that is skipped, since Claude Code may count the earlier runs there.
+// With `--include-partial-messages` the raw stream events come too: `message_start` (the
+// message's id, model and prompt usage) and `message_delta` (its final `output_tokens`; the
+// `assistant` messages carry only what was known when each content block ended). All of them
+// update the one answer per message id, each count kept at its largest, so nothing is counted
+// twice. `modelUsage` names a model as the provider does (Bedrock
+// `us.anthropic.claude-sonnet-4-5-20250929-v1:0` while the messages say
+// `claude-sonnet-4-5-20250929`): it is matched to the messages' model by `normalModelId`.
 // Claude Code's `total_cost_usd` is only a cross-check (`claudeCodeCostUsd`, and a warning when
 // it is more than 20% off for a new session), and the cost of a model the table does not know.
 // Runs of one job (a resumed session, a check sent back) add up.
@@ -67,6 +75,8 @@ const round = (usd: number): number => Math.round(usd * 1_000_000) / 1_000_000;
 interface Answer {
     readonly model: string;
     readonly tokens: ClaudeTokens;
+    /** The tokens with what prices them beyond (1-hour cache writes, speed). */
+    readonly usage: ClaudeTokens & { write1h: number; speed: string | null };
     readonly costUsd: number | null;
 }
 
@@ -174,6 +184,8 @@ export class ClaudeUsageMeter {
     private current = new Map<string, Answer>();
     private currentTurns = 0;
     private currentResumed = false;
+    /** The id of the message each thread of the run is streaming ('' the main one). */
+    private streaming = new Map<string, string>();
     private model: string | null = null;
     private seen = false;
 
@@ -195,37 +207,15 @@ export class ClaudeUsageMeter {
             if (typeof message['model'] === 'string') this.model = message['model'];
             return;
         }
+        if (message['type'] === 'stream_event') {
+            this.streamEvent(message);
+            return;
+        }
         if (message['type'] === 'assistant') {
             const inner = message['message'];
             if (!isRecord(inner)) return;
-            const usage = tokensOfUsage(inner['usage']);
             const id = typeof inner['id'] === 'string' ? inner['id'] : `#${this.current.size}`;
-            if (!this.current.has(id)) this.currentTurns += 1;
-            const named =
-                typeof inner['model'] === 'string' && !inner['model'].startsWith('<')
-                    ? inner['model']
-                    : null;
-            // A subagent's answer names its own model; the run's model stays the main one.
-            if (named !== null && message['parent_tool_use_id'] == null) this.model = named;
-            const model = named ?? this.model ?? 'unknown';
-            if (usage !== null) {
-                const price = claudePriceOf(model);
-                this.current.set(id, {
-                    model,
-                    tokens: {
-                        inputTokens: usage.inputTokens,
-                        outputTokens: usage.outputTokens,
-                        cacheWriteTokens: usage.cacheWriteTokens,
-                        cacheReadTokens: usage.cacheReadTokens,
-                    },
-                    costUsd:
-                        price === null
-                            ? null
-                            : costOfTokens(price, { ...usage, cacheWrite1hTokens: usage.write1h }),
-                });
-            }
-            this.seen = true;
-            this.changed();
+            this.answer(id, inner['model'], inner['usage'], message['parent_tool_use_id'] == null);
             return;
         }
         if (message['type'] === 'result') {
@@ -233,6 +223,72 @@ export class ClaudeUsageMeter {
             this.seen = true;
             this.changed();
         }
+    }
+
+    /**
+     * A raw stream event (`--include-partial-messages`): `message_start` opens an answer,
+     * `message_delta` brings its final usage (no id: it belongs to the last message started in
+     * the same thread of the run).
+     */
+    private streamEvent(message: Json): void {
+        const event = message['event'];
+        if (!isRecord(event)) return;
+        const thread =
+            typeof message['parent_tool_use_id'] === 'string' ? message['parent_tool_use_id'] : '';
+        const main = thread === '';
+        if (event['type'] === 'message_start') {
+            const inner = event['message'];
+            if (!isRecord(inner) || typeof inner['id'] !== 'string') return;
+            this.streaming.set(thread, inner['id']);
+            this.answer(inner['id'], inner['model'], inner['usage'], main);
+        } else if (event['type'] === 'message_delta') {
+            const id = this.streaming.get(thread);
+            if (id === undefined) return;
+            this.answer(id, null, event['usage'], main);
+        }
+    }
+
+    /**
+     * What one message (by id) used: each count at the largest any of its messages or events
+     * said, so a message seen several times counts once, with its final output.
+     */
+    private answer(id: string, rawModel: unknown, rawUsage: unknown, main: boolean): void {
+        const known = this.current.get(id);
+        if (known === undefined) this.currentTurns += 1;
+        const named =
+            typeof rawModel === 'string' && rawModel !== '' && !rawModel.startsWith('<')
+                ? rawModel
+                : null;
+        // A subagent's answer names its own model; the run's model stays the main one.
+        if (named !== null && main) this.model = named;
+        const model = known?.model ?? named ?? this.model ?? 'unknown';
+        const usage = tokensOfUsage(rawUsage);
+        const before = known?.usage ?? { ...ZERO, write1h: 0, speed: null };
+        const merged = {
+            inputTokens: Math.max(before.inputTokens, usage?.inputTokens ?? 0),
+            outputTokens: Math.max(before.outputTokens, usage?.outputTokens ?? 0),
+            cacheWriteTokens: Math.max(before.cacheWriteTokens, usage?.cacheWriteTokens ?? 0),
+            cacheReadTokens: Math.max(before.cacheReadTokens, usage?.cacheReadTokens ?? 0),
+            write1h: Math.max(before.write1h, usage?.write1h ?? 0),
+            speed: usage?.speed ?? before.speed,
+        };
+        const price = claudePriceOf(model);
+        this.current.set(id, {
+            model,
+            usage: merged,
+            tokens: {
+                inputTokens: merged.inputTokens,
+                outputTokens: merged.outputTokens,
+                cacheWriteTokens: merged.cacheWriteTokens,
+                cacheReadTokens: merged.cacheReadTokens,
+            },
+            costUsd:
+                price === null
+                    ? null
+                    : costOfTokens(price, { ...merged, cacheWrite1hTokens: merged.write1h }),
+        });
+        this.seen = true;
+        this.changed();
     }
 
     /**
@@ -261,7 +317,13 @@ export class ClaudeUsageMeter {
                     });
                 }
             }
-            for (const [model, entry] of reported) {
+            for (const [reportedModel, entry] of reported) {
+                // The messages' name for the model when they have it (a cloud names it
+                // otherwise), so its tokens are matched, not counted again.
+                const model =
+                    [...run.keys()].find(
+                        (one) => normalModelId(one) === normalModelId(reportedModel),
+                    ) ?? reportedModel;
                 const price = claudePriceOf(model);
                 const streamed = run.get(model);
                 const extra = resumed ? ZERO : beyond(entry.tokens, streamed?.tokens ?? ZERO);
@@ -298,6 +360,7 @@ export class ClaudeUsageMeter {
             );
         }
         this.current.clear();
+        this.streaming.clear();
         this.currentTurns = 0;
         this.currentResumed = false;
     }
