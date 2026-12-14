@@ -10,7 +10,7 @@ const CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
  * it (worker tokens included). Express routes paths case-insensitively, so the path is
  * compared in lower case.
  */
-const NO_STORE_PATH = /^\/api\/(auth\/|worker-api\/|workspaces(\/|$))/;
+const NO_STORE_PATH = /^\/api\/(auth\/|desktop\/|worker-api\/|workspaces(\/|$))/;
 
 /**
  * Express middleware that sets the API CSP on every response, and `Cache-Control: no-store`

@@ -42,13 +42,23 @@ const WORKER_API_PATH = '/api/worker-api/';
 const WAIT_HOOKS_PATH = '/api/hooks/wait/';
 
 /**
+ * Landed Desktop's session route: called only by the desktop app's main process with its
+ * per-launch secret from this computer, never with a cookie (`modules/desktop`).
+ */
+const DESKTOP_PATH = '/api/desktop/';
+
+/**
  * Express middleware that refuses a state-changing request from another origin with `403`
  * `{ code: 'Forbidden' }` and `no-store`, before its body is read or a route runs. The worker
- * API and the Wait blocks' webhooks are not checked.
+ * API, the Wait blocks' webhooks and Landed Desktop's session route are not checked.
  */
 export function originCheck(publicUrl: string): RequestHandler {
     return (req: Request, res: Response, next: NextFunction): void => {
-        if (req.path.startsWith(WORKER_API_PATH) || req.path.startsWith(WAIT_HOOKS_PATH)) {
+        if (
+            req.path.startsWith(WORKER_API_PATH) ||
+            req.path.startsWith(WAIT_HOOKS_PATH) ||
+            req.path.startsWith(DESKTOP_PATH)
+        ) {
             next();
             return;
         }

@@ -19,6 +19,7 @@ import {
     SignInWithPassword,
     SignOut,
     SignUp,
+    StartLocalSession,
     USER_REPOSITORY,
     WorkspaceMembershipsAcl,
     type IdentityTransaction,
@@ -164,9 +165,22 @@ import { AuthController } from './http/auth.controller';
             useFactory: (sessions: SessionRepository, tokens: SessionTokens, events: EventBus) =>
                 new SignOut({ sessions, tokens, events }),
         },
+        {
+            // Only Landed Desktop's module uses it (`/api/desktop/session`).
+            provide: StartLocalSession,
+            inject: [USER_REPOSITORY, SESSION_REPOSITORY, SESSION_TOKENS, CLOCK, IDS, EVENT_BUS],
+            useFactory: (
+                users: UserRepository,
+                sessions: SessionRepository,
+                tokens: SessionTokens,
+                clock: Clock,
+                ids: IdGenerator,
+                events: EventBus,
+            ) => new StartLocalSession({ users, sessions, tokens, clock, ids, events }),
+        },
         { provide: APP_GUARD, useClass: SessionGuard },
     ],
-    exports: [GetCurrentSession, AuthenticateSession],
+    exports: [GetCurrentSession, AuthenticateSession, StartLocalSession],
 })
 export class IdentityModule implements NestModule {
     configure(consumer: MiddlewareConsumer): void {

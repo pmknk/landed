@@ -9,6 +9,10 @@ export {
     type SignInWithPasswordResult,
 } from './application/sign-in/sign-in-with-password.use-case';
 export { SignUp, type SignUpResult } from './application/sign-up/sign-up.use-case';
+export {
+    StartLocalSession,
+    type StartLocalSessionResult,
+} from './application/local-session/start-local-session.use-case';
 export { EmailAddress } from './domain/user/email-address';
 export {
     AccountDisabled,

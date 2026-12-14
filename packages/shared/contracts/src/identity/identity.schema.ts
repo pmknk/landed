@@ -140,3 +140,19 @@ export const CurrentSession = z.object({
     memberships: z.array(WorkspaceMembership),
 });
 export type CurrentSession = z.infer<typeof CurrentSession>;
+
+/**
+ * `POST /api/desktop/session` (Landed Desktop only): the local Owner's email. The route exists
+ * only when the desktop app started the API, and answers only the app itself (loopback and its
+ * per-launch secret).
+ */
+export const DesktopSessionInput = z.object({ email: EmailAddress });
+export type DesktopSessionInput = z.infer<typeof DesktopSessionInput>;
+
+/** The `200` of `POST /api/desktop/session`: a session token the app puts in its own window. */
+export const DesktopSession = z.object({
+    token: z.string().min(1),
+    /** ISO 8601: the session's absolute expiry. */
+    expiresAt: z.iso.datetime(),
+});
+export type DesktopSession = z.infer<typeof DesktopSession>;
