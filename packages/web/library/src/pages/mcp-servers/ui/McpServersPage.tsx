@@ -9,14 +9,16 @@ import { useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
 import {
     McpServerIcon,
+    McpStatusChip,
     McpTemplateIcon,
+    libraryMcpStatusOf,
     mcpServerQueries,
     readOnlyToolNames,
 } from '../../../entities/mcp-server';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 import { useCanEditLibrary } from '../../../shared/lib/useCanEditLibrary';
 import { NewMcpServerDialog } from './NewMcpServerDialog';
-import { WorkerMcpServersSection } from './WorkerMcpServersSection';
+import { WorkerMcpServersSection, type TokenSetUp } from './WorkerMcpServersSection';
 
 const CARD =
     'relative flex w-full flex-col gap-3 rounded-panel border border-line bg-background p-4 shadow-[0_1px_2px_var(--line)] transition-[border-color,box-shadow] duration-150 hover:border-line-3 has-focus-visible:shadow-focus';
@@ -40,6 +42,7 @@ export function McpServersPage({ workspaceId }: McpServersPageProps) {
     const navigate = useNavigate();
     const canEdit = useCanEditLibrary();
     const [creating, setCreating] = useState(false);
+    const [initial, setInitial] = useState<TokenSetUp | null>(null);
     useDocumentTitle(t('mcpServers.title'));
     const servers = useQuery(mcpServerQueries.list(api, workspaceId));
     const agents = useQuery(agentQueries.list(api, workspaceId));
@@ -52,7 +55,13 @@ export function McpServersPage({ workspaceId }: McpServersPageProps) {
                     <p className="max-w-[46rem] text-muted-foreground">{t('mcpServers.intro')}</p>
                 </div>
                 {canEdit && (
-                    <Button type="button" onClick={() => setCreating(true)}>
+                    <Button
+                        type="button"
+                        onClick={() => {
+                            setInitial(null);
+                            setCreating(true);
+                        }}
+                    >
                         <Plus aria-hidden="true" className="size-4!" />
                         {t('mcpServers.new')}
                     </Button>
@@ -92,12 +101,17 @@ export function McpServersPage({ workspaceId }: McpServersPageProps) {
                     servers={servers.data.workerServers}
                     agents={agents.data.agents}
                     canEdit={canEdit}
+                    onSetUpWithToken={(setUp) => {
+                        setInitial(setUp);
+                        setCreating(true);
+                    }}
                 />
             )}
             <NewMcpServerDialog
                 workspaceId={workspaceId}
                 open={creating}
                 onOpenChange={setCreating}
+                initial={initial}
                 onOpenServer={(server) =>
                     void navigate({ to: '/mcp-servers/$serverId', params: { serverId: server.id } })
                 }
@@ -121,6 +135,7 @@ function ServerCard({
         server.transport === 'stdio' ? [server.command, ...server.args].join(' ') : server.url;
     const readOnly = readOnlyToolNames(server).length;
     const template = mcpTemplateOf(server.templateId);
+    const status = libraryMcpStatusOf(server);
     return (
         <article className={CARD}>
             <div className="flex items-center gap-3">
@@ -150,24 +165,9 @@ function ServerCard({
             )}
             <code className="truncate font-mono text-mono-sm text-muted-foreground">{reach}</code>
             <div className="flex flex-wrap items-center gap-2 text-small">
-                {server.tools === null ? (
-                    <Badge variant={server.toolsError === null ? 'neutral' : 'err'}>
-                        {server.toolsError === null
-                            ? t('mcpServers.notTested')
-                            : t('mcpServers.testFailed')}
-                    </Badge>
-                ) : (
-                    <>
-                        <Badge variant="info">
-                            {t('mcpServer.toolCount', { count: server.tools.length })}
-                        </Badge>
-                        <Badge variant="ok">
-                            {t('mcpServers.readOnlyCount', { count: readOnly })}
-                        </Badge>
-                        {server.toolsError !== null && (
-                            <Badge variant="err">{t('mcpServers.testFailed')}</Badge>
-                        )}
-                    </>
+                <McpStatusChip {...status} />
+                {server.tools !== null && (
+                    <Badge variant="ok">{t('mcpServers.readOnlyCount', { count: readOnly })}</Badge>
                 )}
             </div>
             <p className="text-small text-muted-foreground">

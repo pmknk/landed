@@ -208,8 +208,23 @@ export const workerMcpServerHosts = pgTable(
         scope: text('scope').notNull(),
         transport: text('transport').notNull(),
         seenAt: instant('seen_at').notNull(),
-        /** When this worker last listed its tools (or failed to). */
+        /** When this worker last checked it (listed its tools, or failed to). */
         listedAt: instant('listed_at'),
+        /** Its last check here: `connected`, `needsSignIn`, `failed`, `unchecked`. */
+        status: text('status').notNull().default('unchecked'),
+        /** A short reason for `failed` and `needsSignIn`; never a definition's text. */
+        statusReason: text('status_reason'),
+        /** `needsSignIn`: whether Claude Code there has a sign-in stored for it. */
+        signIn: text('sign_in'),
+        /** How many tools it listed (`connected`). */
+        toolCount: integer('tool_count'),
+        /**
+         * The tools THIS worker's definition listed at its last check (workers may run
+         * different versions of a server of one name); null before one.
+         */
+        tools: jsonb('tools').$type<McpServerTool[]>(),
+        /** A library template that reaches the same service with an API token. */
+        suggestedTemplate: text('suggested_template'),
     },
     (table) => [
         primaryKey({ columns: [table.serverId, table.workerId, table.scope] }),

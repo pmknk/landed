@@ -274,6 +274,28 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   `.mcp.json` servers (`repo-agent.ts`; a file without `tools` may use them all, else the
   `mcp__<server>…` it lists). Ask AI's `list_mcp_servers` adds `workerServers` (names/tools only);
   attaching one is a widening (extra confirm).
+  **Status per worker** (library migration `0016`, columns on `worker_mcp_server_hosts`; worker
+  `apps/cli/src/mcp/worker-mcp-sync.ts` `checkServer`): every scan (and "Re-check" =
+  `…/list-tools`, "Refresh and check all") checks each server, 20 s at most, 4 at once — stdio:
+  `resolveCommand` (`mcp/command-path.ts`, PATH + PATHEXT, Windows `.cmd` shims) then start +
+  initialize + tools/list; http/sse: initialize + tools/list with the definition's headers. Outcome
+  `connected` (its OWN tools, per worker — workers may run other versions), `needsSignIn` (401/403
+  or `invalid_token` and no Authorization header: OAuth, which headless `claude -p` cannot do;
+  `signIn` from `~/.claude/.credentials.json` `mcpOAuth` — only a key's presence and `expiresAt`,
+  key `name|sha256({type,url,headers})[:16]`; macOS keychain never read → `unknown`), `failed`
+  (short reason) or `unchecked`. `suggestedTemplate` is worked out on the worker from the URL host
+  (`MCP_TEMPLATE_BY_HOST`; `LANDED_MCP_HOST_ALIASES` maps a host for trying it out); the URL never
+  leaves. UI: a row per worker with `McpStatusChip`, its tools, "checked …"; a sign-in explainer
+  with "Set up with an API token…" (opens the template, server name prefilled — a library server
+  of the same name then wins); enabling a server that is not connected confirms. Agent editor:
+  status + tools per worker, warnings for not-connected workers and for "only" tools a worker lacks
+  (`workerMissingTools`). Claims prefer workers where it is not failed/needsSignIn. At run time
+  (`run-folder.ts`) the worker takes its own last check (`worker-mcp-status.ts`, in memory):
+  `withThisWorkersMcpTools` uses its own tool list (an "only" tool it lacks is left out, logged);
+  a server not connected there logs a warning note and adds one sentence to the prompt
+  (`withMcpNotes`); `system/init` `mcp_servers` that are not connected become warn notes (Run tab)
+  and `warning` chat steps (`ChatStepKind.warning`). Library servers show `libraryMcpStatusOf` from
+  their last Test connection.
 - **Live agents vs the run's copy** (`run/application/engine/job-payload.ts` `agentForJob`/
   `agentPartsOf`, `carry-out.ts` `liveLibraryFor`, `agent-update.ts`; run migration 0018): when
   a run begins (`Ticket.begin`, "Start again", "Run pipeline") the ticket copies the pipeline and

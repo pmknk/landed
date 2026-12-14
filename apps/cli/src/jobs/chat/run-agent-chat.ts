@@ -32,6 +32,8 @@ import { loadMemory } from '../agent/run-agent';
 import {
     agentToolNamesOf,
     runMcpAccessOf,
+    withMcpNotes,
+    withThisWorkersMcpTools,
     runMcpServersOf,
     writeRunFolder,
 } from '../agent/run-folder';
@@ -289,10 +291,20 @@ function failureOf(spec: AgentJobSpec, stream: ChatStream): string {
 export async function runAgentChatJob(
     context: JobContext,
     job: WorkerJob,
-    spec: AgentJobSpec,
+    jobSpec: AgentJobSpec,
 ): Promise<JobOutcome> {
     const chat = job.chat;
     if (chat === null) throw new Error('The job has no message to answer.');
+    const mcpRepositories = (job.project?.repositories ?? []).map(({ key, folder }) => ({
+        key,
+        folder,
+    }));
+    // Servers from workers: this worker's own tool lists (its definitions may differ).
+    const spec = await withThisWorkersMcpTools(jobSpec, mcpRepositories, (line) =>
+        context.reporter.log(line),
+    );
+    /** Sentences for the prompt about servers from workers that are not connected here. */
+    const mcpNotes: string[] = [];
     const { reporter, signal } = context;
     let text = '';
     let steps: ChatStep[] = [];
@@ -334,6 +346,17 @@ export async function runAgentChatJob(
     const addStep = (step: ChatStep) => {
         steps = [...steps, step].slice(-MAX_CHAT_STEPS);
         changed();
+    };
+    /** A warning the chat shows above the answer (an MCP server that is not connected). */
+    const warn = (line: string) => {
+        if (steps.some((one) => one.kind === 'warning' && one.label === line)) return;
+        addStep({
+            kind: 'warning',
+            tool: 'mcp',
+            label: line.slice(0, 500),
+            draft: null,
+            at: new Date().toISOString(),
+        });
     };
     const ticker = setInterval(() => {
         if (dirty) void flush();
@@ -460,10 +483,12 @@ export async function runAgentChatJob(
     try {
         const tools = await endpoint.start();
         const servers = await runMcpServersOf(spec, context.secrets, (line) => reporter.log(line), {
-            repositories: (job.project?.repositories ?? []).map(({ key, folder }) => ({
-                key,
-                folder,
-            })),
+            repositories: mcpRepositories,
+            unavailable: ({ line, sentence }) => {
+                reporter.log(`! ${line}`);
+                warn(line);
+                mcpNotes.push(sentence);
+            },
         });
         if ('error' in servers) return { kind: 'fail', failure: { error: servers.error } };
         const mcpAccess = runMcpAccessOf(spec);
@@ -508,6 +533,7 @@ export async function runAgentChatJob(
                     }
                 },
                 log: (line) => reporter.log(line),
+                warn: (line) => warn(line),
                 message: (message) => context.usage.message(message),
             });
             stream = current;
@@ -555,7 +581,9 @@ export async function runAgentChatJob(
         const resuming = chat.resumeSessionId !== null;
         let newSession = false;
         let run = await runClaude(
-            resuming ? chat.text : chatStartPrompt(job, chat, folders, memory, true),
+            resuming
+                ? withMcpNotes(chat.text, mcpNotes)
+                : withMcpNotes(chatStartPrompt(job, chat, folders, memory, true), mcpNotes),
             chat.resumeSessionId,
         );
         if (run.exit.startError !== null) {
@@ -578,7 +606,10 @@ export async function runAgentChatJob(
             newSession = true;
             text = '';
             changed();
-            run = await runClaude(chatStartPrompt(job, chat, folders, memory, true), null);
+            run = await runClaude(
+                withMcpNotes(chatStartPrompt(job, chat, folders, memory, true), mcpNotes),
+                null,
+            );
             costUsd = (costUsd ?? 0) + (run.stream.result?.costUsd ?? 0);
             turns = (turns ?? 0) + (run.stream.result?.turns ?? 0);
         }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { McpToolFilterMode, type AgentMcpServer } from '@landed/contracts';
+import { McpToolFilterMode, workerMissingTools, type AgentMcpServer } from '@landed/contracts';
 import {
     Alert,
     AlertDescription,
@@ -19,6 +19,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     McpServerIcon,
+    McpStatusChip,
     ToolRiskChip,
     allowedToolCount,
     attachableServersOf,
@@ -132,8 +133,13 @@ export function AgentMcpServersField({
                                         <McpServerIcon />
                                         <span className="font-mono">{server.name}</span>
                                         {server.worker !== undefined && (
-                                            <span className="ms-auto text-small text-muted-foreground">
+                                            <span className="ms-auto flex items-center gap-2 text-small text-muted-foreground">
                                                 {t('workerMcp.markerOn', { on: server.worker.on })}
+                                                <McpStatusChip
+                                                    size="xs"
+                                                    status={server.worker.status}
+                                                    toolCount={server.tools?.length ?? null}
+                                                />
                                             </span>
                                         )}
                                     </DropdownMenuItem>
@@ -243,7 +249,23 @@ function AttachedServer({ attached, server, readOnly, onChange, onRemove }: Atta
                     )}
                 </span>
                 {server?.worker !== undefined && (
-                    <Badge variant="neutral">{t('workerMcp.marker')}</Badge>
+                    <>
+                        <Badge variant="neutral">{t('workerMcp.marker')}</Badge>
+                        <McpStatusChip
+                            status={server.worker.status}
+                            // A count only when every worker has as many tools (else per worker).
+                            toolCount={
+                                new Set(server.worker.hosts.map(({ toolCount }) => toolCount))
+                                    .size === 1
+                                    ? (server.worker.hosts[0]?.toolCount ?? null)
+                                    : null
+                            }
+                            reason={
+                                server.worker.hosts.find(({ status }) => status === 'failed')
+                                    ?.statusReason ?? null
+                            }
+                        />
+                    </>
                 )}
                 <Badge variant="info">
                     {attached.mode === 'all' && count === null
@@ -346,6 +368,9 @@ function AttachedServer({ attached, server, readOnly, onChange, onRemove }: Atta
             {attached.mode === 'all' && tools === null && (
                 <p className="text-small text-muted-foreground">{t('agentMcp.allUntested')}</p>
             )}
+            {server?.worker !== undefined && (
+                <WorkerHostsNote attached={attached} worker={server.worker} name={name} />
+            )}
             {risky.length > 0 && (
                 <Alert variant="warn">
                     <AlertDescription>
@@ -357,5 +382,88 @@ function AttachedServer({ attached, server, readOnly, onChange, onRemove }: Atta
                 </Alert>
             )}
         </section>
+    );
+}
+
+/**
+ * A server from workers in the agent editor: which worker has which tools (workers may have
+ * different versions of it), a warning for each worker where it is not connected (runs there
+ * won't have its tools) and for each worker that lacks a tool an "only these tools" filter
+ * names.
+ */
+function WorkerHostsNote({
+    attached,
+    worker,
+    name,
+}: {
+    readonly attached: AgentMcpServer;
+    readonly worker: NonNullable<AttachableMcpServer['worker']>;
+    readonly name: string;
+}) {
+    const { t } = useTranslation(LIBRARY_NAMESPACE);
+    const notConnected = worker.hosts.filter(
+        ({ status }) => status === 'failed' || status === 'needsSignIn',
+    );
+    const missing = workerMissingTools(attached, worker.hosts);
+    return (
+        <div className="flex flex-col gap-2">
+            {worker.hosts.length > 0 && (
+                <ul
+                    aria-label={t('agentMcp.byWorker', { name })}
+                    className="flex flex-col gap-1 text-small"
+                >
+                    {worker.hosts.map((host) => (
+                        <li
+                            key={`${host.workerId}-${host.scope}`}
+                            className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                        >
+                            <span className="font-semibold">{host.workerName}</span>
+                            <McpStatusChip
+                                size="xs"
+                                status={
+                                    host.checking && host.status === 'unchecked'
+                                        ? 'checking'
+                                        : host.status
+                                }
+                                toolCount={host.toolCount}
+                                reason={host.statusReason}
+                            />
+                            {host.tools !== null && host.tools.length > 0 && (
+                                <span className="font-mono text-mono-sm text-muted-foreground [overflow-wrap:anywhere]">
+                                    {host.tools.map((tool) => tool.name).join(', ')}
+                                </span>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {notConnected.map((host) => (
+                <Alert key={`nc-${host.workerId}-${host.scope}`} variant="warn">
+                    <AlertDescription>
+                        {t(
+                            host.status === 'needsSignIn'
+                                ? 'agentMcp.notConnectedSignIn'
+                                : 'agentMcp.notConnectedFailed',
+                            {
+                                name,
+                                worker: host.workerName,
+                                reason: host.statusReason ?? '',
+                            },
+                        )}
+                    </AlertDescription>
+                </Alert>
+            ))}
+            {missing.map((one) => (
+                <Alert key={`missing-${one.workerName}`} variant="warn">
+                    <AlertDescription>
+                        {t('agentMcp.missingOnWorker', {
+                            count: one.missing.length,
+                            names: one.missing.join(', '),
+                            worker: one.workerName,
+                        })}
+                    </AlertDescription>
+                </Alert>
+            ))}
+        </div>
     );
 }

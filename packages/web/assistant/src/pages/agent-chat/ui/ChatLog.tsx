@@ -14,6 +14,7 @@ import {
     SquarePen,
     Terminal,
     Ticket,
+    TriangleAlert,
     Wrench,
     type LucideIcon,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ const STEP_ICON: Record<StepGroup['kind'], LucideIcon> = {
     edit: SquarePen,
     command: Terminal,
     tool: Wrench,
+    warning: TriangleAlert,
 };
 
 /** What an answer offers below it, filled by the page. */
@@ -150,6 +152,7 @@ function AgentAnswer({
     const over = isChatMessageOver(message.state);
     const agent = chat.agent.name;
     const saved = message.steps.filter((step) => step.kind === 'memorySave');
+    const warnings = message.steps.filter((step) => step.kind === 'warning');
     const question = message.question;
     const open = question !== null && question.answer === null && chat.status === 'waiting';
     return (
@@ -174,6 +177,18 @@ function AgentAnswer({
                         {t('chats.chat.newSession')}
                     </p>
                 )}
+                {warnings.map((step) => (
+                    <p
+                        key={`${step.at}-${step.label}`}
+                        className="flex items-start gap-2 rounded-ctl bg-warn-bg px-3 py-2 text-small text-warn-text"
+                    >
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                            <span className="sr-only">{t('chats.chat.warning')} </span>
+                            {step.label}
+                        </span>
+                    </p>
+                ))}
                 <StepsBlock message={message} />
                 {question !== null && question.answer !== null && (
                     <p className="border-s-2 border-line-2 ps-3 text-small text-text-2">

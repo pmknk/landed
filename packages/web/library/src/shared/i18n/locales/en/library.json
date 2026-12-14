@@ -1812,7 +1812,12 @@
         "allUntested": "Every tool the server has, now and later.",
         "riskyWarning_one": "It may use {{names}}, which may change data.",
         "riskyWarning_other": "It may use {{count}} tools that may change data: {{names}}.",
-        "chip": "{{name}} MCP · {{tools}}"
+        "chip": "{{name}} MCP · {{tools}}",
+        "byWorker": "{{name}}: tools on each worker",
+        "notConnectedSignIn": "{{name}} isn't connected on {{worker}}: it needs a browser sign-in, which agents can't do. Runs there won't have its tools.",
+        "notConnectedFailed": "{{name}} isn't connected on {{worker}} ({{reason}}). Runs there won't have its tools.",
+        "missingOnWorker_one": "{{worker}} doesn't have {{names}}: a run there can't use it.",
+        "missingOnWorker_other": "{{worker}} doesn't have {{names}}: a run there can't use them."
     },
     "mcpTemplates": {
         "galleryText": "Start from a ready-made server — it asks only for what it needs — or set up any other server yourself.",
@@ -1885,8 +1890,8 @@
     },
     "workerMcp": {
         "heading": "From workers",
-        "intro": "MCP servers that Claude Code already has on your workers' machines (added with `claude mcp add` or a repository's .mcp.json). Workers send Landed only their names, scopes and tools — commands, URLs and keys stay on the machine. Agents can't use one until an Owner or an Admin enables it.",
-        "refresh": "Refresh",
+        "intro": "MCP servers that Claude Code already has on your workers' machines (added with `claude mcp add` or a repository's .mcp.json). Each worker checks every server it has — starts it or calls it and lists its tools — and sends Landed only the names, scopes, each check's outcome and the tools; commands, URLs and keys stay on the machine. Agents can't use one until an Owner or an Admin enables it.",
+        "refresh": "Refresh and check all",
         "refreshAsked": "Asked the workers",
         "empty": "No worker has reported an MCP server from its Claude Code config yet.",
         "on": "· on {{on}}",
@@ -1894,20 +1899,54 @@
         "noWorker": "no worker",
         "lastSeen": "Last seen {{when}}",
         "enabledBy": "enabled by {{name}} {{when}}",
-        "listing": "Listing tools…",
-        "toolsUnknown": "Tools not listed",
         "enabled": "Enabled for agents",
         "notEnabled": "Off for agents",
         "notEnabledShort": "not enabled",
-        "listTools": "List tools",
         "enable": "Enable for agents",
         "disable": "Turn off",
-        "showTools": "Tools",
         "confirmTitle": "Let agents use {{name}}?",
         "confirmText": "{{name}} is set up in Claude Code on {{on}}. Landed doesn't know its code or what it can reach: an agent that attaches it runs it on the worker with that machine's own settings and keys. Enable it only if you trust it.",
         "marker": "worker",
         "markerOn": "worker · {{on}}",
         "fromWorker": "From Claude Code on {{on}}",
-        "listFailed": "Listing failed"
+        "recheck": "Re-check",
+        "recheckAsked": "Checking…",
+        "perWorker": "{{name}} on each worker",
+        "neverChecked": "Not checked yet",
+        "checked": "Checked {{when}}",
+        "toolsOn_one": "{{count}} tool on {{worker}}",
+        "toolsOn_other": "{{count}} tools on {{worker}}",
+        "enableAnyway": "Enable anyway",
+        "confirmNotConnected": {
+            "needsSignIn": "{{name}} isn't connected: it needs a browser sign-in on at least one worker. Agents run Claude Code without a browser, so its tools won't be available to them there until it connects.",
+            "failed": "{{name}} isn't connected: its last check failed on at least one worker. Its tools won't be available to agents there until it connects.",
+            "checking": "{{name}} hasn't been checked yet. It may not work for agents until a check shows it connected.",
+            "unchecked": "{{name}} hasn't been checked yet. It may not work for agents until a check shows it connected.",
+            "gone": "No worker has {{name}} now, so agents can't use it until a worker reports it again."
+        },
+        "signIn": {
+            "title": "{{name}} signs in through the browser",
+            "text": "Agents run Claude Code without a browser, so servers that sign in through the browser don't work for them. Use an API-token server instead.",
+            "state": {
+                "signedIn": "On {{worker}}: signed in in Claude Code, but sign-in may expire; headless runs can't renew it.",
+                "expired": "On {{worker}}: the sign-in stored in Claude Code has expired; headless runs can't renew it.",
+                "notSignedIn": "On {{worker}}: not signed in in Claude Code.",
+                "unknown": "On {{worker}}: Landed can't tell whether Claude Code has a sign-in for it (on macOS it's in the keychain, which Landed doesn't read)."
+            },
+            "setUp": "Set up with an API token…",
+            "setUpWith": "Set up with an API token… ({{template}})"
+        }
+    },
+    "mcpStatus": {
+        "connected": "Connected",
+        "connectedTools_one": "Connected · {{count}} tool",
+        "connectedTools_other": "Connected · {{count}} tools",
+        "needsSignIn": "Needs browser sign-in",
+        "failed": "Failed",
+        "failedWhy": "Failed: {{reason}}",
+        "checking": "Checking…",
+        "gone": "On no worker now",
+        "notTested": "Not tested yet",
+        "unchecked": "Not checked yet"
     }
 }

@@ -2,6 +2,8 @@ import type {
     McpServerTool,
     WorkerMcpReportedServer,
     WorkerMcpScope,
+    WorkerMcpSignIn,
+    WorkerMcpStatus,
     WorkerMcpTransport,
 } from '@landed/contracts';
 
@@ -28,7 +30,15 @@ export interface StoredWorkerMcpHost {
     readonly scope: WorkerMcpScope;
     readonly transport: WorkerMcpTransport;
     readonly seenAt: Date;
+    /** When it was last checked there. */
     readonly listedAt: Date | null;
+    readonly status: WorkerMcpStatus;
+    readonly statusReason: string | null;
+    readonly signIn: WorkerMcpSignIn | null;
+    readonly toolCount: number | null;
+    /** The tools this worker's definition listed at its last check; null before one. */
+    readonly tools: readonly McpServerTool[] | null;
+    readonly suggestedTemplate: string | null;
 }
 
 /** The store of servers from workers and of each worker's last report. */
@@ -48,8 +58,10 @@ export interface WorkerMcpStore {
     }): Promise<void>;
     /** Turns a server on for agents (`by` and `at`) or off (null). */
     setEnabled(serverId: string, enabled: { by: string; at: Date } | null): Promise<void>;
-    /** A person asked a worker that has it to list its tools. */
+    /** A person asked a worker that has it to check it again (and list its tools). */
     requestList(serverId: string, at: Date): Promise<void>;
+    /** A person asked every worker to check every server of the workspace again. */
+    requestListAll(workspaceId: string, at: Date): Promise<void>;
     /** A person asked every worker of the workspace to read its config again. */
     requestRescan(workspaceId: string, workerIds: readonly string[], at: Date): Promise<void>;
     /** Whether a person asked this worker to read its config again since its last report. */

@@ -21,3 +21,9 @@ export {
     attachableServersOf,
     type AttachableMcpServer,
 } from './model/attachable';
+export {
+    McpStatusChip,
+    libraryMcpStatusOf,
+    type McpStatusChipProps,
+    type McpStatusKind,
+} from './ui/McpStatusChip';

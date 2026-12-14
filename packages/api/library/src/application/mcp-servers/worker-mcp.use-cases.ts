@@ -1,6 +1,7 @@
 import type { Clock, IdGenerator } from '@landed/kernel';
 import {
     McpServerId,
+    type McpServerTool,
     type WorkerMcpReport,
     type WorkerMcpRequests,
     type WorkerMcpServerItem,
@@ -62,7 +63,9 @@ function viewOf(
     workerNames: ReadonlyMap<string, string>,
     people: ReadonlyMap<string, string | null>,
 ): WorkerMcpServerItem {
-    // A deleted worker's hosts are left out.
+    // A deleted worker's hosts are left out. A host is being checked when a Re-check (or a
+    // refresh) was asked for after its last check.
+    const asked = server.listRequestedAt?.getTime() ?? 0;
     const hosts = server.hosts.flatMap((host) => {
         const workerName = workerNames.get(host.workerId);
         return workerName === undefined
@@ -74,6 +77,14 @@ function viewOf(
                       scope: host.scope,
                       transport: host.transport,
                       seenAt: host.seenAt.toISOString(),
+                      status: host.status,
+                      statusReason: host.statusReason,
+                      signIn: host.status === 'needsSignIn' ? host.signIn : null,
+                      toolCount: host.status === 'connected' ? host.toolCount : null,
+                      tools: host.tools === null ? null : [...host.tools],
+                      checkedAt: host.listedAt?.toISOString() ?? null,
+                      checking: asked > (host.listedAt?.getTime() ?? 0),
+                      suggestedTemplate: host.suggestedTemplate,
                   },
               ];
     });
@@ -89,7 +100,7 @@ function viewOf(
         enabledAt: server.enabledAt?.toISOString() ?? null,
         hosts,
         lastSeenAt: server.lastSeenAt.toISOString(),
-        tools: server.tools === null ? null : [...server.tools],
+        tools: toolsOnAnyWorker(server, hosts),
         toolsCheckedAt: server.toolsCheckedAt?.toISOString() ?? null,
         toolsError: server.toolsError,
         toolsPending:
@@ -98,6 +109,21 @@ function viewOf(
             hosts.length > 0,
         readOnlyTools: [],
     };
+}
+
+/**
+ * Every tool any worker's definition listed (each worker's own last list), by name; the server's
+ * last list when no worker has one (a worker left).
+ */
+function toolsOnAnyWorker(
+    server: StoredWorkerMcpServer,
+    hosts: readonly { tools: readonly McpServerTool[] | null }[],
+): McpServerTool[] | null {
+    const lists = hosts.flatMap(({ tools }) => (tools === null ? [] : [tools]));
+    if (lists.length === 0) return server.tools === null ? null : [...server.tools];
+    const byName = new Map<string, McpServerTool>();
+    for (const tool of lists.flat()) if (!byName.has(tool.name)) byName.set(tool.name, tool);
+    return [...byName.values()];
 }
 
 async function serverOf(
@@ -144,7 +170,7 @@ export class SetWorkerMcpServerEnabled {
     }
 }
 
-/** An Owner or an Admin asks a worker that has the server to list its tools (it starts it). */
+/** An Owner or an Admin asks the workers that have the server to check it again (Re-check). */
 export class RequestWorkerMcpToolList {
     constructor(private readonly deps: EditDeps) {}
 
@@ -169,11 +195,14 @@ export class RefreshWorkerMcpServers {
     async execute(input: { userId: string; workspaceId: string }): Promise<void> {
         await assertEditor(this.deps.workspaces, input, notFound);
         const workers = await this.deps.workers.list(input.workspaceId);
+        const now = this.deps.clock.now();
         await this.deps.store.requestRescan(
             input.workspaceId,
             workers.map(({ id }) => id),
-            this.deps.clock.now(),
+            now,
         );
+        // Every server is checked again with the new read.
+        await this.deps.store.requestListAll(input.workspaceId, now);
     }
 }
 
@@ -231,14 +260,19 @@ export class RecordWorkerMcpReport {
     }
 }
 
-/** Which worker has which server from workers, by name: a claim prefers a worker with them. */
+/**
+ * Which worker has which server from workers, by name: a claim prefers a worker with them. A
+ * worker whose last check of a server failed (or found it needs a browser sign-in) does not
+ * count as having it, so a worker where it is connected is preferred.
+ */
 export class WorkerMcpPresence {
     constructor(private readonly deps: { readonly store: WorkerMcpStore }) {}
 
     async execute(input: { workspaceId: string }): Promise<Map<string, string[]>> {
         const byWorker = new Map<string, string[]>();
         for (const server of await this.deps.store.listByWorkspace(input.workspaceId)) {
-            for (const { workerId } of server.hosts) {
+            for (const { workerId, status } of server.hosts) {
+                if (status === 'failed' || status === 'needsSignIn') continue;
                 const names = byWorker.get(workerId) ?? [];
                 if (!names.includes(server.name)) names.push(server.name);
                 byWorker.set(workerId, names);

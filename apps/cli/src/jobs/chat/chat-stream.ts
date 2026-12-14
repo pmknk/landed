@@ -1,4 +1,4 @@
-import { toolSummary } from '../agent/claude-stream';
+import { mcpInitWarnings, toolSummary } from '../agent/claude-stream';
 
 // Reads one chat message's `claude -p --output-format stream-json --verbose
 // --include-partial-messages`: the answer's text as it is written (`stream_event` text deltas;
@@ -30,6 +30,8 @@ export interface ChatStreamEvents {
     /** Each tool Claude calls, by its name, with what it was called with. */
     readonly onTool: (name: string, input: unknown) => void;
     readonly log: (line: string) => void;
+    /** A warning to show in the chat: an MCP server Claude Code could not connect. */
+    readonly warn?: (line: string) => void;
     /** Told of every message of the run, parsed (its usage is counted from them). */
     readonly message?: (message: Record<string, unknown>) => void;
 }
@@ -75,6 +77,10 @@ export class ChatStream {
                     this.events.log(
                         `Session ${sessionId ?? '?'} on ${str(message['model']) ?? '?'}`,
                     );
+                    for (const warning of mcpInitWarnings(message)) {
+                        this.events.log(`! ${warning}`);
+                        this.events.warn?.(warning);
+                    }
                 }
                 break;
             case 'stream_event':

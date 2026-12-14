@@ -209,7 +209,7 @@ const READ_TOOLS: Readonly<
     },
     list_mcp_servers: {
         description:
-            "List the workspace's MCP servers (whole servers agents may use): id, name, how they are reached (secrets by name only), and the tools their last Test connection listed with read-only/destructive hints. `workerServers` are servers from the workers' own Claude Code config (names and tools only): an agent may attach one by id only when enabledForAgents is true.",
+            "List the workspace's MCP servers (whole servers agents may use): id, name, how they are reached (secrets by name only), and the tools their last Test connection listed with read-only/destructive hints. `workerServers` are servers from the workers' own Claude Code config (names and tools only): an agent may attach one by id only when enabledForAgents is true; `status` gives each worker's last check (only `connected` works for agents; `needsSignIn` servers never do — suggest an API-token template instead).",
         inputSchema: noInput,
     },
     list_mcp_templates: {

@@ -20,6 +20,7 @@ import {
     type ClaudeMcpServer,
     type KnownRepository,
 } from '../../mcp/claude-mcp-config';
+import { checkProblemText, lastCheckOf } from '../../mcp/worker-mcp-status';
 import { childEnv } from '../../shared/child-process';
 import { workerNameOr } from '../../shared/worker-identity';
 import { writeSkill, type SkillBlobSource } from '../skill-folders';
@@ -55,6 +56,48 @@ export function workerSourcesOf(
     return spec.workerMcpServers
         .filter(({ name, enabled }) => enabled && !library.has(name))
         .map(({ name, filter, knownTools }) => ({ server: { name }, filter, knownTools }));
+}
+
+/**
+ * The spec with each server from workers' known tools taken from THIS worker's last check (its
+ * own definition may be another version than another worker's), where it connected here.
+ */
+export async function withThisWorkersMcpTools<T extends Pick<AgentJobSpec, 'workerMcpServers'>>(
+    spec: T,
+    repositories: readonly KnownRepository[],
+    log: (line: string) => void = () => undefined,
+): Promise<T> {
+    if (spec.workerMcpServers.length === 0) return spec;
+    const workerMcpServers = await Promise.all(
+        spec.workerMcpServers.map(async (one) => {
+            const found = await findClaudeMcpServer(one.name, repositories);
+            const check = found === null ? undefined : lastCheckOf(one.name, found.scope);
+            if (check?.status !== 'connected' || check.tools === null) return one;
+            const own = check.tools.map(({ name }) => name);
+            // "Only these tools": a tool this worker's version does not have is left out.
+            const missing =
+                one.filter.mode === 'only'
+                    ? one.filter.tools.filter((tool) => !own.includes(tool))
+                    : [];
+            if (missing.length > 0) {
+                log(
+                    `! MCP server ${one.name}: ${missing.join(', ')} not on ${workerNameOr(hostname())} (its version here has ${own.join(', ') || 'no tools'}) — left out of this run`,
+                );
+            }
+            return {
+                ...one,
+                knownTools: own,
+                filter:
+                    missing.length > 0
+                        ? {
+                              ...one.filter,
+                              tools: one.filter.tools.filter((tool) => own.includes(tool)),
+                          }
+                        : one.filter,
+            };
+        }),
+    );
+    return { ...spec, workerMcpServers };
 }
 
 /** How the run reaches its library servers and its servers from workers (`mcpServersAccessOf`). */
@@ -107,6 +150,12 @@ export async function runMcpServersOf(
     where: {
         readonly repositories: readonly KnownRepository[];
         readonly repoMcp?: readonly ClaudeMcpServer[];
+        /**
+         * Told of each server from workers whose last check on THIS worker did not connect:
+         * the line for the run log ("jira (from mac-studio) isn't connected: needs browser
+         * sign-in — its tools are unavailable") and a sentence for the agent's prompt.
+         */
+        readonly unavailable?: (notice: { line: string; sentence: string }) => void;
     } = { repositories: [] },
 ): Promise<RunMcpServer[] | { error: string }> {
     const byName = new Map<string, RunMcpServer>();
@@ -157,6 +206,7 @@ export async function runMcpServersOf(
                 error: `${one.name} is not configured in Claude Code on ${workerNameOr(hostname())}.`,
             };
         }
+        const worker = workerNameOr(hostname());
         byName.set(one.name, {
             name: one.name,
             config: {
@@ -164,9 +214,41 @@ export async function runMcpServersOf(
                 timeout: LIBRARY_SERVER_TIMEOUT_SECONDS * 1000,
             },
         });
+        const place = `${found.scope}${found.source === 'user' ? '' : ` ${found.source === 'local' ? 'local' : '.mcp.json'}`}`;
         shown.push(
-            `${filterLine(one.name, { server: { name: one.name }, ...one })} (worker, ${found.scope}${found.source === 'user' ? '' : ` ${found.source === 'local' ? 'local' : '.mcp.json'}`})`,
+            `${filterLine(one.name, { server: { name: one.name }, ...one })} (worker, ${place})`,
         );
+        const check = lastCheckOf(one.name, found.scope);
+        if (check !== undefined && check.status !== 'connected') {
+            const problem = checkProblemText(check);
+            where.unavailable?.({
+                line: `${one.name} (from ${worker}) isn't connected: ${problem} — its tools are unavailable`,
+                sentence: `The MCP server ${one.name} is unavailable in this run (${check.status === 'needsSignIn' ? 'it needs a browser sign-in, which agents cannot do' : problem}); do not look for its configuration, and say so if you need it.`,
+            });
+        }
+        // Which definition and which tools this run really allows, from THIS worker's list.
+        const own = check?.status === 'connected' ? check.tools : null;
+        const ownNames = own === null || own === undefined ? null : own.map(({ name }) => name);
+        const allowedHere =
+            one.filter.mode === 'only'
+                ? one.filter.tools.filter((tool) => ownNames === null || ownNames.includes(tool))
+                : one.filter.mode === 'exclude'
+                  ? (ownNames ?? []).filter((tool) => !one.filter.tools.includes(tool))
+                  : (ownNames ?? []);
+        const missingHere =
+            one.filter.mode === 'only' && ownNames !== null
+                ? one.filter.tools.filter((tool) => !ownNames.includes(tool))
+                : [];
+        if (check === undefined || check.status === 'connected')
+            log(
+                `MCP server ${one.name}: definition from ${worker} (${place}); tools allowed: ${
+                    ownNames === null && one.filter.mode !== 'only'
+                        ? one.filter.mode === 'all'
+                            ? 'all (not listed here yet)'
+                            : `all but ${one.filter.tools.join(', ')} (not listed here yet)`
+                        : allowedHere.join(', ') || 'none'
+                }${missingHere.length > 0 ? `; not on this worker: ${missingHere.join(', ')}` : ''}`,
+            );
     }
     for (const one of where.repoMcp ?? []) {
         if (byName.has(one.name)) {
@@ -181,6 +263,11 @@ export async function runMcpServersOf(
     }
     if (shown.length > 0) log(`MCP servers: ${shown.join('; ')}`);
     return [...byName.values()];
+}
+
+/** A prompt with a short line per server from workers that is unavailable in the run. */
+export function withMcpNotes(prompt: string, notes: readonly string[]): string {
+    return notes.length === 0 ? prompt : `${prompt}\n\n${notes.join('\n')}`;
 }
 
 export interface RunFolder {

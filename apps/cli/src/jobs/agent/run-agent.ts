@@ -46,6 +46,8 @@ import { MaxTimeClock } from './max-time';
 import {
     agentToolNamesOf,
     runMcpAccessOf,
+    withMcpNotes,
+    withThisWorkersMcpTools,
     runMcpServersOf,
     workerSourcesOf,
     writeRunFolder,
@@ -328,6 +330,17 @@ export async function runAgentJob(
         loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
+    const jobRepositories = repos.map(({ repository }) => ({
+        key: repository.key,
+        folder: repository.folder,
+    }));
+    // Servers from workers: this worker's own tool lists (its definitions may differ).
+    spec = await withThisWorkersMcpTools(spec, jobRepositories, (line) => {
+        reporter.log(line);
+        reporter.note('warn', line.replace(/^! /, ''));
+    });
+    /** Sentences for the prompt about servers from workers that are not connected here. */
+    let mcpNotes: string[] = [];
     const home: RepoWorktree | undefined = repos[0];
     const cwd = home?.cwd ?? workspace.cwd;
     const addDirs = repos.slice(1).map((repo) => repo.cwd);
@@ -749,16 +762,19 @@ export async function runAgentJob(
         reporter.status('Packing the agent');
         /** Writes the run folder for the agent as `spec` has it; an error when it cannot run. */
         const pack = async (): Promise<RunFolder | { error: string }> => {
+            mcpNotes = [];
             const servers = await runMcpServersOf(
                 spec,
                 context.secrets,
                 (line) => reporter.log(line),
                 {
-                    repositories: repos.map(({ repository }) => ({
-                        key: repository.key,
-                        folder: repository.folder,
-                    })),
+                    repositories: jobRepositories,
                     repoMcp,
+                    unavailable: ({ line, sentence }) => {
+                        reporter.log(`! ${line}`);
+                        reporter.note('warn', line);
+                        mcpNotes.push(sentence);
+                    },
                 },
             );
             if ('error' in servers) return servers;
@@ -872,7 +888,7 @@ export async function runAgentJob(
         const where = { repos, cwd };
         let prompt = resuming
             ? resumePrompt(job, spec, where, memoryContext)
-            : agentPrompt(job, spec, where, memoryContext);
+            : withMcpNotes(agentPrompt(job, spec, where, memoryContext), mcpNotes);
         const recordPrompt = (given: string) =>
             reporter.recordContext({
                 inputs: job.inputs,
@@ -900,7 +916,9 @@ export async function runAgentJob(
                     turns = (turns ?? 0) + (run.result.turns ?? 0);
                 }
                 const { update, answer } = updated;
-                spec = update.spec;
+                spec = await withThisWorkersMcpTools(update.spec, jobRepositories, (line) =>
+                    reporter.log(line),
+                );
                 clock.setLimit(spec.limits.maxMinutes);
                 endpoint.replace(
                     spec.tools.filter(({ block }) => block.kind !== 'mcp'),
@@ -921,7 +939,7 @@ export async function runAgentJob(
                 resuming = sessionId !== null;
                 prompt =
                     sessionId === null
-                        ? agentPrompt(job, spec, where, memoryContext)
+                        ? withMcpNotes(agentPrompt(job, spec, where, memoryContext), mcpNotes)
                         : `Your settings were updated${update.changes.length > 0 ? `: ${update.changes.join('; ')}` : ''}.\n\n${answer}`;
                 recordPrompt(prompt);
                 continue;
@@ -971,7 +989,7 @@ export async function runAgentJob(
                     reporter.log(`↺ ${message}`);
                     reporter.event({ type: 'resumeFallback', at: now(), message });
                     sessionId = null;
-                    prompt = agentPrompt(job, spec, where, memoryContext);
+                    prompt = withMcpNotes(agentPrompt(job, spec, where, memoryContext), mcpNotes);
                     recordPrompt(prompt);
                     continue;
                 }

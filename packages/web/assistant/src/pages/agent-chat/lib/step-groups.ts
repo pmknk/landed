@@ -7,11 +7,11 @@ export interface StepGroup {
     readonly labels: readonly string[];
 }
 
-/** The steps of an answer as rows, saved memories left out (they show as their own row). */
+/** The steps of an answer as rows, saved memories and warnings left out (their own rows). */
 export function stepGroupsOf(steps: readonly ChatStep[]): StepGroup[] {
     const groups: { kind: ChatStepKind; tool: string; labels: string[] }[] = [];
     for (const step of steps) {
-        if (step.kind === 'memorySave') continue;
+        if (step.kind === 'memorySave' || step.kind === 'warning') continue;
         const last = groups.at(-1);
         if (last !== undefined && last.kind === step.kind) last.labels.push(step.label);
         else groups.push({ kind: step.kind, tool: step.tool, labels: [step.label] });

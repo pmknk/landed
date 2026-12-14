@@ -1,4 +1,6 @@
+import { statSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { resolveCommand } from '../mcp/command-path';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -104,6 +106,23 @@ export async function connectServer(
                 (entry): entry is [string, string] => typeof entry[1] === 'string',
             ),
         );
+        // Is the command there, as the system finds it (on Windows through PATHEXT: `npx` is
+        // `npx.cmd`, which cross-spawn in the SDK starts through cmd.exe)?
+        const found = resolveCommand(server.command, {
+            platform: process.platform,
+            env,
+            cwd: options.cwd,
+            isFile: (path) => {
+                try {
+                    return statSync(path).isFile();
+                } catch {
+                    return false;
+                }
+            },
+        });
+        if (found === null) {
+            throw Object.assign(new Error(`spawn ${server.command} ENOENT`), { code: 'ENOENT' });
+        }
         const stdio = new StdioClientTransport({
             command: server.command,
             args: [...server.args],

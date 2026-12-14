@@ -1,7 +1,10 @@
 import {
     workerMcpHostsText,
+    workerMcpOverallStatus,
     type McpServerList,
     type McpServerTool,
+    type WorkerMcpHost,
+    type WorkerMcpOverallStatus,
     type WorkerMcpServerItem,
 } from '@landed/contracts';
 
@@ -20,6 +23,10 @@ export interface AttachableMcpServer {
         readonly enabled: boolean;
         /** "mac-studio (user)", "mac-studio, build-box". */
         readonly on: string;
+        /** Its status over the workers that have it (connected only when it is everywhere). */
+        readonly status: WorkerMcpOverallStatus;
+        /** Each worker that has it, with its own last check and tools. */
+        readonly hosts: readonly WorkerMcpHost[];
     };
 }
 
@@ -30,7 +37,12 @@ export const attachableOfWorker = (server: WorkerMcpServerItem): AttachableMcpSe
     description: '',
     tools: server.tools,
     readOnlyTools: server.readOnlyTools,
-    worker: { enabled: server.enabled, on: workerMcpHostsText(server.hosts) },
+    worker: {
+        enabled: server.enabled,
+        on: workerMcpHostsText(server.hosts),
+        status: workerMcpOverallStatus(server.hosts),
+        hosts: server.hosts,
+    },
 });
 
 /** Every server of the list an agent may attach: the library's, then those from workers. */

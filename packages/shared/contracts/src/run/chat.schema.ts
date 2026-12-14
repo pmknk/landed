@@ -366,6 +366,8 @@ export const ChatStepKind = z.enum([
     'edit',
     'command',
     'tool',
+    /** Not a tool: a warning of the run (an MCP server that did not connect), in `label`. */
+    'warning',
 ]);
 export type ChatStepKind = z.infer<typeof ChatStepKind>;
 

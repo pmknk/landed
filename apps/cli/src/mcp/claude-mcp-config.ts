@@ -1,13 +1,15 @@
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { WorkerMcpServerName, type WorkerMcpTransport } from '@landed/contracts';
+import { sameFolder } from './command-path';
 
 // The MCP servers Claude Code itself is set up with on this machine (`claude mcp add`):
 //   user scope    `~/.claude.json` → `mcpServers`
 //   local scope   `~/.claude.json` → `projects[<folder>].mcpServers` (one project's, private)
 //   project scope `<folder>/.mcp.json` → `mcpServers` (checked into the repository)
-// (`$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set.) The files are read here and
+// (`$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set; on Windows `~` is
+// `%USERPROFILE%`, which `homedir()` gives.) The files are read here and
 // nothing else: no `claude mcp list` (it would start every server). A definition (command,
 // arguments, URL, env, headers) NEVER leaves this machine and is never logged: Landed learns a
 // server's name, scope and transport only.
@@ -80,8 +82,8 @@ function serversOf(
 function projectEntry(config: Record<string, unknown> | null, folder: string): unknown {
     const projects = config?.['projects'];
     if (!isRecord(projects)) return undefined;
-    const wanted = resolve(folder).replace(/[\\/]+$/, '');
-    const key = Object.keys(projects).find((one) => resolve(one).replace(/[\\/]+$/, '') === wanted);
+    // Windows keys may use either slash and another letter case than Landed's folder.
+    const key = Object.keys(projects).find((one) => sameFolder(one, folder, process.platform));
     return key === undefined ? undefined : projects[key];
 }
 

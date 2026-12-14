@@ -1,6 +1,8 @@
 import {
     McpServerTool,
     WorkerMcpScope,
+    WorkerMcpSignIn,
+    WorkerMcpStatus,
     WorkerMcpTransport,
     type WorkerMcpReportedServer,
 } from '@landed/contracts';
@@ -24,6 +26,12 @@ function hostOf(row: HostRow): StoredWorkerMcpHost {
         transport: WorkerMcpTransport.catch('other').parse(row.transport),
         seenAt: row.seenAt,
         listedAt: row.listedAt,
+        status: WorkerMcpStatus.catch('unchecked').parse(row.status),
+        statusReason: row.statusReason,
+        signIn: row.signIn === null ? null : WorkerMcpSignIn.catch('unknown').parse(row.signIn),
+        toolCount: row.toolCount,
+        tools: row.tools === null ? null : z.array(McpServerTool).parse(row.tools),
+        suggestedTemplate: row.suggestedTemplate,
     };
 }
 
@@ -121,13 +129,13 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
                     );
                 if (row !== undefined) idOf.set(name, row.id);
             }
-            // The listing times of a host survive a report that did not list again.
+            // A host's last check survives a report that did not check it again.
             const before = await tx
                 .select()
                 .from(workerMcpServerHosts)
                 .where(eq(workerMcpServerHosts.workerId, workerId));
-            const listedBefore = new Map(
-                before.map((row) => [`${row.serverId}|${row.scope}`, row.listedAt]),
+            const checkedBefore = new Map(
+                before.map((row) => [`${row.serverId}|${row.scope}`, row]),
             );
             await tx
                 .delete(workerMcpServerHosts)
@@ -135,7 +143,29 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
             for (const server of input.servers) {
                 const serverId = idOf.get(server.name);
                 if (serverId === undefined) continue;
-                const listed = server.tools !== null || server.toolsError !== null;
+                const listed =
+                    server.status !== null || server.tools !== null || server.toolsError !== null;
+                const had = checkedBefore.get(`${serverId}|${server.scope}`);
+                const check = listed
+                    ? {
+                          listedAt: at,
+                          status: server.status ?? (server.tools !== null ? 'connected' : 'failed'),
+                          statusReason: server.statusReason ?? server.toolsError,
+                          signIn: server.signIn,
+                          toolCount: server.tools?.length ?? null,
+                          tools: server.tools === null ? null : [...server.tools],
+                          suggestedTemplate: server.suggestedTemplate,
+                      }
+                    : {
+                          listedAt: had?.listedAt ?? null,
+                          status: had?.status ?? 'unchecked',
+                          statusReason: had?.statusReason ?? null,
+                          signIn: had?.signIn ?? null,
+                          toolCount: had?.toolCount ?? null,
+                          tools: had?.tools ?? null,
+                          suggestedTemplate:
+                              server.suggestedTemplate ?? had?.suggestedTemplate ?? null,
+                      };
                 await tx
                     .insert(workerMcpServerHosts)
                     .values({
@@ -145,9 +175,7 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
                         scope: server.scope,
                         transport: server.transport,
                         seenAt: at,
-                        listedAt: listed
-                            ? at
-                            : (listedBefore.get(`${serverId}|${server.scope}`) ?? null),
+                        ...check,
                     })
                     .onConflictDoNothing();
                 await tx
@@ -189,6 +217,13 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
             .update(workerMcpServers)
             .set({ listRequestedAt: at })
             .where(eq(workerMcpServers.id, serverId));
+    }
+
+    async requestListAll(workspaceId: string, at: Date): Promise<void> {
+        await this.db
+            .update(workerMcpServers)
+            .set({ listRequestedAt: at })
+            .where(eq(workerMcpServers.workspaceId, workspaceId));
     }
 
     async requestRescan(

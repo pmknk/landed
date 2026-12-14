@@ -39,6 +39,30 @@ export interface StreamEvents {
     readonly entry?: (entry: RunLogEntry) => void;
 }
 
+/**
+ * What Claude Code's `system/init` says of MCP servers that did not connect, one clear line
+ * each: "MCP server atlassian failed to connect in Claude Code — its tools are unavailable in
+ * this run." (`needs-auth`: it needs a browser sign-in).
+ */
+export function mcpInitWarnings(message: Record<string, unknown>): string[] {
+    const servers = Array.isArray(message['mcp_servers']) ? message['mcp_servers'] : [];
+    return servers.flatMap((server) => {
+        if (!isRecord(server)) return [];
+        const status = text(server['status']);
+        if (status === undefined || status === 'connected' || status === 'pending') return [];
+        const name = text(server['name']) ?? '?';
+        const why =
+            status === 'needs-auth'
+                ? 'needs a browser sign-in, which agents cannot do'
+                : status === 'failed'
+                  ? 'failed to connect'
+                  : `is ${status}`;
+        return [
+            `MCP server ${name} ${why} in Claude Code — its tools are unavailable in this run.`,
+        ];
+    });
+}
+
 /** The longest summary of a tool's input in the log. */
 const MAX_SUMMARY = 300;
 
@@ -155,13 +179,9 @@ export class ClaudeStream {
         this.events.log(
             `Claude Code${version ? ` ${version}` : ''} started${model ? ` on ${model}` : ''}`,
         );
-        const servers = Array.isArray(message['mcp_servers']) ? message['mcp_servers'] : [];
-        for (const server of servers) {
-            if (!isRecord(server)) continue;
-            const status = text(server['status']);
-            if (status && status !== 'connected') {
-                this.events.log(`! MCP server ${text(server['name']) ?? '?'} is ${status}`);
-            }
+        for (const warning of mcpInitWarnings(message)) {
+            this.events.log(`! ${warning}`);
+            this.events.entry?.({ kind: 'note', at: nowIso(), level: 'warn', text: warning });
         }
         this.events.status('Agent started');
     }

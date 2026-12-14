@@ -11,6 +11,7 @@ import {
     McpTransport,
     UpdateAgentInput,
     mcpServerFromTemplate,
+    mcpTemplateOf,
     mcpTemplateSecretName,
     type McpTemplate,
     type McpTemplateField,
@@ -75,6 +76,11 @@ export interface NewMcpServerDialogProps {
     readonly onOpenChange: (open: boolean) => void;
     /** Opens the server's page. */
     readonly onOpenServer: (server: McpServerItem) => void;
+    /**
+     * Where it opens: a template's form (its server name prefilled) — "Set up with an API
+     * token…" of a server from workers — or, without a template, the gallery.
+     */
+    readonly initial?: { readonly templateId: string | null; readonly serverName: string } | null;
 }
 
 /**
@@ -85,10 +91,16 @@ export interface NewMcpServerDialogProps {
  */
 export function NewMcpServerDialog(props: NewMcpServerDialogProps) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
-    const [step, setStep] = useState<Step>({ kind: 'gallery' });
+    const initialTemplate = mcpTemplateOf(props.initial?.templateId ?? null);
+    const firstStep = (): Step =>
+        initialTemplate !== undefined && initialTemplate.support === 'ready'
+            ? { kind: 'template', template: initialTemplate }
+            : { kind: 'gallery' };
+    const [step, setStep] = useState<Step>(firstStep);
     useEffect(() => {
-        if (!props.open) setStep({ kind: 'gallery' });
-    }, [props.open]);
+        setStep(firstStep());
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- a new start on open only
+    }, [props.open, props.initial]);
     const wide = step.kind === 'gallery';
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -106,6 +118,11 @@ export function NewMcpServerDialog(props: NewMcpServerDialogProps) {
                     <TemplateForm
                         workspaceId={props.workspaceId}
                         template={step.template}
+                        serverName={
+                            step.template.id === initialTemplate?.id
+                                ? props.initial?.serverName
+                                : undefined
+                        }
                         onBack={() => setStep({ kind: 'gallery' })}
                         onCreated={(server, workerId) =>
                             setStep({ kind: 'test', server, template: step.template, workerId })
@@ -445,18 +462,21 @@ function FieldInput({
 function TemplateForm({
     workspaceId,
     template,
+    serverName,
     onBack,
     onCreated,
 }: {
     readonly workspaceId: string;
     readonly template: McpTemplate;
+    /** The server name to start with; the template's own when not given. */
+    readonly serverName?: string | undefined;
     readonly onBack: () => void;
     readonly onCreated: (server: McpServerItem, workerId: string | null) => void;
 }) {
     const { t } = useTranslation(LIBRARY_NAMESPACE);
     const api = useApiClient();
     const queryClient = useQueryClient();
-    const [name, setName] = useState(template.serverName);
+    const [name, setName] = useState(serverName ?? template.serverName);
     const [values, setValues] = useState<Record<string, string>>(() =>
         Object.fromEntries(template.fields.map((field) => [field.key, field.initial])),
     );

@@ -395,6 +395,7 @@
             "stopped": "Stopped.",
             "failed": "The answer failed.",
             "newSession": "The earlier session could not be resumed; this answer started a new one with the conversation so far.",
+            "warning": "Warning:",
             "savedMemory": "{{agent}} saved a memory: {{name}}",
             "savedMemoryDraft": "{{agent}} saved a memory draft: {{name}}",
             "draft": "Draft",

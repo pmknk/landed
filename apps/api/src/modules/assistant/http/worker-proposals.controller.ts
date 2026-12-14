@@ -61,6 +61,14 @@ export class WorkerProposalsController {
                 source: 'worker',
                 enabledForAgents: server.enabled,
                 on: server.hosts.map(({ workerName, scope }) => `${workerName} (${scope})`),
+                // Each worker's last check: connected, needsSignIn (agents cannot use it),
+                // failed (why) or unchecked.
+                status: server.hosts.map(({ workerName, status, statusReason, toolCount }) => ({
+                    worker: workerName,
+                    status,
+                    reason: statusReason,
+                    toolCount,
+                })),
                 tools:
                     server.tools?.map(({ name, description, annotations }) => ({
                         name,

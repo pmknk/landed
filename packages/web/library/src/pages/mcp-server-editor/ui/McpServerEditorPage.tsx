@@ -47,9 +47,11 @@ import { agentQueries } from '../../../entities/agent';
 import {
     MCP_SERVER_QUERY_ROOT,
     McpServerIcon,
+    McpStatusChip,
     McpTemplateIcon,
     ToolRiskChip,
     allowedToolCount,
+    libraryMcpStatusOf,
     mcpServerPath,
     mcpServerQueries,
     toolRiskOf,
@@ -342,6 +344,9 @@ function McpServerEditor({
                             {t('mcpServer.version', { version })}
                         </span>
                     </h1>
+                    <span className="flex">
+                        <McpStatusChip {...libraryMcpStatusOf(live)} />
+                    </span>
                     {template && (
                         <p className="text-small text-muted-foreground">
                             {t('mcpTemplates.fromTemplate', { name: template.name })} ·{' '}
