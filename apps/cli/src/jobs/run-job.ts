@@ -113,11 +113,20 @@ export interface RunJobOptions {
     readonly mask: SecretMask;
 }
 
+/**
+ * What the start line says after the kind: a chat job's `attempt` is the number of the message
+ * in its conversation (", message 2"); anything else's is a real retry (", attempt 2").
+ */
+export function jobNumberOf(job: Pick<WorkerJob, 'kind' | 'attempt'>): string {
+    if (job.attempt <= 1) return '';
+    return job.kind === 'chat' ? `, message ${job.attempt}` : `, attempt ${job.attempt}`;
+}
+
 export async function runJob(job: WorkerJob, options: RunJobOptions): Promise<void> {
     const { api, mask } = options;
     const title =
         job.testRun === null ? `${job.ticket.key} · ${job.node.title}` : `Test · ${job.node.title}`;
-    console.log(`▶ ${title} (${job.kind}${job.attempt > 1 ? `, attempt ${job.attempt}` : ''})`);
+    console.log(`▶ ${title} (${job.kind}${jobNumberOf(job)})`);
 
     const stop = new AbortController();
     let cancelled = false;
