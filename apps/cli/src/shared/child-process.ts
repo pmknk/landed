@@ -60,6 +60,11 @@ export interface RunChildOptions {
     readonly onStderrLine?: (line: string) => void;
     /** Written to its stdin, which is then closed; stdin is empty otherwise. */
     readonly stdin?: string;
+    /**
+     * Windows: start it hidden (the default). A child that must show a window, such as the folder
+     * dialog, needs false: a hidden start also hides the first window it opens.
+     */
+    readonly windowsHide?: boolean;
 }
 
 /** Runs `command args` with no shell and resolves once it has exited and its output is read. */
@@ -75,7 +80,7 @@ export function runChild(
             shell: false,
             detached: process.platform !== 'win32',
             stdio: ['pipe', 'pipe', 'pipe'],
-            windowsHide: true,
+            windowsHide: options.windowsHide ?? true,
         };
         let child: ChildProcess;
         try {

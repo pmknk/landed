@@ -50,14 +50,27 @@ export function dialogCommands(
         ];
     }
     if (platform === 'win32') {
+        // The path comes back in UTF-8 (a user folder like C:\Users\Иван survives), and the
+        // dialog gets a top-most owner, else Windows may open it behind the other windows.
         const script = [
+            '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
             'Add-Type -AssemblyName System.Windows.Forms',
+            '$owner = New-Object System.Windows.Forms.Form',
+            '$owner.TopMost = $true',
+            '$owner.ShowInTaskbar = $false',
             '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
             `$dialog.Description = '${PROMPT}'`,
             '$dialog.ShowNewFolderButton = $false',
-            "if ($dialog.ShowDialog() -eq 'OK') { $dialog.SelectedPath }",
+            '$result = $dialog.ShowDialog($owner)',
+            '$owner.Dispose()',
+            "if ($result -eq 'OK') { $dialog.SelectedPath }",
         ].join('; ');
-        return [{ command: 'powershell.exe', args: ['-NoProfile', '-STA', '-Command', script] }];
+        return [
+            {
+                command: 'powershell.exe',
+                args: ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-Command', script],
+            },
+        ];
     }
     const display = (env['DISPLAY'] ?? '').trim() !== '' || (env['WAYLAND_DISPLAY'] ?? '') !== '';
     if (!display) return [];
@@ -115,6 +128,8 @@ async function showDialog(context: JobContext): Promise<DialogEnd> {
             env: childEnv(),
             signal: context.signal,
             timeoutMs: TIMEOUT_MS,
+            // A hidden start would hide the dialog too (Windows).
+            windowsHide: false,
             onStdoutLine: (line) => stdout.push(line),
             onStderrLine: (line) => stderr.push(line),
         });
