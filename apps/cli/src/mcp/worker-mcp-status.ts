@@ -16,10 +16,24 @@ export interface WorkerMcpCheck {
     readonly checkedAt: Date;
 }
 
+/** At most this many servers are remembered (a worker has a handful; the oldest goes first). */
+const MAX_REMEMBERED = 500;
+
+/** Sets `key` as the newest entry of `map`, dropping the oldest beyond `MAX_REMEMBERED`. */
+function remember<T>(map: Map<string, T>, key: string, value: T): void {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > MAX_REMEMBERED) {
+        const oldest = map.keys().next().value;
+        if (oldest === undefined) break;
+        map.delete(oldest);
+    }
+}
+
 const checks = new Map<string, WorkerMcpCheck>();
 
 export function rememberCheck(name: string, scope: string, check: WorkerMcpCheck): void {
-    checks.set(`${name}|${scope}`, check);
+    remember(checks, `${name}|${scope}`, check);
 }
 
 /** The last check of a server in a scope here; undefined before one. */
@@ -79,7 +93,7 @@ export function rememberRunInit(message: Record<string, unknown>, now = new Date
         if (own.length === 0) continue;
         const had = seenInRuns.get(name);
         if (had === undefined || had.tools.join('\n') !== own.join('\n')) seenChanged.add(name);
-        seenInRuns.set(name, { tools: own, at: now });
+        remember(seenInRuns, name, { tools: own, at: now });
     }
 }
 

@@ -32,6 +32,17 @@ import { SuggestionCard } from './SuggestionCard';
 
 /** Suggestions auto-apply already tried, so a failure is not tried again on every poll. */
 const autoTried = new Set<string>();
+/** How many tried suggestions are remembered; the oldest are forgotten past it. */
+const MAX_AUTO_TRIED = 1_000;
+
+/** Remembers that auto-apply tried `id`, keeping the set bounded. */
+function markAutoTried(id: string): void {
+    autoTried.add(id);
+    for (const oldest of autoTried) {
+        if (autoTried.size <= MAX_AUTO_TRIED) break;
+        autoTried.delete(oldest);
+    }
+}
 
 /** Whether a suggestion waits to be applied. */
 const pending = (one: ChatSuggestion): boolean => !one.applied && !one.dismissed;
@@ -159,7 +170,7 @@ export function ChangeSet({
     useEffect(() => {
         if (!over || !autoOn || autoKey === '') return;
         const ids = autoKey.split(',');
-        ids.forEach((id) => autoTried.add(id));
+        ids.forEach(markAutoTried);
         void applyRef.current
             .mutateAsync({ suggestionIds: ids, auto: true })
             .then(() => announce(t('changeSet.autoAnnounce', { count: ids.length })))

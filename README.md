@@ -57,7 +57,13 @@ the next free one.
 
 The API, the migrations and the workers run on a Node 26 that comes with the app, not on the
 app's own Electron. Closing the window keeps Landed in the menu bar or tray, so workers keep
-taking jobs; quitting while jobs run asks first (Wait for them / Quit anyway).
+taking jobs; quitting while jobs run asks first (Wait for them / Quit anyway). Quitting takes a
+second or two: the workers stop together (a job that runs is stopped and reported), then the
+API and the database; the tray and a small window say "Shutting down…" meanwhile, and the
+`main` log has the time of each step. If an earlier run did not stop cleanly (it was killed, or
+Windows ended it), the next start stops what it left running — its API, workers and database,
+only while they are still Landed's own — and a port another program holds is named on the
+startup screen, never stopped.
 
 ### Local workers
 

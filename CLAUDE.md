@@ -13,7 +13,15 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   `LANDED_DESKTOP_SECRET` enables `POST /api/desktop/session`: loopback + secret, local Owner)
   on 127.0.0.1:4310 and manages local workers (`landed worker` children with an IPC status
   channel, `apps/cli/src/worker/desktop-status.ts`), all on a bundled Node 26
-  (`scripts/fetch-node.mjs`, `prepare-runtime.mjs`). The web app reaches it through
+  (`scripts/fetch-node.mjs`, `prepare-runtime.mjs`). Quit (`controller.shutdown`, each step timed
+  in the main log, "Shutting down…" in the tray and the startup window): workers in parallel
+  (`landed-worker-stop` over IPC; 3 s, 6 s on a job, then the process tree is killed —
+  `processes.ts` `stopChild`), the API (`landed-api-stop` over IPC, it closes with
+  `forceCloseConnections`; 3 s), the database (`pg_ctl stop -m fast`, then immediate, then the
+  tree). Start first stops an earlier run's leftovers (`leftovers.ts`: pids in
+  `<userData>/processes.json`, only while their command line is still ours; a Postgres on our
+  data folder by `postmaster.pid`); a port held by our own leftover offers "Stop it and retry",
+  another program's is named and never stopped. The web app reaches it through
   `window.landedDesktop` (preload; types `contracts/desktop/desktop-bridge.ts`; web helpers in
   web-shell `desktopBridge`).
 - `apps/cli`: the `landed` command. `landed worker --token … --host …` (or `LANDED_TOKEN`,
@@ -45,7 +53,15 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   no worker whose needs it has. A ticket is pinned to the worker of its first job that needs a
   repository; until then such a job goes first to the oldest suitable online worker that also
   has all of the ticket's repositories. A pinned ticket's job whose repository has no folder on
-  its worker fails with a message that names both.
+  its worker fails with a message that names both. The claim is a long poll
+  (`ClaimJobInput.waitSeconds`, up to `LONG_POLL_SECONDS` = 25; the answer carries
+  `LONG_POLL_HEADER`): `apps/api/src/common/http/long-poll.ts` holds it until the in-process wake
+  bell (`common/platform/app-wake-bell.ts`, key `jobs:<workspaceId>`, rung by the job repository
+  and the run transaction after commit for each job written as queued) rings, re-reading every
+  5 s; without the header (an older API) the worker polls every `JOB_POLL_SECONDS`. Light jobs
+  (`LIGHT_JOB_KINDS`: scans, reads, listTools, prStatus, openFolder) run beside the worker's one
+  job, up to 4 at once (a second lane claims with `lightOnly`); only the one job is reported to
+  Landed Desktop.
 - Ticket folders (`apps/cli/src/jobs/workspace.ts`, `ticket-folder.ts`, contracts
   `run/ticket-worktree.schema.ts`): a NEW ticket branch starts from a fresh main — the worker
   runs `git fetch --quiet --no-tags <remote> <main>` in the repository folder (30 s timeout;
@@ -265,7 +281,8 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   `~/.claude.json` `mcpServers`, and for each repository folder Landed knows there its
   `projects[<folder>].mcpServers` (local) and `<folder>/.mcp.json` (`$CLAUDE_CONFIG_DIR` honoured).
   The worker reads the FILES for names/scopes on start, every 10 min, on a file change and
-  when asked (`GET worker-api/mcp-servers/requests` every 20 s: repositories, `rescan`, `listTools`
+  when asked (`GET worker-api/mcp-servers/requests?waitSeconds=25`, held open by the API until a
+  person asks — the wake bell `mcp` — or 20 s polls against an older API: repositories, `rescan`, `listTools`
   names) and posts `worker-api/mcp-servers/report`: name, scope (`user` | `repo:<key>`), transport,
   and — only for servers a person asked to list — tools (name, description, annotations) from a
   local `tools/list` (30 s, stderr not read, errors in plain words with definition texts masked).
