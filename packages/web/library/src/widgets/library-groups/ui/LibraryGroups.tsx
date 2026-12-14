@@ -365,12 +365,24 @@ function GroupBox({ group, rows, needle, folds, showAll }: GroupBoxProps) {
                         </button>
                     )}
                 </h3>
-                {group.readAt !== null && (
-                    <span className="text-small text-muted-foreground">
-                        {t('groups.read', {
-                            time: relativeTime(group.readAt, now, i18n.language),
-                        })}
+                {group.refresh?.progress ? (
+                    <span role="status" className="text-small text-muted-foreground">
+                        {group.refresh.progress.kind === 'queued'
+                            ? group.refresh.progress.worker === null
+                                ? t('groups.queued')
+                                : t('groups.queuedOn', { worker: group.refresh.progress.worker })
+                            : group.refresh.progress.kind === 'asking'
+                              ? t('groups.asking')
+                              : t('groups.readingNow')}
                     </span>
+                ) : (
+                    group.readAt !== null && (
+                        <span className="text-small text-muted-foreground">
+                            {t('groups.read', {
+                                time: relativeTime(group.readAt, now, i18n.language),
+                            })}
+                        </span>
+                    )
                 )}
                 {group.refresh && (
                     <Button

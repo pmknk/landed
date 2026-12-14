@@ -17,6 +17,8 @@ import {
     WorkerJobState,
     WorkerPagesSyncAnswer,
     WorkerMcpRequests,
+    LONG_POLL_HEADER,
+    type ClaimJobInput,
     type WorkerMcpReport,
     type ChatSuggestionCheckInput,
     type JobFailInput,
@@ -110,10 +112,22 @@ export class WorkerApiClient {
         await this.post('/worker-api/pages/bundle', bundle, signal);
     }
 
-    /** What Landed wants of this machine's Claude Code MCP config (servers from workers). */
-    async mcpRequests(signal: AbortSignal): Promise<WorkerMcpRequests> {
-        const body = await this.call('GET', '/worker-api/mcp-servers/requests', undefined, signal);
-        return this.parse(WorkerMcpRequests, body, 'the MCP requests');
+    /**
+     * What Landed wants, held open by Landed up to `waitSeconds` until a person asks for
+     * something; `held` says whether Landed did (an older API answers at once without it).
+     */
+    async mcpRequestsHeld(
+        signal: AbortSignal,
+        waitSeconds: number,
+    ): Promise<{ requests: WorkerMcpRequests; held: boolean }> {
+        const path =
+            waitSeconds > 0
+                ? `/worker-api/mcp-servers/requests?waitSeconds=${waitSeconds}`
+                : '/worker-api/mcp-servers/requests';
+        const response = await this.request('GET', path, undefined, signal, waitSeconds);
+        const held = response.headers.get(LONG_POLL_HEADER) === '1';
+        const body = await this.bodyOf(response, path);
+        return { requests: this.parse(WorkerMcpRequests, body, 'the MCP requests'), held };
     }
 
     /** Reports this machine's Claude Code MCP servers: names, scopes, transports, tools. */
@@ -129,6 +143,24 @@ export class WorkerApiClient {
             signal,
         );
         return body === undefined ? null : this.parse(WorkerJob, body, 'the job');
+    }
+
+    /**
+     * The next job, held open by Landed up to `waitSeconds` until one is queued for this worker
+     * (only light jobs with `lightOnly`). `held` says whether Landed held it: an older API
+     * answers at once, and the worker then waits `JOB_POLL_SECONDS` itself.
+     */
+    async claimJobHeld(
+        signal: AbortSignal,
+        options: { readonly waitSeconds: number; readonly lightOnly: boolean },
+    ): Promise<{ job: WorkerJob | null; held: boolean }> {
+        const path = '/worker-api/jobs/claim';
+        const input: ClaimJobInput = { waitSeconds: options.waitSeconds };
+        if (options.lightOnly) input.lightOnly = true;
+        const response = await this.request('POST', path, input, signal, options.waitSeconds);
+        const held = response.headers.get(LONG_POLL_HEADER) === '1';
+        const body = await this.bodyOf(response, path);
+        return { job: body === undefined ? null : this.parse(WorkerJob, body, 'the job'), held };
     }
 
     /** The job's agent called a sub-pipeline as a tool: Landed starts it as a child run. */
@@ -340,7 +372,11 @@ export class WorkerApiClient {
         body: unknown,
         signal: AbortSignal,
     ): Promise<unknown> {
-        const response = await this.request(method, path, body, signal);
+        return this.bodyOf(await this.request(method, path, body, signal), path);
+    }
+
+    /** The parsed JSON body of an answer, or undefined for an empty one. */
+    private async bodyOf(response: Response, path: string): Promise<unknown> {
         const text = await response.text();
         if (text === '') return undefined;
         try {
@@ -353,12 +389,16 @@ export class WorkerApiClient {
         }
     }
 
-    /** Sends JSON (or nothing); a refusal or an unreachable Landed is thrown. */
+    /**
+     * Sends JSON (or nothing); a refusal or an unreachable Landed is thrown. A request Landed may
+     * hold open (`heldSeconds`) gets that much longer before it is given up.
+     */
     private async request(
         method: 'GET' | 'POST',
         path: string,
         body: unknown,
         signal: AbortSignal,
+        heldSeconds = 0,
     ): Promise<Response> {
         const headers: Record<string, string> = {
             Authorization: `Bearer ${this.token}`,
@@ -371,7 +411,10 @@ export class WorkerApiClient {
                 method,
                 headers,
                 body: body === undefined ? undefined : JSON.stringify(body),
-                signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+                signal: AbortSignal.any([
+                    signal,
+                    AbortSignal.timeout(REQUEST_TIMEOUT_MS + heldSeconds * 1000),
+                ]),
             });
         } catch (error) {
             if (signal.aborted) throw error;

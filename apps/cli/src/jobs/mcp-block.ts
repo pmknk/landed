@@ -15,7 +15,7 @@ import {
 } from '@landed/contracts';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
-import { childEnv } from '../shared/child-process';
+import { childEnv, killProcessTree, trackPid, untrackPid } from '../shared/child-process';
 import { failedResult, inputText, type BlockResult, type BlockRunContext } from './block-result';
 import { fieldsOf } from './http-block';
 
@@ -402,13 +402,20 @@ export async function runMcpBlock(
     context.status(`${block.server.name} · ${block.tool}`);
     context.log(`→ ${block.server.name} (${block.server.transport}: ${where}) · ${block.tool}`);
     let client: Client | undefined;
+    let transport: Transport | undefined;
+    // The server's whole process tree is ended when the block ends (closing the SDK's
+    // transport ends only its root: `cmd.exe` on Windows, leaving `npx`/`uvx` and the server).
+    const pidOf = (): number | null =>
+        transport instanceof StdioClientTransport ? transport.pid : null;
     const started = Date.now();
     try {
         client = await connectServer(block.server, resolved, {
             cwd: context.cwd,
             log: context.log,
             signal,
+            onTransport: (made) => (transport = made),
         });
+        trackPid(pidOf());
         const tools = await listServerTools(client, signal).catch(() => []);
         const tool = tools.find(({ name }) => name === block.tool);
         if (tools.length > 0 && tool === undefined) {
@@ -463,6 +470,9 @@ export async function runMcpBlock(
             `The MCP server failed: ${error instanceof Error ? error.message : String(error)}`,
         );
     } finally {
+        const pid = pidOf();
+        untrackPid(pid);
+        if (typeof pid === 'number') await killProcessTree(pid);
         await client?.close().catch(() => undefined);
     }
 }

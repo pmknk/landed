@@ -66,8 +66,19 @@ export interface LibraryGroup {
     /** When its items were last read; null when unknown. */
     readonly readAt: string | null;
     /** Reads the place again. */
-    readonly refresh?: { readonly onRefresh: () => void; readonly busy: boolean };
+    readonly refresh?: {
+        readonly onRefresh: () => void;
+        readonly busy: boolean;
+        /** Where "Read again" is, shown beside the button while it runs. */
+        readonly progress?: PlaceProgress | null;
+    };
 }
+
+/** Where a group's "Read again" is: asked, queued on a worker, or being read. */
+export type PlaceProgress =
+    | { readonly kind: 'asking' }
+    | { readonly kind: 'queued'; readonly worker: string | null }
+    | { readonly kind: 'reading' };
 
 /** A section of the page, in its fixed order. */
 export type LibrarySection = 'landed' | 'repositories' | 'machines';

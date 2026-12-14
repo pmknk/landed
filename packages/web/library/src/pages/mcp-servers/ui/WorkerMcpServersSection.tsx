@@ -28,7 +28,7 @@ import {
 } from '@landed/design-system';
 import { ApiError, useAnnounce, useApiClient } from '@landed/web-shell';
 import { KeyRound, RefreshCw, Server, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     MCP_SERVER_QUERY_ROOT,
@@ -70,6 +70,32 @@ export interface WorkerMcpServersSectionProps {
  * Servers no worker reports any more are folded away under "Not on any worker", each with
  * "Forget" (and "Forget all"): Landed's record only, nothing on a worker changes.
  */
+/**
+ * When the list is read again after a person asked workers for something (Refresh, Re-check):
+ * workers hear of it at once and answer within seconds, or longer while a server starts.
+ */
+const FOLLOW_UP_SECONDS = [1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 60];
+
+/** Runs `read` at each `FOLLOW_UP_SECONDS` after `start()`; the timers end with the component. */
+function useFollowUps(read: () => void): () => void {
+    const latest = useRef(read);
+    latest.current = read;
+    const timers = useRef<number[]>([]);
+    useEffect(
+        () => () => {
+            for (const timer of timers.current) window.clearTimeout(timer);
+            timers.current = [];
+        },
+        [],
+    );
+    return useCallback(() => {
+        for (const timer of timers.current) window.clearTimeout(timer);
+        timers.current = FOLLOW_UP_SECONDS.map((seconds) =>
+            window.setTimeout(() => latest.current(), seconds * 1000),
+        );
+    }, []);
+}
+
 export function WorkerMcpServersSection({
     workspaceId,
     servers,
@@ -83,13 +109,12 @@ export function WorkerMcpServersSection({
     const invalidate = () => queryClient.invalidateQueries({ queryKey: MCP_SERVER_QUERY_ROOT });
     const present = servers.filter((server) => !isWorkerMcpServerGone(server));
     const gone = servers.filter(isWorkerMcpServerGone);
+    const followUp = useFollowUps(() => void invalidate());
     const refresh = useMutation({
         mutationFn: () => api.post(`${mcpServersPath(workspaceId)}/from-workers/refresh`, {}),
         onSuccess: () => {
             void invalidate();
-            // Workers ask every 20 s and check each server (20 s at most); look again after.
-            setTimeout(() => void invalidate(), 25_000);
-            setTimeout(() => void invalidate(), 50_000);
+            followUp();
         },
     });
 
@@ -323,14 +348,13 @@ function WorkerServerRow({
             onChanged();
         },
     });
+    const followUp = useFollowUps(onChanged);
     const recheck = useMutation({
         mutationFn: () => api.post(`${path}/list-tools`, {}),
         onSuccess: () => {
             setAsked(true);
             onChanged();
-            // Workers ask every 20 s; a check takes up to 20 s more.
-            setTimeout(onChanged, 25_000);
-            setTimeout(onChanged, 45_000);
+            followUp();
         },
     });
     const gone = server.hosts.length === 0;

@@ -1,6 +1,7 @@
 import type { Provider } from '@nestjs/common';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Clock, IdGenerator } from '@landed/kernel';
+import type { WakeBell } from '../../common/platform/app-wake-bell';
 import {
     AGENT_REPOSITORY,
     DrizzleWorkerMcpStore,
@@ -25,7 +26,7 @@ import {
 } from '@landed/library';
 import { ListWorkspaceRepositories } from '@landed/project';
 import { ListWorkspaceWorkers } from '@landed/worker';
-import { CLOCK, DATABASE, IDS } from '../../common/tokens';
+import { CLOCK, DATABASE, IDS, WAKE_BELL } from '../../common/tokens';
 
 /** The library's view of the workspace's workers: ids, names and whether each is online. */
 export const LIBRARY_WORKERS = Symbol('library.Workers');
@@ -36,8 +37,10 @@ export const LIBRARY_REPOSITORY_FOLDERS = Symbol('library.RepositoryFolders');
 export const WORKER_MCP_PROVIDERS: Provider[] = [
     {
         provide: WORKER_MCP_STORE,
-        inject: [DATABASE],
-        useFactory: (db: NodePgDatabase) => new DrizzleWorkerMcpStore(db),
+        inject: [DATABASE, WAKE_BELL],
+        // A person's Refresh, Re-check or List tools wakes the workers' held requests at once.
+        useFactory: (db: NodePgDatabase, bell: WakeBell) =>
+            new DrizzleWorkerMcpStore(db, () => bell.ring('mcp')),
     },
     {
         provide: LIBRARY_WORKERS,

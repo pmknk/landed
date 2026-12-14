@@ -62,7 +62,11 @@ function toStored(row: ServerRow, hosts: readonly HostRow[]): StoredWorkerMcpSer
 
 /** Stores servers from workers in Postgres; a worker's report is written in one transaction. */
 export class DrizzleWorkerMcpStore implements WorkerMcpStore {
-    constructor(private readonly db: LibraryDatabase) {}
+    constructor(
+        private readonly db: LibraryDatabase,
+        /** Told after a person asked workers for something (a list, a rescan): wakes them. */
+        private readonly onRequested?: () => void,
+    ) {}
 
     async listByWorkspace(workspaceId: string): Promise<StoredWorkerMcpServer[]> {
         const rows = await this.db
@@ -236,6 +240,7 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
             .update(workerMcpServers)
             .set({ listRequestedAt: at })
             .where(eq(workerMcpServers.id, serverId));
+        this.onRequested?.();
     }
 
     async requestListAll(workspaceId: string, at: Date): Promise<void> {
@@ -243,6 +248,7 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
             .update(workerMcpServers)
             .set({ listRequestedAt: at })
             .where(eq(workerMcpServers.workspaceId, workspaceId));
+        this.onRequested?.();
     }
 
     async requestRescan(
@@ -259,6 +265,7 @@ export class DrizzleWorkerMcpStore implements WorkerMcpStore {
                     set: { rescanRequestedAt: at },
                 });
         }
+        this.onRequested?.();
     }
 
     async forget(serverIds: readonly string[]): Promise<void> {

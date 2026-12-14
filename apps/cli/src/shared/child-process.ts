@@ -20,6 +20,40 @@ export function childEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.P
     return { ...env, ...extra };
 }
 
+/**
+ * Every process this worker started that may still run (jobs' children, `claude mcp list`, MCP
+ * servers it checks), by pid, so a stopping worker can end them all (`killAllChildren`)
+ * instead of leaving them behind or being kept alive by their pipes.
+ */
+const livePids = new Set<number>();
+
+/** Remembers a child the worker started (`runChild` does this itself). */
+export function trackPid(pid: number | null | undefined): void {
+    if (typeof pid === 'number') livePids.add(pid);
+}
+
+/** Forgets a child once it exited. */
+export function untrackPid(pid: number | null | undefined): void {
+    if (typeof pid === 'number') livePids.delete(pid);
+}
+
+/** How many children the worker has started that may still run (the soak check reads it). */
+export const trackedChildCount = (): number => livePids.size;
+
+/**
+ * Ends every child the worker started and everything under each (Windows: `taskkill /T /F`),
+ * waiting at most `ms`. For a worker that stops: nothing it started outlives it.
+ */
+export async function killAllChildren(ms = 3_000): Promise<void> {
+    const pids = [...livePids];
+    livePids.clear();
+    if (pids.length === 0) return;
+    await Promise.race([
+        Promise.all(pids.map((pid) => killProcessTree(pid, 0))),
+        new Promise((resolve) => setTimeout(resolve, ms).unref()),
+    ]);
+}
+
 /** Stops a child and all it started: SIGTERM to its group, then SIGKILL if it lingers. */
 export function stopProcessTree(child: ChildProcess): void {
     if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
@@ -88,7 +122,7 @@ const alive = (pid: number): boolean => {
  * while the process is still there: once it is gone its children cannot be found. Resolves
  * when done; never throws.
  */
-export async function killProcessTree(pid: number): Promise<void> {
+export async function killProcessTree(pid: number, graceMs = 1_000): Promise<void> {
     if (process.platform === 'win32') {
         const { file, args } = treeKillCommand(pid);
         return new Promise((resolve) => {
@@ -106,9 +140,11 @@ export async function killProcessTree(pid: number): Promise<void> {
             }
         }
     };
-    signal('SIGTERM');
-    for (let wait = 0; wait < 10 && tree.some(alive); wait += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
+    if (graceMs > 0) {
+        signal('SIGTERM');
+        for (let wait = 0; wait < graceMs / 100 && tree.some(alive); wait += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
     }
     if (tree.some(alive)) signal('SIGKILL');
 }
@@ -173,6 +209,8 @@ export function runChild(
         let stopped = false;
         let timedOut = false;
         let startError: NodeJS.ErrnoException | null = null;
+        const pid = child.pid;
+        trackPid(pid);
         const onAbort = () => {
             stopped = true;
             stopProcessTree(child);
@@ -212,6 +250,7 @@ export function runChild(
             resolve({ code: null, signal: null, stopped, timedOut, startError });
         });
         child.on('close', (code, signal) => {
+            untrackPid(pid);
             if (timer !== undefined) clearTimeout(timer);
             options.signal.removeEventListener('abort', onAbort);
             void Promise.all(reads).then(() =>

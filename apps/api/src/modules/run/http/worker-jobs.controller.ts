@@ -4,11 +4,14 @@ import {
     Get,
     HttpCode,
     HttpStatus,
+    Inject,
     Param,
     Post,
+    Req,
     Res,
     UseGuards,
 } from '@nestjs/common';
+import type { WakeBell } from '../../../common/platform/app-wake-bell';
 import type { AuthenticatedWorker } from '@landed/worker';
 import {
     AskQuestion,
@@ -22,6 +25,7 @@ import {
 } from '@landed/run';
 import {
     ClaimJobInput,
+    LONG_POLL_HEADER,
     JobFailInput,
     JobFinishInput,
     JobProgressInput,
@@ -33,11 +37,13 @@ import {
     type WorkerJob,
     type WorkerJobState,
 } from '@landed/contracts';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../../../common/auth/public.decorator';
 import { ZodValidationPipe } from '../../../common/http/zod-validation.pipe';
 import { CurrentWorker } from '../../worker/http/current-worker.decorator';
 import { WorkerTokenGuard } from '../../worker/http/worker-token.guard';
+import { WAKE_BELL } from '../../../common/tokens';
+import { holdOpen } from '../../../common/http/long-poll';
 
 /**
  * The worker job protocol (contracts `run/job.schema.ts`): a worker claims its next job,
@@ -58,19 +64,42 @@ export class WorkerJobsController {
         private readonly finishJob: FinishJob,
         private readonly failJob: FailJob,
         private readonly startChildRun: StartChildRun,
+        @Inject(WAKE_BELL) private readonly bell: WakeBell,
     ) {}
 
     /**
      * The worker's next job, now running; `204` when it has none. With `childRunId`, only that
-     * child run's jobs.
+     * child run's jobs; with `lightOnly`, only light jobs. With `waitSeconds`, the claim is held
+     * open until a job is queued for the workspace (the wake bell, read again every few seconds
+     * for jobs that only become claimable with time) or the time is up, and the answer carries
+     * `LONG_POLL_HEADER`.
      */
     @Post('claim')
     async claim(
         @CurrentWorker() worker: AuthenticatedWorker,
         @Body(new ZodValidationPipe(ClaimJobInput)) body: ClaimJobInput,
+        @Req() req: Request,
         @Res({ passthrough: true }) res: Response,
     ): Promise<WorkerJob | undefined> {
-        const job = await this.claimJob.execute({ worker, childRunId: body.childRunId });
+        const attempt = () =>
+            this.claimJob.execute({
+                worker,
+                childRunId: body.childRunId,
+                lightOnly: body.lightOnly,
+            });
+        const waitSeconds = body.childRunId === undefined ? (body.waitSeconds ?? 0) : 0;
+        const job =
+            waitSeconds > 0
+                ? await holdOpen(
+                      req,
+                      res,
+                      this.bell,
+                      `jobs:${worker.workspaceId}`,
+                      waitSeconds,
+                      attempt,
+                  )
+                : await attempt();
+        if (waitSeconds > 0) res.setHeader(LONG_POLL_HEADER, '1');
         if (job === null) {
             res.status(HttpStatus.NO_CONTENT);
             return undefined;

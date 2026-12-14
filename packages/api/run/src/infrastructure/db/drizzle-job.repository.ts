@@ -6,7 +6,7 @@ import {
     QuestionSuggestion,
     WorkerJob,
 } from '@landed/contracts';
-import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Job, type JobQuestion } from '../../domain/job/job.aggregate';
 import type { ClaimingWorker, JobRepository } from '../../domain/ports/job.repository';
@@ -54,9 +54,20 @@ function toDomain(row: JobRow): Job {
     });
 }
 
-/** Stores jobs in Postgres, one statement per call. */
+/**
+ * Stores jobs in Postgres, one statement per call. `onQueued` hears of each job written as
+ * queued (its workspace), so waiting workers can be woken (the claim's long poll); inside a
+ * transaction it is told after the commit (`DrizzleRunTransaction`).
+ */
 export class DrizzleJobRepository implements JobRepository {
-    constructor(private readonly db: RunDatabase) {}
+    constructor(
+        private readonly db: RunDatabase,
+        private readonly onQueued?: (workspaceId: string) => void,
+    ) {}
+
+    private queued(job: Job): void {
+        if (job.state === JobState.enum.queued) this.onQueued?.(job.workspaceId);
+    }
 
     async add(job: Job): Promise<void> {
         await this.db.insert(jobs).values({
@@ -79,6 +90,7 @@ export class DrizzleJobRepository implements JobRepository {
             heartbeatAt: job.heartbeatAt,
             finishedAt: job.finishedAt,
         });
+        this.queued(job);
     }
 
     async save(job: Job): Promise<void> {
@@ -99,6 +111,7 @@ export class DrizzleJobRepository implements JobRepository {
                 finishedAt: job.finishedAt,
             })
             .where(eq(jobs.id, job.id));
+        this.queued(job);
     }
 
     async get(jobId: string): Promise<Job | null> {
@@ -106,7 +119,12 @@ export class DrizzleJobRepository implements JobRepository {
         return row === undefined ? null : toDomain(row);
     }
 
-    async listClaimable(worker: ClaimingWorker, limit: number, ticketId?: string): Promise<Job[]> {
+    async listClaimable(
+        worker: ClaimingWorker,
+        limit: number,
+        ticketId?: string,
+        kinds?: readonly string[],
+    ): Promise<Job[]> {
         const repos = JSON.stringify(worker.repoKeys);
         const secrets = JSON.stringify(worker.secretNames);
         const rows = await this.db
@@ -117,6 +135,9 @@ export class DrizzleJobRepository implements JobRepository {
                     eq(jobs.workspaceId, worker.workspaceId),
                     eq(jobs.state, JobState.enum.queued),
                     ticketId === undefined ? undefined : eq(jobs.ticketId, ticketId),
+                    kinds === undefined
+                        ? undefined
+                        : inArray(sql`${jobs.payload} ->> 'kind'`, [...kinds]),
                     or(
                         eq(jobs.workerId, worker.workerId),
                         and(

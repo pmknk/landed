@@ -10,3 +10,5 @@ export const IDS = Symbol('IDS');
 export const EVENT_BUS = Symbol('EVENT_BUS');
 /** The deployment's `AppConfig`, parsed from the environment once at start-up. */
 export const APP_CONFIG = Symbol('APP_CONFIG');
+/** The `WakeBell` workers' long polls wait on (`jobs:<workspaceId>`, `mcp`). */
+export const WAKE_BELL = Symbol('WAKE_BELL');

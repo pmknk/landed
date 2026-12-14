@@ -1,3 +1,4 @@
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { runMergeSubTicketsJob } from './merge-sub-tickets';
 import { runPrStatus, runWriteRepo } from './repo-write';
 import { runWriteGlobal } from './global-write';
@@ -27,7 +28,7 @@ import { RunLogRecorder } from './run-log-recorder';
 import { claudeAuthMode } from './claude-auth';
 import { ClaudeUsageMeter } from './claude-usage';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { killProcessTree } from '../shared/child-process';
+import { killProcessTree, trackPid, untrackPid } from '../shared/child-process';
 import {
     connectionErrorOf,
     connectServer,
@@ -416,7 +417,8 @@ export async function listTools(job: WorkerJob, context: JobContext): Promise<Jo
     const timer = firstStartTimer();
     let client: Awaited<ReturnType<typeof connectServer>> | undefined;
     let transport: Transport | undefined;
-    const pidOf = () => (transport !== undefined && 'pid' in transport ? transport.pid : null);
+    const pidOf = (): number | null =>
+        transport instanceof StdioClientTransport ? transport.pid : null;
     // On time-out or stop, the server's whole process tree is ended first, while its root is
     // still there to find it by; only then is the connection aborted (which makes the SDK end
     // just the root: on Windows `cmd.exe`, leaving `uvx`/`npx` and the server running and the
@@ -442,6 +444,7 @@ export async function listTools(job: WorkerJob, context: JobContext): Promise<Jo
             signal,
             onTransport: (started) => (transport = started),
         });
+        trackPid(pidOf());
         const tools = await listServerTools(client, signal);
         context.reporter.log(
             `${server.name} has ${tools.length} tools: ${tools.map(({ name }) => name).join(', ')}`,
@@ -457,6 +460,7 @@ export async function listTools(job: WorkerJob, context: JobContext): Promise<Jo
         timer.dispose();
         quit.removeEventListener('abort', stop);
         const pid = pidOf();
+        untrackPid(pid);
         if (typeof pid === 'number') await killProcessTree(pid);
         await client?.close().catch(() => undefined);
     }

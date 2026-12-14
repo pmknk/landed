@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { GetCurrentSession } from '@landed/identity';
 import type { Clock, IdGenerator } from '@landed/kernel';
+import type { WakeBell } from '../../common/platform/app-wake-bell';
 import {
     AgentMemories,
     ForgetGlobalSkills,
@@ -145,7 +146,7 @@ import {
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { JsonBodyOnlyMiddleware } from '../../common/http/json-body-only.middleware';
 import type { InProcessEventBus } from '../../common/platform/in-process-event-bus';
-import { CLOCK, DATABASE, EVENT_BUS, IDS } from '../../common/tokens';
+import { CLOCK, DATABASE, EVENT_BUS, IDS, WAKE_BELL } from '../../common/tokens';
 import { IdentityModule } from '../identity/identity.module';
 import { LibraryModule } from '../library/library.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
@@ -294,10 +295,13 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_TRANSACTION,
-            inject: [DATABASE, RUN_LIBRARY],
-            // Jobs are built with the library's agents as they are now.
-            useFactory: (db: NodePgDatabase, library: Library) =>
-                new DrizzleRunTransaction(db, library),
+            inject: [DATABASE, RUN_LIBRARY, WAKE_BELL],
+            // Jobs are built with the library's agents as they are now; a job queued wakes the
+            // workers waiting in their claim (after the commit).
+            useFactory: (db: NodePgDatabase, library: Library, bell: WakeBell) =>
+                new DrizzleRunTransaction(db, library, (workspaceId) =>
+                    bell.ring(`jobs:${workspaceId}`),
+                ),
         },
         {
             provide: TICKET_REPOSITORY,
@@ -306,8 +310,9 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: JOB_REPOSITORY,
-            inject: [DATABASE],
-            useFactory: (db: NodePgDatabase) => new DrizzleJobRepository(db),
+            inject: [DATABASE, WAKE_BELL],
+            useFactory: (db: NodePgDatabase, bell: WakeBell) =>
+                new DrizzleJobRepository(db, (workspaceId) => bell.ring(`jobs:${workspaceId}`)),
         },
         {
             provide: INBOX_REPOSITORY,

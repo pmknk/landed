@@ -71,8 +71,33 @@ import { AgentJobSplit, MergeSubTicketsSpec } from './sub-tickets.schema';
 export const JobId = z.uuid();
 export type JobId = z.infer<typeof JobId>;
 
-/** How often a worker asks for a job while it has none, in seconds. */
+/**
+ * How often a worker asks for a job while it has none, in seconds, when Landed does not hold
+ * its claim open (an older API: no `LONG_POLL_HEADER` on the answer).
+ */
 export const JOB_POLL_SECONDS = 5;
+/**
+ * How long Landed holds a worker's claim (and its MCP requests) open while there is nothing to
+ * do, in seconds: it answers as soon as a job for the worker is queued. The worker asks for
+ * `waitSeconds` up to this.
+ */
+export const LONG_POLL_SECONDS = 25;
+/** Set (to `1`) on an answer whose request Landed held open: the worker may ask again at once. */
+export const LONG_POLL_HEADER = 'x-landed-long-poll';
+/**
+ * Light jobs: short reads a worker runs beside its one job (several at once), never in a
+ * ticket's folder — reading skills and items, listing an MCP server's tools, a pull request's
+ * status, opening a folder.
+ */
+export const LIGHT_JOB_KINDS: readonly string[] = [
+    'scanRepo',
+    'scanGlobal',
+    'readSkill',
+    'readItem',
+    'listTools',
+    'prStatus',
+    'openFolder',
+];
 /** How often a worker sends a job's heartbeat while it runs it, in seconds. */
 export const JOB_HEARTBEAT_SECONDS = 30;
 /**
@@ -523,8 +548,18 @@ export const WorkerJob = z.object({
 });
 export type WorkerJob = z.infer<typeof WorkerJob>;
 
-/** `POST /api/worker-api/jobs/claim`'s body: none, or the child run whose jobs to claim. */
-export const ClaimJobInput = z.object({ childRunId: z.uuid().optional() }).default({});
+/**
+ * `POST /api/worker-api/jobs/claim`'s body: none, or the child run whose jobs to claim. With
+ * `waitSeconds`, Landed holds the claim open up to that long until a job is there (answering
+ * with `LONG_POLL_HEADER`); with `lightOnly`, only light jobs (`LIGHT_JOB_KINDS`).
+ */
+export const ClaimJobInput = z
+    .object({
+        childRunId: z.uuid().optional(),
+        waitSeconds: z.number().int().min(0).max(LONG_POLL_SECONDS).optional(),
+        lightOnly: z.boolean().optional(),
+    })
+    .default({});
 export type ClaimJobInput = z.infer<typeof ClaimJobInput>;
 
 /**

@@ -1,4 +1,9 @@
-import type { JobNeeds, JobRepository as JobRepositorySpec, WorkerJob } from '@landed/contracts';
+import {
+    LIGHT_JOB_KINDS,
+    type JobNeeds,
+    type JobRepository as JobRepositorySpec,
+    type WorkerJob,
+} from '@landed/contracts';
 import type { Job } from '../../domain/job/job.aggregate';
 import type { JobRepository } from '../../domain/ports/job.repository';
 import type { Repositories, RunRepository } from '../../domain/ports/repositories';
@@ -137,6 +142,8 @@ export class ClaimJob {
     async execute(input: {
         worker: CallingWorker;
         childRunId?: string | undefined;
+        /** Only light jobs (`LIGHT_JOB_KINDS`): the worker runs them beside its one job. */
+        lightOnly?: boolean | undefined;
     }): Promise<WorkerJob | null> {
         const { workspaceId, workerId } = input.worker;
         const [repositories, workers] = await Promise.all([
@@ -158,6 +165,7 @@ export class ClaimJob {
             },
             CLAIM_CANDIDATES,
             input.childRunId,
+            input.lightOnly === true ? LIGHT_JOB_KINDS : undefined,
         );
         const now = this.deps.clock.now().getTime();
         for (const candidate of candidates) {

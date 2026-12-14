@@ -18,16 +18,19 @@ export class DrizzleRunTransaction implements RunTransaction {
     constructor(
         private readonly db: RunDatabase,
         private readonly library?: Library,
+        /** Told of each workspace with a job written as queued, after the commit. */
+        private readonly onQueued?: (workspaceId: string) => void,
     ) {}
 
-    runLocked<T>(key: string, work: (scope: RunScope) => Promise<T>): Promise<T> {
-        return this.db.transaction(async (tx) => {
+    async runLocked<T>(key: string, work: (scope: RunScope) => Promise<T>): Promise<T> {
+        const queued = new Set<string>();
+        const result = await this.db.transaction(async (tx) => {
             await tx.execute(
                 sql`SELECT pg_advisory_xact_lock(hashtextextended(${`run:${key}`}, 0))`,
             );
             return work({
                 tickets: new DrizzleTicketRepository(tx),
-                jobs: new DrizzleJobRepository(tx),
+                jobs: new DrizzleJobRepository(tx, (workspaceId) => queued.add(workspaceId)),
                 inbox: new DrizzleInboxRepository(tx),
                 testRuns: new DrizzleTestRunRepository(tx),
                 chats: new DrizzleChatRepository(tx),
@@ -36,5 +39,7 @@ export class DrizzleRunTransaction implements RunTransaction {
                 ...(this.library === undefined ? {} : { library: this.library }),
             });
         });
+        for (const workspaceId of queued) this.onQueued?.(workspaceId);
+        return result;
     }
 }

@@ -9,7 +9,7 @@ import {
     useRefreshSkillIndex,
 } from '../../../entities/skill';
 import { testRunQueries } from '../../../entities/test-run';
-import type { LibraryGroup, LibraryRow } from './library-group';
+import type { LibraryGroup, LibraryRow, PlaceProgress } from './library-group';
 
 /** One place's scans started by "Read again". */
 type Scans = Readonly<Record<string, readonly string[]>>;
@@ -49,11 +49,9 @@ export function useLibraryPlaces(workspaceId: string) {
     const [scans, setScans] = useState<Scans>({});
     const [asked, setAsked] = useState<readonly string[]>([]);
     const ids = Object.values(scans).flat();
+    // Read every second while not over (testRunQueries.detail), so a scan's end shows at once.
     const runs = useQueries({
-        queries: ids.map((id) => ({
-            ...testRunQueries.detail(api, workspaceId, id),
-            refetchInterval: 2_000,
-        })),
+        queries: ids.map((id) => testRunQueries.detail(api, workspaceId, id)),
     });
     const over = (id: string): boolean => {
         const run = runs[ids.indexOf(id)]?.data;
@@ -89,6 +87,26 @@ export function useLibraryPlaces(workspaceId: string) {
         const key = placeKey(location, id);
         return asked.includes(key) || scans[key] !== undefined;
     };
+    /**
+     * Where a group's read is: asked, queued on a worker (its name), or being read; null when
+     * it is not being read.
+     */
+    const progress = (location: 'repo' | 'global', id: string): PlaceProgress | null => {
+        const key = placeKey(location, id);
+        if (asked.includes(key)) return { kind: 'asking' };
+        const list = scans[key];
+        if (list === undefined) return null;
+        const states = list.map((one) => runs[ids.indexOf(one)]?.data);
+        if (states.some((run) => run?.state === 'running')) return { kind: 'reading' };
+        const queued = states.find((run) => run?.state === 'queued');
+        if (queued !== undefined) {
+            const name = workers.data?.workers.find(
+                ({ id: workerId }) => workerId === queued.workerId,
+            )?.name;
+            return { kind: 'queued', worker: name ?? null };
+        }
+        return { kind: 'reading' };
+    };
 
     /** Rows sorted into a group per repository and per machine, empty ones kept. */
     function groupsOf(
@@ -122,6 +140,7 @@ export function useLibraryPlaces(workspaceId: string) {
                 refresh: {
                     onRefresh: () => readAgain('repo', repository.id),
                     busy: busy('repo', repository.id),
+                    progress: progress('repo', repository.id),
                 },
             };
         });
@@ -142,6 +161,7 @@ export function useLibraryPlaces(workspaceId: string) {
                     refresh: {
                         onRefresh: () => readAgain('global', worker.id),
                         busy: busy('global', worker.id),
+                        progress: progress('global', worker.id),
                     },
                 },
             ];

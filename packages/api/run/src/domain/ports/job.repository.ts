@@ -23,9 +23,15 @@ export interface JobRepository {
     /**
      * The queued jobs a worker may claim, oldest first, at most `limit`: those for it, and those
      * for no worker whose needs it has (a folder of each repository, each secret, and for
-     * GitHub `gh` or the secret). With `ticketId`, only that ticket's (a child run's).
+     * GitHub `gh` or the secret). With `ticketId`, only that ticket's (a child run's); with
+     * `kinds`, only jobs of those kinds (a worker's light lane).
      */
-    listClaimable(worker: ClaimingWorker, limit: number, ticketId?: string): Promise<Job[]>;
+    listClaimable(
+        worker: ClaimingWorker,
+        limit: number,
+        ticketId?: string,
+        kinds?: readonly string[],
+    ): Promise<Job[]>;
 
     /** The workspace's queued jobs, oldest first. */
     listQueued(workspaceId: string): Promise<Job[]>;

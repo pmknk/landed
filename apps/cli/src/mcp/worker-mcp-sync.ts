@@ -6,6 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
+    LONG_POLL_SECONDS,
     mcpTemplateForHost,
     type McpServerTool,
     type WorkerMcpReportedServer,
@@ -13,7 +14,7 @@ import {
     type WorkerMcpSignIn,
 } from '@landed/contracts';
 import { installsPackages, listServerTools } from '../jobs/mcp-block';
-import { childEnv } from '../shared/child-process';
+import { childEnv, killProcessTree, trackPid, untrackPid } from '../shared/child-process';
 import type { WorkerApiClient } from '../worker/api-client';
 import {
     configFingerprint,
@@ -36,7 +37,9 @@ import {
 
 // Tells Landed which MCP servers this machine's Claude Code has (`claude-mcp-config.ts`): on
 // start, every 10 minutes, when a config file changes and when a person asks (Refresh on the
-// MCP servers page). Every 20 s it asks Landed what it wants (`GET …/mcp-servers/requests`).
+// MCP servers page). It keeps a request open at Landed for what it wants (`GET
+// …/mcp-servers/requests?waitSeconds=25`), which Landed answers at once when a person asks
+// (an older Landed answers at once always; it is then asked every 20 s).
 // Each scan asks Claude Code itself first — `claude mcp list` (`claude-mcp-list.ts`) in the
 // home folder and in each repository folder with servers of its own: the status `/mcp` shows,
 // with Claude Code's stored sign-ins — and then checks each server itself (`checkServer`: start
@@ -48,8 +51,16 @@ import {
 // never printed; `claude mcp list` output is read in memory for names and statuses only;
 // reasons are plain words with every text of the definition masked.
 
+/** How often an older Landed (one that does not hold the request open) is asked. */
 const ASK_SECONDS = 20;
-const REPORT_EVERY_MS = 10 * 60_000;
+/**
+ * How often every server is checked again; `LANDED_MCP_SCAN_EVERY_SECONDS` shortens it (soak
+ * and smoke runs only).
+ */
+const REPORT_EVERY_MS = (() => {
+    const seconds = Number(process.env['LANDED_MCP_SCAN_EVERY_SECONDS']);
+    return Number.isFinite(seconds) && seconds >= 10 ? seconds * 1000 : 10 * 60_000;
+})();
 /** How long the worker's own check of a stdio server may take (start, initialize, tools/list). */
 export const CHECK_TIMEOUT_MS = 90_000;
 /** A stdio server started by a package runner (`npx`, `uvx`…, also behind `cmd /c`). */
@@ -199,10 +210,21 @@ export async function checkServer(
     const timeout = AbortSignal.timeout(budgetMs);
     const signal = AbortSignal.any([stop, timeout]);
     const client = new Client({ name: 'landed-worker', version: '1.0.0' });
-    const onAbort = () => void client.close().catch(() => undefined);
+    // A stdio server's process and everything it started (`cmd /c npx …` → node on Windows)
+    // is ended as a tree when the check ends: closing the SDK's transport only ends the first.
+    const pidOf = (): number | null =>
+        transport instanceof StdioClientTransport ? transport.pid : null;
+    const endTree = async () => {
+        const pid = pidOf();
+        untrackPid(pid);
+        if (pid !== null) await killProcessTree(pid, 500);
+    };
+    // The tree first, while its root is there to find it by; then the connection.
+    const onAbort = () => void endTree().finally(() => void client.close().catch(() => undefined));
     signal.addEventListener('abort', onAbort, { once: true });
     try {
         await client.connect(transport, { signal });
+        trackPid(pidOf());
         const tools = await listServerTools(client, signal);
         return {
             status: 'connected',
@@ -261,6 +283,7 @@ export async function checkServer(
         return failed(`It failed: ${message}`, suggestedTemplate);
     } finally {
         signal.removeEventListener('abort', onAbort);
+        await endTree();
         await client.close().catch(() => undefined);
     }
 }
@@ -331,6 +354,8 @@ export class WorkerMcpSync {
     private running = false;
     private lastError = '';
     private claudeListWorked: boolean | null = null;
+    /** Whether Landed holds the request open; false after an answer without `LONG_POLL_HEADER`. */
+    private held = true;
 
     constructor(
         private readonly api: WorkerApiClient,
@@ -338,16 +363,44 @@ export class WorkerMcpSync {
     ) {}
 
     start(): void {
-        const interval = setInterval(() => void this.tick(), ASK_SECONDS * 1000);
-        this.stop.addEventListener('abort', () => clearInterval(interval), { once: true });
-        void this.tick();
+        void this.loop();
     }
 
-    private async tick(): Promise<void> {
-        if (this.stop.aborted || this.running) return;
+    /** Asks and acts until the worker stops; waits only when Landed did not hold the request. */
+    private async loop(): Promise<void> {
+        while (!this.stop.aborted) {
+            const held = await this.tick();
+            if (!held && !this.stop.aborted) await this.pause(ASK_SECONDS * 1000);
+        }
+    }
+
+    /** Waits `ms`, or less when the worker stops; leaves no timer behind. */
+    private pause(ms: number): Promise<void> {
+        if (this.stop.aborted) return Promise.resolve();
+        return new Promise((resolve) => {
+            const done = () => {
+                clearTimeout(timer);
+                this.stop.removeEventListener('abort', done);
+                resolve();
+            };
+            const timer = setTimeout(done, ms);
+            this.stop.addEventListener('abort', done, { once: true });
+        });
+    }
+
+    /** One round; resolves whether Landed held the request open (and may be asked at once). */
+    private async tick(): Promise<boolean> {
+        if (this.stop.aborted || this.running) return false;
         this.running = true;
+        let held = false;
         try {
-            const wanted = await this.api.mcpRequests(this.stop);
+            const answer = await this.api.mcpRequestsHeld(
+                this.stop,
+                this.held ? LONG_POLL_SECONDS : 0,
+            );
+            held = answer.held;
+            this.held = answer.held;
+            const wanted = answer.requests;
             const fingerprint = await configFingerprint(wanted.repositories);
             const due =
                 Date.now() - this.lastReport >= REPORT_EVERY_MS ||
@@ -368,6 +421,7 @@ export class WorkerMcpSync {
         } finally {
             this.running = false;
         }
+        return held;
     }
 
     /**
