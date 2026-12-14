@@ -203,7 +203,9 @@
         "start": "When",
         "fromBlocks": "From Blocks",
         "output": "Output",
-        "templates": "Start from a template"
+        "templates": "Start from a template",
+        "writeTests": "Write tests",
+        "runTests": "Run tests"
     },
     "zoom": {
         "label": "Zoom",
@@ -737,5 +739,42 @@
         "title_one": "{{count}} warning",
         "title_other": "{{count}} warnings",
         "splitWithoutWait": "{{node}} may split into sub-tickets, but no Wait on sub-tickets comes after it."
+    },
+    "tests": {
+        "heading": "Tests",
+        "access": "Tests permission",
+        "accessName": {
+            "none": "None",
+            "read": "Read",
+            "run": "Run",
+            "write": "Write"
+        },
+        "accessText": {
+            "none": "No test tools.",
+            "read": "Reads Landed's tests and environments, never changes them. Write code blocks use this, so a coder cannot weaken the tests that check it.",
+            "run": "Reads, runs and reports tests, runs data hooks the environment allows, caches Playwright scripts.",
+            "write": "Also writes and changes tests: inside a ticket as drafts and pending revisions a person accepts. It runs each new test once."
+        },
+        "verdict": "Output from the results (Run tests)",
+        "verdictText": "Passed when every selected test passed (skipped, blocked and not confirmed do not fail it); Failed otherwise, with the failures handed to the block it loops back to.",
+        "environment": "Environment",
+        "environmentText": "A skill with kind: test-environment. Ask: the agent asks a person which one.",
+        "ask": "Ask a person",
+        "selection": "Selection",
+        "selectionName": {
+            "related": "Related only",
+            "relatedSmoke": "Related + smoke",
+            "full": "Full",
+            "tags": "Tags…"
+        },
+        "tags": "Tags",
+        "tagsText": "Comma-separated, e.g. smoke, auth.",
+        "maxTests": "Max tests",
+        "maxCost": "Max $",
+        "maxMinutes": "Max min",
+        "onFail": "On fail, loop back to",
+        "onFailText": "The failures and their evidence go into that block's prompt. After the max loops the ticket waits for a person.",
+        "noLoop": "Don't loop back",
+        "maxLoops": "Max loops"
     }
 }

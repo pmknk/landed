@@ -158,6 +158,7 @@ function NewSkillForm({
                 description: t('newSkill.blankDescription'),
                 invocation: SkillInvocation.enum.auto,
                 body: `# ${t('newSkill.blankName')}\n\n`,
+                extraFrontmatter: '',
                 files: [],
             };
         }

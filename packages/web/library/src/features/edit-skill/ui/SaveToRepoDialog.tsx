@@ -57,6 +57,7 @@ const settingsOf = (skill: Skill): SkillSettings => ({
     description: skill.description,
     invocation: skill.invocation,
     body: skill.body,
+    extraFrontmatter: skill.extraFrontmatter,
     files: skill.files.map((file) => ({ ...file })),
 });
 

@@ -113,3 +113,19 @@ export {
 export { HelpMeWrite, type HelpMeWriteProps } from './entities/write-help';
 export { QuickAgentDialog, type QuickAgentDialogProps } from './widgets/quick-agent';
 export { LIBRARY_NAMESPACE, libraryMessages } from './shared/i18n/library-messages';
+export { TestsPage, type TestsPageProject, type TestsPageProps } from './pages/tests';
+export { TestDetailPage, type TestDetailPageProps } from './pages/test-detail';
+export {
+    TicketTestsBadge,
+    TicketTestsPanel,
+    ticketTestsCount,
+    useTicketTests,
+    type TicketTestsPanelProps,
+} from './widgets/ticket-tests';
+export {
+    TestIcon,
+    TestResultBadge,
+    environmentOfSkill,
+    testQueries,
+    type TestIconProps,
+} from './entities/test';

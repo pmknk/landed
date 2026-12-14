@@ -121,6 +121,7 @@ export function AgentTestPanel({ workspaceId, agent, onlyWorkerId, title }: Agen
                         repositories:
                             place.projectId === null || chosen === null ? null : [...chosen],
                         task: task.trim(),
+                        tests: null,
                     });
                 }}
             >

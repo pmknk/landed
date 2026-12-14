@@ -28,6 +28,7 @@ const NOT_FOUND = 404;
 const SECTIONS: readonly ProjectSection[] = [
     ProjectSection.Tickets,
     ProjectSection.Pipeline,
+    ProjectSection.Tests,
     ProjectSection.Settings,
 ];
 
@@ -40,6 +41,8 @@ export interface ProjectPageProps {
     readonly pipeline?: ReactNode;
     /** The Tickets page's content, the tickets package's list; the app composes it. */
     readonly tickets?: ReactNode;
+    /** The Tests page's content, the library package's tests of the project; the app composes it. */
+    readonly tests?: ReactNode;
 }
 
 /**
@@ -56,6 +59,7 @@ export function ProjectPage({
     section,
     pipeline,
     tickets,
+    tests,
 }: ProjectPageProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
@@ -100,6 +104,7 @@ export function ProjectPage({
                 <SectionLinks projectId={projectId} />
                 {section === ProjectSection.Tickets && tickets}
                 {section === ProjectSection.Pipeline && pipeline}
+                {section === ProjectSection.Tests && tests}
                 {section === ProjectSection.Settings && (
                     <SettingsSectionView
                         key={`${project.data.id}:${loadCount}`}

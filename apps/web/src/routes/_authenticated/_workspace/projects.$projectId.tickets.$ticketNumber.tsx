@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { TicketMap } from '@landed/web-pipeline';
+import { TicketTestsBadge, TicketTestsPanel } from '@landed/web-library';
 import { TicketPage } from '@landed/web-tickets';
 
 /** A ticket number: 1, 2, 3… */
@@ -10,9 +11,12 @@ const STEP = /^(all|[0-9a-f-]{36})$/;
 /** A run log entry's id. */
 const ENTRY = /^[1-9]\d{0,15}$/;
 
-/** `?tab=run` opens the Run tab; `?step=` picks its step; `?entry=` shows one of its entries. */
+/**
+ * `?tab=run` opens the Run tab; `?step=` picks its step; `?entry=` shows one of its entries.
+ * `?tab=tests` opens the Tests tab.
+ */
 export interface TicketSearch {
-    readonly tab?: 'run';
+    readonly tab?: 'run' | 'tests';
     readonly step?: string;
     readonly entry?: number;
 }
@@ -32,7 +36,9 @@ export const Route = createFileRoute(
                       ? { entry: Number(search['entry']) }
                       : {}),
               }
-            : {},
+            : search['tab'] === 'tests'
+              ? { tab: 'tests' }
+              : {},
     beforeLoad: ({ params }) => {
         if (!TICKET_NUMBER.test(params.ticketNumber)) throw notFound();
     },
@@ -55,8 +61,16 @@ function TicketRoute() {
             step={step}
             entry={entry}
             onTab={(next) =>
-                void navigate({ search: next === 'run' ? { tab: 'run' } : {}, replace: true })
+                void navigate({ search: next === 'overview' ? {} : { tab: next }, replace: true })
             }
+            renderTests={{
+                panel: (ticket) => (
+                    <TicketTestsPanel workspaceId={workspace.workspace.id} ticketId={ticket.id} />
+                ),
+                badge: (ticket) => (
+                    <TicketTestsBadge workspaceId={workspace.workspace.id} ticketId={ticket.id} />
+                ),
+            }}
             onStep={(next) =>
                 void navigate({
                     search: next === undefined ? { tab: 'run' } : { tab: 'run', step: next },

@@ -91,6 +91,8 @@ import {
     flowNodes,
     initialEditor,
     newAgentNode,
+    newRunTestsBlock,
+    newWriteTestsBlock,
     newConditionNode,
     newDoneNode,
     newOutputNode,
@@ -875,17 +877,32 @@ export function MapEditor({
         const node =
             choice === 'agent'
                 ? newAgentNode({ position, title: uniqueTitleOf(t('toolbar.agent')) })
-                : choice === 'person'
-                  ? newPersonNode({ position, title: uniqueTitleOf(t('toolbar.person')) })
-                  : choice === 'condition'
-                    ? newConditionNode({ position, title: uniqueTitleOf(t('toolbar.condition')) })
-                    : choice === 'push'
-                      ? newPushNode(newNodeId('push'), position, uniqueTitleOf(t('toolbar.push')))
-                      : choice === 'wait'
-                        ? newWaitNode(newNodeId('wait'), position, uniqueTitleOf(t('toolbar.wait')))
-                        : choice === 'output'
-                          ? newOutputNode(position, subOutputs?.[0]?.key ?? 'done')
-                          : newDoneNode(position);
+                : choice === 'writeTests'
+                  ? newWriteTestsBlock({ position, title: uniqueTitleOf(t('toolbar.writeTests')) })
+                  : choice === 'runTests'
+                    ? newRunTestsBlock({ position, title: uniqueTitleOf(t('toolbar.runTests')) })
+                    : choice === 'person'
+                      ? newPersonNode({ position, title: uniqueTitleOf(t('toolbar.person')) })
+                      : choice === 'condition'
+                        ? newConditionNode({
+                              position,
+                              title: uniqueTitleOf(t('toolbar.condition')),
+                          })
+                        : choice === 'push'
+                          ? newPushNode(
+                                newNodeId('push'),
+                                position,
+                                uniqueTitleOf(t('toolbar.push')),
+                            )
+                          : choice === 'wait'
+                            ? newWaitNode(
+                                  newNodeId('wait'),
+                                  position,
+                                  uniqueTitleOf(t('toolbar.wait')),
+                              )
+                            : choice === 'output'
+                              ? newOutputNode(position, subOutputs?.[0]?.key ?? 'done')
+                              : newDoneNode(position);
         change((current) => addNode(current, node));
         announce(t('added', { name: labelOf(node) }));
     };

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient, type NavigationSection, type NavigationSubItem } from '@landed/web-shell';
-import { Settings, Ticket, Workflow } from 'lucide-react';
+import { FlaskConical, Settings, Ticket, Workflow } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectInitial, projectQueries, projectTone } from '../../../entities/project';
@@ -49,6 +49,11 @@ export function useProjectNavigation(
                         label: t('nav.pipelines'),
                         icon: Workflow,
                         to: projectPagePath(project.id, ProjectSection.Pipeline),
+                    },
+                    {
+                        label: t('nav.tests'),
+                        icon: FlaskConical,
+                        to: projectPagePath(project.id, ProjectSection.Tests),
                     },
                     {
                         label: t('nav.settings'),

@@ -46,6 +46,7 @@ export async function createInputOfLiveSkill(
             ? SkillInvocation.enum.explicit
             : SkillInvocation.enum.auto,
         body: markdown.body,
+        extraFrontmatter: markdown.extraFrontmatter,
         files,
     };
 }

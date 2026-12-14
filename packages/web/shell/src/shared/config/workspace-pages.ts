@@ -22,6 +22,8 @@ export const WorkspacePath = {
     Flows: '/flows',
     // Whole MCP servers agents may use (all their tools, or some), with their tools listed.
     McpServers: '/mcp-servers',
+    // Landed's own end-to-end tests, walked by agents in a real browser.
+    Tests: '/tests',
     // The machines Landed reaches the code through.
     Workers: '/workers',
     // The Git repositories steps work in, and where each is on the workers.
@@ -68,6 +70,7 @@ export const WORKSPACE_PAGES = [
         label: 'workspaceNav.mcpServers',
         group: NavigationGroup.Library,
     },
+    { path: WorkspacePath.Tests, label: 'workspaceNav.tests', group: NavigationGroup.Library },
     { path: WorkspacePath.Projects, label: 'workspaceNav.projects', group: NavigationGroup.Setup },
     {
         path: WorkspacePath.Repositories,

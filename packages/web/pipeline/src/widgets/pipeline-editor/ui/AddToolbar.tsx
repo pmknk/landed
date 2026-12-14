@@ -7,6 +7,8 @@ import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 /** What the Add toolbar can add. */
 export type AddChoice =
     | 'agent'
+    | 'writeTests'
+    | 'runTests'
     | 'person'
     | 'script'
     | 'http'
@@ -21,6 +23,8 @@ export type AddChoice =
 
 const PIPELINE_ENTRIES: readonly { readonly look: NodeLook; readonly choice: AddChoice }[] = [
     { look: 'agent', choice: 'agent' },
+    { look: 'writeTests', choice: 'writeTests' },
+    { look: 'runTests', choice: 'runTests' },
     { look: 'person', choice: 'person' },
     { look: 'script', choice: 'script' },
     { look: 'http', choice: 'http' },
@@ -48,7 +52,7 @@ const CHIP =
     'inline-flex h-6.5 items-center gap-1.5 rounded-[7px] border border-line bg-background ps-0.5 pe-2 text-[0.75rem] font-medium whitespace-nowrap transition-colors hover:bg-surface focus-visible:shadow-focus focus-visible:outline-none';
 
 /**
- * "Add": Agent, Person, Script, API, Tool, Condition, Push & PR, Wait, Flow and Done; then "From Blocks", and
+ * "Add": Agent, the test presets (Write tests, Run tests: agent blocks with a tests permission), Person, Script, API, Tool, Condition, Push & PR, Wait, Flow and Done; then "From Blocks", and
  * `end` at the far end (a project's map: "Start from a template"). On a flow's map, Output
  * takes Done's place, and Push & PR and Wait are not offered (a flow runs as a tool too).
  */

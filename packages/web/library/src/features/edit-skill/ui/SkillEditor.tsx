@@ -7,6 +7,8 @@ import {
     type SkillSettings,
     Skill,
     skillMarkdownOf,
+    testEnvironmentOf,
+    NEW_TEST_ENVIRONMENT_FRONT_MATTER,
 } from '@landed/contracts';
 import { Alert, AlertDescription, Badge, Button, Field, Input } from '@landed/design-system';
 import { ApiError, TranslatedMarkdownEditor, useAnnounce } from '@landed/web-shell';
@@ -19,6 +21,7 @@ import { fieldErrorsOf, fieldMessage, type FieldErrors } from '../../../shared/l
 import { Code } from '../../../shared/ui/Code';
 import { EditorSection } from '../../../shared/ui/EditorSection';
 import { RailCard } from '../../../shared/ui/RailCard';
+import { TestEnvironmentCard } from '../../../entities/test';
 import { VersionsPanel } from '../../../shared/ui/VersionsPanel';
 import { NATIVE_CHOICE, TEXTAREA } from '../../../shared/ui/text-styles';
 import { SkillPickPanel } from '../../../entities/test-run';
@@ -51,6 +54,7 @@ function draftOf(skill: Skill): SkillSettings {
         description: skill.description,
         invocation: skill.invocation,
         body: skill.body,
+        extraFrontmatter: skill.extraFrontmatter,
         files: skill.files.map((file) => ({ ...file })),
     };
 }
@@ -103,6 +107,10 @@ export function SkillEditor({
     const [exporting, setExporting] = useState(false);
     const usedBy = agents.filter((agent) =>
         agent.skills.some((ref) => ref.kind === 'landed' && ref.skillId === skill.id),
+    );
+    const environment = useMemo(
+        () => testEnvironmentOf(skillMarkdownOf(draft), draft.folderName),
+        [draft],
     );
     const missingLinks = useMemo(
         () =>
@@ -373,6 +381,24 @@ export function SkillEditor({
                     )}
                 </EditorSection>
 
+                <Field
+                    label={t('tests.env.frontmatter')}
+                    description={t('tests.env.frontmatterHint')}
+                >
+                    <textarea
+                        className={`${TEXTAREA} font-mono text-mono-sm`}
+                        rows={Math.min(
+                            10,
+                            Math.max(3, draft.extraFrontmatter.split('\n').length + 1),
+                        )}
+                        spellCheck={false}
+                        readOnly={readOnly}
+                        placeholder={NEW_TEST_ENVIRONMENT_FRONT_MATTER}
+                        value={draft.extraFrontmatter}
+                        onChange={(event) => change('extraFrontmatter', event.target.value)}
+                    />
+                </Field>
+
                 <EditorSection title={t('skill.files')} text={t('skill.filesText')}>
                     <SkillFilesField
                         workspaceId={workspaceId}
@@ -387,6 +413,7 @@ export function SkillEditor({
             </div>
 
             <aside aria-label={t('skill.usedBy')} className="flex min-w-0 flex-col gap-4">
+                {environment !== null && <TestEnvironmentCard environment={environment} />}
                 {canEdit && draft.invocation === SkillInvocation.enum.auto && (
                     <SkillPickPanel workspaceId={workspaceId} skill={draft} />
                 )}

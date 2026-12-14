@@ -46,6 +46,7 @@ import { ChangeCard } from '../../../shared/ui/ChangeCard';
 import { Code } from '../../../shared/ui/Code';
 import { ItemActionsMenu, type ItemAction } from '../../../shared/ui/ItemActionsMenu';
 import { RailCard } from '../../../shared/ui/RailCard';
+import { TestEnvironmentCard } from '../../../entities/test';
 import { BinaryFileView, TextFileView } from '../../../shared/ui/SkillFilePreview';
 import { SkillFileTree, type TreeSelection } from '../../../shared/ui/SkillFileTree';
 
@@ -443,6 +444,9 @@ export function LiveSkillPage({ workspaceId, target }: LiveSkillPageProps) {
             </div>
 
             <aside aria-label={t('live.about')} className="flex min-w-0 flex-col gap-4">
+                {entry && entry.row.environment !== null && (
+                    <TestEnvironmentCard environment={entry.row.environment} />
+                )}
                 {change && <ChangeCard change={change} />}
                 <RailCard title={t('live.about')}>
                     <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-small">

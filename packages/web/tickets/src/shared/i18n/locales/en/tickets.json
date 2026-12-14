@@ -642,6 +642,7 @@
             "label": "Ticket views",
             "overview": "Overview",
             "run": "Run",
+            "tests": "Tests",
             "live": "(running now)"
         },
         "loading": "Loading the log…",

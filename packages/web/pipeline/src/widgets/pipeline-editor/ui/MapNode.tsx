@@ -81,6 +81,11 @@ export function lookOf(node: PipelineNode, blockKind: BlockKind | undefined): No
     if (node.kind === PipelineNodeKind.enum.block) {
         return node.blockId === null ? 'subpipeline' : (blockKind ?? 'script');
     }
+    // An agent with a tests permission that runs or writes tests looks like its preset.
+    if (node.kind === PipelineNodeKind.enum.agent && node.tests !== undefined) {
+        if (node.tests.run !== null) return 'runTests';
+        if (node.tests.writes) return 'writeTests';
+    }
     return node.kind;
 }
 

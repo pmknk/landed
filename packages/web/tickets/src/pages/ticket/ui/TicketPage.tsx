@@ -83,6 +83,11 @@ export interface TicketPageProps {
     readonly ticketNumber: number;
     /** The ticket's pipeline map, which the pipeline package draws (composed by the app). */
     readonly renderMap: (slot: TicketMapSlot) => ReactNode;
+    /**
+     * The Tests tab (`?tab=tests`): the ticket's test results and test changes, and the count
+     * on its tab, which the library package draws (composed by the app); no tab without it.
+     */
+    readonly renderTests?: TicketTestsSlot;
     /** The tab open: the ticket's overview, or its Run tab (`?tab=run`). */
     readonly tab?: TicketTab;
     /** The Run tab's step (`?step=`): a run's id, or `all`. */
@@ -94,7 +99,13 @@ export interface TicketPageProps {
 }
 
 /** The ticket page's tabs. */
-export type TicketTab = 'overview' | 'run';
+export type TicketTab = 'overview' | 'run' | 'tests';
+
+/** The Tests tab's content and its tab's count, for a ticket. */
+export interface TicketTestsSlot {
+    readonly panel: (ticket: TicketDetail) => ReactNode;
+    readonly badge: (ticket: TicketDetail) => ReactNode;
+}
 
 /**
  * `/projects/$projectId/tickets/$ticketNumber`: the ticket's key and title, its type and labels,
@@ -111,6 +122,7 @@ export function TicketPage({
     projectId,
     ticketNumber,
     renderMap,
+    renderTests,
     tab = 'overview',
     step,
     entry,
@@ -151,6 +163,7 @@ export function TicketPage({
                 ticket={ticket.data}
                 project={project.data}
                 renderMap={renderMap}
+                renderTests={renderTests}
                 tab={tab}
                 step={step}
                 entry={entry}
@@ -185,6 +198,7 @@ function TicketView({
     ticket,
     project,
     renderMap,
+    renderTests,
     tab,
     step,
     entry,
@@ -195,6 +209,7 @@ function TicketView({
     readonly ticket: TicketDetail;
     readonly project: Project | undefined;
     readonly renderMap: (slot: TicketMapSlot) => ReactNode;
+    readonly renderTests: TicketTestsSlot | undefined;
     readonly tab: TicketTab;
     readonly step: string | undefined;
     readonly entry: number | undefined;
@@ -387,7 +402,9 @@ function TicketView({
             )}
             <Tabs
                 value={tab}
-                onValueChange={(value) => onTab(value === 'run' ? 'run' : 'overview')}
+                onValueChange={(value) =>
+                    onTab(value === 'run' ? 'run' : value === 'tests' ? 'tests' : 'overview')
+                }
                 className="gap-5"
             >
                 <TabsList aria-label={t('runTab.tabs.label')}>
@@ -405,6 +422,12 @@ function TicketView({
                             </span>
                         )}
                     </TabsTrigger>
+                    {renderTests && !draft && (
+                        <TabsTrigger value="tests" className="gap-1.5">
+                            {t('runTab.tabs.tests')}
+                            {renderTests.badge(ticket)}
+                        </TabsTrigger>
+                    )}
                 </TabsList>
                 <TabsContent value="overview" className="flex flex-col gap-6">
                     {draft && (
@@ -487,6 +510,11 @@ function TicketView({
                         </aside>
                     </div>
                 </TabsContent>
+                {renderTests && (
+                    <TabsContent value="tests">
+                        {tab === 'tests' && renderTests.panel(ticket)}
+                    </TabsContent>
+                )}
                 <TabsContent value="run">
                     {tab === 'run' && (
                         <RunTab

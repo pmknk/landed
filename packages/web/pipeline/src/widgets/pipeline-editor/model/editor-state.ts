@@ -5,6 +5,10 @@ import {
     FAILED_OUTPUT_KEY,
     FLOW_NEXT_KEY,
     DEFAULT_PIPELINE_LOOPS,
+    DEFAULT_TEST_LOOPS,
+    TESTS_FAILED_OUTPUT,
+    newRunTestsNode,
+    newWriteTestsNode,
     PERSON_ANSWERED_KEY,
     PERSON_CANCEL_KEY,
     PipelineNodeKind,
@@ -206,13 +210,28 @@ export function wireOutput(
     return { ...state, graph: withLoopMaxes(graph), dirty: true };
 }
 
+/**
+ * The "max" a new wire back gets: a Run tests block's "Failed" loops back up to
+ * `DEFAULT_TEST_LOOPS` times (then a person decides), any other wire `DEFAULT_PIPELINE_LOOPS`.
+ */
+function defaultLoopsOf(graph: PipelineGraph, edge: PipelineEdge): number {
+    const source = graph.nodes.find(({ id }) => id === edge.source);
+    return source?.kind === PipelineNodeKind.enum.agent &&
+        source.tests?.run != null &&
+        edge.sourceOutput === TESTS_FAILED_OUTPUT
+        ? DEFAULT_TEST_LOOPS
+        : DEFAULT_PIPELINE_LOOPS;
+}
+
 /** Every wire that goes back keeps its "max" or gets the default; the others have none. */
 function withLoopMaxes(graph: PipelineGraph): PipelineGraph {
     const loops = loopEdgeIds(graph);
     return {
         ...graph,
         edges: graph.edges.map((edge) => {
-            const maxLoops = loops.has(edge.id) ? (edge.maxLoops ?? DEFAULT_PIPELINE_LOOPS) : null;
+            const maxLoops = loops.has(edge.id)
+                ? (edge.maxLoops ?? defaultLoopsOf(graph, edge))
+                : null;
             return edge.maxLoops === maxLoops ? edge : { ...edge, maxLoops };
         }),
     };
@@ -495,6 +514,16 @@ export function newAgentNode({ position, title }: NewNodeOptions): AgentNode {
         mayUpdateTicket: false,
         outputs: [{ key: 'done', label: 'Done', fields: [{ name: 'summary', description: '' }] }],
     };
+}
+
+/** A "Write tests" block: the QA agent writes tests as drafts of the ticket and runs each once. */
+export function newWriteTestsBlock({ position, title }: NewNodeOptions): AgentNode {
+    return newWriteTestsNode(newNodeId('agent'), position, title);
+}
+
+/** A "Run tests" block: runs the related tests; its output comes from the results. */
+export function newRunTestsBlock({ position, title }: NewNodeOptions): AgentNode {
+    return newRunTestsNode(newNodeId('agent'), position, title);
 }
 
 export function newPersonNode({ position, title }: NewNodeOptions): PersonNode {

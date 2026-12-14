@@ -19,6 +19,7 @@ import {
     Settings,
     Sun,
     Workflow,
+    FlaskConical,
     PlugZap,
     type LucideIcon,
 } from 'lucide-react';
@@ -116,6 +117,7 @@ const PAGE_ICON: Record<WorkspacePath, LucideIcon> = {
     [WorkspacePath.Memory]: Brain,
     [WorkspacePath.Flows]: Workflow,
     [WorkspacePath.McpServers]: PlugZap,
+    [WorkspacePath.Tests]: FlaskConical,
     [WorkspacePath.Workers]: Monitor,
     [WorkspacePath.Repositories]: GitBranch,
     [WorkspacePath.Usage]: ChartColumn,

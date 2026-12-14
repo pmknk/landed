@@ -54,6 +54,7 @@ export function skillFromFolder(
                 ? SkillInvocation.enum.explicit
                 : SkillInvocation.enum.auto,
             body: markdown.body,
+            extraFrontmatter: markdown.extraFrontmatter,
         },
         files: folder.files.filter(({ path }) => path !== SKILL_FILE_NAME),
     };

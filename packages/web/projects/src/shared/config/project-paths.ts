@@ -5,6 +5,7 @@ import { WorkspacePath } from '@landed/web-shell';
 export const ProjectSection = {
     Tickets: 'tickets',
     Pipeline: 'pipelines',
+    Tests: 'tests',
     Settings: 'settings',
 } as const;
 export type ProjectSection = (typeof ProjectSection)[keyof typeof ProjectSection];

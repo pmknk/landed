@@ -1,6 +1,7 @@
 import {
     Bot,
     Check,
+    FlaskConical,
     GitBranch,
     GitPullRequest,
     Globe,
@@ -10,6 +11,7 @@ import {
     Play,
     PlugZap,
     SquareTerminal,
+    ListChecks,
     Ticket,
     UserRound,
     Wrench,
@@ -21,6 +23,8 @@ export type NodeLook =
     | 'start'
     | 'done'
     | 'agent'
+    | 'writeTests'
+    | 'runTests'
     | 'person'
     | 'script'
     | 'http'
@@ -43,6 +47,13 @@ export const NODE_LOOK: Record<
     start: { icon: Ticket, tile: 'bg-primary text-primary-foreground', eyebrow: 'text-info-text' },
     done: { icon: Check, tile: 'bg-ok-bg text-ok-text', eyebrow: 'text-ok-text' },
     agent: { icon: Bot, tile: 'bg-info-bg text-info-text', eyebrow: 'text-info-text' },
+    // The test presets: agent blocks that write or run Landed's tests.
+    writeTests: {
+        icon: ListChecks,
+        tile: 'bg-tile-1 text-tile-1-text',
+        eyebrow: 'text-tile-1-text',
+    },
+    runTests: { icon: FlaskConical, tile: 'bg-ok-bg text-ok-text', eyebrow: 'text-ok-text' },
     person: { icon: UserRound, tile: 'bg-warn-bg text-warn-text', eyebrow: 'text-warn-text' },
     script: { icon: SquareTerminal, tile: 'bg-muted-bg text-text-2', eyebrow: 'text-text-2' },
     http: { icon: Globe, tile: 'bg-ok-bg text-ok-text', eyebrow: 'text-ok-text' },

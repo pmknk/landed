@@ -35,6 +35,7 @@
         "tickets": "Tickets",
         "pipeline": "Pipelines",
         "settings": "Settings",
+        "tests": "Tests",
         "pipelines": "Pipelines"
     },
     "newProject": {

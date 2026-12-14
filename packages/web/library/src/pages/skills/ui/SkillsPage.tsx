@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { Agent } from '@landed/contracts';
-import { Button } from '@landed/design-system';
+import type { TestEnvironment } from '@landed/contracts';
+import { Badge, Button } from '@landed/design-system';
 import { useApiClient, useDocumentTitle } from '@landed/web-shell';
-import { Copy, Info, Plus, Upload } from 'lucide-react';
+import { Copy, FlaskConical, Info, Plus, Upload } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { agentQueries } from '../../../entities/agent';
@@ -14,6 +15,7 @@ import {
     useSkillCatalog,
     type CatalogSkill,
 } from '../../../entities/skill';
+import { environmentOfSkill } from '../../../entities/test';
 import { NewSkillDialog, SkillStart } from '../../../features/create-skill';
 import { useCopySkillIntoLanded } from '../../../features/transfer-item';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
@@ -53,6 +55,11 @@ function usersOf(skill: CatalogSkill, agents: readonly Agent[]): Agent[] {
     );
 }
 
+/** The test environment a skill describes (`kind: test-environment`), if any. */
+function environmentOf(skill: CatalogSkill): TestEnvironment | null {
+    return skill.location === 'landed' ? environmentOfSkill(skill.skill) : skill.row.environment;
+}
+
 /**
  * `/skills`: the `h1` "Skills", what a skill is, "Import folder" and "New skill" (for an Owner
  * or an Admin), then every skill grouped by where it lives — **Landed** (the workspace's own,
@@ -71,6 +78,7 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
     const canEdit = useCanEditLibrary();
     const reasonId = useId();
     const [creating, setCreating] = useState<SkillStart | null>(null);
+    const [environmentsOnly, setEnvironmentsOnly] = useState(false);
     const catalog = useSkillCatalog(workspaceId);
     const agents = useQuery(agentQueries.list(api, workspaceId));
     const places = useLibraryPlaces(workspaceId);
@@ -82,6 +90,7 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
 
     const rowOf = (skill: CatalogSkill): LibraryRow => {
         const users = usersOf(skill, agentList).length;
+        const environment = environmentOf(skill);
         const copied = skill.location !== 'landed' && landedKeys.has(duplicateKey(skill));
         const meta =
             skill.location === 'landed'
@@ -131,7 +140,16 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                       : { location: 'global', name: skill.workerName },
             ...(skill.location === 'repo' && skill.change
                 ? { chips: <ChangeBadge change={skill.change} /> }
-                : {}),
+                : environment !== null
+                  ? {
+                        chips: (
+                            <Badge variant="info" icon={<FlaskConical />}>
+                                {t('tests.env.badge')}
+                                {environment.url ? ` · ${environment.url}` : ''}
+                            </Badge>
+                        ),
+                    }
+                  : {}),
             ...(meta === undefined ? {} : { meta }),
             ...(canEdit &&
             skill.location !== 'landed' &&
@@ -150,18 +168,22 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
         };
     };
 
-    const landed = catalog.all === undefined ? undefined : catalog.landed.map(rowOf);
+    const keep = (skill: CatalogSkill) => !environmentsOnly || environmentOf(skill) !== null;
+    const environmentCount = (catalog.all ?? []).filter(
+        (skill) => environmentOf(skill) !== null,
+    ).length;
+    const landed = catalog.all === undefined ? undefined : catalog.landed.filter(keep).map(rowOf);
     const placed: PlacedRow[] | undefined =
         catalog.indexQuery.data === undefined
             ? undefined
             : [
-                  ...catalog.repo.map((skill) => ({
+                  ...catalog.repo.filter(keep).map((skill) => ({
                       location: 'repo' as const,
                       placeId: skill.repositoryId,
                       scannedAt: skill.pendingOnly ? null : skill.row.scannedAt,
                       row: rowOf(skill),
                   })),
-                  ...catalog.global.map((skill) => ({
+                  ...catalog.global.filter(keep).map((skill) => ({
                       location: 'global' as const,
                       placeId: skill.workerId,
                       scannedAt: skill.row.scannedAt,
@@ -207,6 +229,21 @@ export function SkillsPage({ workspaceId }: SkillsPageProps) {
                         {t('skills.new')}
                     </Button>
                 </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    aria-pressed={environmentsOnly}
+                    onClick={() => setEnvironmentsOnly((on) => !on)}
+                    className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-small transition-colors focus-visible:shadow-focus focus-visible:outline-none ${environmentsOnly ? 'border-info-text bg-info-bg text-info-text' : 'border-line bg-background text-foreground hover:border-line-3'}`}
+                >
+                    <FlaskConical aria-hidden="true" className="size-3.5" />
+                    {t('tests.env.filter')}
+                    <span className="text-muted-foreground">{environmentCount}</span>
+                </button>
+                <span className="text-small text-muted-foreground">
+                    {t('tests.env.filterNote')}
+                </span>
             </div>
             <LibraryGroups
                 page="skills"

@@ -144,6 +144,7 @@ export function useSkillCatalog(workspaceId: string) {
                       invocation: 'auto' as const,
                       files: [],
                       skipped: [],
+                      environment: null,
                       commit: change.commit,
                       scannedAt: change.updatedAt,
                   },
