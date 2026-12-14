@@ -328,7 +328,8 @@ function RunItem({
                     className={`absolute -right-1.5 -bottom-1.5 flex size-4.5 items-center justify-center rounded-full border-2 border-background text-background ${look.mark}`}
                 >
                     <Mark
-                        className={`size-2.5 ${run.status === 'running' ? 'motion-safe:animate-spin' : ''}`}
+                        {...(run.status === 'running' ? { 'data-slot': 'spinner' } : {})}
+                        className={`size-2.5 ${run.status === 'running' ? 'animate-[landed-spin_1s_linear_infinite]' : ''}`}
                         strokeWidth={3}
                     />
                 </span>

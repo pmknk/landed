@@ -1,6 +1,6 @@
 import type { AgentChatStatus, AgentChatTicket } from '@landed/contracts';
-import { Badge } from '@landed/design-system';
-import { LoaderCircle, Ticket } from 'lucide-react';
+import { Badge, Spinner } from '@landed/design-system';
+import { Ticket } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 
@@ -21,9 +21,7 @@ export function AgentChatStatusBadge({ status, ticket }: AgentChatStatusBadgePro
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     return (
         <Badge variant={VARIANT[status]} className="whitespace-nowrap">
-            {status === 'answering' && (
-                <LoaderCircle aria-hidden="true" className="size-3 motion-safe:animate-spin" />
-            )}
+            {status === 'answering' && <Spinner className="size-3" />}
             {status === 'ticket' && <Ticket aria-hidden="true" className="size-3" />}
             {status === 'ticket' && ticket !== null
                 ? t('chats.status.ticketKey', { key: `${ticket.key}-${ticket.number}` })

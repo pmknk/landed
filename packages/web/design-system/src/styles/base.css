@@ -43,6 +43,15 @@
             transition-duration: 0.01ms !important;
             scroll-behavior: auto !important;
         }
+
+        /*
+         * Spinners keep turning, slowly: one that stands still reads as stuck. Small, steady and
+         * essential to say "still working", so not the motion reduced motion is about.
+         */
+        [data-slot='spinner'] {
+            animation-duration: 2.4s !important;
+            animation-iteration-count: infinite !important;
+        }
     }
 
     /*
