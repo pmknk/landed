@@ -82,6 +82,7 @@ import {
     WORKER_MCP_STORE,
     WorkerMcpPresence,
     type WorkerMcpStore,
+    MachineAgentPresence,
 } from '@landed/library';
 import { GetCurrentSession } from '@landed/identity';
 import { ListMembershipsOfUser } from '@landed/workspace';
@@ -184,6 +185,11 @@ import { LibraryIndexController } from './http/library-index.controller';
             inject: [REPO_CHANGES, CLOCK],
             useFactory: (changes: RepoChangeStore, clock: Clock) =>
                 new RepoChanges({ changes, clock }),
+        },
+        {
+            provide: MachineAgentPresence,
+            inject: [INDEXED_ITEMS],
+            useFactory: (items: IndexedItemStore) => new MachineAgentPresence({ items }),
         },
         {
             provide: GetLibraryIndex,
@@ -564,6 +570,9 @@ import { LibraryIndexController } from './http/library-index.controller';
         AgentMemories,
         ListMcpServers,
         WorkerMcpPresence,
+        MachineAgentPresence,
+        GetLibraryIndex,
+        GetSkillIndex,
         CreateMcpServer,
         DeleteMcpServer,
         McpServerForTest,

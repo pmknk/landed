@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     ChatConversation as ChatConversationSchema,
     isServerApplied,
@@ -19,13 +19,17 @@ import {
     Progress,
     Spinner,
 } from '@landed/design-system';
+import { repositoryQueries } from '@landed/web-projects';
 import { useAnnounce, useApiClient } from '@landed/web-shell';
+import { isOnline, workerQueries } from '@landed/web-workers';
 import { ShieldAlert, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import { CHAT_QUERY_ROOT, conversationPath } from '../../../entities/chat';
 import { needsConfirmation, usePersonalChatSettings, useProposalMutations } from '../api/proposals';
+import { applyCardOnly, cardOnlyTarget, isCardOnly } from '../api/create-item';
+import { agentFileNameOf, agentPathOf, skillPathOf } from '../model/create-item';
 import { chainOf } from '../model/chain';
 import { ProposalActionsContext, type ProposalActions } from '../model/proposal-actions';
 import { SuggestionCard } from './SuggestionCard';
@@ -84,6 +88,11 @@ export function ChangeSet({
     } | null>(null);
     const chain = chainOf(suggestions);
     const byId = useMemo(() => new Map(suggestions.map((one) => [one.id, one])), [suggestions]);
+    const api = useApiClient();
+    const queryClient = useQueryClient();
+    const workers = useQuery(workerQueries.list(api, workspaceId));
+    const repositories = useQuery(repositoryQueries.list(api, workspaceId));
+    const [cardBusy, setCardBusy] = useState(false);
 
     /** Throws the error the API recorded on one of `ids`, if it recorded one. */
     const failedIn = (conversation: ChatConversation, ids: readonly string[]) => {
@@ -105,7 +114,7 @@ export function ChangeSet({
 
     const actions: ProposalActions = {
         messageId,
-        busy: apply.isPending || undo.isPending,
+        busy: apply.isPending || undo.isPending || cardBusy,
         apply: async (ids) => {
             const go = await confirmFirst(ids);
             if (!go) throw new Error('cancelled');
@@ -127,19 +136,133 @@ export function ChangeSet({
     };
 
     const toApply = suggestions.filter(
-        (one) => pending(one) && isServerApplied(one) && (one.meta?.blocked ?? null) === null,
+        (one) =>
+            pending(one) &&
+            (isServerApplied(one) || isCardOnly(one)) &&
+            (one.meta?.blocked ?? null) === null,
     );
     const toUndo = suggestions.filter((one) => one.applied && !one.undone && one.canUndo);
     const toDismiss = suggestions.filter(pending);
 
+    /**
+     * Applies the pending steps in order: the API applies runs of its own kinds (each run at
+     * once, as the person); a repository's or a machine's skill or agent is written from here
+     * as its card would, after the same confirm, and what it made is kept for later steps.
+     */
     const applyAll = async () => {
+        const workerList = (workers.data?.workers ?? []).map((worker) => ({
+            ...worker,
+            online: isOnline(worker),
+        }));
+        const repositoryList = repositories.data?.repositories ?? [];
+        const cardOnly = toApply.filter(isCardOnly);
+        const targets = new Map(
+            cardOnly.map((one) => [one.id, cardOnlyTarget(one, workerList, repositoryList)]),
+        );
+        const unplaced = cardOnly.find((one) => targets.get(one.id) === null);
+        if (unplaced !== undefined) {
+            announce(t('changeSet.noPlace', { title: unplaced.title }), { snackbar: 'err' });
+            return;
+        }
+        // The same extra confirm as the cards: writing files into a repository or onto a machine.
+        const fileWarnings = cardOnly.map((one) => {
+            const target = targets.get(one.id);
+            const worker = workerList.find(({ id }) => id === target?.workerId)?.name ?? '';
+            const path =
+                one.kind === 'createSkill'
+                    ? skillPathOf(one.place, one.name)
+                    : agentPathOf(one.place, one.name);
+            return {
+                title: one.title,
+                text:
+                    one.meta?.confirm ??
+                    t(
+                        one.place === 'machine'
+                            ? 'changeSet.writesMachine'
+                            : 'changeSet.writesRepo',
+                        {
+                            path: path ?? '',
+                            worker,
+                        },
+                    ),
+            };
+        });
+        const serverIds = toApply.filter((one) => !isCardOnly(one)).map(({ id }) => id);
+        const serverWarnings = serverIds.flatMap((id) => {
+            const one = byId.get(id);
+            return one?.meta?.confirm != null ? [{ title: one.title, text: one.meta.confirm }] : [];
+        });
+        const warnings = [...fileWarnings, ...serverWarnings];
+        if (warnings.length > 0) {
+            const go = await new Promise<boolean>((resolve) =>
+                setAsking({ ids: toApply.map(({ id }) => id), warnings, resolve }),
+            );
+            if (!go) return;
+        }
+        setCardBusy(true);
         try {
-            await actions.apply(toApply.map(({ id }) => id));
+            /** Skill refs made in this run, by the folder they got. */
+            const madeSkills = new Map<string, string>();
+            for (const one of suggestions) {
+                if (one.kind === 'createSkill' && one.ref !== null)
+                    madeSkills.set(one.ref, one.name);
+            }
+            for (const made of chain.steps.values()) {
+                for (const used of made.uses) {
+                    if (used.kind === 'createSkill' && used.result?.name) {
+                        madeSkills.set(used.ref, used.result.name);
+                    }
+                }
+            }
+            let batch: string[] = [];
+            const flush = async () => {
+                if (batch.length === 0) return;
+                const ids = batch;
+                batch = [];
+                const conversation = await apply.mutateAsync({
+                    suggestionIds: ids,
+                    confirmed: true,
+                });
+                failedIn(conversation, ids);
+            };
+            for (const one of toApply) {
+                if (!isCardOnly(one)) {
+                    batch.push(one.id);
+                    continue;
+                }
+                await flush();
+                const target = targets.get(one.id);
+                if (target === null || target === undefined) continue;
+                const name = one.kind === 'createSkill' ? one.name : agentFileNameOf(one.name);
+                const result = await applyCardOnly(
+                    api,
+                    { workspaceId, conversationId },
+                    one,
+                    target,
+                    madeSkills,
+                    {
+                        title: t(
+                            one.kind === 'createSkill'
+                                ? 'suggestion.create.commitSkill'
+                                : 'suggestion.create.commitAgent',
+                            { name },
+                        ),
+                        body: t('suggestion.create.prBody'),
+                    },
+                );
+                if (one.kind === 'createSkill' && one.ref !== null && result.name !== null) {
+                    madeSkills.set(one.ref, result.name);
+                }
+                await queryClient.invalidateQueries({ queryKey: CHAT_QUERY_ROOT });
+            }
+            await flush();
             announce(t('changeSet.appliedAnnounce'), { snackbar: 'ok' });
         } catch (error) {
-            if (error instanceof Error && error.message !== 'cancelled') {
-                announce(t('changeSet.failedAnnounce'), { snackbar: 'err' });
-            }
+            if (needsConfirmation(error)) announce(t('proposal.confirmAgain'));
+            else announce(t('changeSet.failedAnnounce'), { snackbar: 'err' });
+        } finally {
+            setCardBusy(false);
+            await queryClient.invalidateQueries({ queryKey: CHAT_QUERY_ROOT });
         }
     };
     const undoAll = async () => {
@@ -227,7 +350,9 @@ export function ChangeSet({
                                     onClick={() => void applyAll()}
                                     disabled={actions.busy || !over}
                                 >
-                                    {apply.isPending && <Spinner className="size-3.5" />}
+                                    {(apply.isPending || cardBusy) && (
+                                        <Spinner className="size-3.5" />
+                                    )}
                                     {t('changeSet.applyAll', { count: toApply.length })}
                                 </Button>
                             )}

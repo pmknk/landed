@@ -78,7 +78,13 @@ export async function agentUpdateOf(
 ): Promise<{ update: JobAgentUpdate; used: AgentUsed; agentName: string } | null> {
     const spec = job.payload.agent;
     const nodeId = job.payload.node?.id;
-    if (spec === null || spec.repoAgent !== null || nodeId === undefined) return null;
+    if (
+        spec === null ||
+        spec.repoAgent !== null ||
+        spec.machineAgent !== null ||
+        nodeId === undefined
+    )
+        return null;
     const node = ticket.runGraph.nodes.find(({ id }) => id === nodeId);
     if (node?.kind !== PipelineNodeKind.enum.agent) return null;
     const live = await liveLibraryFor(scope, ticket, { nodeId });

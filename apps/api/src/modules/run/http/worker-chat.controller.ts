@@ -47,8 +47,9 @@ export class WorkerChatController {
         @CurrentWorker() worker: AuthenticatedWorker,
         @Param('jobId') jobId: string,
         @Param('agentId') agentId: string,
+        @Query('place') place?: string,
     ): Promise<ChatToolAnswer> {
-        return this.read.getAgent({ worker, jobId }, agentId);
+        return this.read.getAgent({ worker, jobId }, agentId, place);
     }
 
     @Get('skills')
@@ -61,8 +62,9 @@ export class WorkerChatController {
         @CurrentWorker() worker: AuthenticatedWorker,
         @Param('jobId') jobId: string,
         @Param('skillId') skillId: string,
+        @Query('place') place?: string,
     ): Promise<ChatToolAnswer> {
-        return this.read.getSkill({ worker, jobId }, skillId);
+        return this.read.getSkill({ worker, jobId }, skillId, place);
     }
 
     @Get('blocks')

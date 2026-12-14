@@ -393,6 +393,24 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   Read/Grep/Glob/Edit/Write/Bash (read only — Read/Grep/Glob — without `tools`, logged as "No
   tools listed in <file>: read only (Read, Grep, Glob)") + Skill, block tools, milestones,
   `ask_person`, memory tools and StructuredOutput; the rest is logged as left out.
+- **Machine agent as a step** (`AgentNode.machineAgent {name}`, `AgentJobSpec.machineAgent`,
+  `JobNeeds.machineAgents`): a block may run a worker machine's `~/.claude/agents/<name>.md`
+  (`$CLAUDE_CONFIG_DIR/agents` when set). The worker (`jobs/agent/machine-agent.ts`) reads it as a
+  plain file (no links, ≤ 256 KB), maps it as a repository agent's file (`mapAgentFile`) and copies
+  the skills its `skills:` names from `~/.claude/skills` into the run plugin; a worker without the
+  file fails "The machine agent x is not on worker y…". Claims prefer an online worker whose machine
+  scan listed it (`RunWorker.machineAgentNames` from library `MachineAgentPresence`, opted-in
+  workers only), like servers from workers. The agent picker groups Landed / Repositories / Machines
+  (`MachineAgentGroups`), the map card shows a `repo`/`machine` chip, the inspector says which
+  workers have it. Ask AI: `list_agents`/`list_skills` list every place (`place` `landed` |
+  `repo:<key>` | `machine:<worker>`, agents with `use`), `get_agent`/`get_skill` take `place`
+  (scanned text; live from `~/.claude` when on the chat's worker); a pipelineChange agent block
+  names `agent` `{landedId}` | `{repo:{repoKey,name}}` | `{machine:{name}}` | `{ref}` (checked
+  against the scans; run `library-places.ts`). New skills/agents default to Landed; a repository
+  or machine file that exists is a confirm "Replaces <path>" with a diff. Apply all goes in answer
+  order, writes repository/machine items from the panel (same confirm), and a later step uses what
+  an earlier one made wherever it was made (`MadeRef.result`); an unapplied dependency says
+  "Step 1 (X) isn't applied yet — apply it first, or Apply all."
 - **Parallel work / sub-tickets** (contracts `run/sub-tickets.schema.ts`, engine
   `run-engine.ts` `lookAtSubTickets`/`merged`/`mergeAgain`, API `application/sub-tickets/
 create-sub-tickets.use-case.ts`, `POST /api/worker-api/jobs/:jobId/sub-tickets`, worker

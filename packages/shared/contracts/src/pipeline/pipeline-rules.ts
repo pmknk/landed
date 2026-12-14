@@ -143,6 +143,11 @@ export interface PipelineCatalog {
      * blocks may name. Unchecked when absent (flows, which run in any project).
      */
     readonly repositoryKeys?: ReadonlySet<string>;
+    /**
+     * Machine agents (`~/.claude/agents/<name>.md`) by name, with the names of the workers whose
+     * last machine scan listed each. Unchecked when absent.
+     */
+    readonly machineAgents?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** What an agent block runs with: its agent's milestones, rules and checks, then its own. */
@@ -846,6 +851,9 @@ function mapProblems(
                         ref: node.repoAgent.repoKey,
                     });
                 }
+            } else if (node.machineAgent !== null) {
+                // A machine's agent file is read on the worker that runs the step; which workers
+                // have it is shown beside the block, not a problem of the map.
             } else if (node.agentId === null) {
                 problems.push({ code: 'agentMissing', nodeId: node.id });
             } else if (!catalog.agentIds.has(node.agentId)) {
@@ -1182,6 +1190,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 title: 'Write spec',
                 agentId: agentOf('spec-writer'),
                 repoAgent: null,
+                machineAgent: null,
                 instructions:
                     'Write the spec for this ticket: what changes for the user, acceptance criteria and the files to change.',
                 inputs: ['@Ticket.title', '@Ticket.description'],
@@ -1211,6 +1220,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 title: 'Write code',
                 agentId: agentOf('coder'),
                 repoAgent: null,
+                machineAgent: null,
                 instructions:
                     'Implement the spec on the ticket branch and keep the tests passing. Commit when done.',
                 inputs: ['@Write spec.spec'],
@@ -1243,6 +1253,7 @@ export function defaultPipelineGraph(agents: readonly DefaultPipelineAgent[]): P
                 title: 'Review code',
                 agentId: agentOf('reviewer'),
                 repoAgent: null,
+                machineAgent: null,
                 instructions:
                     'Review the change against the spec. Approve it, or say what needs fixing.',
                 inputs: ['@Write spec.spec', '@Write code.summary'],
@@ -1361,6 +1372,7 @@ export function triagePipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
                 title: 'Triage',
                 agentId: reviewer,
                 repoAgent: null,
+                machineAgent: null,
                 instructions:
                     'Read the ticket and say what it is and what should happen next, in a few lines.',
                 inputs: ['@Ticket.title', '@Ticket.description'],
@@ -1506,6 +1518,7 @@ export function codeCiPipelineGraph(agents: readonly DefaultPipelineAgent[]): Pi
         title,
         agentId,
         repoAgent: null,
+        machineAgent: null,
         instructions,
         inputs,
         lastRunNotes: true,

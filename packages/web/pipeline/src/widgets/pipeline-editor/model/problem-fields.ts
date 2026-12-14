@@ -55,6 +55,7 @@ const BY_SETTING: Record<string, InspectorField> = {
     title: 'title',
     agentId: 'agent',
     repoAgent: 'agent',
+    machineAgent: 'agent',
     instructions: 'instructions',
     inputs: 'inputs',
     outputs: 'outputs',

@@ -166,7 +166,10 @@
             "done": "done",
             "stuck": "stuck",
             "stopped": "stopped"
-        }
+        },
+        "repoChip": "repo",
+        "machineChip": "machine",
+        "machineAgentEyebrow": "Machine agent · {{name}}"
     },
     "kind": {
         "person": "Person",
@@ -449,7 +452,17 @@
                 "data": "The repositories a block before it handed on.",
                 "none": "No code: it works in an empty scratch folder in the ticket's folder, and makes no branch."
             }
-        }
+        },
+        "landedAgentsGroup": "Landed",
+        "repoAgentsSection": "Repositories",
+        "machineAgentsSection": "Machines",
+        "machineAgentsLoading": "From machines: loading…",
+        "machineAgentsNone": "No machine shows its agents. Turn on \"Show personal items\" for a worker on the Workers page.",
+        "machineAgentOption": "{{name}} · on {{workers}}",
+        "machineAgentValue": "{{name}} · machine agent",
+        "machineAgentNote": "Read from {{path}} on the worker that runs the step. Steps go to a worker that has it; a worker without it fails the step with a clear error. It gets the file, search and shell tools its tools list names (read only without one) and the skills its skills list names from ~/.claude/skills.",
+        "machineAgentWorkers": "On: {{workers}}",
+        "machineAgentNowhere": "No worker reports this agent right now. The step fails unless the worker that takes it has {{path}}."
     },
     "usedIn": {
         "failed": "Couldn't load where it's used.",

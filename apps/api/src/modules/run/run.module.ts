@@ -25,6 +25,9 @@ import {
     RecordRepoScan,
     RepoChanges,
     WorkerMcpPresence,
+    MachineAgentPresence,
+    GetLibraryIndex,
+    GetSkillIndex,
 } from '@landed/library';
 import { GetPipeline, GetWaitHookSecret, ListPipelines } from '@landed/pipeline';
 import {
@@ -481,12 +484,13 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         },
         {
             provide: RUN_WORKERS,
-            inject: [ListWorkers, ListWorkspaceWorkers, WorkerMcpPresence],
+            inject: [ListWorkers, ListWorkspaceWorkers, WorkerMcpPresence, MachineAgentPresence],
             useFactory: (
                 list: ListWorkers,
                 listOfWorkspace: ListWorkspaceWorkers,
                 mcpPresence: WorkerMcpPresence,
-            ) => new WorkerStatusAcl(list, listOfWorkspace, mcpPresence),
+                machineAgents: MachineAgentPresence,
+            ) => new WorkerStatusAcl(list, listOfWorkspace, mcpPresence, machineAgents),
         },
         {
             provide: RUN_REPOSITORIES,
@@ -518,6 +522,8 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 ListWorkspaceRepositories,
                 ListInstructions,
                 ListMcpServers,
+                GetLibraryIndex,
+                GetSkillIndex,
             ],
             useFactory: (
                 agents: ListAgents,
@@ -526,6 +532,8 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 repositories: ListWorkspaceRepositories,
                 instructions: ListInstructions,
                 mcpServers: ListMcpServers,
+                libraryIndex: GetLibraryIndex,
+                skillIndex: GetSkillIndex,
             ) =>
                 new LibrarySourceAcl(
                     agents,
@@ -534,6 +542,8 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                     repositories,
                     instructions,
                     mcpServers,
+                    libraryIndex,
+                    skillIndex,
                 ),
         },
         {
@@ -1096,6 +1106,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         RUN_MEMORIES,
         RUN_PEOPLE,
         RUN_PROJECTS,
+        RUN_WORKERS,
         RUN_LIBRARY,
         RUN_REPOSITORIES,
         RUN_PIPELINES,

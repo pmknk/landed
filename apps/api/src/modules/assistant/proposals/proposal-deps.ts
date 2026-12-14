@@ -51,6 +51,7 @@ import type {
     StartTicket,
     TicketRepository,
     UpdateTicketByPerson,
+    Workers,
 } from '@landed/run';
 import type { AddPage, UpdatePageContent } from '@landed/worker';
 
@@ -108,6 +109,8 @@ export interface ProposalDeps {
     readonly answerInboxItem: AnswerInboxItem;
     readonly actOnInboxItem: ActOnInboxItem;
     readonly updateTicketByPerson: UpdateTicketByPerson;
+    /** The workspace's workers (which machines show their agents and skills). */
+    readonly workers: Workers;
     /** Tells the Run tab's live log that a ticket moved. */
     readonly notifyTicket: (ticketId: string) => void;
 }

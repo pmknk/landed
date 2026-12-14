@@ -13,6 +13,8 @@ export interface RunWorker {
     readonly createdBy: string | null;
     /** The MCP servers its machine's Claude Code has, by name (servers from workers). */
     readonly mcpServerNames?: readonly string[];
+    /** The agent files of its machine (`~/.claude/agents`), by name, as its last scan listed them. */
+    readonly machineAgentNames?: readonly string[];
 }
 
 /** The workspace's workers, as the worker context answers for them. */

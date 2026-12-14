@@ -1,4 +1,4 @@
-import type { WorkerMcpPresence } from '@landed/library';
+import type { MachineAgentPresence, WorkerMcpPresence } from '@landed/library';
 import type { ListWorkers, ListWorkspaceWorkers } from '@landed/worker';
 import { WorkerNotFound } from '@landed/worker';
 import type { RunWorker, Workers } from '../../domain/ports/workers';
@@ -13,6 +13,7 @@ export class WorkerStatusAcl implements Workers {
         private readonly listWorkers: ListWorkers,
         private readonly listWorkspaceWorkers: ListWorkspaceWorkers,
         private readonly mcpPresence?: WorkerMcpPresence,
+        private readonly machineAgents?: MachineAgentPresence,
     ) {}
 
     async isOnline(userId: string, workspaceId: string, workerId: string): Promise<boolean> {
@@ -23,9 +24,10 @@ export class WorkerStatusAcl implements Workers {
     }
 
     async list(workspaceId: string): Promise<readonly RunWorker[]> {
-        const [{ workers }, mcp] = await Promise.all([
+        const [{ workers }, mcp, agents] = await Promise.all([
             this.listWorkspaceWorkers.execute({ workspaceId }),
             this.mcpPresence?.execute({ workspaceId }) ?? new Map<string, string[]>(),
+            this.machineAgents?.execute({ workspaceId }) ?? new Map<string, string[]>(),
         ]);
         return [...workers]
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
@@ -38,6 +40,7 @@ export class WorkerStatusAcl implements Workers {
                 showGlobalSkills: worker.showGlobalSkills,
                 createdBy: worker.createdBy,
                 mcpServerNames: mcp.get(worker.id) ?? [],
+                machineAgentNames: worker.showGlobalSkills ? (agents.get(worker.id) ?? []) : [],
             }));
     }
 }

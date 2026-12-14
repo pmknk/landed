@@ -243,6 +243,11 @@ export const JobNeeds = z.object({
      * does not).
      */
     mcpServers: z.array(z.string()).optional(),
+    /**
+     * The machine agents (`~/.claude/agents/<name>.md`) a job runs, by name: a claim prefers a
+     * worker whose machine scan listed them (the job fails clearly on one without the file).
+     */
+    machineAgents: z.array(z.string()).optional(),
 });
 export type JobNeeds = z.infer<typeof JobNeeds>;
 
@@ -347,6 +352,13 @@ export const AgentJobSpec = z.object({
      * when the ticket's branch does not have it (`library/repo-agent.ts` says what it maps).
      */
     repoAgent: z.object({ repositoryKey: z.string(), name: z.string() }).nullable().default(null),
+    /**
+     * A machine agent the step runs instead: the worker reads `~/.claude/agents/<name>.md`
+     * (`$CLAUDE_CONFIG_DIR/agents` when set) on its own machine, maps it as a repository agent's
+     * file, copies the skills its `skills:` names from `~/.claude/skills`, and fails the job,
+     * naming the agent and the worker, when it does not have the file.
+     */
+    machineAgent: z.object({ name: z.string() }).nullable().default(null),
     /** Its Landed skills, each a folder with SKILL.md (`body`) and its files. */
     skills: z.array(Skill),
     /**

@@ -1,9 +1,12 @@
 import { AgentModel } from './agent.schema';
 import { ASK_PERSON_TOOL } from './claude-command';
+import { frontmatterOf } from './skill-markdown';
 
 // A repository's own agent (`<repo>/.claude/agents/<name>.md`) run as a pipeline step: the
 // worker reads the file from the ticket's worktree (the ticket's branch) and runs it the way it
-// runs a Landed agent. What the file says maps onto the run like this:
+// runs a Landed agent. A machine's agent (`~/.claude/agents/<name>.md`, `machineAgent`) is read
+// from the worker's own home and mapped the same way; the skills its `skills:` names are copied
+// from `~/.claude/skills/<folder>` into the run. What the file says maps onto the run like this:
 //
 // - `name`, `description`: the run plugin's agent name and description (the file's name when
 //   it has none).
@@ -34,6 +37,8 @@ export interface RepoAgentFile {
     readonly model?: string;
     /** The tools it lists; null when it lists none. */
     readonly tools: readonly string[] | null;
+    /** The skills its `skills:` names (folder names), none when it names none. */
+    readonly skills: readonly string[];
     readonly body: string;
 }
 
@@ -57,7 +62,7 @@ export function agentFileToolNames(value: string): string[] {
 /** Reads an agent file's flat frontmatter (`tools` may be a YAML list) and its body. */
 export function parseAgentFile(text: string): RepoAgentFile {
     const match = FRONTMATTER.exec(text);
-    if (!match) return { tools: null, body: text.trim() };
+    if (!match) return { tools: null, skills: [], body: text.trim() };
     const fields = new Map<string, string>();
     let last: string | null = null;
     for (const line of (match[1] ?? '').split(/\r?\n/)) {
@@ -74,11 +79,13 @@ export function parseAgentFile(text: string): RepoAgentFile {
         return value === undefined ? undefined : unquoted(value) || undefined;
     };
     const tools = fields.get('tools');
+    const skills = fields.get('skills');
     return {
         name: fileField('name'),
         description: fileField('description'),
         model: fileField('model'),
         tools: tools === undefined ? null : agentFileToolNames(tools),
+        skills: skills === undefined ? [] : agentFileToolNames(skills),
         body: text.slice(match[0].length).trim(),
     };
 }
@@ -106,4 +113,32 @@ export function repoAgentAllowedTools(
         allowed: [...new Set([...builtIn, 'Skill', ...toolNames, ASK_PERSON_TOOL])],
         leftOut,
     };
+}
+
+/** An agent's file name from its name: lower case, words joined by hyphens; `agent` when empty. */
+export function agentFileNameOfName(name: string): string {
+    const slug = name
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    return slug || 'agent';
+}
+
+/** A new agent as a Claude Code agent file: its frontmatter, then its instructions. */
+export function agentFileTextOf(agent: {
+    readonly name: string;
+    readonly description: string;
+    readonly model: string;
+    readonly skills: readonly string[];
+    readonly instructions: string;
+}): string {
+    const head = frontmatterOf({
+        name: agentFileNameOfName(agent.name),
+        description: agent.description || agent.name,
+        model: agent.model,
+        ...(agent.skills.length > 0 ? { skills: agent.skills.join(', ') } : {}),
+    });
+    return `${head}\n${agent.instructions.trimEnd()}\n`;
 }

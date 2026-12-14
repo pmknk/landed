@@ -55,6 +55,9 @@ import {
 } from './run-folder';
 import type { ClaudeMcpServer } from '../../mcp/claude-mcp-config';
 import { loadRepoAgent } from './repo-agent';
+import { copyMachineSkills, loadMachineAgent, type LoadedMachineAgent } from './machine-agent';
+import { hostname } from 'node:os';
+import { workerNameOr } from '../../shared/worker-identity';
 import {
     ToolsEndpoint,
     type AskPersonInput,
@@ -330,6 +333,17 @@ export async function runAgentJob(
         loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
+    /** A machine agent's skills, copied into the run's plugin. */
+    let machineSkills: LoadedMachineAgent['skills'] = [];
+    if (jobSpec.machineAgent !== null && jobSpec.repoAgent === null) {
+        const loaded = await loadMachineAgent(jobSpec, workerNameOr(hostname()));
+        if ('error' in loaded) return { kind: 'fail', failure: { error: loaded.error } };
+        spec = loaded.spec;
+        allowedTools = loaded.allowedTools;
+        machineSkills = loaded.skills;
+        loaded.notes.forEach((note) => reporter.log(note));
+        reporter.log(loaded.summary);
+    }
     const jobRepositories = repos.map(({ repository }) => ({
         key: repository.key,
         folder: repository.folder,
@@ -554,7 +568,11 @@ export async function runAgentJob(
                 reporter.status('Back at work');
                 const text = `${state.answer.answeredBy} answered:\n\n${state.answer.text}`;
                 const update = state.answer.agentUpdate;
-                if (update !== null && jobSpec.repoAgent === null) {
+                if (
+                    update !== null &&
+                    jobSpec.repoAgent === null &&
+                    jobSpec.machineAgent === null
+                ) {
                     // The answer goes to a new `claude` process with the new settings.
                     pendingUpdate = { update, answer: text };
                     relaunch.abort();
@@ -809,6 +827,12 @@ export async function runAgentJob(
                 runMcpAccessOf(spec).agentTools,
             );
             await addRepoSkills(context, spec, repos, join(written.pluginDir, 'skills'));
+            await copyMachineSkills(
+                machineSkills,
+                join(written.pluginDir, 'skills'),
+                new Set(spec.skills.map((skill) => skill.folderName)),
+                (line) => reporter.log(line),
+            );
             await logInstructions(context, spec, repos);
             return written;
         };

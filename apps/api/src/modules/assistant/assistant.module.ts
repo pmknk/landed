@@ -49,6 +49,7 @@ import {
     RUN_MEMORIES,
     RUN_PEOPLE,
     RUN_PROJECTS,
+    RUN_WORKERS,
     SetPinAgents,
     StartTicket,
     TICKET_REPOSITORY,
@@ -122,6 +123,7 @@ const INJECT = [
     UpdateTicketByPerson,
     CreateMcpServer,
     DeleteMcpServer,
+    RUN_WORKERS,
     RunLogSignals,
     ChatUseCases,
 ] as const;
@@ -179,6 +181,7 @@ const KEYS = [
     'updateTicketByPerson',
     'createMcpServer',
     'deleteMcpServer',
+    'workers',
 ] as const;
 
 /**

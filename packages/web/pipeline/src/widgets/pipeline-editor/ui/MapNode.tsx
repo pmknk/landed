@@ -584,9 +584,15 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
     const map = useMap();
     let text: ReactNode = '';
     let warn = false;
+    /** Where a file agent lives: a small chip before the text. */
+    let chip: string | null = null;
     if (node.kind === PipelineNodeKind.enum.agent) {
         if (node.repoAgent !== null) {
+            chip = t('map.repoChip');
             text = t('map.repoAgentEyebrow', { repository: node.repoAgent.repoKey });
+        } else if (node.machineAgent !== null) {
+            chip = t('map.machineChip');
+            text = t('map.machineAgentEyebrow', { name: node.machineAgent.name });
         } else {
             const agent = node.agentId === null ? undefined : map.agents.get(node.agentId);
             warn = agent === undefined;
@@ -618,11 +624,16 @@ function Eyebrow({ node, className }: { readonly node: PipelineNode; readonly cl
     }
     return (
         <span
-            className={`truncate text-[0.625rem] font-semibold tracking-[0.06em] uppercase ${
+            className={`flex min-w-0 items-center gap-1 truncate text-[0.625rem] font-semibold tracking-[0.06em] uppercase ${
                 warn ? 'text-warn-text' : className
             }`}
         >
-            {text}
+            {chip !== null && (
+                <span className="flex-none rounded-[4px] border border-current px-1 py-px text-[0.5625rem] leading-3 tracking-normal normal-case">
+                    {chip}
+                </span>
+            )}
+            <span className="truncate">{text}</span>
         </span>
     );
 }

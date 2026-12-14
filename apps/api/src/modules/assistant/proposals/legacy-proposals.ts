@@ -1,5 +1,7 @@
 import {
     agentDefaults,
+    agentFileNameOfName,
+    agentFileTextOf,
     CreateAgentInput,
     CreateSkillInput,
     SkillInvocation,
@@ -9,6 +11,7 @@ import {
     type ChatSuggestion,
     type SkillRef,
 } from '@landed/contracts';
+import { placedItems } from '@landed/run';
 import { changedSince } from './library-proposals';
 import type { ProposalDeps } from './proposal-deps';
 import {
@@ -49,6 +52,48 @@ export class LegacyProposals implements ProposalHandler {
         return agent;
     }
 
+    /**
+     * The file a repository or machine skill or agent would overwrite, with its text as last
+     * scanned (agents); null when nothing is there (or it goes to Landed).
+     */
+    private async replaces(
+        ctx: ProposalContext,
+        proposal: Extract<ChatSuggestion, { kind: 'createSkill' | 'createAgent' }>,
+    ): Promise<{ path: string; where: string; before: string | null } | null> {
+        if (proposal.place === 'landed') return null;
+        const [repositories, workers] = await Promise.all([
+            this.deps.listRepositories.execute({ workspaceId: ctx.workspaceId }),
+            this.deps.workers.list(ctx.workspaceId),
+        ]);
+        const placed = await placedItems(this.deps.library, ctx, repositories, workers);
+        const machine = proposal.place === 'machine';
+        const fits = (one: { repoKey: string | null; workerId: string | null }) =>
+            machine
+                ? one.workerId !== null &&
+                  (proposal.workerId === null || one.workerId === proposal.workerId)
+                : one.repoKey !== null && one.repoKey === proposal.repoKey;
+        const workerName = (id: string | null) => workers.find((one) => one.id === id)?.name ?? '';
+        if (proposal.kind === 'createSkill') {
+            const found = placed.skills.find(
+                (one) => fits(one) && one.folder.toLowerCase() === proposal.name.toLowerCase(),
+            );
+            if (found === undefined) return null;
+            return {
+                path: found.path,
+                where: machine ? workerName(found.workerId) : '',
+                before: null,
+            };
+        }
+        const fileName = agentFileNameOfName(proposal.name);
+        const found = placed.agents.find((one) => fits(one) && one.name.toLowerCase() === fileName);
+        if (found === undefined) return null;
+        return {
+            path: found.path,
+            where: machine ? workerName(found.workerId) : '',
+            before: found.text,
+        };
+    }
+
     async inspect(ctx: ProposalContext, proposal: ChatSuggestion): Promise<Inspection> {
         const blocked = adminOnly(ctx);
         switch (proposal.kind) {
@@ -80,21 +125,46 @@ export class LegacyProposals implements ProposalHandler {
                     meta: meta({ undoNote: 'Undo puts the description back while it is a draft.' }),
                 };
             case 'createSkill':
-            case 'createAgent':
+            case 'createAgent': {
+                const replaces = await this.replaces(ctx, proposal);
+                const isSkill = proposal.kind === 'createSkill';
                 return {
                     title: proposal.name,
                     meta: meta({
                         blocked,
+                        // A file that is there already is replaced only after a confirm.
+                        confirm:
+                            replaces === null
+                                ? null
+                                : `Replaces ${replaces.path}${replaces.where === '' ? '' : ` on ${replaces.where}`}: the file there is overwritten.`,
                         undoable: proposal.place === 'landed',
                         undoNote:
                             proposal.place === 'landed'
-                                ? `Undo deletes the ${proposal.kind === 'createSkill' ? 'skill' : 'agent'}.`
+                                ? `Undo deletes the ${isSkill ? 'skill' : 'agent'}.`
                                 : 'Made in a repository (pull request) or on a machine: Undo cannot take it back.',
                         preview: preview({
-                            fields: rows(row('Where', null, proposal.place)),
+                            fields: rows(
+                                row('Where', null, proposal.place),
+                                replaces === null ? null : row('Replaces', null, replaces.path),
+                            ),
+                            code:
+                                replaces?.before == null || proposal.kind !== 'createAgent'
+                                    ? null
+                                    : {
+                                          language: 'markdown',
+                                          text: agentFileTextOf(proposal),
+                                          before: replaces.before,
+                                      },
+                            notes:
+                                replaces === null
+                                    ? []
+                                    : [
+                                          `replaces ${replaces.path}: ${isSkill ? 'a skill' : 'an agent'} with this name is already there; applying overwrites it.`,
+                                      ],
                         }),
                     }),
                 };
+            }
             default:
                 throw new ProposalRefused(
                     `${proposal.kind} is not one of the original suggestions.`,

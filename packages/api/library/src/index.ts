@@ -17,6 +17,7 @@ export {
     ForgetGlobalSkills,
     GetSkillBlob,
     GetSkillIndex,
+    MachineAgentPresence,
     RecordGlobalScan,
     RecordRepoScan,
     UploadSkillBlob,

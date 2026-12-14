@@ -67,8 +67,11 @@ export function preferredWorker(
 ): RunWorker | undefined {
     const suitable = suitableWorkers(workers, needs, repositories);
     const all = { ...needs, repos: [...new Set([...needs.repos, ...ticketRepos])] };
-    // A job that uses servers from workers goes first to a worker whose Claude Code has them.
-    const withServers = suitable.filter((worker) => hasMcpServers(worker, needs));
+    // A job that uses servers from workers, or runs a machine's agent file, goes first to a
+    // worker whose Claude Code has them.
+    const withServers = suitable.filter(
+        (worker) => hasMcpServers(worker, needs) && hasMachineAgents(worker, needs),
+    );
     const pool = withServers.length > 0 ? withServers : suitable;
     return pool.find((worker) => workerHas(worker, all, repositories)) ?? pool[0];
 }
@@ -77,6 +80,12 @@ export function preferredWorker(
 export function hasMcpServers(worker: RunWorker, needs: JobNeeds): boolean {
     const names = worker.mcpServerNames ?? [];
     return (needs.mcpServers ?? []).every((name) => names.includes(name));
+}
+
+/** Whether the worker's machine scan listed every machine agent the job runs. */
+export function hasMachineAgents(worker: RunWorker, needs: JobNeeds): boolean {
+    const names = worker.machineAgentNames ?? [];
+    return (needs.machineAgents ?? []).every((name) => names.includes(name));
 }
 
 /** The job's repositories with their folders on the worker, the first one primary. */
@@ -125,7 +134,9 @@ export function noFolderMessage(missing: readonly string[], workerName: string):
  * with a message that names both. The job's repositories get their folders on the worker.
  * Its ticket goes from waiting on a worker to running; a test run's job starts its test run.
  * A job whose agent uses servers from workers likewise goes first to a worker whose Claude Code
- * has them all (`needs.mcpServers`); a worker without them that claims it fails it clearly.
+ * has them all (`needs.mcpServers`), and a job that runs a machine's agent file to a worker
+ * whose machine scan listed it (`needs.machineAgents`); a worker without them that claims it
+ * fails it clearly.
  * With `childRunId`, only that child run's jobs (an agent waits on it, as a tool call).
  */
 export class ClaimJob {
@@ -169,7 +180,9 @@ export class ClaimJob {
         );
         const now = this.deps.clock.now().getTime();
         for (const candidate of candidates) {
-            const usesWorkerServers = (candidate.needs.mcpServers ?? []).length > 0;
+            const usesWorkerServers =
+                (candidate.needs.mcpServers ?? []).length > 0 ||
+                (candidate.needs.machineAgents ?? []).length > 0;
             if (
                 candidate.workerId === null &&
                 (candidate.needs.repos.length > 0 || usesWorkerServers)

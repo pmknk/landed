@@ -31,6 +31,7 @@ import {
     Select,
     SelectContent,
     SelectItem,
+    SelectGroup,
     SelectSeparator,
     SelectTrigger,
     SelectValue,
@@ -55,6 +56,13 @@ import {
     repoAgentValue,
     type RepoAgentPlace,
 } from './RepoAgentGroups';
+import {
+    MachineAgentGroups,
+    MachineAgentWhere,
+    machineAgentOfValue,
+    machineAgentValue,
+    PickerSection,
+} from './MachineAgentGroups';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { lookOf } from './MapNode';
 import { AgentMemorySection } from './AgentMemorySection';
@@ -161,7 +169,9 @@ export function Inspector(props: InspectorProps) {
             ? t(`inspector.kind.${isFlow ? 'subpipeline' : (block?.kind ?? 'block')}`)
             : node.kind === PipelineNodeKind.enum.agent && node.repoAgent !== null
               ? t('map.repoAgentEyebrow', { repository: node.repoAgent.repoKey })
-              : t(`inspector.kind.${node.kind}`);
+              : node.kind === PipelineNodeKind.enum.agent && node.machineAgent !== null
+                ? t('map.machineAgentEyebrow', { name: node.machineAgent.name })
+                : t(`inspector.kind.${node.kind}`);
 
     return (
         <aside
@@ -495,7 +505,9 @@ function AgentSettings({
                         value={
                             node.repoAgent !== null
                                 ? repoAgentValue(node.repoAgent)
-                                : (node.agentId ?? undefined)
+                                : node.machineAgent !== null
+                                  ? machineAgentValue(node.machineAgent)
+                                  : (node.agentId ?? undefined)
                         }
                         disabled={readOnly}
                         onValueChange={(value) => {
@@ -504,10 +516,18 @@ function AgentSettings({
                                 return;
                             }
                             const repoAgent = repoAgentOfValue(value);
+                            const machineAgent = machineAgentOfValue(value);
                             change((one) =>
-                                repoAgent === null
-                                    ? { ...one, agentId: value, repoAgent: null }
-                                    : { ...one, agentId: null, repoAgent },
+                                repoAgent !== null
+                                    ? { ...one, agentId: null, repoAgent, machineAgent: null }
+                                    : machineAgent !== null
+                                      ? { ...one, agentId: null, repoAgent: null, machineAgent }
+                                      : {
+                                            ...one,
+                                            agentId: value,
+                                            repoAgent: null,
+                                            machineAgent: null,
+                                        },
                             );
                         }}
                     >
@@ -518,6 +538,7 @@ function AgentSettings({
                             // Red only for an agent that is gone; an empty pick is shown on the map.
                             aria-invalid={
                                 (node.repoAgent === null &&
+                                    node.machineAgent === null &&
                                     node.agentId !== null &&
                                     agent === undefined) ||
                                 agentError !== undefined
@@ -530,24 +551,41 @@ function AgentSettings({
                                           name: node.repoAgent.name,
                                           repository: node.repoAgent.repoKey,
                                       })
-                                    : undefined}
+                                    : node.machineAgent !== null
+                                      ? t('inspector.machineAgentValue', {
+                                            name: node.machineAgent.name,
+                                        })
+                                      : undefined}
                             </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                            {agents.map((one) => (
-                                <SelectItem key={one.id} value={one.id}>
-                                    {t('inspector.agentOption', {
-                                        name: one.name,
-                                        model: t(`model.${one.model}`),
-                                    })}
-                                </SelectItem>
-                            ))}
+                            <SelectGroup>
+                                <PickerSection label={t('inspector.landedAgentsGroup')} />
+                                {agents.map((one) => (
+                                    <SelectItem key={one.id} value={one.id}>
+                                        {t('inspector.agentOption', {
+                                            name: one.name,
+                                            model: t(`model.${one.model}`),
+                                        })}
+                                    </SelectItem>
+                                ))}
+                            </SelectGroup>
                             {repoAgentPlace && (
-                                <RepoAgentGroups
-                                    place={repoAgentPlace}
-                                    current={node.repoAgent}
-                                    separated={agents.length > 0}
-                                />
+                                <>
+                                    <SelectSeparator />
+                                    <SelectGroup>
+                                        <PickerSection label={t('inspector.repoAgentsSection')} />
+                                    </SelectGroup>
+                                    <RepoAgentGroups
+                                        place={repoAgentPlace}
+                                        current={node.repoAgent}
+                                        separated={false}
+                                    />
+                                    <MachineAgentGroups
+                                        workspaceId={repoAgentPlace.workspaceId}
+                                        current={node.machineAgent}
+                                    />
+                                </>
                             )}
                             {canCreate && (
                                 <>
@@ -581,6 +619,21 @@ function AgentSettings({
                         })}
                     </p>
                 )}
+                {node.machineAgent !== null && (
+                    <>
+                        {repoAgentPlace && (
+                            <MachineAgentWhere
+                                workspaceId={repoAgentPlace.workspaceId}
+                                agent={node.machineAgent}
+                            />
+                        )}
+                        <p className="text-small text-muted-foreground">
+                            {t('inspector.machineAgentNote', {
+                                path: `~/.claude/agents/${node.machineAgent.name}.md`,
+                            })}
+                        </p>
+                    </>
+                )}
             </div>
             {canCreate &&
                 newAgent({
@@ -588,7 +641,12 @@ function AgentSettings({
                     onOpenChange: setCreating,
                     preferredWorkerId: writeHelp?.preferredWorkerId ?? null,
                     onCreated: (created) =>
-                        change((one) => ({ ...one, agentId: created.id, repoAgent: null })),
+                        change((one) => ({
+                            ...one,
+                            agentId: created.id,
+                            repoAgent: null,
+                            machineAgent: null,
+                        })),
                 })}
             {agents.length === 0 && (
                 <p className="text-small text-muted-foreground">

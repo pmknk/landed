@@ -25,6 +25,13 @@ export { WriteHelpUseCases, writeHelpOf } from './application/write-help/write-h
 export { ChatUseCases, type ProposalOutcome } from './application/chat/chat.use-cases';
 export { AgentChatUseCases } from './application/chat/agent-chat.use-cases';
 export { ChatReadModel, type ChatToolAnswer } from './application/chat/chat-read-model';
+export {
+    machineAgentsOf,
+    placedItems,
+    repoAgentsOf,
+    type PlacedAgent,
+    type PlacedSkill,
+} from './application/chat/library-places';
 export { JobMemoryTools, type MemoryCaller } from './application/memory/job-memory.use-cases';
 export type { Memories } from './domain/ports/memories';
 export { MemorySourceAcl } from './infrastructure/acl/memory-source.acl';
@@ -112,7 +119,7 @@ export { WorkerStatusAcl } from './infrastructure/acl/worker-status.acl';
 export { DrizzleTestRunRepository } from './infrastructure/db/drizzle-test-run.repository';
 export type { InboxRepository } from './domain/ports/inbox.repository';
 export type { JobRepository } from './domain/ports/job.repository';
-export type { Library } from './domain/ports/library';
+export type { Library, LibraryPlaces } from './domain/ports/library';
 export type { People } from './domain/ports/people';
 export type { Pipelines } from './domain/ports/pipelines';
 export type { Projects } from './domain/ports/projects';

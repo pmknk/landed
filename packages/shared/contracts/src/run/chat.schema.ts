@@ -182,7 +182,8 @@ export const MAX_CHAT_SKILL_DESCRIPTION_LENGTH = 1_000;
 export const MAX_CHAT_AGENT_SKILLS = 20;
 
 const placeFields = {
-    place: ChatItemPlace,
+    /** Where it goes: Landed unless the person asked for a repository or a machine. */
+    place: ChatItemPlace.default('landed'),
     /** `repository`: the repository's key (from list_repositories). */
     repoKey: RepositoryKey.nullable().default(null),
     /** `machine`: the worker (from list_workers); the person may pick another. */

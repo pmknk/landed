@@ -4,7 +4,7 @@ import {
     applyPipelineChange,
     emptyPipelineGraph,
     nodeTitle,
-    resolveChangeRefs,
+    resolveAgentRefs,
     ChangeMark,
     type ChatSuggestion,
     type PipelineChangeCatalog,
@@ -27,7 +27,7 @@ import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ASSISTANT_NAMESPACE } from '../../../shared/i18n/assistant-messages';
 import { useApplyWithResult } from '../api/apply-suggestion';
-import { agentIdsOf, type ChainStep } from '../model/chain';
+import { agentPicksOf, type ChainStep } from '../model/chain';
 import { canEditLibrary } from '../model/roles';
 import { useProposalActions } from '../model/proposal-actions';
 import { SuggestionShell } from './SuggestionShell';
@@ -73,8 +73,15 @@ export function PipelineChangeCard({
     const actions = useProposalActions();
     const [failed, setFailed] = useState(false);
 
-    const ids = useMemo(() => agentIdsOf(step), [step]);
-    const ops = useMemo(() => resolveChangeRefs(suggestion.ops, ids), [suggestion.ops, ids]);
+    const picks = useMemo(
+        () =>
+            agentPicksOf(
+                step,
+                (id) => repositories.data?.repositories.find((one) => one.id === id)?.key,
+            ),
+        [step, repositories.data],
+    );
+    const ops = useMemo(() => resolveAgentRefs(suggestion.ops, picks), [suggestion.ops, picks]);
     const preview = useMemo(() => {
         if (!pipeline.data || !agents.data || !blocks.data || !repositories.data) return null;
         const all = agents.data.agents;
@@ -85,14 +92,23 @@ export function PipelineChangeCard({
             repositoryKeys: new Set(repositories.data.repositories.map(({ key }) => key)),
             agentNames: new Map(all.map(({ id, name }) => [id, name])),
             refs: new Map(
-                (step?.uses ?? []).map((made) => [
-                    made.ref,
-                    { name: made.name, id: ids.get(made.ref) ?? null },
-                ]),
+                (step?.uses ?? []).map((made) => {
+                    const pick = picks.get(made.ref);
+                    return [
+                        made.ref,
+                        {
+                            name: made.name,
+                            id: pick !== undefined && 'landedId' in pick ? pick.landedId : null,
+                            repoAgent: pick !== undefined && 'repo' in pick ? pick.repo : null,
+                            machineAgent:
+                                pick !== undefined && 'machine' in pick ? pick.machine : null,
+                        },
+                    ];
+                }),
             ),
         };
         return applyPipelineChange(pipeline.data.graph ?? emptyPipelineGraph(), ops, catalog);
-    }, [pipeline.data, agents.data, blocks.data, repositories.data, ops, step, ids]);
+    }, [pipeline.data, agents.data, blocks.data, repositories.data, ops, step, picks]);
 
     const open = useApplyWithResult({
         workspaceId,
@@ -139,11 +155,8 @@ export function PipelineChangeCard({
     const undone = local?.status === AiChangeStatus.Undone;
     const done = (suggestion.applied || open.isSuccess) && !undone;
     const pending = preview ? Object.keys(preview.pending).length > 0 : false;
-    const outsideLanded = (step?.uses ?? []).filter(
-        (made) => made.kind === 'createAgent' && made.result !== null && made.place !== 'landed',
-    );
     const canEdit = canEditLibrary(role);
-    const blocked = (step?.needs.length ?? 0) > 0 || outsideLanded.length > 0;
+    const blocked = (step?.needs.length ?? 0) > 0;
     const moved =
         pipeline.data !== undefined &&
         suggestion.baseVersion !== null &&
@@ -272,20 +285,18 @@ export function PipelineChangeCard({
                             </ul>
                         </div>
                     )}
-                    {pending && !done && step?.needs.length === 0 && outsideLanded.length === 0 && (
+                    {pending && !done && step?.needs.length === 0 && (
                         <p className="text-muted-foreground">{t('suggestion.pipeline.pending')}</p>
                     )}
-                    {outsideLanded.map((made) => (
-                        <p
-                            key={made.ref}
-                            className="rounded-sm bg-warn-bg px-2 py-1 text-warn-text"
-                        >
-                            {t('suggestion.pipeline.needsLanded', { name: made.name })}
-                        </p>
-                    ))}
                     {done && (
                         <DoneLine
-                            status={local?.status ?? null}
+                            status={
+                                local?.status ??
+                                // Applied by the API (Apply now, Apply all): saved, not opened.
+                                (suggestion.result !== null && !suggestion.result.openedInEditor
+                                    ? AiChangeStatus.Saved
+                                    : null)
+                            }
                             version={local?.version ?? null}
                             to={to}
                             onShow={handOver}
@@ -342,7 +353,9 @@ function DoneLine({
     if (status === AiChangeStatus.Saved) {
         return (
             <p className="text-ok-text">
-                {t('suggestion.pipeline.saved', { version })}
+                {version === null
+                    ? t('suggestion.pipeline.savedApplied')
+                    : t('suggestion.pipeline.saved', { version })}
                 {to !== undefined && (
                     <>
                         {' · '}

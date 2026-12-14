@@ -1,5 +1,7 @@
 import type { TicketLibrary } from '@landed/contracts';
 import type {
+    GetLibraryIndex,
+    GetSkillIndex,
     ListAgents,
     ListBlocks,
     ListInstructions,
@@ -7,7 +9,7 @@ import type {
     ListSkills,
 } from '@landed/library';
 import type { ListWorkspaceRepositories } from '@landed/project';
-import type { Library } from '../../domain/ports/library';
+import type { Library, LibraryPlaces } from '../../domain/ports/library';
 
 /**
  * Run's `Library` port on library's public `ListAgents`, `ListSkills`, `ListBlocks` and
@@ -24,7 +26,17 @@ export class LibrarySourceAcl implements Library {
         private readonly listRepositories: ListWorkspaceRepositories,
         private readonly listInstructions?: ListInstructions,
         private readonly listMcpServers?: ListMcpServers,
+        private readonly libraryIndex?: GetLibraryIndex,
+        private readonly skillIndex?: GetSkillIndex,
     ) {}
+
+    async placesOf(userId: string, workspaceId: string): Promise<LibraryPlaces> {
+        const [index, skills] = await Promise.all([
+            this.libraryIndex?.execute({ userId, workspaceId }) ?? { items: [], changes: [] },
+            this.skillIndex?.execute({ userId, workspaceId }) ?? { repo: [], global: [] },
+        ]);
+        return { items: index.items, repoSkills: skills.repo, globalSkills: skills.global };
+    }
 
     async contentsOf(userId: string, workspaceId: string): Promise<TicketLibrary> {
         const [

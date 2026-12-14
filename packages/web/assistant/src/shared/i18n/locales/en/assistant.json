@@ -145,7 +145,7 @@
         "dismissed": "Dismissed · {{kind}}: {{title}}",
         "dismissedAnnounce": "Suggestion dismissed",
         "dismissFailed": "The suggestion was not dismissed. Try again.",
-        "needs": "Needs {{name}} from step {{step}}",
+        "needs": "Step {{step}} ({{name}}) isn't applied yet — apply it first, or Apply all.",
         "pipeline": {
             "open": "Open in editor",
             "openedAnnounce": "The change is open in the pipeline editor, not saved yet",
@@ -159,13 +159,13 @@
             "notFit_one": "{{count}} change no longer fits the map:",
             "notFit_other": "{{count}} changes no longer fit the map:",
             "pending": "A block waits for an agent another step makes.",
-            "needsLanded": "{{name}} was not made in Landed, and a pipeline can only use a Landed agent. Make it in Landed to use it here.",
             "opened": "Opened in the editor · not saved yet",
             "show": "Show on the map",
             "openAgain": "Open again",
             "undo": "Undo",
             "undoneAnnounce": "The change was taken off the map",
             "saved": "Saved in the pipeline · version {{version}}",
+            "savedApplied": "Saved in the pipeline",
             "view": "View"
         },
         "create": {
@@ -202,6 +202,7 @@
             "noWorkerOnline": "No worker is online. Start one to write to its machine.",
             "personalOff": "{{name}} does not show its personal skills and agents. Turn that on in the worker's settings first.",
             "createSkill": "Create skill",
+            "replaceConfirm": "Replace the file",
             "createAgent": "Create agent",
             "editFirst": "Edit first",
             "editSkillTitle": "Edit the skill {{name}}",
@@ -573,6 +574,9 @@
         "mapLabel": "Map of {{title}} with the change"
     },
     "changeSet": {
+        "noPlace": "{{title}} has no worker to write it on right now (an online worker that shows its personal items, or has the repository). Create it from its card.",
+        "writesMachine": "Writes {{path}} on {{worker}}.",
+        "writesRepo": "Writes {{path}} on a Landed branch and opens a pull request.",
         "label": "Proposed changes",
         "count_one": "{{count}} change",
         "count_other": "{{count}} changes",

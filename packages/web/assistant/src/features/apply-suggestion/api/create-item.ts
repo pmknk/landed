@@ -7,13 +7,16 @@ import {
     Skill,
     SkillInvocation,
     skillFolderFiles,
+    ChatConversation,
     type AgentModel,
     type ChatItemPlace,
+    type ChatSuggestion,
     type ItemFile,
     type SkillRef,
 } from '@landed/contracts';
 import { agentsPath, skillsPath, writeGlobalItem, writeRepoItem } from '@landed/web-library';
 import type { ApiClient } from '@landed/web-shell';
+import { conversationPath } from '../../../entities/chat';
 import {
     agentFileNameOf,
     agentFileText,
@@ -192,4 +195,88 @@ export async function createAgent(
         texts,
         onStatus,
     );
+}
+
+/** A skill or agent that goes to a repository or a machine: made from the panel, not the API. */
+export type CardOnlySuggestion = Extract<ChatSuggestion, { kind: 'createSkill' | 'createAgent' }>;
+
+/** Whether "Apply all" makes this suggestion from the panel (a repository's or a machine's file). */
+export const isCardOnly = (suggestion: ChatSuggestion): suggestion is CardOnlySuggestion =>
+    (suggestion.kind === 'createSkill' || suggestion.kind === 'createAgent') &&
+    suggestion.place !== ItemPlace.Landed;
+
+/**
+ * Where "Apply all" writes a repository's or a machine's item: the suggested worker (else the
+ * first online one that shows its personal items) or, for a repository, the first online
+ * worker with a folder of it. Null when no worker can.
+ */
+export function cardOnlyTarget(
+    suggestion: CardOnlySuggestion,
+    workers: readonly { id: string; online: boolean; showGlobalSkills: boolean }[],
+    repositories: readonly { id: string; locations: readonly { workerId: string }[] }[],
+): ItemTarget | null {
+    if (suggestion.place === ItemPlace.Machine) {
+        const picked =
+            workers.find((one) => one.id === suggestion.workerId && one.online) ??
+            workers.find((one) => one.online && one.showGlobalSkills);
+        return picked === undefined || !picked.showGlobalSkills
+            ? null
+            : { place: suggestion.place, repositoryId: null, workerId: picked.id };
+    }
+    const repository = repositories.find((one) => one.id === suggestion.repositoryId);
+    const online = new Set(workers.filter((one) => one.online).map((one) => one.id));
+    const worker = repository?.locations.find(({ workerId }) => online.has(workerId));
+    return repository === undefined || worker === undefined
+        ? null
+        : { place: suggestion.place, repositoryId: repository.id, workerId: worker.workerId };
+}
+
+/**
+ * Makes a repository's or a machine's skill or agent as its card would (the skills of an agent
+ * file by folder: a step's made skill by the name it got), and keeps what it made on the
+ * suggestion, so later steps of the change set use it.
+ */
+export async function applyCardOnly(
+    api: ApiClient,
+    where: { workspaceId: string; conversationId: string },
+    suggestion: CardOnlySuggestion,
+    target: ItemTarget,
+    madeSkills: ReadonlyMap<string, string>,
+    texts: RepoTexts,
+): Promise<ChatAppliedResult> {
+    const result =
+        suggestion.kind === 'createSkill'
+            ? await createSkill(
+                  api,
+                  where.workspaceId,
+                  target,
+                  {
+                      folder: suggestion.name,
+                      description: suggestion.description,
+                      body: suggestion.body,
+                  },
+                  texts,
+              )
+            : await createAgent(
+                  api,
+                  where.workspaceId,
+                  target,
+                  {
+                      name: suggestion.name,
+                      description: suggestion.description,
+                      model: suggestion.model,
+                      skillRefs: [],
+                      skillFolders: suggestion.skills.map(
+                          (skill) => madeSkills.get(skill) ?? skill,
+                      ),
+                      instructions: suggestion.instructions,
+                  },
+                  texts,
+              );
+    await api.post(
+        `${conversationPath(where.workspaceId, where.conversationId)}/suggestions/${encodeURIComponent(suggestion.id)}/applied`,
+        { result },
+        ChatConversation,
+    );
+    return result;
 }

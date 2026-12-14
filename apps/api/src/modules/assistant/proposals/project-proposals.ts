@@ -8,11 +8,13 @@ import {
     resolveBlockRefs,
     UpdateProjectInput,
     type ChatSuggestion,
+    type MadeAgent,
     type Pipeline,
     type PipelineGraph,
     type Project,
     type TicketType,
 } from '@landed/contracts';
+import { machineAgentsOf, placedItems, repoAgentsOf } from '@landed/run';
 import { catalogWithRefs } from './library-proposals';
 import type { ProposalDeps } from './proposal-deps';
 import {
@@ -24,6 +26,7 @@ import {
     rows,
     type Applied,
     type Inspection,
+    type MadeRef,
     type Person,
     type ProposalContext,
     type ProposalHandler,
@@ -46,6 +49,42 @@ export const PROJECT_KINDS = [
     'pipelineChange',
     'pipelineNote',
 ] as const;
+
+/**
+ * Why a step that uses what earlier steps make cannot be applied yet, naming each step:
+ * "Step 1 (Jira Ticket Fetcher) isn't applied yet — apply it first, or Apply all."
+ */
+function notAppliedYet(refs: readonly string[], made: ReadonlyMap<string, MadeRef>): string {
+    const steps = [...new Set(refs)].map((ref) => {
+        const one = made.get(ref);
+        return one === undefined
+            ? `"${ref}"`
+            : one.step === undefined
+              ? one.name
+              : `Step ${one.step} (${one.name})`;
+    });
+    const verb = steps.length === 1 ? "isn't" : "aren't";
+    return `${steps.join(', ')} ${verb} applied yet — apply ${steps.length === 1 ? 'it' : 'them'} first, or Apply all.`;
+}
+
+/** What an agent-making step made, as a pipeline block runs it. */
+function madeAgentOf(
+    made: MadeRef,
+    keyOf: (repositoryId: string | null) => string | null,
+): MadeAgent {
+    const result = made.result ?? null;
+    if (result === null) return { name: made.name, id: made.id };
+    if (result.place === 'repository' && result.name !== null) {
+        const repoKey = keyOf(result.repositoryId);
+        if (repoKey !== null) {
+            return { name: made.name, id: null, repoAgent: { repoKey, name: result.name } };
+        }
+    }
+    if (result.place === 'machine' && result.name !== null) {
+        return { name: made.name, id: null, machineAgent: { name: result.name } };
+    }
+    return { name: made.name, id: result.itemId ?? made.id };
+}
 
 const PUSH_WARNING =
     'This changes a Push & PR step: the step that pushes branches and opens pull requests.';
@@ -167,6 +206,8 @@ export class ProjectProposals implements ProposalHandler {
     ) {
         const library = await this.deps.library.contentsOf(ctx.userId, ctx.workspaceId);
         const repositories = await this.repositories(ctx);
+        const workers = await this.deps.workers.list(ctx.workspaceId);
+        const placed = await placedItems(this.deps.library, ctx, repositories, workers);
         const { ops, unknown } = resolveBlockRefs(proposal.ops, (ref) => {
             const made = ctx.refs.get(ref);
             if (made === undefined || (made.kind !== 'block' && made.kind !== 'flow')) return null;
@@ -176,10 +217,12 @@ export class ProjectProposals implements ProposalHandler {
         if (unknown.length > 0) {
             throw new ProposalRefused(
                 forApply
-                    ? `Apply the proposal that makes ${unknown.join(', ')} first.`
+                    ? notAppliedYet(unknown, ctx.refs)
                     : `No createBlock or createFlow proposal of this answer has the ref ${unknown.join(', ')}; make it first, with that ref.`,
             );
         }
+        const keyOf = (id: string | null) =>
+            repositories.find((repository) => repository.id === id)?.key ?? null;
         const catalog = {
             ...catalogWithRefs(library, ctx.refs),
             repositoryKeys: new Set(repositories.map(({ key }) => key)),
@@ -187,8 +230,10 @@ export class ProjectProposals implements ProposalHandler {
             refs: new Map(
                 [...ctx.refs.values()]
                     .filter(({ kind }) => kind === 'agent')
-                    .map(({ ref, name, id }) => [ref, { name, id }]),
+                    .map((made): [string, MadeAgent] => [made.ref, madeAgentOf(made, keyOf)]),
             ),
+            repoAgents: repoAgentsOf(placed.agents),
+            machineAgents: machineAgentsOf(placed.agents),
         };
         const before: PipelineGraph = pipeline.graph ?? emptyPipelineGraph();
         const result = applyPipelineChange(before, ops, catalog);
@@ -200,7 +245,7 @@ export class ProjectProposals implements ProposalHandler {
             );
         }
         if (forApply && Object.keys(result.pending).length > 0) {
-            throw new ProposalRefused('Apply the proposal that makes its new agent first.');
+            throw new ProposalRefused(notAppliedYet(Object.values(result.pending), ctx.refs));
         }
         const waiting = new Set(Object.keys(result.pending));
         const titleOf = (id: string | undefined) => {

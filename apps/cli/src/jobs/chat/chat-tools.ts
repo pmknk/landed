@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { lstat, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
     CHAT_RUN_LOG_PAGE,
     CHAT_RUN_LOG_TEXT_LENGTH,
@@ -9,6 +11,7 @@ import {
     ChatSuggestionInput,
     ChatSuggestionKind,
     MAX_CHAT_SUGGESTIONS,
+    SKILL_FILE_NAME,
     SUGGEST_CHANGE_TOOL,
     mcpTemplateSummaries,
     type ChatSuggestion,
@@ -16,6 +19,7 @@ import {
 } from '@landed/contracts';
 import { z } from 'zod';
 import type { WorkerApiClient } from '../../worker/api-client';
+import { claudeConfigDir } from '../agent/machine-agent';
 import { LocalToolServer, type ToolAnswer, type ToolDescription } from '../agent/tools-endpoint';
 
 // The tools of an "Ask AI" message, served on 127.0.0.1 for `landed mcp-tools --mode chat`:
@@ -37,21 +41,54 @@ const READ_TOOLS: Readonly<
     Record<ChatReadTool, { description: string; inputSchema: Record<string, unknown> }>
 > = {
     list_agents: {
-        description: "List the workspace's agents: id, name, description, model and skill ids.",
+        description:
+            'List EVERY agent the person has, wherever it lives: Landed agents (place "landed", with id), repository agent files (place "repo:<key>", .claude/agents/<name>.md on the main branch) and machine agent files (place "machine:<worker>", ~/.claude/agents/<name>.md on that worker). Each has name, description, model, skills and `use`: exactly what a pipelineChange agent block puts in `agent` to run it. Call it before you propose any agent, and reuse what is there.',
         inputSchema: noInput,
     },
     get_agent: {
         description:
-            'One agent with everything it is set to: instructions, model, access, tools, skills, limits, milestones, rules and checks, and its version.',
-        inputSchema: oneId('agentId', 'The agent id (from list_agents).'),
+            'One agent. A Landed agent by agentId: everything it is set to (instructions, model, access, tools, skills, limits, milestones, rules, checks, version). A repository or machine agent by its name as agentId plus its place from list_agents: its file text (as last scanned, or read live when it is on this worker), model, tools and skills.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                agentId: {
+                    type: 'string',
+                    description: "A Landed agent's id, or a repository/machine agent's name.",
+                },
+                place: {
+                    type: 'string',
+                    description:
+                        'Where it lives, as list_agents shows it: "landed" (default), "repo:<key>" or "machine:<worker>".',
+                },
+            },
+            required: ['agentId'],
+            additionalProperties: false,
+        },
     },
     list_skills: {
-        description: "List the workspace's skills: id, name, when to use it and version.",
+        description:
+            'List EVERY skill the person has, wherever it lives: Landed skills (place "landed", with id), repository skills (place "repo:<key>") and machine skills (place "machine:<worker>"): name, folder, when to use it. Call it before you propose any skill, and reuse what is there.',
         inputSchema: noInput,
     },
     get_skill: {
-        description: 'One skill: its SKILL.md body, its other files and its version.',
-        inputSchema: oneId('skillId', 'The skill id (from list_skills).'),
+        description:
+            'One skill. A Landed skill by skillId: its SKILL.md body, other files and version. A repository or machine skill by its folder as skillId plus its place: its description and files (and SKILL.md read live when it is on this worker).',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                skillId: {
+                    type: 'string',
+                    description: "A Landed skill's id, or a repository/machine skill's folder.",
+                },
+                place: {
+                    type: 'string',
+                    description:
+                        'Where it lives, as list_skills shows it: "landed" (default), "repo:<key>" or "machine:<worker>".',
+                },
+            },
+            required: ['skillId'],
+            additionalProperties: false,
+        },
     },
     list_blocks: {
         description:
@@ -298,7 +335,7 @@ const SUGGEST_DESCRIPTION = [
     '- updateAgent: agentId, changes (only what changes: description, model, instructions, filesAccess "read"|"edit", commands [patterns], commandsMode "listed"|"all", internet "off"|"any"|"sites", sites, subAgents, tools [block ids], skills [{kind:"landed",skillId}|{kind:"repo",repositoryId,folder}], useRepositorySkills, instructionRefs [{kind:"landed",instructionId}|…], mcpServers [{serverId (from list_mcp_servers), mode "all"|"only"|"exclude", tools [tool names]}] (the whole list; prefer "only" with read-only tools), maxTurns, maxSpendUsd, maxMinutes, checkTries)',
     '- createMcpServer: template {templateId (from list_mcp_templates; prefer one when it fits), values {field key: text, or "on"/"off" for a toggle}, secretNames? {secret key: worker secret NAME}, name?, description?} OR settings {name (lower-case, not "landed"), description, transport "stdio"|"http", command, args, url, env [{name, value: text | {secret:"NAME", prefix:""}}], headers [{name, value}], readOnlyTools [tool names]} (Owner/Admin; secrets by name only), ref?',
     '- agentInstructions: agentId, newText (full new instructions) · skillBody: skillId, newText · addSkillToAgent: agentId, skillId',
-    '- createSkill: name (folder name), description, body, place ("landed"|"repository"|"machine"), repoKey, workerId, ref? · createAgent: name, description, model, skills (ids, folder names or refs), instructions, place, repoKey, workerId, ref?',
+    '- createSkill: name (folder name), description, body, place ("landed" default; "repository"|"machine" ONLY when the person asked for that place), repoKey, workerId, ref? · createAgent: name, description, model, skills (ids, folder names or refs), instructions, place (as createSkill), repoKey, workerId, ref?. Never propose one that already exists (list_agents / list_skills show every place): reuse it. A repository or machine file that is there already is replaced only after a confirm.',
     'TICKETS',
     '- createTicket: projectId, ticketTitle, description?, type?, labels?, priority? ("low"|"medium"|"high"|"urgent"), repos? (keys), pipelineId?, memoryIds?, parentNumber? (sub-ticket of that ticket number), start (false: a draft; true: starts at once and costs money), pinAgents?, ref?',
     '- startTicket: ticketId (a draft, or a done/stopped ticket again) · stopTicket: ticketId',
@@ -311,8 +348,8 @@ const SUGGEST_DESCRIPTION = [
     '- createPipeline: projectId, name, description?, color?, copyOf? (a pipeline id to duplicate), makeDefault?, ref? · renamePipeline: projectId, pipelineId, name, description? · setDefaultPipeline: projectId, pipelineId · deletePipeline: projectId, pipelineId',
     '- pipelineNote: projectId, text',
     '- pipelineChange: projectId, pipelineId (null for the default), summary (a few words), ops, in order:',
-    '    {op:"addBlock", id?, type:"agent"|"person"|"block"|"flow", title, agentId or agentRef (agent), blockId or blockRef (block/flow: an id from list_blocks/list_flows, or the ref of a createBlock/createFlow proposal made before in this answer), instructions?, who? (person), outputs? ([{label, key?, fields?}]), inputs? (["@Title.field"])}',
-    '    {op:"removeBlock", block} · {op:"addWire", from, output, to, maxLoops?, returnMode?} (an output goes to one block, so this replaces its wire) · {op:"changeWire", from, output, to?, maxLoops?, returnMode?} · {op:"removeWire", from, output} · {op:"changeBlock", block, title?, agentId?/agentRef?, blockId?/blockRef?, instructions?, who?, outputs?, inputs?}',
+    '    {op:"addBlock", id?, type:"agent"|"person"|"block"|"flow", title, agent (agent block: the `use` of an agent from list_agents — {"landedId":"<id>"} | {"repo":{"repoKey":"web","name":"reviewer"}} | {"machine":{"name":"jira-ticket-fetcher"}} — or {"ref":"<ref of a createAgent proposal of this change set>"}), blockId or blockRef (block/flow: an id from list_blocks/list_flows, or the ref of a createBlock/createFlow proposal made before in this answer), instructions?, who? (person), outputs? ([{label, key?, fields?}]), inputs? (["@Title.field"])}',
+    '    {op:"removeBlock", block} · {op:"addWire", from, output, to, maxLoops?, returnMode?} (an output goes to one block, so this replaces its wire) · {op:"changeWire", from, output, to?, maxLoops?, returnMode?} · {op:"removeWire", from, output} · {op:"changeBlock", block, title?, agent?, blockId?/blockRef?, instructions?, who?, outputs?, inputs?}',
     '  A block is named by its id or title ("When" is the entry point, "Done" the Done block); an output by key or label. A wire back to an earlier block needs maxLoops (1-20). To put a block between A and B: addBlock X, addWire A→X (replaces A→B), addWire X→B.',
     'When proposals depend on each other (a block, a flow that uses it, a pipeline change that uses the flow), propose them in that order with refs.',
     'If the answer is an error, nothing was recorded: fix the proposal and call again.',
@@ -331,6 +368,11 @@ const opItem = {
         block: { type: 'string' },
         agentId: { type: 'string' },
         agentRef: { type: 'string' },
+        agent: {
+            type: 'object',
+            description:
+                'The agent of an agent block: {landedId} | {repo:{repoKey,name}} | {machine:{name}} | {ref}.',
+        },
         blockId: { type: 'string' },
         blockRef: { type: 'string' },
         instructions: { type: 'string' },
@@ -389,11 +431,17 @@ function readPath(name: ChatReadTool, args: Record<string, unknown>): string | {
         case 'list_agents':
             return 'agents';
         case 'get_agent':
-            return withId('agents', 'agentId');
+        case 'get_skill': {
+            const [base, key] =
+                name === 'get_agent' ? ['agents', 'agentId'] : ['skills', 'skillId'];
+            const path = withId(base, key);
+            const place = str(args['place']).trim();
+            return typeof path === 'string' && place !== '' && place !== 'landed'
+                ? `${path}?place=${enc(place)}`
+                : path;
+        }
         case 'list_skills':
             return 'skills';
-        case 'get_skill':
-            return withId('skills', 'skillId');
         case 'list_blocks':
             return 'blocks';
         case 'get_block':
@@ -506,6 +554,31 @@ function readPath(name: ChatReadTool, args: Record<string, unknown>): string | {
     }
 }
 
+/**
+ * An answer about a machine's agent or skill that is on this worker, with its text read live
+ * from `~/.claude` (`live: true`); any other answer as it is.
+ */
+async function withLiveMachineText(answer: unknown): Promise<unknown> {
+    if (typeof answer !== 'object' || answer === null) return answer;
+    const record = answer as Record<string, unknown>;
+    const item = (record['agent'] ?? record['skill']) as Record<string, unknown> | undefined;
+    if (item === undefined || item['onThisWorker'] !== true) return answer;
+    const place = str(item['place']);
+    if (!place.startsWith('machine:')) return answer;
+    const config = claudeConfigDir();
+    const isAgent = record['agent'] !== undefined;
+    const name = str(isAgent ? item['name'] : item['folderName']);
+    if (!/^[A-Za-z0-9._-]+$/.test(name) || name.startsWith('.')) return answer;
+    const file = isAgent
+        ? join(config, 'agents', `${name}.md`)
+        : join(config, 'skills', name, SKILL_FILE_NAME);
+    const info = await lstat(file).catch(() => null);
+    if (info === null || !info.isFile() || info.size > 256 * 1024) return answer;
+    const text = await readFile(file, 'utf8').catch(() => null);
+    if (text === null) return answer;
+    return { ...record, [isAgent ? 'agent' : 'skill']: { ...item, text, live: true } };
+}
+
 /** The kind of item a proposal with a `ref` makes, as later proposals name it. */
 const REF_KINDS: Partial<
     Record<ChatSuggestion['kind'], ChatSuggestionCheckInput['refs'][number]['kind']>
@@ -576,7 +649,7 @@ export class ChatToolServer extends LocalToolServer {
         }
         const path = readPath(tool.data, args);
         if (typeof path !== 'string') return { text: path.error, isError: true };
-        const answer = await this.read(path);
+        const answer = await withLiveMachineText(await this.read(path));
         const failed =
             typeof answer === 'object' && answer !== null && 'error' in answer
                 ? String((answer as { error: unknown }).error)

@@ -33,6 +33,7 @@ import type { Repositories } from '../../domain/ports/repositories';
 import type { Workers } from '../../domain/ports/workers';
 import type { TicketRepository } from '../../domain/ports/ticket.repository';
 import type { RunLogRepository } from '../../domain/ports/run-log.repository';
+import { machineAgentsOf, placedItems, repoAgentsOf } from './library-places';
 import type { Ticket } from '../../domain/ticket/ticket.aggregate';
 import { JobNotFound, JobOver, TicketNotFound } from '../../domain/run.errors';
 import type { GetInboxItem } from '../inbox/get-inbox-item.query';
@@ -172,31 +173,100 @@ export class ChatReadModel {
         },
     ) {}
 
+    /** The repository and machine agents and skills, as the workers' scans listed them. */
+    private async placed(asker: { userId: string; workspaceId: string }) {
+        const [repositories, workers] = await Promise.all([
+            this.deps.repositories.list(asker.workspaceId),
+            this.deps.workers.list(asker.workspaceId),
+        ]);
+        return placedItems(this.deps.library, asker, repositories, workers);
+    }
+
+    /**
+     * Every agent the person can reuse: Landed's (place `landed`, with `id`) and the agent files
+     * of repositories (`repo:<key>`) and machines (`machine:<worker>`), each with `use`: how a
+     * pipelineChange's agent block names it.
+     */
     async listAgents(caller: Caller): Promise<ChatToolAnswer> {
-        const { userId, workspaceId } = await this.asker(caller);
-        const { agents } = await this.deps.library.contentsOf(userId, workspaceId);
+        const asker = await this.asker(caller);
+        const [{ agents }, placed] = await Promise.all([
+            this.deps.library.contentsOf(asker.userId, asker.workspaceId),
+            this.placed(asker),
+        ]);
         return {
-            agents: agents.map((agent) => ({
-                id: agent.id,
-                name: agent.name,
-                description: agent.description,
-                model: agent.model,
-                skills: agent.skills,
-                version: agent.version,
-            })),
+            agents: [
+                ...agents.map((agent) => ({
+                    place: 'landed',
+                    id: agent.id,
+                    name: agent.name,
+                    description: agent.description,
+                    model: agent.model,
+                    skills: agent.skills,
+                    version: agent.version,
+                    use: { landedId: agent.id },
+                })),
+                ...placed.agents.map((agent) => ({
+                    place: agent.place,
+                    name: agent.name,
+                    description: agent.description,
+                    model: agent.model,
+                    skills: agent.skills,
+                    path: agent.path,
+                    use: agent.use,
+                })),
+            ],
         };
     }
 
-    async getAgent(caller: Caller, agentId: string): Promise<ChatToolAnswer> {
-        const { userId, workspaceId } = await this.asker(caller);
-        const { agents, skills } = await this.deps.library.contentsOf(userId, workspaceId);
+    /**
+     * One agent: a Landed agent by id, or (with `place` `repo:<key>` / `machine:<worker>`) an
+     * agent file by name, its text as the last scan read it (`onThisWorker`: the worker that
+     * runs this message has the file and may read it live).
+     */
+    async getAgent(caller: Caller, agentId: string, place?: string): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        if (place !== undefined && place !== '' && place !== 'landed') {
+            const placed = await this.placed(asker);
+            const found = placed.agents.find(
+                (agent) => agent.place === place && agent.name === agentId,
+            );
+            if (found === undefined) {
+                const same = placed.agents.filter((agent) => agent.name === agentId);
+                return {
+                    error: `There is no agent ${agentId} in ${place}.${same.length > 0 ? ` It is in: ${same.map((one) => one.place).join(', ')}.` : ''}`,
+                };
+            }
+            return {
+                agent: {
+                    place: found.place,
+                    name: found.name,
+                    description: found.description,
+                    model: found.model,
+                    skills: found.skills,
+                    tools: found.tools,
+                    path: found.path,
+                    use: found.use,
+                    text: found.text,
+                    scannedAt: found.scannedAt,
+                    onThisWorker: found.workerId === caller.worker.workerId,
+                },
+            };
+        }
+        const { agents, skills } = await this.deps.library.contentsOf(
+            asker.userId,
+            asker.workspaceId,
+        );
         const agent = agents.find(({ id }) => id === agentId);
-        if (agent === undefined) return { error: `There is no agent ${agentId}.` };
+        if (agent === undefined) {
+            return {
+                error: `There is no Landed agent ${agentId}. For an agent of a repository or a machine pass its name and place (from list_agents).`,
+            };
+        }
         const landedIds = new Set(
             agent.skills.flatMap((ref) => (ref.kind === 'landed' ? [ref.skillId] : [])),
         );
         return {
-            agent,
+            agent: { ...agent, place: 'landed', use: { landedId: agent.id } },
             skills: skills
                 .filter(({ id }) => landedIds.has(id))
                 .map(({ id, name, description }) => ({ id, name, description })),
@@ -206,25 +276,62 @@ export class ChatReadModel {
         };
     }
 
+    /** Every skill: Landed's, and the skill folders of repositories and machines. */
     async listSkills(caller: Caller): Promise<ChatToolAnswer> {
-        const { userId, workspaceId } = await this.asker(caller);
-        const { skills } = await this.deps.library.contentsOf(userId, workspaceId);
+        const asker = await this.asker(caller);
+        const [{ skills }, placed] = await Promise.all([
+            this.deps.library.contentsOf(asker.userId, asker.workspaceId),
+            this.placed(asker),
+        ]);
         return {
-            skills: skills.map((skill) => ({
-                id: skill.id,
-                name: skill.name,
-                description: skill.description,
-                folderName: skill.folderName,
-                version: skill.version,
-            })),
+            skills: [
+                ...skills.map((skill) => ({
+                    place: 'landed',
+                    id: skill.id,
+                    name: skill.name,
+                    description: skill.description,
+                    folderName: skill.folderName,
+                    version: skill.version,
+                })),
+                ...placed.skills.map((skill) => ({
+                    place: skill.place,
+                    name: skill.name,
+                    description: skill.description,
+                    folderName: skill.folder,
+                    path: skill.path,
+                })),
+            ],
         };
     }
 
-    async getSkill(caller: Caller, skillId: string): Promise<ChatToolAnswer> {
-        const { userId, workspaceId } = await this.asker(caller);
-        const { skills } = await this.deps.library.contentsOf(userId, workspaceId);
+    /** One skill: a Landed skill by id, or a repository's or machine's by folder and place. */
+    async getSkill(caller: Caller, skillId: string, place?: string): Promise<ChatToolAnswer> {
+        const asker = await this.asker(caller);
+        if (place !== undefined && place !== '' && place !== 'landed') {
+            const placed = await this.placed(asker);
+            const found = placed.skills.find(
+                (skill) =>
+                    skill.place === place && (skill.folder === skillId || skill.name === skillId),
+            );
+            if (found === undefined) return { error: `There is no skill ${skillId} in ${place}.` };
+            return {
+                skill: {
+                    place: found.place,
+                    name: found.name,
+                    folderName: found.folder,
+                    description: found.description,
+                    path: found.path,
+                    files: found.files,
+                    scannedAt: found.scannedAt,
+                    onThisWorker: found.workerId === caller.worker.workerId,
+                },
+            };
+        }
+        const { skills } = await this.deps.library.contentsOf(asker.userId, asker.workspaceId);
         const skill = skills.find(({ id }) => id === skillId);
-        return skill === undefined ? { error: `There is no skill ${skillId}.` } : { skill };
+        return skill === undefined
+            ? { error: `There is no Landed skill ${skillId}.` }
+            : { skill: { ...skill, place: 'landed' } };
     }
 
     async listBlocks(caller: Caller, flows: boolean): Promise<ChatToolAnswer> {
@@ -474,6 +581,7 @@ export class ChatReadModel {
             };
         }
         const repositories = await this.deps.repositories.list(asker.workspaceId);
+        const placed = await this.placed(asker);
         const catalog = {
             ...catalogOfLibrary(library),
             repositoryKeys: new Set(repositories.map(({ key }) => key)),
@@ -483,6 +591,8 @@ export class ChatReadModel {
                     .filter(({ kind }) => kind === 'agent')
                     .map(({ ref, name }) => [ref, { name, id: null }]),
             ),
+            repoAgents: repoAgentsOf(placed.agents),
+            machineAgents: machineAgentsOf(placed.agents),
         };
         const graph = pipeline.graph ?? emptyPipelineGraph();
         const result = applyPipelineChange(graph, suggestion.ops, catalog);

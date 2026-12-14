@@ -1,5 +1,6 @@
 import {
     agentRefsOfChange,
+    type AgentPick,
     type ChatAppliedResult,
     type ChatItemPlace,
     type ChatSuggestion,
@@ -135,12 +136,26 @@ export function chainOf(suggestions: readonly ChatSuggestion[]): Chain {
     };
 }
 
-/** The ids a pipeline change's agent refs now have (agents made in Landed). */
-export function agentIdsOf(step: ChainStep | undefined): Map<string, string> {
-    const ids = new Map<string, string>();
+/**
+ * What a pipeline change's agent refs now run, wherever the agent was made: a Landed agent by
+ * id, a repository's agent file (by the repository's key, `keyOf`) or a machine's.
+ */
+export function agentPicksOf(
+    step: ChainStep | undefined,
+    keyOf: (repositoryId: string) => string | undefined,
+): Map<string, AgentPick> {
+    const picks = new Map<string, AgentPick>();
     for (const made of step?.uses ?? []) {
-        if (made.kind === 'createAgent' && made.result?.itemId)
-            ids.set(made.ref, made.result.itemId);
+        const result = made.result;
+        if (made.kind !== 'createAgent' || result === null) continue;
+        if (result.itemId !== null) picks.set(made.ref, { landedId: result.itemId });
+        else if (result.place === 'machine' && result.name !== null) {
+            picks.set(made.ref, { machine: { name: result.name } });
+        } else if (result.place === 'repository' && result.name !== null) {
+            const repoKey = result.repositoryId === null ? undefined : keyOf(result.repositoryId);
+            if (repoKey !== undefined)
+                picks.set(made.ref, { repo: { repoKey, name: result.name } });
+        }
     }
-    return ids;
+    return picks;
 }

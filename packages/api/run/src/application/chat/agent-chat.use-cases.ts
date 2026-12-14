@@ -620,6 +620,7 @@ export class AgentChatUseCases {
         const mcpServers = chatMcpServersOf(agent.mcpServers, chat.mcpServers);
         const spec: AgentJobSpec = {
             repoAgent: null,
+            machineAgent: null,
             agent: {
                 ...agent,
                 commands: agent.commands.filter((command) => !NOT_IN_CHAT.test(command.trim())),

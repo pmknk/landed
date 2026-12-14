@@ -51,6 +51,7 @@ import { useApplyWithResult } from '../api/apply-suggestion';
 import type { ChainRef, ChainStep } from '../model/chain';
 import { agentFileNameOf, agentPathOf, ItemPlace, skillPathOf } from '../model/create-item';
 import { canEditLibrary } from '../model/roles';
+import { Diff } from './Diff';
 import { SuggestionShell } from './SuggestionShell';
 
 type SkillSuggestion = Extract<ChatSuggestion, { kind: 'createSkill' }>;
@@ -159,6 +160,13 @@ export function CreateItemCard({
     const [editing, setEditing] = useState(false);
     const [status, setStatus] = useState<string | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
+    /** A file there already: Create asks once more before it overwrites it. */
+    const [confirmingReplace, setConfirmingReplace] = useState(false);
+    const replaces =
+        place === suggestion.place && place !== ItemPlace.Landed
+            ? (suggestion.meta?.confirm ?? null)
+            : null;
+    const replacedCode = replaces === null ? null : (suggestion.meta?.preview?.code ?? null);
 
     const workers = useQuery({ ...workerQueries.list(api, workspaceId), refetchInterval: 10_000 });
     const skills = useQuery({ ...skillQueries.list(api, workspaceId), enabled: !isSkill });
@@ -240,6 +248,11 @@ export function CreateItemCard({
     });
 
     const onCreate = async (openEditor: boolean): Promise<void> => {
+        if (replaces !== null && !confirmingReplace) {
+            setConfirmingReplace(true);
+            return;
+        }
+        setConfirmingReplace(false);
         setFailure(null);
         try {
             const result = await apply.mutateAsync();
@@ -329,7 +342,9 @@ export function CreateItemCard({
             aria-describedby={titleId}
         >
             {apply.isPending && <Spinner className="size-3.5" />}
-            {t(isSkill ? 'suggestion.create.createSkill' : 'suggestion.create.createAgent')}
+            {confirmingReplace
+                ? t('suggestion.create.replaceConfirm')
+                : t(isSkill ? 'suggestion.create.createSkill' : 'suggestion.create.createAgent')}
         </Button>
     );
 
@@ -416,6 +431,17 @@ export function CreateItemCard({
                                 )}
                         </span>
                     </p>
+                    {replaces !== null && (
+                        <div
+                            role="note"
+                            className="grid gap-1.5 rounded-sm bg-warn-bg px-2 py-1.5 text-warn-text"
+                        >
+                            <p className="font-semibold">{replaces}</p>
+                            {replacedCode?.before != null && (
+                                <Diff before={replacedCode.before} after={replacedCode.text} />
+                            )}
+                        </div>
+                    )}
                     {fields(false)}
                     {failure !== null && (
                         <p role="alert" className="text-err-text">

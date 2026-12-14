@@ -268,7 +268,12 @@ export async function liveLibraryFor(
 ): Promise<LiveLibrary> {
     if (ticket.pinAgents) return PINNED;
     const node = ticket.runGraph.nodes.find(({ id }) => id === effect.nodeId);
-    if (node?.kind !== PipelineNodeKind.enum.agent || node.repoAgent !== null) return PINNED;
+    if (
+        node?.kind !== PipelineNodeKind.enum.agent ||
+        node.repoAgent !== null ||
+        node.machineAgent !== null
+    )
+        return PINNED;
     if (scope.library === undefined) return { library: null, source: 'copy' };
     try {
         return {

@@ -233,17 +233,29 @@ export const RepoAgentRef = z.object({
 });
 export type RepoAgentRef = z.infer<typeof RepoAgentRef>;
 
+/**
+ * An agent file of a worker's machine, `~/.claude/agents/<name>.md` (`$CLAUDE_CONFIG_DIR` when
+ * set): the file's name without `.md`. The worker that runs the step reads it when it runs.
+ */
+export const MachineAgentRef = z.object({ name: RepoAgentRef.shape.name });
+export type MachineAgentRef = z.infer<typeof MachineAgentRef>;
+
 export const AgentNode = z.object({
     ...nodeShape,
     kind: z.literal(PipelineNodeKind.enum.agent),
     title: PipelineTitle,
-    /** The Landed agent it runs; null while none is picked or when it runs `repoAgent`. */
+    /** The Landed agent it runs; null while none is picked or when it runs a file agent. */
     agentId: AgentId.nullable(),
     /**
      * A repository agent it runs instead of a Landed agent, read from the ticket's branch when
      * the step runs; null (blocks saved before) for a Landed agent.
      */
     repoAgent: RepoAgentRef.nullable().default(null),
+    /**
+     * A machine's agent file it runs instead, read from the worker's `~/.claude/agents` when the
+     * step runs; null for a Landed or a repository agent.
+     */
+    machineAgent: MachineAgentRef.nullable().default(null),
     instructions: z.string().max(MAX_PIPELINE_TEXT_LENGTH),
     /** Upstream output fields it reads, as `@<title>.<field>`. */
     inputs: z.array(PipelineRef).max(MAX_PIPELINE_LIST_LENGTH),

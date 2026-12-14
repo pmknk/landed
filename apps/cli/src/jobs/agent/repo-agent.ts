@@ -9,6 +9,7 @@ import {
     repoPathOf,
     REPO_AGENT_READ_ONLY_TOOLS,
     type AgentJobSpec,
+    type RepoAgentFile,
 } from '@landed/contracts';
 import { readMcpJson, type ClaudeMcpServer } from '../../mcp/claude-mcp-config';
 import type { RepoWorktree } from '../workspace';
@@ -34,6 +35,25 @@ export interface LoadedRepoAgent {
      * Admin turned on "Use the repository's .mcp.json"; else none.
      */
     readonly mcpServers: readonly ClaudeMcpServer[];
+}
+
+/** A parsed agent file as the job's agent (Landed's defaults for what it leaves out). */
+export function mapAgentFile(spec: AgentJobSpec, file: RepoAgentFile, fileName: string) {
+    const model = repoAgentModelOf(file.model);
+    const tools = repoAgentAllowedTools(file.tools, agentToolNamesOf(spec));
+    const edits = tools.allowed.some((tool) => /^(Edit|Write)\b/.test(tool));
+    const name = (file.name ?? fileName).slice(0, MAX_AGENT_NAME_LENGTH);
+    const agent = {
+        ...spec.agent,
+        name,
+        description: file.description ?? '',
+        model: model ?? spec.agent.model,
+        instructions: file.body,
+        filesAccess: edits ? FilesAccess.enum.edit : FilesAccess.enum.read,
+        commands: [],
+        subAgents: false,
+    };
+    return { agent, model, tools, name };
 }
 
 /** Whether `path` is `root` or inside it. */
@@ -72,20 +92,7 @@ export async function loadRepoAgent(
         return { error: `${shown} is larger than ${MAX_AGENT_FILE_BYTES / 1024} KB.` };
     }
     const file = parseAgentFile(await readFile(real, 'utf8'));
-    const model = repoAgentModelOf(file.model);
-    const tools = repoAgentAllowedTools(file.tools, agentToolNamesOf(spec));
-    const edits = tools.allowed.some((tool) => /^(Edit|Write)\b/.test(tool));
-    const name = (file.name ?? ref.name).slice(0, MAX_AGENT_NAME_LENGTH);
-    const agent = {
-        ...spec.agent,
-        name,
-        description: file.description ?? '',
-        model: model ?? spec.agent.model,
-        instructions: file.body,
-        filesAccess: edits ? FilesAccess.enum.edit : FilesAccess.enum.read,
-        commands: [],
-        subAgents: false,
-    };
+    const { agent, model, tools, name } = mapAgentFile(spec, file, ref.name);
     // The repository's `.mcp.json` servers, only when its settings allow them: a file without
     // `tools` may use every one of them, else the `mcp__<server>…` tools it lists.
     let mcpServers: ClaudeMcpServer[] = [];

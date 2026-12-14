@@ -314,10 +314,12 @@ export function jobPayloadOf(
     };
     if (node?.kind === PipelineNodeKind.enum.agent) {
         const repoAgent = node.repoAgent;
+        const machineAgent = repoAgent === null ? node.machineAgent : null;
+        const fileAgent = repoAgent ?? machineAgent;
         const found =
-            repoAgent === null
+            fileAgent === null
                 ? agentForJob(ticket, node.agentId, live)
-                : { agent: repoAgentStandIn(repoAgent.name), items: library, source: null };
+                : { agent: repoAgentStandIn(fileAgent.name), items: library, source: null };
         if (found === null) return missing;
         const agent = found.agent;
         const repos = reposOfNode(ticket, node, effect);
@@ -343,6 +345,7 @@ export function jobPayloadOf(
             secrets,
             github: null,
             ...(workerServerNames.length > 0 ? { mcpServers: workerServerNames } : {}),
+            ...(machineAgent !== null ? { machineAgents: [machineAgent.name] } : {}),
         };
         const payload: WorkerJob = {
             ...common,
@@ -355,6 +358,7 @@ export function jobPayloadOf(
                     repoAgent === null
                         ? null
                         : { repositoryKey: repoAgent.repoKey, name: repoAgent.name },
+                machineAgent: machineAgent === null ? null : { name: machineAgent.name },
                 ...parts,
                 task: effect.task ?? node.instructions,
                 outputs: node.outputs,

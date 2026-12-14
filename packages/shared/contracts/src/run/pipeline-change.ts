@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { BlockName } from '../library/block-base';
 import {
+    MachineAgentRef,
+    RepoAgentRef,
     DEFAULT_PIPELINE_LOOPS,
     MAX_PIPELINE_LIST_LENGTH,
     MAX_PIPELINE_LOOPS,
@@ -62,6 +64,20 @@ const ChangeOutput = z.object({
 });
 export type ChangeOutput = z.infer<typeof ChangeOutput>;
 
+/**
+ * The agent an agent block runs, wherever it lives: a Landed agent by id (from list_agents), a
+ * repository's agent file (`<repo>/.claude/agents/<name>.md`), a machine's agent file
+ * (`~/.claude/agents/<name>.md` on a worker) or an agent another step of the same change set
+ * creates, by its `ref`.
+ */
+export const AgentPick = z.union([
+    z.strictObject({ landedId: z.uuid() }),
+    z.strictObject({ repo: RepoAgentRef }),
+    z.strictObject({ machine: MachineAgentRef }),
+    z.strictObject({ ref: ChatItemRef }),
+]);
+export type AgentPick = z.infer<typeof AgentPick>;
+
 /** A block on the map: its id or its title (`When`, `Done` for those two). */
 const BlockRef = z.string().trim().min(1).max(80);
 
@@ -84,6 +100,8 @@ export const PipelineChangeOp = z.discriminatedUnion('op', [
         agentId: z.uuid().optional(),
         /** Agent: an agent a step before this one creates, by its `ref`. */
         agentRef: ChatItemRef.optional(),
+        /** Agent: the agent wherever it lives (Landed, a repository, a machine, a ref). */
+        agent: AgentPick.optional(),
         /** Library block or flow: by id (from list_blocks / list_flows). */
         blockId: z.uuid().optional(),
         /** Library block or flow a step before this one creates, by its `ref`. */
@@ -127,6 +145,7 @@ export const PipelineChangeOp = z.discriminatedUnion('op', [
         title: PipelineTitle.optional(),
         agentId: z.uuid().optional(),
         agentRef: ChatItemRef.optional(),
+        agent: AgentPick.optional(),
         blockId: z.uuid().optional(),
         blockRef: ChatItemRef.optional(),
         instructions: text.optional(),
@@ -182,10 +201,44 @@ export interface PipelineChangeCatalog extends PipelineCatalog {
     /** Agents' names by id. */
     readonly agentNames: ReadonlyMap<string, string>;
     /**
-     * Agents other steps create, by their `ref`: the name they will have, and their id once
-     * created (then the block gets that id).
+     * Agents other steps create, by their `ref`: the name they will have, and what was made
+     * once applied — a Landed agent's id, or the repository or machine agent file — which the
+     * block then runs.
      */
-    readonly refs?: ReadonlyMap<string, { readonly name: string; readonly id: string | null }>;
+    readonly refs?: ReadonlyMap<string, MadeAgent>;
+    /**
+     * Repository agents by `<repoKey>/<name>`, as the repositories' last scans listed them.
+     * Unchecked when absent.
+     */
+    readonly repoAgents?: ReadonlySet<string>;
+}
+
+/** An agent another step of the change set makes: its name, and where it was made once applied. */
+export interface MadeAgent {
+    readonly name: string;
+    readonly id: string | null;
+    readonly repoAgent?: RepoAgentRef | null;
+    readonly machineAgent?: MachineAgentRef | null;
+}
+
+/** The agent an operation names, from `agent` or the older `agentId` / `agentRef`. */
+export function agentPickOf(op: {
+    readonly agent?: AgentPick | undefined;
+    readonly agentId?: string | undefined;
+    readonly agentRef?: string | undefined;
+}): AgentPick | null {
+    if (op.agent !== undefined) return op.agent;
+    if (op.agentId !== undefined) return { landedId: op.agentId };
+    if (op.agentRef !== undefined) return { ref: op.agentRef };
+    return null;
+}
+
+/** A made agent as the pick a block runs; null while it is not made. */
+export function pickOfMade(made: MadeAgent): AgentPick | null {
+    if (made.id !== null) return { landedId: made.id };
+    if (made.repoAgent) return { repo: made.repoAgent };
+    if (made.machineAgent) return { machine: made.machineAgent };
+    return null;
 }
 
 /** The map with a change applied, what each operation did, and what did not fit. */
@@ -348,25 +401,55 @@ export function applyPipelineChange(
     const markEdge = (id: string, mark: ChangeMark) => {
         if (edgeMarks.get(id) !== ChangeMark.New) edgeMarks.set(id, mark);
     };
-    /** An agent by id or by ref; an error message when neither fits. */
+    /** The agent an operation names; an error message when it does not fit. */
     const agentOf = (
-        agentId: string | undefined,
-        agentRef: string | undefined,
-    ): { id: string | null; name: string | null; ref: string | null } | string => {
-        if (agentId !== undefined) {
-            const name = catalog.agentNames.get(agentId);
+        pick: AgentPick | null,
+    ):
+        | {
+              id: string | null;
+              repoAgent: RepoAgentRef | null;
+              machineAgent: MachineAgentRef | null;
+              name: string | null;
+              ref: string | null;
+          }
+        | string => {
+        const none = { id: null, repoAgent: null, machineAgent: null, name: null, ref: null };
+        if (pick === null) return none;
+        if ('landedId' in pick) {
+            const name = catalog.agentNames.get(pick.landedId);
             return name === undefined
-                ? `There is no agent ${agentId}. Use an id from list_agents, or the ref of a createAgent suggestion of this answer.`
-                : { id: agentId, name, ref: null };
+                ? `There is no Landed agent ${pick.landedId}. Use an id from list_agents (place "landed"), {"repo":{"repoKey","name"}} or {"machine":{"name"}} for an agent file of a repository or a machine, or {"ref"} of a createAgent proposal of this change set.`
+                : { ...none, id: pick.landedId, name };
         }
-        if (agentRef !== undefined) {
-            const made = catalog.refs?.get(agentRef);
-            if (made === undefined) {
-                return `No createAgent suggestion of this answer has the ref "${agentRef}"; suggest that agent first, with this ref.`;
+        if ('repo' in pick) {
+            const { repoKey, name } = pick.repo;
+            if (catalog.repositoryKeys !== undefined && !catalog.repositoryKeys.has(repoKey)) {
+                return `The workspace has no repository ${repoKey}. Its repositories: ${[...catalog.repositoryKeys].join(', ') || 'none'}.`;
             }
-            return { id: made.id, name: made.name, ref: made.id === null ? agentRef : null };
+            if (catalog.repoAgents !== undefined && !catalog.repoAgents.has(`${repoKey}/${name}`)) {
+                const listed = [...catalog.repoAgents]
+                    .filter((one) => one.startsWith(`${repoKey}/`))
+                    .map((one) => one.slice(repoKey.length + 1));
+                return `${repoKey} has no agent ${name} (.claude/agents/${name}.md on its main branch, as last scanned). Its agents: ${listed.join(', ') || 'none'}.`;
+            }
+            return { ...none, repoAgent: pick.repo, name };
         }
-        return { id: null, name: null, ref: null };
+        if ('machine' in pick) {
+            const { name } = pick.machine;
+            if (catalog.machineAgents !== undefined && !catalog.machineAgents.has(name)) {
+                return `No worker reports the machine agent ${name} (~/.claude/agents/${name}.md). Machine agents: ${[...catalog.machineAgents.keys()].join(', ') || 'none (a worker lists its agents only when it shows personal items)'}.`;
+            }
+            return { ...none, machineAgent: pick.machine, name };
+        }
+        const made = catalog.refs?.get(pick.ref);
+        if (made === undefined) {
+            return `No createAgent proposal of this change set has the ref "${pick.ref}"; propose that agent first with this ref, or name an agent that exists (list_agents).`;
+        }
+        // What another step made is taken as it says (a scan may not list a new file yet).
+        if (made.id !== null) return { ...none, id: made.id, name: made.name };
+        if (made.repoAgent) return { ...none, repoAgent: made.repoAgent, name: made.name };
+        if (made.machineAgent) return { ...none, machineAgent: made.machineAgent, name: made.name };
+        return { ...none, name: made.name, ref: pick.ref };
     };
     const libraryBlockOf = (blockId: string, flow: boolean): string | { name: string } => {
         const block = catalog.blocks.get(blockId);
@@ -394,15 +477,21 @@ export function applyPipelineChange(
                 let node: PipelineNode;
                 let itemName: string | null = null;
                 if (op.type === 'agent') {
-                    const agent = agentOf(op.agentId, op.agentRef);
+                    const agent = agentOf(agentPickOf(op));
                     if (typeof agent === 'string') {
                         errors.push({ index, message: agent });
                         return;
                     }
-                    if (agent.id === null && agent.ref === null) {
+                    if (
+                        agent.id === null &&
+                        agent.repoAgent === null &&
+                        agent.machineAgent === null &&
+                        agent.ref === null
+                    ) {
                         errors.push({
                             index,
-                            message: 'An agent block needs agentId (from list_agents) or agentRef.',
+                            message:
+                                'An agent block needs agent: {"landedId"} | {"repo":{"repoKey","name"}} | {"machine":{"name"}} | {"ref"}.',
                         });
                         return;
                     }
@@ -414,7 +503,8 @@ export function applyPipelineChange(
                         position,
                         title: op.title,
                         agentId: agent.id,
-                        repoAgent: null,
+                        repoAgent: agent.repoAgent,
+                        machineAgent: agent.machineAgent,
                         instructions: op.instructions ?? '',
                         inputs: (op.inputs ?? []).filter((ref) => /^@[^@.\r\n]+\.[a-z]/.test(ref)),
                         lastRunNotes: false,
@@ -635,7 +725,8 @@ export function applyPipelineChange(
                     changed = { ...changed, title: op.title } as PipelineNode;
                     fields.push('title');
                 }
-                if (op.agentId !== undefined || op.agentRef !== undefined) {
+                const pick = agentPickOf(op);
+                if (pick !== null) {
                     if (changed.kind !== PipelineNodeKind.enum.agent) {
                         errors.push({
                             index,
@@ -643,12 +734,17 @@ export function applyPipelineChange(
                         });
                         return;
                     }
-                    const agent = agentOf(op.agentId, op.agentRef);
+                    const agent = agentOf(pick);
                     if (typeof agent === 'string') {
                         errors.push({ index, message: agent });
                         return;
                     }
-                    changed = { ...changed, agentId: agent.id };
+                    changed = {
+                        ...changed,
+                        agentId: agent.id,
+                        repoAgent: agent.repoAgent,
+                        machineAgent: agent.machineAgent,
+                    };
                     if (agent.ref !== null) pending.set(node.id, agent.ref);
                     else pending.delete(node.id);
                     fields.push('agent');
@@ -830,29 +926,44 @@ export function applyPipelineChange(
 
 /** The refs of agents a change's blocks use before they exist, each once. */
 export function agentRefsOfChange(ops: readonly PipelineChangeOp[]): string[] {
-    const refs = ops.flatMap((op) =>
-        (op.op === 'addBlock' || op.op === 'changeBlock') && op.agentRef !== undefined
-            ? [op.agentRef]
-            : [],
-    );
+    const refs = ops.flatMap((op) => {
+        if (op.op !== 'addBlock' && op.op !== 'changeBlock') return [];
+        const pick = agentPickOf(op);
+        return pick !== null && 'ref' in pick ? [pick.ref] : [];
+    });
     return [...new Set(refs)];
 }
 
-/** The change with each `agentRef` that has an id now replaced by `agentId`. */
+/**
+ * The change with each agent ref that was made swapped for what it made (`agent`): a Landed
+ * agent's id, or a repository's or a machine's agent file.
+ */
+export function resolveAgentRefs(
+    ops: readonly PipelineChangeOp[],
+    picks: ReadonlyMap<string, AgentPick>,
+): PipelineChangeOp[] {
+    return ops.map((op) => {
+        if (op.op !== 'addBlock' && op.op !== 'changeBlock') return op;
+        const pick = agentPickOf(op);
+        if (pick === null || !('ref' in pick)) return op;
+        const made = picks.get(pick.ref);
+        if (made === undefined) return op;
+        const resolved = { ...op, agent: made };
+        delete resolved.agentRef;
+        delete resolved.agentId;
+        return resolved;
+    });
+}
+
+/** The change with each `agentRef` that has an id now replaced by that Landed agent. */
 export function resolveChangeRefs(
     ops: readonly PipelineChangeOp[],
     ids: ReadonlyMap<string, string>,
 ): PipelineChangeOp[] {
-    return ops.map((op) => {
-        if ((op.op !== 'addBlock' && op.op !== 'changeBlock') || op.agentRef === undefined) {
-            return op;
-        }
-        const id = ids.get(op.agentRef);
-        if (id === undefined) return op;
-        const resolved = { ...op, agentId: id };
-        delete resolved.agentRef;
-        return resolved;
-    });
+    return resolveAgentRefs(
+        ops,
+        new Map([...ids].map(([ref, id]) => [ref, { landedId: id } as AgentPick])),
+    );
 }
 
 /**

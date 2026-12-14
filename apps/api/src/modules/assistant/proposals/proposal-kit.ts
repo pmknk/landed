@@ -26,6 +26,10 @@ export interface MadeRef {
     readonly name: string;
     readonly id: string | null;
     readonly outputs: readonly { key: string; label: string; fields: readonly string[] }[];
+    /** Its step in the change set, from 1. */
+    readonly step?: number;
+    /** What applying it made (a Landed item, or a repository's or a machine's file). */
+    readonly result?: ChatAppliedResult | null;
 }
 
 export interface ProposalContext extends Person {

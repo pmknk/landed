@@ -209,3 +209,23 @@ export class GetSkillBlob {
         return bytes;
     }
 }
+
+/**
+ * The agent files of each worker's machine (`~/.claude/agents/<name>.md`) as its last machine
+ * scan listed them, by worker id: a claim prefers a worker that has a job's machine agent.
+ * Called by Landed itself, never by a person.
+ */
+export class MachineAgentPresence {
+    constructor(private readonly deps: { readonly items: IndexedItemStore }) {}
+
+    async execute(input: { workspaceId: string }): Promise<Map<string, string[]>> {
+        const byWorker = new Map<string, string[]>();
+        for (const row of await this.deps.items.list(input.workspaceId)) {
+            if (row.location !== 'global' || row.item.kind !== 'agent') continue;
+            const names = byWorker.get(row.placeId) ?? [];
+            if (!names.includes(row.item.name)) names.push(row.item.name);
+            byWorker.set(row.placeId, names);
+        }
+        return byWorker;
+    }
+}

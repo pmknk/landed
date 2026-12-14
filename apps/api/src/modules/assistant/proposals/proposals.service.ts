@@ -134,7 +134,7 @@ export class ProposalsService {
     /** What earlier proposals of the answer made (or will make), by ref. */
     private refsOf(suggestions: readonly ChatSuggestion[]): Map<string, MadeRef> {
         const refs = new Map<string, MadeRef>();
-        for (const one of suggestions) {
+        for (const [index, one] of suggestions.entries()) {
             const ref = 'ref' in one ? one.ref : null;
             const kind = REF_KINDS[one.kind];
             if (ref === null || ref === undefined || kind === undefined) continue;
@@ -152,11 +152,14 @@ export class ProposalsService {
                     : one.kind === 'createFlow'
                       ? one.outputs
                       : [];
+            const made = one.applied && !one.undone && !one.dismissed ? one.result : null;
             refs.set(ref, {
                 ref,
                 kind,
                 name,
-                id: one.applied && !one.undone ? (one.result?.itemId ?? null) : null,
+                step: index + 1,
+                result: made,
+                id: made?.itemId ?? null,
                 outputs: outputs.map(({ key, label, fields }) => ({
                     key,
                     label,
@@ -187,6 +190,10 @@ export class ProposalsService {
             return found;
         });
         wanted = wanted.filter((one) => !one.applied && !one.dismissed);
+        // In the answer's order, which is the order its steps depend on each other: a step
+        // names only refs of steps before it.
+        const position = new Map(answer.suggestions.map((one, index) => [one.id, index]));
+        wanted.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
         if (input.auto) {
             const settings = await this.chat.personalSettings(member);
             if (!settings.autoApplySafe) return this.chat.get(member);
@@ -236,8 +243,12 @@ export class ProposalsService {
                 });
                 const ref = 'ref' in one ? one.ref : null;
                 const made = ref === null || ref === undefined ? undefined : refs.get(ref);
-                if (made !== undefined && applied.result?.itemId) {
-                    refs.set(made.ref, { ...made, id: applied.result.itemId });
+                if (made !== undefined && applied.result !== null) {
+                    refs.set(made.ref, {
+                        ...made,
+                        id: applied.result.itemId ?? null,
+                        result: applied.result,
+                    });
                 }
             } catch (error) {
                 const reason = errorText(error);
