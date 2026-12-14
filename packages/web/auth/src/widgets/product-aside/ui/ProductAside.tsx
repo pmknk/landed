@@ -170,7 +170,7 @@ export function ProductAside() {
     return (
         <aside
             aria-labelledby={headlineId}
-            className="flex min-w-0 flex-[1_1_23.75rem] flex-col gap-5 border-t border-line bg-surface px-[clamp(1.25rem,3vw,2.5rem)] py-10 min-[56.25rem]:h-dvh min-[56.25rem]:max-w-130 min-[56.25rem]:overflow-y-auto min-[56.25rem]:border-t-0 min-[56.25rem]:border-s min-[56.25rem]:[scrollbar-width:thin]"
+            className="flex min-w-0 flex-[1_1_23.75rem] flex-col gap-5 border-t border-line bg-surface px-[clamp(1.25rem,3vw,2.5rem)] py-10 min-[56.25rem]:h-dvh min-[56.25rem]:max-w-130 min-[56.25rem]:overflow-y-auto min-[56.25rem]:border-t-0 min-[56.25rem]:border-s"
         >
             <div className="flex flex-col gap-2.5">
                 <h2
