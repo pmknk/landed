@@ -90,7 +90,7 @@ export function ProjectPage({
     );
 
     if (project.data && repositories.data) {
-        // The pipeline's map fills the rest of the frame (FILLS_FRAME): this column passes it on.
+        // The pipeline's map fills the rest of the frame (FILLS_FRAME_FROM_LG): this column passes it on.
         return (
             <div className="flex flex-col gap-6 lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-1">
                 <ProjectHeader

@@ -99,7 +99,7 @@ export function PageViewPage({ workspaceId, pageId }: PageViewPageProps) {
     return (
         <div
             {...FILLS_FRAME}
-            className="-mx-4 -mt-4 -mb-4 flex min-h-[40rem] flex-col overflow-hidden min-[51.25rem]:-mx-8 min-[51.25rem]:-mt-7 min-[51.25rem]:-mb-10 lg:min-h-0 lg:flex-1"
+            className="-mx-4 -mt-4 -mb-4 flex min-h-[40rem] flex-col overflow-hidden min-[51.25rem]:-mx-8 min-[51.25rem]:-mt-7 min-[51.25rem]:-mb-10 min-[51.25rem]:min-h-0 min-[51.25rem]:flex-1"
         >
             <header className="flex flex-wrap items-start gap-3 border-b border-line px-6 py-5">
                 <span className="flex size-10 flex-none items-center justify-center rounded-[10px] bg-info-bg text-primary">

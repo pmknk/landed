@@ -93,7 +93,7 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
                 atEnd.current =
                     element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_END;
             }}
-            className="min-h-0 flex-1 overflow-y-auto px-6 py-6 lg:px-8"
+            className="relative min-h-0 flex-1 overflow-y-auto px-6 py-6 lg:px-8"
         >
             <div className="flex flex-col gap-6">
                 {chat.messages.map((message) =>

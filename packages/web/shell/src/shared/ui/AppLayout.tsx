@@ -145,16 +145,17 @@ const CRUMB_LINK =
     'inline-flex min-h-6 min-w-0 items-center text-muted-foreground no-underline transition-colors hover:text-foreground';
 
 /**
- * A page with a `FILLS_FRAME` element, on wide windows: the frame is exactly `--frame-h` high
- * (its page row may shrink below its content), `main` a flex column that scrolls inside itself
- * when the page cannot fit, and the page's wrapper takes all of `main`'s height.
+ * A page with a `FILLS_FRAME` element where the navigation sits beside it (51.25rem and up), or
+ * a `FILLS_FRAME_FROM_LG` one on wide windows (lg): the frame is exactly `--frame-h` high (its
+ * page row may shrink below its content), `main` a flex column that scrolls inside itself when
+ * the page cannot fit, and the page's wrapper takes all of `main`'s height.
  */
 const FILLED_FRAME =
-    'lg:has-[main_[data-fills-frame]]:h-(--frame-h) lg:has-[main_[data-fills-frame]]:grid-rows-[auto_minmax(0,1fr)]';
+    'min-[51.25rem]:has-[main_[data-fills-frame=beside-nav]]:h-(--frame-h) min-[51.25rem]:has-[main_[data-fills-frame=beside-nav]]:grid-rows-[auto_minmax(0,1fr)] lg:has-[main_[data-fills-frame]]:h-(--frame-h) lg:has-[main_[data-fills-frame]]:grid-rows-[auto_minmax(0,1fr)]';
 const FILLED_MAIN =
-    'lg:has-[[data-fills-frame]]:flex lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-col lg:has-[[data-fills-frame]]:overflow-y-auto';
+    'min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:flex min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:min-h-0 min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:flex-col min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:overflow-y-auto lg:has-[[data-fills-frame]]:flex lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-col lg:has-[[data-fills-frame]]:overflow-y-auto';
 const FILLED_PAGE =
-    'lg:has-[[data-fills-frame]]:flex lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-1 lg:has-[[data-fills-frame]]:flex-col';
+    'min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:flex min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:min-h-0 min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:flex-1 min-[51.25rem]:has-[[data-fills-frame=beside-nav]]:flex-col lg:has-[[data-fills-frame]]:flex lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-1 lg:has-[[data-fills-frame]]:flex-col';
 
 /** The first letter of the workspace's name, for its tile. */
 const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleUpperCase();
@@ -170,8 +171,9 @@ const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toLocaleU
  * with `usePageBreadcrumb`, else the page from `WORKSPACE_PAGES` the current path is or is
  * below), every level but the last a link, and the theme switch; and the page in
  * a bordered panel holding the page's only `main`, entering anew on each path; a page with a
- * `FILLS_FRAME` element fills the window's height on wide windows instead of scrolling it. Below 820 CSS px
- * the navigation is hidden behind "Menu", at the start of the top bar, and, opened, sits
+ * `FILLS_FRAME` element fills the window's height instead of scrolling it wherever the
+ * navigation sits beside the page (`FILLS_FRAME_FROM_LG`: on wide windows). Below 820 CSS px the
+ * navigation is hidden behind "Menu", at the start of the top bar, and, opened, sits
  * between the bar and the page. Presentational: the route passes what it shows and fills
  * `accountActions` (ADR 0017). Its route sets `staticData.ownLandmarks`, so the root layout's
  * skip link reaches this `main`.

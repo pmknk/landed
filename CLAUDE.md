@@ -186,11 +186,14 @@ canSave}` from the block's `memories` / `canSaveMemories`; the worker fetches th
   never for prose (tickets, memory). Dialogs size to
   their content (max 85dvh): header and footer stay, one `DialogBody` scrolls; nothing inside
   a dialog sets its own max-height.
-- Page height: the window scrolls for long pages; a page that should fill the window (the
-  pipeline and flow maps) spreads the shell's `FILLS_FRAME` on its filling element, and from
-  `lg` the frame is the window's height, `main` scrolls inside itself only if needed, and each
-  element between the page root and it is a `lg:flex-1 lg:min-h-0` flex column. Inner
-  scrollers are `relative`, so `sr-only` (absolute) text inside them cannot stretch the page.
+- Page height: the window scrolls for long pages; a page that should fill the window (an agent
+  chat, a worker's terminal, a page view) spreads the shell's `FILLS_FRAME` on its filling
+  element, and from 51.25rem (where the navigation sits beside the page) the frame is the
+  window's height, `main` scrolls inside itself only if needed, and each element between the
+  page root and it is a `min-[51.25rem]:flex-1 min-[51.25rem]:min-h-0` flex column. The
+  pipeline and flow maps, stacked below `lg`, use `FILLS_FRAME_FROM_LG` and `lg:` instead.
+  Inner scrollers are `relative`, so `sr-only` (absolute) text inside them cannot stretch
+  `main` (it gave chats a second, page-wide scrollbar).
   Resizable panels use the design system's `ResizeHandle` (Ask AI's panel, the map's settings
   panel, whose width is kept in `localStorage` `landed.pipeline.sidePanelWidth`).
 - **New agent on the map**: the agent block's picker ends with "New agent…" (and a `+` beside

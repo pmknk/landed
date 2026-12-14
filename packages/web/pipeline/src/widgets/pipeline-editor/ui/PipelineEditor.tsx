@@ -58,7 +58,7 @@ import {
     AiChangeStatus,
     ApiError,
     COMMON_NAMESPACE,
-    FILLS_FRAME,
+    FILLS_FRAME_FROM_LG,
     LoadFailed,
     setAiChangeState,
     useAiChangeState,
@@ -933,7 +933,7 @@ export function MapEditor({
     return (
         <section
             aria-labelledby={labelledBy}
-            {...FILLS_FRAME}
+            {...FILLS_FRAME_FROM_LG}
             className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
         >
             {header({ dirty, version, onSave })}

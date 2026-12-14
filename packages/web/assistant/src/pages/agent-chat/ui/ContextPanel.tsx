@@ -78,7 +78,7 @@ export function ContextPanel({
     return (
         <aside
             aria-labelledby={headingId}
-            className="flex min-h-0 flex-col overflow-y-auto border-line text-small max-lg:border-t lg:w-[18.5rem] lg:shrink-0 lg:border-s"
+            className="relative flex min-h-0 flex-col overflow-y-auto border-line text-small max-lg:max-h-[30%] max-lg:border-t lg:w-[18.5rem] lg:shrink-0 lg:border-s"
         >
             <h2 id={headingId} className="px-4 pt-4 pb-1 text-body font-semibold">
                 {t('chats.context.title')}

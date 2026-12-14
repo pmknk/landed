@@ -254,7 +254,7 @@ function ChatView({
     return (
         <div
             {...FILLS_FRAME}
-            className="-m-4 flex min-h-[36rem] flex-col min-[51.25rem]:-mx-8 min-[51.25rem]:-mt-7 min-[51.25rem]:-mb-10 lg:min-h-0 lg:flex-1"
+            className="-m-4 flex min-h-[36rem] flex-col min-[51.25rem]:-mx-8 min-[51.25rem]:-mt-7 min-[51.25rem]:-mb-10 min-[51.25rem]:min-h-0 min-[51.25rem]:flex-1"
         >
             <ChatHeader
                 chat={chat}

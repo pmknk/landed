@@ -148,7 +148,7 @@ export function WorkerPage({
     );
 
     return (
-        <div className="flex flex-col gap-5 lg:has-[[data-fills-frame]]:min-h-0 lg:has-[[data-fills-frame]]:flex-1">
+        <div className="flex flex-col gap-5 min-[51.25rem]:has-[[data-fills-frame]]:min-h-0 min-[51.25rem]:has-[[data-fills-frame]]:flex-1">
             <WorkerHeader
                 worker={worker}
                 yours={worker.createdBy === currentUserId}
@@ -404,11 +404,11 @@ function TerminalTab({
     return (
         <div
             {...FILLS_FRAME}
-            className="flex min-h-[32rem] flex-col overflow-hidden rounded-panel border border-line bg-surface md:flex-row lg:min-h-0 lg:flex-1"
+            className="flex min-h-[32rem] flex-col overflow-hidden rounded-panel border border-line bg-surface md:flex-row min-[51.25rem]:min-h-0 min-[51.25rem]:flex-1"
         >
             <aside
                 aria-label={t('terminal.sessionsLabel')}
-                className="flex flex-none flex-col gap-3.5 overflow-auto border-line px-2.5 py-3 md:w-67 md:border-e"
+                className="relative flex flex-none flex-col gap-3.5 overflow-auto border-line px-2.5 py-3 md:w-67 md:border-e"
             >
                 {!state.connected && (
                     <p className="rounded-[8px] bg-warn-bg px-2 py-1.5 text-small text-warn-text">
