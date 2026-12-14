@@ -318,6 +318,7 @@ export function TestsPage({ workspaceId, project }: TestsPageProps) {
                 </div>
                 <SegmentedControl
                     legend={t('tests.groupBy')}
+                    legendHidden
                     value={grouping}
                     onValueChange={(value) => setGrouping(value as TestGrouping)}
                     options={[

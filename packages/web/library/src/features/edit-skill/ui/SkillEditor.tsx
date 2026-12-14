@@ -381,23 +381,25 @@ export function SkillEditor({
                     )}
                 </EditorSection>
 
-                <Field
-                    label={t('tests.env.frontmatter')}
-                    description={t('tests.env.frontmatterHint')}
+                <EditorSection
+                    title={t('tests.env.frontmatter')}
+                    text={t('tests.env.frontmatterHint')}
                 >
-                    <textarea
-                        className={`${TEXTAREA} font-mono text-mono-sm`}
-                        rows={Math.min(
-                            10,
-                            Math.max(3, draft.extraFrontmatter.split('\n').length + 1),
-                        )}
-                        spellCheck={false}
-                        readOnly={readOnly}
-                        placeholder={NEW_TEST_ENVIRONMENT_FRONT_MATTER}
-                        value={draft.extraFrontmatter}
-                        onChange={(event) => change('extraFrontmatter', event.target.value)}
-                    />
-                </Field>
+                    <Field label={t('tests.env.frontmatter')} labelHidden>
+                        <textarea
+                            className={`${TEXTAREA} font-mono text-mono-sm`}
+                            rows={Math.min(
+                                10,
+                                Math.max(3, draft.extraFrontmatter.split('\n').length + 1),
+                            )}
+                            spellCheck={false}
+                            readOnly={readOnly}
+                            placeholder={NEW_TEST_ENVIRONMENT_FRONT_MATTER}
+                            value={draft.extraFrontmatter}
+                            onChange={(event) => change('extraFrontmatter', event.target.value)}
+                        />
+                    </Field>
+                </EditorSection>
 
                 <EditorSection title={t('skill.files')} text={t('skill.filesText')}>
                     <SkillFilesField

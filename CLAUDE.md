@@ -727,6 +727,35 @@ home>/tickets/<KEY>/<repoKey>` or the ticket folder, `home`). Starts: `claude`, 
   `sandbox="allow-scripts"` only; data reaches it only through the postMessage bridge
   (`features/page-frame/lib/bridge.ts`), which checks the approved permissions and the viewer's
   own access. `worker:http` is checked but not served yet.
+- **Tests** (contracts `testing/*`, context `packages/api/testing` with migrations `testing/0000`,
+  API `apps/api/src/modules/testing`, worker `apps/cli/src/jobs/tests`, web-library `pages/tests`,
+  `pages/test-detail`, `widgets/ticket-tests`, `entities/test`): Landed's own agent-run e2e tests,
+  never written into a repository. A test is Markdown with a front matter (`id`, `title`, `area`,
+  `tags`, `linked`, `projects`, `needs`, `setup`, `code`) and plain-language Steps / Expected
+  (evidence text|url|network|dom|screenshot), with an optional cached Playwright script the agent
+  writes (`save_test_script`). Landed tests live in `tests` (versions in `test_versions`); a test an
+  agent writes in a ticket is a draft of it, a change of an active one a `test_revisions` row, both
+  accepted on the ticket's Tests tab or when the ticket is done (`promoteFinishedDrafts`, also every
+  minute). Machine tests: the worker sends `<landed home>/tests/**/*.md` (+ `.spec.ts`) to
+  `POST worker-api/tests/machine` (`MachineTestsSync`), shown read only with "Copy into Landed",
+  run only on that worker. Results (`test_results`, screenshots in `test_images`) carry status,
+  mode, reason, evidence and verdict. **Environments are skills** whose front matter says
+  `kind: test-environment` (`url`, `start`, `stop`, `db_changes`, `secrets` names; body "## Logins"
+  per role, "## Data" hooks `### name · sql|api|command · changes data|read only`): Landed skills keep
+  extra front matter in `skills.extra_frontmatter` (library `0018`), repository/machine scans store
+  the parsed `environment`. `check_data_hook` refuses a data-changing hook where `db_changes` is
+  not `allowed` and only it hands out a hook's command. **Tools**: an agent block's tests
+  permission (`AgentNode.tests.access`: none/read/run/write → `AgentJobSpec.tests`) gives
+  `list_tests`, `get_test`, `list_environments`, `get_environment` (read), `check_data_hook`,
+  `report_test_results`, `save_test_script` (run), `create_test`, `update_test` (write); the rest
+  go to `--disallowedTools`; the API checks again (`POST worker-api/jobs/:jobId/tests/:tool`). Ask
+  AI gets read, chats with an agent run. The environment's secrets go to the agent as env vars
+  (names logged only). **Blocks**: the editor's "Write tests" / "Run tests" presets
+  (`testing/test-blocks.ts`); a block with `tests.run` takes its output from the reported results
+  (passed when every picked test passed; skipped/blocked/not_confirmed don't fail), and its
+  "failed" `failures` reach the block it loops back to as "## Failed tests" (`testFailures`; the
+  loop's max defaults to 3, then the ticket waits for a person). The starter maps' Write code
+  blocks read tests only. Library "Run…" starts an agent test run with the picked tests.
 - `apps/worker`: plain Node process for the server's background work (a stub for now).
 - `packages/api/<context>`: DDD bounded contexts (`identity`, `workspace`, `worker`, `library`,
   `project`, `pipeline`, `run`), wired in `apps/api/src/modules`.

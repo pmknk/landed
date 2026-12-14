@@ -17,6 +17,11 @@ What is in the box:
   reads the workspace and run logs and proposes changes you apply (with undo).
 - **Library**: agents, skills, instructions, memory, blocks, flows, MCP servers (with templates
   for Jira, Linear, GitHub and more), and **Pages**; **Usage** with API-equivalent cost.
+- **Tests**: Landed's own end-to-end tests in plain language, walked by an agent in a real
+  browser (Playwright MCP) and never written into your repositories. Test environments are skills
+  with `kind: test-environment`; "Write tests" and "Run tests" blocks write drafts and run the
+  related tests, and a failure loops back with its evidence. Machine tests live in
+  `~/.landed/tests` on a worker.
 
 ## Apps
 

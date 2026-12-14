@@ -19,9 +19,7 @@ export interface PlacedTestEnvironment {
  * testing context's tools and pages), never a person's request.
  */
 export class ListTestEnvironments {
-    constructor(
-        private readonly deps: { skills: SkillRepository; index: SkillIndexRepository },
-    ) {}
+    constructor(private readonly deps: { skills: SkillRepository; index: SkillIndexRepository }) {}
 
     async execute(workspaceId: string): Promise<PlacedTestEnvironment[]> {
         const [skills, index] = await Promise.all([

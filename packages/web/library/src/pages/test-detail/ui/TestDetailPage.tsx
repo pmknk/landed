@@ -402,7 +402,9 @@ function History({
     readonly now: number;
 }) {
     const { t, i18n } = useTranslation(LIBRARY_NAMESPACE);
-    const [open, setOpen] = useState<number | null>(versions[0]?.version ?? null);
+    const [open, setOpen] = useState<number | null>(
+        versions.length > 1 ? (versions[0]?.version ?? null) : null,
+    );
     return (
         <section className="flex flex-col gap-2.5">
             <h2 className="text-h3">{t('tests.history')}</h2>
