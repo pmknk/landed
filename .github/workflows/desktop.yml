@@ -1,24 +1,37 @@
 # Landed Desktop: builds the installers on Windows, macOS (Apple silicon and Intel) and Linux
-# and publishes them as a GitHub Release `desktop-v<version>`. A release is made when:
-#   - `apps/desktop/package.json` on main gets a version that has no `desktop-v<version>` tag
-#     yet (bump the version and push: the tag and the release are made here), or
-#   - a `desktop-v*` tag is pushed.
-# "Run workflow" by hand only builds (artifacts, no release). Unsigned for now: the commented
-# lines below are where the signing secrets go.
+# and publishes them as a GitHub Release `desktop-v<version>`.
+#   - Release: `apps/desktop/package.json` on main gets a version with no `desktop-v<version>`
+#     tag yet (bump the version and push), or a `desktop-v*` tag is pushed. The release is
+#     published with every platform that built; a platform GitHub could not build (macOS arm64
+#     runners are sometimes not available for a while) is left out and named in the notes.
+#   - Add a platform later: "Run workflow" with `tag` (e.g. desktop-v0.1.2) and `platform`
+#     builds that platform at the tag's commit and uploads it to that release.
+#   - "Run workflow" without `tag` only builds (artifacts, no release).
+# Unsigned for now: the commented lines below are where the signing secrets go.
 name: Desktop
 
 on:
     push:
         branches: [main]
-        paths: ['apps/desktop/package.json']
+        paths: ['apps/desktop/package.json', '.github/workflows/desktop.yml']
         tags: ['desktop-v*']
     workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Add to this existing release (e.g. desktop-v0.1.2); empty = build only'
+                required: false
+                default: ''
+            platform:
+                description: 'Which platform to build'
+                type: choice
+                default: all
+                options: [all, windows-x64, mac-arm64, mac-x64, linux-x64]
 
 permissions:
     contents: read
 
 concurrency:
-    group: desktop-${{ github.ref }}
+    group: desktop-${{ github.ref }}-${{ inputs.tag || 'push' }}
     cancel-in-progress: false
 
 jobs:
@@ -27,59 +40,63 @@ jobs:
         runs-on: ubuntu-latest
         outputs:
             tag: ${{ steps.pick.outputs.tag }}
-            release: ${{ steps.pick.outputs.release }}
-            build: ${{ steps.pick.outputs.build }}
+            mode: ${{ steps.pick.outputs.mode }}
+            sha: ${{ steps.pick.outputs.sha }}
+            matrix: ${{ steps.pick.outputs.matrix }}
         steps:
             - uses: actions/checkout@v4
-            - name: Pick the version and whether to release
+              with:
+                  fetch-depth: 0
+            - name: Pick the version, the platforms and what to do
               id: pick
               env:
                   EVENT: ${{ github.event_name }}
                   REF: ${{ github.ref }}
                   REF_NAME: ${{ github.ref_name }}
+                  INPUT_TAG: ${{ inputs.tag }}
+                  INPUT_PLATFORM: ${{ inputs.platform }}
               run: |
                   set -euo pipefail
+                  all='[{"id":"windows-x64","name":"Windows x64","os":"windows-latest"},{"id":"mac-arm64","name":"macOS arm64","os":"macos-latest"},{"id":"mac-x64","name":"macOS x64","os":"macos-15-intel"},{"id":"linux-x64","name":"Linux x64","os":"ubuntu-latest"}]'
+                  platform="${INPUT_PLATFORM:-all}"
+                  if [ "$platform" = "all" ]; then matrix="$all"; else matrix=$(echo "$all" | jq -c --arg p "$platform" '[.[] | select(.id == $p)]'); fi
+                  echo "matrix={\"include\":$matrix}" >> "$GITHUB_OUTPUT"
+                  sha="$GITHUB_SHA"
                   if [[ "$REF" == refs/tags/desktop-v* ]]; then
-                      echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
-                      echo "release=true" >> "$GITHUB_OUTPUT"
-                      echo "build=true" >> "$GITHUB_OUTPUT"
-                      exit 0
-                  fi
-                  version=$(node -p "require('./apps/desktop/package.json').version")
-                  tag="desktop-v$version"
-                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
-                  if [ "$EVENT" = "workflow_dispatch" ]; then
-                      echo "release=false" >> "$GITHUB_OUTPUT"
-                      echo "build=true" >> "$GITHUB_OUTPUT"
-                  elif git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
-                      echo "$tag already exists: nothing to release."
-                      echo "release=false" >> "$GITHUB_OUTPUT"
-                      echo "build=false" >> "$GITHUB_OUTPUT"
+                      echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"; echo "mode=create" >> "$GITHUB_OUTPUT"
+                  elif [ "$EVENT" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+                      git ls-remote --exit-code --tags origin "refs/tags/$INPUT_TAG" > /dev/null || { echo "No tag $INPUT_TAG"; exit 1; }
+                      git fetch --quiet origin "refs/tags/$INPUT_TAG:refs/tags/$INPUT_TAG"
+                      sha=$(git rev-list -n 1 "$INPUT_TAG")
+                      echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"; echo "mode=upload" >> "$GITHUB_OUTPUT"
+                  elif [ "$EVENT" = "workflow_dispatch" ]; then
+                      echo "tag=" >> "$GITHUB_OUTPUT"; echo "mode=build" >> "$GITHUB_OUTPUT"
                   else
-                      echo "New version $version: building and releasing $tag."
-                      echo "release=true" >> "$GITHUB_OUTPUT"
-                      echo "build=true" >> "$GITHUB_OUTPUT"
+                      version=$(node -p "require('./apps/desktop/package.json').version")
+                      tag="desktop-v$version"
+                      echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                      if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+                          echo "$tag already exists: nothing to release."
+                          echo "mode=none" >> "$GITHUB_OUTPUT"
+                      else
+                          echo "New version $version: building and releasing $tag."
+                          echo "mode=create" >> "$GITHUB_OUTPUT"
+                      fi
                   fi
+                  echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
     build:
         name: Build (${{ matrix.name }})
         needs: version
-        if: needs.version.outputs.build == 'true'
+        if: needs.version.outputs.mode != 'none'
         strategy:
             fail-fast: false
-            matrix:
-                include:
-                    - name: Windows x64
-                      os: windows-latest
-                    - name: macOS arm64
-                      os: macos-latest
-                    - name: macOS x64
-                      os: macos-15-intel
-                    - name: Linux x64
-                      os: ubuntu-latest
+            matrix: ${{ fromJSON(needs.version.outputs.matrix) }}
         runs-on: ${{ matrix.os }}
         steps:
             - uses: actions/checkout@v4
+              with:
+                  ref: ${{ needs.version.outputs.sha }}
 
             - uses: actions/setup-node@v4
               with:
@@ -101,7 +118,7 @@ jobs:
             - name: Package
               run: node apps/desktop/scripts/package.mjs
               env:
-                  LANDED_DESKTOP_VERSION: ${{ needs.version.outputs.release == 'true' && needs.version.outputs.tag || '' }}
+                  LANDED_DESKTOP_VERSION: ${{ needs.version.outputs.mode != 'build' && needs.version.outputs.tag || '' }}
                   # SIGNING (macOS): uncomment once the secrets exist.
                   # CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
                   # CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
@@ -128,7 +145,8 @@ jobs:
     release:
         name: Release
         needs: [version, build]
-        if: needs.version.outputs.release == 'true'
+        # Publishes with whatever built: a platform that failed or never got a runner is left out.
+        if: always() && (needs.version.outputs.mode == 'create' || needs.version.outputs.mode == 'upload')
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -138,35 +156,69 @@ jobs:
                   path: artifacts
                   merge-multiple: false
 
-            # Both macOS jobs write latest-mac.yml; merge their file lists so the updater finds
-            # both architectures' zips.
-            - name: Merge the macOS update files
+            - name: Collect the files
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ needs.version.outputs.tag }}
+                  MODE: ${{ needs.version.outputs.mode }}
               run: |
                   set -euo pipefail
-                  arm=artifacts/landed-desktop-macos-latest/latest-mac.yml
-                  intel=artifacts/landed-desktop-macos-15-intel/latest-mac.yml
-                  mkdir -p release
-                  if [ -f "$arm" ] && [ -f "$intel" ]; then
-                      { sed -n '1,/^files:/p' "$arm"
-                        sed -n '/^files:/,/^path:/{/^files:/d;/^path:/d;p}' "$arm"
-                        sed -n '/^files:/,/^path:/{/^files:/d;/^path:/d;p}' "$intel"
-                        sed -n '/^path:/,$p' "$arm"; } > release/latest-mac.yml
-                      rm "$arm" "$intel"
+                  mkdir -p release mac
+                  ls artifacts || true
+                  # Both macOS builds write latest-mac.yml; when adding to a release, its current
+                  # latest-mac.yml is merged in too, so the updater finds both architectures.
+                  for f in artifacts/*/latest-mac.yml; do [ -f "$f" ] && mv "$f" "mac/$(basename "$(dirname "$f")").yml"; done
+                  if [ "$MODE" = "upload" ]; then
+                      gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest-mac.yml --dir mac-existing 2>/dev/null && mv mac-existing/latest-mac.yml mac/existing.yml || true
+                  fi
+                  files=(mac/*.yml)
+                  if [ -e "${files[0]}" ]; then
+                      first="${files[0]}"
+                      { sed -n '1,/^files:/p' "$first"
+                        for f in "${files[@]}"; do sed -n '/^files:/,/^path:/{/^files:/d;/^path:/d;p}' "$f"; done
+                        sed -n '/^path:/,$p' "$first"; } > release/latest-mac.yml
                   fi
                   find artifacts -type f -exec mv -n {} release/ \;
                   ls -la release
+                  [ -n "$(ls release)" ] || { echo "Nothing was built."; exit 1; }
+
+            - name: Which platforms built
+              id: built
+              env:
+                  RESULTS: ${{ toJSON(needs.build.result) }}
+              run: |
+                  set -euo pipefail
+                  missing=""
+                  ls release/*win-x64* > /dev/null 2>&1 || missing="$missing Windows x64,"
+                  ls release/*mac-arm64* > /dev/null 2>&1 || missing="$missing macOS arm64,"
+                  ls release/*mac-x64* > /dev/null 2>&1 || missing="$missing macOS x64,"
+                  ls release/*linux* > /dev/null 2>&1 || missing="$missing Linux x64,"
+                  echo "missing=${missing%,}" >> "$GITHUB_OUTPUT"
 
             # Published at once (the app's updater only sees published releases). On a version
             # bump the tag does not exist yet: `--target` makes it on the built commit.
             - name: Publish the release
+              if: needs.version.outputs.mode == 'create'
               env:
                   GH_TOKEN: ${{ github.token }}
                   TAG: ${{ needs.version.outputs.tag }}
-                  SHA: ${{ github.sha }}
+                  SHA: ${{ needs.version.outputs.sha }}
+                  MISSING: ${{ steps.built.outputs.missing }}
               run: |
+                  notes="Landed Desktop ${TAG#desktop-v}. Unsigned build: macOS asks to open it from System Settings → Privacy & Security; Windows SmartScreen asks once."
+                  if [ -n "$MISSING" ]; then notes="$notes
+
+                  Not in this release yet:$MISSING (GitHub could not build it this time; it is added later with Run workflow → tag $TAG)."; fi
                   gh release create "$TAG" release/* \
                       --repo "$GITHUB_REPOSITORY" \
                       --target "$SHA" \
                       --latest \
                       --title "Landed Desktop ${TAG#desktop-v}" \
-                      --notes "Landed Desktop ${TAG#desktop-v}. Unsigned build: macOS asks to open it from System Settings → Privacy & Security; Windows SmartScreen asks once."
+                      --notes "$notes"
+
+            - name: Add to the existing release
+              if: needs.version.outputs.mode == 'upload'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ needs.version.outputs.tag }}
+              run: gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
