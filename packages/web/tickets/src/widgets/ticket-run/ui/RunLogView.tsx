@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { RunLogItem, TicketDetail } from '@landed/contracts';
+import type { RunLogItem, TicketDetail, TicketNodeOutput } from '@landed/contracts';
 import { Button, Input, Spinner } from '@landed/design-system';
 import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import { ArrowDown, Lock, Pause, Repeat, Search, Zap } from 'lucide-react';
@@ -74,9 +74,15 @@ export function RunLogView({
     const [seen, setSeen] = useState(0);
 
     const all = selected === ALL_STEPS;
-    const shown = all
-        ? steps.filter(({ run }) => run !== null)
-        : steps.filter(({ key }) => key === selected);
+    // Kept while the steps and the choice stay, so the rows below are made once, not on
+    // every tick of the clock.
+    const shown = useMemo(
+        () =>
+            all
+                ? steps.filter(({ run }) => run !== null)
+                : steps.filter(({ key }) => key === selected),
+        [all, steps, selected],
+    );
     const step = all ? undefined : shown[0];
     const byRun = useMemo(() => {
         const map = new Map<string, RunLogItem[]>();
@@ -408,8 +414,6 @@ function StepLog({
             (!folded || isKeyRow(row)),
     );
     const hidden = folded ? rows.filter((row) => !isKeyRow(row) && row.type !== 'start').length : 0;
-    const outputOf = (key: string | null) =>
-        step.node?.outputs.find((output) => output.key === key);
     const loop = finished ? loopAfter(ticket, run) : null;
     const openItem =
         run.inboxItemId !== null && ticket.openInboxItemIds.includes(run.inboxItemId)
@@ -471,21 +475,16 @@ function StepLog({
             )}
             <ol className="flex flex-col gap-2">
                 {shown.map((row) => (
-                    <Row
+                    <LogEntry
                         key={row.id}
-                        time={row.type === 'start' ? '' : clockOf(atOf(row), i18n.language)}
-                        entryId={row.id}
+                        row={row}
                         marked={entry !== undefined && rowHasEntry(row, entry)}
-                    >
-                        <LogRowView
-                            row={row}
-                            running={runningHere}
-                            agentName={step.node?.agentName ?? step.title}
-                            stepTitle={step.title}
-                            workerName={workerName}
-                            outputOf={outputOf}
-                        />
-                    </Row>
+                        running={runningHere}
+                        agentName={step.node?.agentName ?? step.title}
+                        stepTitle={step.title}
+                        workerName={workerName}
+                        outputs={step.node?.outputs}
+                    />
                 ))}
             </ol>
             {hidden > 0 && (
@@ -541,6 +540,47 @@ function StepLog({
         </div>
     );
 }
+
+/**
+ * One row of the log. Memoised: the log draws again every second (its clock) and on every
+ * new entry, and a row that did not change (its Markdown above all) is not drawn again.
+ */
+const LogEntry = memo(function LogEntry({
+    row,
+    marked,
+    running,
+    agentName,
+    stepTitle,
+    workerName,
+    outputs,
+}: {
+    readonly row: LogRow;
+    readonly marked: boolean;
+    readonly running: boolean;
+    readonly agentName: string;
+    readonly stepTitle: string;
+    readonly workerName: string | null;
+    readonly outputs: readonly TicketNodeOutput[] | undefined;
+}) {
+    const { i18n } = useTranslation(TICKETS_NAMESPACE);
+    const outputOf = (key: string | null) => outputs?.find((output) => output.key === key);
+    return (
+        <Row
+            time={row.type === 'start' ? '' : clockOf(atOf(row), i18n.language)}
+            entryId={row.id}
+            marked={marked}
+        >
+            <LogRowView
+                row={row}
+                running={running}
+                agentName={agentName}
+                stepTitle={stepTitle}
+                workerName={workerName}
+                outputOf={outputOf}
+            />
+        </Row>
+    );
+});
 
 function LoopBanner({ children }: { readonly children: ReactNode }) {
     return (

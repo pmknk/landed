@@ -18,7 +18,7 @@ import {
     Wrench,
     type LucideIcon,
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clockTime } from '../../../entities/agent-chat';
 import { formatCost } from '../../../entities/chat';
@@ -35,6 +35,14 @@ const NEAR_END = 80;
  */
 const ALWAYS_LAID_OUT = 4;
 const OFFSCREEN_SKIP = '[content-visibility:auto] [contain-intrinsic-size:auto_320px]';
+
+/**
+ * A long chat opens with its latest messages and adds the older ones above them in steps,
+ * as transitions after the first paint: drawing hundreds of answers (their Markdown above all)
+ * at once held the page for a second or more.
+ */
+const FIRST_DRAWN = 16;
+const DRAWN_PER_STEP = 24;
 
 const STEP_ICON: Record<StepGroup['kind'], LucideIcon> = {
     read: FileText,
@@ -94,6 +102,17 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
     const list = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
     const running = chat.status === 'answering';
+    // The index of the first message drawn; the ones before it are added step by step.
+    const [drawnFrom, setDrawnFrom] = useState(() =>
+        Math.max(0, chat.messages.length - FIRST_DRAWN),
+    );
+    useEffect(() => {
+        if (drawnFrom === 0) return;
+        const timer = window.setTimeout(() =>
+            startTransition(() => setDrawnFrom((from) => Math.max(0, from - DRAWN_PER_STEP))),
+        );
+        return () => window.clearTimeout(timer);
+    }, [drawnFrom]);
 
     // Keeps to the latest message while the person reads there, also when an answer grows or
     // a table lays out.
@@ -116,7 +135,8 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
             ref={list}
             role="log"
             aria-label={t('chats.chat.messages')}
-            aria-busy={running}
+            // Busy too while older messages are added, so they are not read out as new.
+            aria-busy={running || drawnFrom > 0}
             onScroll={(event) => {
                 const element = event.currentTarget;
                 atEnd.current =
@@ -126,7 +146,7 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
         >
             <div className="flex flex-col gap-6">
                 {chat.messages.map((message, index) =>
-                    message.role === 'user' ? (
+                    index < drawnFrom ? null : message.role === 'user' ? (
                         <PersonMessage
                             key={message.id}
                             message={message}

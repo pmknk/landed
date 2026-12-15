@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { RunLogPage, RunLogStreamEvent, type RunLogItem } from '@landed/contracts';
 import { apiUrl, useApiClient } from '@landed/web-shell';
 import { fetchRunLogPage, runLogPath } from '../api/run-log.api';
@@ -47,7 +47,10 @@ export function useRunLog(
             const after = cursor.current;
             cursor.current = page.cursor;
             const fresh = page.items.filter((item) => item.id > after);
-            if (fresh.length > 0) setItems((previous) => [...previous, ...fresh]);
+            // A transition: drawing a long log does not hold the page, and pages that come
+            // while it is drawn are drawn together.
+            if (fresh.length > 0)
+                startTransition(() => setItems((previous) => [...previous, ...fresh]));
         };
         const readToEnd = async () => {
             for (;;) {

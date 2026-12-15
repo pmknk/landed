@@ -1,5 +1,5 @@
 import type { Element, ElementContent } from 'hast';
-import { useMemo, type ComponentProps, type ReactNode } from 'react';
+import { useMemo, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cn } from '../../lib/cn';
@@ -84,6 +84,48 @@ const COMPONENTS: Components = {
     input: (props) => <input {...domProps(props)} disabled />,
 };
 
+const REMARK_PLUGINS = [remarkGfm];
+const keepUrl = (url: string): string => url;
+
+/** How many rendered texts are kept per set of components. */
+const RENDERED_CACHE_SIZE = 500;
+
+/**
+ * Texts already rendered, per set of components, the most recently used last. Parsing is the
+ * costly part of showing Markdown (a long chat or run log parses hundreds of texts), and the
+ * same texts come back on every poll and every visit of a page: the element tree of a text is
+ * kept and drawn again instead.
+ */
+const rendered = new WeakMap<Components, Map<string, ReactElement>>();
+
+function renderedMarkdown(text: string, components: Components): ReactElement {
+    let cache = rendered.get(components);
+    if (cache === undefined) {
+        cache = new Map();
+        rendered.set(components, cache);
+    }
+    const kept = cache.get(text);
+    if (kept !== undefined) {
+        cache.delete(text);
+        cache.set(text, kept);
+        return kept;
+    }
+    // react-markdown's synchronous `Markdown` is a plain function of its options.
+    const element = ReactMarkdown({
+        children: text,
+        remarkPlugins: REMARK_PLUGINS,
+        skipHtml: true,
+        urlTransform: keepUrl,
+        components,
+    });
+    cache.set(text, element);
+    if (cache.size > RENDERED_CACHE_SIZE) {
+        const oldest = cache.keys().next();
+        if (!oldest.done) cache.delete(oldest.value);
+    }
+    return element;
+}
+
 interface MarkdownPropsBase extends Omit<ComponentProps<'div'>, 'children'> {
     /** The Markdown text. */
     readonly children: string;
@@ -141,6 +183,7 @@ export default function MarkdownRenderer({
     );
     const split = frontmatter ? splitFrontmatter(children) : null;
     const body = split === null ? children : split.body;
+    const tree = useMemo(() => renderedMarkdown(body, components), [body, components]);
     return (
         <div
             data-slot="markdown"
@@ -162,14 +205,7 @@ export default function MarkdownRenderer({
                     </table>
                 </div>
             )}
-            <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                skipHtml
-                urlTransform={(url) => url}
-                components={components}
-            >
-                {body}
-            </ReactMarkdown>
+            {tree}
         </div>
     );
 }

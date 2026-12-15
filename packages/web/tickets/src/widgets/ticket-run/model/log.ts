@@ -1,4 +1,5 @@
 import type { RunEvent, RunLogEntry, RunLogItem } from '@landed/contracts';
+import { dateTimeFormat } from '@landed/design-system';
 
 type EntryOf<K extends RunLogEntry['kind']> = Extract<RunLogEntry, { kind: K }>;
 
@@ -159,7 +160,7 @@ export function countsOf(rows: readonly LogRow[]): Record<LogFilter, number> {
 
 /** An entry's time as the log's left column shows it: `14:04:02`. */
 export function clockOf(iso: string, locale: string): string {
-    return new Intl.DateTimeFormat(locale, {
+    return dateTimeFormat(locale, {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',

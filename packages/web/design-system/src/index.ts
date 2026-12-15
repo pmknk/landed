@@ -28,6 +28,7 @@ export {
     focusRingField,
     focusRingInside,
 } from './lib/focus-ring';
+export { dateTimeFormat, numberFormat, relativeTimeFormat } from './lib/intl';
 export { Label, type LabelProps } from './components/Label/Label';
 export { Field, type FieldProps } from './components/Field/Field';
 export { Alert, AlertDescription, AlertTitle, type AlertProps } from './components/Alert/Alert';

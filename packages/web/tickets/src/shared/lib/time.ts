@@ -1,3 +1,5 @@
+import { numberFormat, relativeTimeFormat } from '@landed/design-system';
+
 /** The units a relative time is said in, largest first, with their length in seconds. */
 const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
     ['day', 24 * 60 * 60],
@@ -7,7 +9,7 @@ const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
 
 /** `iso` relative to `now` in `locale`, in the largest unit that fits: "now", "3 minutes ago". */
 export function relativeTime(iso: string, now: number, locale: string): string {
-    const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    const format = relativeTimeFormat(locale, { numeric: 'auto' });
     const seconds = Math.round((Date.parse(iso) - now) / 1000);
     if (Math.abs(seconds) < 45) return format.format(0, 'second');
     for (const [unit, length] of UNITS) {
@@ -20,9 +22,7 @@ export function relativeTime(iso: string, now: number, locale: string): string {
 export function durationBetween(from: string, to: string | null, now: number, locale: string) {
     const ms = Math.max(0, (to === null ? now : Date.parse(to)) - Date.parse(from));
     const unit = (value: number, name: 'second' | 'minute' | 'hour') =>
-        new Intl.NumberFormat(locale, { style: 'unit', unit: name, unitDisplay: 'narrow' }).format(
-            value,
-        );
+        numberFormat(locale, { style: 'unit', unit: name, unitDisplay: 'narrow' }).format(value);
     const seconds = Math.round(ms / 1000);
     if (seconds < 60) return unit(seconds, 'second');
     const minutes = Math.round(seconds / 60);
@@ -34,4 +34,4 @@ export function durationBetween(from: string, to: string | null, now: number, lo
 
 /** US dollars, to the cent: "$0.42". */
 export const usd = (value: number, locale: string): string =>
-    new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(value);
+    numberFormat(locale, { style: 'currency', currency: 'USD' }).format(value);

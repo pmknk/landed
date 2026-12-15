@@ -1,11 +1,12 @@
 import type { UsageMetric } from '@landed/contracts';
+import { numberFormat } from '@landed/design-system';
 
 // Numbers as the Usage page writes them: money to the cent (whole dollars from $100), tokens
 // and counts compact (39.3M, 44k), in the reader's language.
 
 export function money(value: number, locale: string): string {
     const whole = Math.abs(value) >= 100;
-    return new Intl.NumberFormat(locale, {
+    return numberFormat(locale, {
         style: 'currency',
         currency: 'USD',
         minimumFractionDigits: whole ? 0 : 2,
@@ -14,21 +15,19 @@ export function money(value: number, locale: string): string {
 }
 
 export function compact(value: number, locale: string): string {
-    return new Intl.NumberFormat(locale, {
+    return numberFormat(locale, {
         notation: 'compact',
         maximumFractionDigits: value >= 1e6 && value < 1e7 ? 2 : 1,
     }).format(value);
 }
 
 export function count(value: number, locale: string): string {
-    return new Intl.NumberFormat(locale).format(value);
+    return numberFormat(locale).format(value);
 }
 
 /** A share 0–1 as a whole percent. */
 export function percent(share: number, locale: string): string {
-    return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(
-        share,
-    );
+    return numberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(share);
 }
 
 /** A value of a metric: money for spend, compact for tokens and runs. */
@@ -40,7 +39,7 @@ export function metricValue(metric: UsageMetric, value: number, locale: string):
 export function axisValue(metric: UsageMetric, value: number, locale: string): string {
     if (metric !== 'spend') return compact(value, locale);
     const whole = value === 0 || value >= 10;
-    return new Intl.NumberFormat(locale, {
+    return numberFormat(locale, {
         style: 'currency',
         currency: 'USD',
         minimumFractionDigits: whole ? 0 : value < 1 ? 2 : 1,

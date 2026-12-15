@@ -1,3 +1,5 @@
+import { dateTimeFormat, relativeTimeFormat } from '@landed/design-system';
+
 /** The units a relative time is said in, largest first, with their length in seconds. */
 const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
     ['year', 365 * 24 * 60 * 60],
@@ -10,7 +12,7 @@ const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
 
 /** `iso` relative to now, in `locale`, in the largest unit that fits: "2 days ago", "today". */
 export function memoryTimeAgo(iso: string, locale: string, now = Date.now()): string {
-    const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    const format = relativeTimeFormat(locale, { numeric: 'auto' });
     const seconds = Math.round((Date.parse(iso) - now) / 1000);
     const days = seconds / (24 * 60 * 60);
     if (Math.abs(days) < 1) return format.format(0, 'day');
@@ -22,9 +24,7 @@ export function memoryTimeAgo(iso: string, locale: string, now = Date.now()): st
 
 /** A date as "Nov 28". */
 export function memoryShortDate(iso: string, locale: string): string {
-    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(
-        new Date(iso),
-    );
+    return dateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(new Date(iso));
 }
 
 /** `WEB-142` → `142`, the ticket's number in its route. */
