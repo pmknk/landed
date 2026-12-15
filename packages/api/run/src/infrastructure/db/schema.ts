@@ -464,3 +464,47 @@ export const runLogEntries = pgTable(
         index('run_log_entries_job_index').on(table.jobId, table.id),
     ],
 );
+
+/**
+ * Conductor sessions (dynamic pipelines): one per ticket a Planner drives. The row keeps what
+ * lists and the scheduler filter on; everything else (goal, mode, limits, questions, plan
+ * versions, replans, steers, draft agents, the flow's moments) is `state` (`ConductorState`).
+ * The Planner's turns are messages of the conversation `conversation_id` (kind `conductor`).
+ */
+export const conductorSessions = pgTable(
+    'conductor_sessions',
+    {
+        id: uuid('id').primaryKey(),
+        workspaceId: uuid('workspace_id').notNull(),
+        projectId: uuid('project_id').notNull(),
+        ticketId: uuid('ticket_id').notNull(),
+        conversationId: uuid('conversation_id').notNull(),
+        workerId: uuid('worker_id').notNull(),
+        userId: uuid('user_id').notNull(),
+        userName: text('user_name').notNull(),
+        title: text('title').notNull(),
+        /** `ConductorStatus`, copied from `state` for lists and the scheduler. */
+        status: text('status').notNull(),
+        state: jsonb('state').notNull(),
+        version: integer('version').notNull(),
+        createdAt: instant('created_at').notNull(),
+        updatedAt: instant('updated_at').notNull(),
+    },
+    (table) => [
+        index('conductor_sessions_workspace_index').on(table.workspaceId, table.updatedAt),
+        uniqueIndex('conductor_sessions_ticket_index').on(table.ticketId),
+        index('conductor_sessions_status_index').on(table.status),
+    ],
+);
+
+/**
+ * A project's ticket types that run "Dynamic (Conductor)": `types` is `ConductorTypeSettings[]`
+ * (mode, limits, draft agents, tests). A ticket of such a type started from the normal UI goes
+ * through the Planner.
+ */
+export const conductorProjectSettings = pgTable('conductor_project_settings', {
+    projectId: uuid('project_id').primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    types: jsonb('types').notNull(),
+    updatedAt: instant('updated_at').notNull(),
+});

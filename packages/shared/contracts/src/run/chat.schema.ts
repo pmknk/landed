@@ -1,3 +1,4 @@
+import { ConductorTurnKind } from './conductor.schema';
 import { z } from 'zod';
 import { testToolsOf } from '../testing/test-tools';
 import {
@@ -527,6 +528,11 @@ export const ChatJobSpec = z.object({
      * what they are for and the tools it may call (null when not known): its prompt lists them.
      */
     mcpServers: z.array(ChatToolServer).max(100).default([]),
+    /**
+     * A Conductor Planner turn: the session it plans for and why it was asked. The worker then
+     * runs the Planner's prompt and adds the Conductor tools; null for Ask AI and agent chats.
+     */
+    conductor: z.object({ sessionId: z.uuid(), turn: ConductorTurnKind }).nullable().default(null),
 });
 export type ChatJobSpec = z.infer<typeof ChatJobSpec>;
 

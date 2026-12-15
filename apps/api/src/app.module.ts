@@ -8,6 +8,7 @@ import { PipelineModule } from './modules/pipeline/pipeline.module';
 import { ProjectModule } from './modules/project/project.module';
 import { RunModule } from './modules/run/run.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
+import { ConductorModule } from './modules/conductor/conductor.module';
 import { DesktopModule } from './modules/desktop/desktop.module';
 import { PagesModule } from './modules/pages/pages.module';
 import { TerminalModule } from './modules/terminal/terminal.module';
@@ -31,6 +32,7 @@ import { WorkspaceModule } from './modules/workspace/workspace.module';
         TerminalModule,
         PagesModule,
         AssistantModule,
+        ConductorModule,
         // Only when Landed Desktop started the API (`LANDED_DESKTOP_SECRET`).
         ...DesktopModule.whenEnabled(process.env),
     ],

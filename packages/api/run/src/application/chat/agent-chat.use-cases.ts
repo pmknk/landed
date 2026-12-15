@@ -692,6 +692,7 @@ export class AgentChatUseCases {
                 },
                 editCode: chat.editCode && what.project !== null,
                 mcpServers: toolServersOf(mcpServers, chat.mcpServers, what.contents),
+                conductor: null,
             },
         };
         const job = Job.queue({

@@ -300,6 +300,12 @@ export type EngineEvent =
           readonly note: string | null;
           /** The session of the job that runs now, when its worker reported it. */
           readonly sessionId?: string | null;
+          /**
+           * A Conductor replan swapped the ticket's map: the block may be new (it never ran),
+           * so it runs from there without the "ran in this run" rule; nothing is superseded
+           * for a block that never ran.
+           */
+          readonly replan?: boolean;
       };
 
 /** How many polls of a CI wait may fail in a row before the ticket is stuck. */
@@ -726,13 +732,21 @@ class Engine {
     /** "Restart step" and "Run from this step" (see the `rerun` event). */
     private rerun(event: Extract<EngineEvent, { type: 'rerun' }>): boolean {
         const node = this.nodes.get(event.nodeId);
-        if (node === undefined || !canRerun(this.state, this.graph.nodes, event.nodeId))
+        const replan = event.replan === true;
+        const neverRan =
+            replan &&
+            !this.state.runs.some((run) => run.nodeId === event.nodeId && !run.superseded);
+        if (
+            node === undefined ||
+            (!canRerun(this.state, this.graph.nodes, event.nodeId) &&
+                !(neverRan && this.state.status !== TicketStatus.enum.draft))
+        )
             return false;
         const kind: RerunKind = event.nodeId === this.state.currentNodeId ? 'restart' : 'runFrom';
         const current = this.currentRun();
         let from: NodeRunRecord | undefined;
         let fromIndex = -1;
-        if (kind === 'runFrom') {
+        if (kind === 'runFrom' && !neverRan) {
             let index = this.state.runs.length - 1;
             while (index >= 0) {
                 const run = this.state.runs[index];

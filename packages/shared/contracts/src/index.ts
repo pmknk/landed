@@ -56,3 +56,5 @@ export * from './testing/test-environment';
 export * from './testing/test-tools';
 export * from './testing/test-blocks';
 export * from './testing/testing.errors';
+export * from './run/conductor.schema';
+export * from './run/conductor-plan';

@@ -1,4 +1,5 @@
 import type { ChatRepository } from './chat.repository';
+import type { ConductorRepository } from './conductor.repository';
 import type { InboxRepository } from './inbox.repository';
 import type { JobRepository } from './job.repository';
 import type { Library } from './library';
@@ -16,6 +17,7 @@ export interface RunScope {
     readonly chats: ChatRepository;
     readonly usage: UsageRepository;
     readonly worktrees: TicketWorktreeRepository;
+    readonly conductor: ConductorRepository;
     /**
      * The workspace's library as it is now (read outside the transaction), for the jobs the
      * engine builds: a ticket that does not pin agent versions runs each step with the

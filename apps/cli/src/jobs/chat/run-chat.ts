@@ -20,6 +20,11 @@ import { landedHome } from '../workspace';
 import { ChatStream } from './chat-stream';
 import { runAgentChatJob } from './run-agent-chat';
 import { ChatToolServer } from './chat-tools';
+import {
+    CONDUCTOR_TOOL_NAMES,
+    ConductorToolServer,
+    conductorSystemPrompt,
+} from './conductor-tools';
 
 // One message of an "Ask AI" conversation: `claude -p` with the read-only Landed tools only
 // (`landed mcp-tools --mode chat`, through this worker's local endpoint, so the worker token
@@ -148,6 +153,7 @@ export function chatArgs(
     resumeSessionId: string | null,
 ): string[] {
     const code = chat.readCode ? [...CHAT_CODE_TOOLS] : [];
+    const conductor = chat.conductor === null ? [] : CONDUCTOR_TOOL_NAMES;
     return [
         '-p',
         ...(resumeSessionId === null ? [] : ['--resume', resumeSessionId]),
@@ -163,7 +169,7 @@ export function chatArgs(
         '--tools',
         code.join(','),
         '--allowedTools',
-        [...CHAT_TOOL_NAMES, ...code].join(','),
+        [...CHAT_TOOL_NAMES, ...conductor, ...code].join(','),
         ...files.addDirs.flatMap((dir) => ['--add-dir', dir]),
         '--max-turns',
         String(chat.limits.maxTurns),
@@ -309,14 +315,24 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
         if (dirty) void flush();
     }, STREAM_EVERY_MS);
 
-    const tools = new ChatToolServer({
+    const ToolServer = chat.conductor === null ? ChatToolServer : ConductorToolServer;
+    const tools = new ToolServer({
         api: context.api,
         jobId: job.id,
         signal,
         onCall: (name, args) => {
             const shown = Object.keys(args).length === 0 ? '' : ` ${JSON.stringify(args)}`;
             reporter.log(`→ ${name}${shown.length > 200 ? `${shown.slice(0, 199)}…` : shown}`);
-            statusLine = name === 'suggest_change' ? 'Writing a suggestion' : `Reading · ${name}`;
+            statusLine =
+                name === 'suggest_change'
+                    ? 'Writing a suggestion'
+                    : name.startsWith('propose_') ||
+                        name === 'ask_question' ||
+                        name.startsWith('report_') ||
+                        name === 'acknowledge_steer' ||
+                        name === 'create_draft_agent'
+                      ? `Planner · ${name.replace(/_/g, ' ')}`
+                      : `Reading · ${name}`;
             changed();
         },
         onSuggestion: (recorded) => {
@@ -330,7 +346,11 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
         const config = await writeMcpConfig(job.id, endpoint);
         configFolder = config.folder;
         const systemPromptFile = join(config.folder, 'system-prompt.md');
-        await writeFile(systemPromptFile, chatSystemPrompt(chat), { mode: 0o600 });
+        await writeFile(
+            systemPromptFile,
+            chat.conductor === null ? chatSystemPrompt(chat) : conductorSystemPrompt(chat.readCode),
+            { mode: 0o600 },
+        );
         const { cwd, addDirs } = await chatFolders(job, chat);
 
         const runClaude = async (prompt: string, resumeSessionId: string | null) => {

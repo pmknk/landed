@@ -416,3 +416,17 @@ export class ChatMcpServerNeedsAdmin extends DomainError {
         );
     }
 }
+
+/** A Conductor session the workspace does not have, or a caller who is not its member. */
+export class ConductorNotFound extends DomainError {
+    override readonly name = 'ConductorNotFound';
+
+    constructor() {
+        super('There is no such Conductor session.');
+    }
+}
+
+/** A Conductor action that does not fit the session as it is; the message says why. */
+export class ConductorRefused extends DomainError {
+    override readonly name = 'ConductorRefused';
+}

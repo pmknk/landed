@@ -4,6 +4,7 @@ import {
     AuthErrorCode,
     AgentChatErrorCode,
     ChatErrorCode,
+    ConductorErrorCode,
     InboxErrorCode,
     JobErrorCode,
     LibraryErrorCode,
@@ -26,6 +27,7 @@ import { InvalidPipeline } from '@landed/pipeline';
 import { RepositoryInUse } from '@landed/project';
 import { NotAllowedToEditPage, PageTooLarge, TerminalOpenFailed } from '@landed/worker';
 import { DomainError } from '@landed/kernel';
+import { ConductorRefused } from '@landed/run';
 import { InvalidTest } from '@landed/testing';
 import type { Response } from 'express';
 import { HttpHeader } from './http-header';
@@ -58,6 +60,7 @@ interface DomainErrorAnswer {
         | TestRunErrorCode
         | TestingErrorCode
         | ChatErrorCode
+        | ConductorErrorCode
         | AgentChatErrorCode
         | WaitHookErrorCode
         | PageErrorCode
@@ -324,6 +327,14 @@ export const DOMAIN_ERROR_ANSWERS = {
     // An action on a ticket that is done or stopped.
     TicketFinished: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketFinished },
     StepCannotRun: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.StepCannotRun },
+    ConductorNotFound: {
+        status: HttpStatus.NOT_FOUND,
+        code: ConductorErrorCode.enum.ConductorNotFound,
+    },
+    ConductorRefused: {
+        status: HttpStatus.CONFLICT,
+        code: ConductorErrorCode.enum.ConductorRefused,
+    },
     // An edit, a delete or a start of a ticket that is not a draft.
     TicketNotDraft: { status: HttpStatus.CONFLICT, code: TicketErrorCode.enum.TicketNotDraft },
     // "Start again" of a ticket that is not done or stopped.
@@ -543,7 +554,11 @@ export class DomainErrorFilter extends BaseExceptionFilter {
             res.json({ code: answer.code, reason: error.reason });
             return;
         }
-        if (error instanceof PageTooLarge || error instanceof NotAllowedToEditPage) {
+        if (
+            error instanceof PageTooLarge ||
+            error instanceof NotAllowedToEditPage ||
+            error instanceof ConductorRefused
+        ) {
             res.json({ code: answer.code, message: error.message });
             return;
         }

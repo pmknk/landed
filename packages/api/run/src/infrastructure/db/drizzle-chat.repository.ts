@@ -58,7 +58,12 @@ const conversationOf = (row: ConversationRow): ChatConversation =>
         costUsd: row.costUsd,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
-        kind: row.kind === ChatKind.Agent ? ChatKind.Agent : ChatKind.AskAi,
+        kind:
+            row.kind === ChatKind.Agent
+                ? ChatKind.Agent
+                : row.kind === ChatKind.Conductor
+                  ? ChatKind.Conductor
+                  : ChatKind.AskAi,
         agentChat: row.agentChat === null ? null : StoredAgentChat.parse(row.agentChat),
     });
 

@@ -20,7 +20,7 @@ import {
 } from '@landed/contracts';
 
 /** What a conversation is: an "Ask AI" one, or a chat with an agent (the Chats page). */
-export const ChatKind = { AskAi: 'askAi', Agent: 'agent' } as const;
+export const ChatKind = { AskAi: 'askAi', Agent: 'agent', Conductor: 'conductor' } as const;
 export type ChatKind = (typeof ChatKind)[keyof typeof ChatKind];
 
 /** What a chat with an agent holds besides a conversation's fields. */
@@ -110,6 +110,29 @@ export class ChatConversation {
             updatedAt: props.now,
             kind: ChatKind.Agent,
             agentChat: { ...props.agentChat, ticket: null, freshSession: false },
+        });
+    }
+
+    /** A Conductor session's Planner conversation, titled by the session's goal. */
+    static startConductor(props: {
+        id: string;
+        workspaceId: string;
+        userId: string;
+        title: string;
+        workerId: string;
+        now: Date;
+    }): ChatConversation {
+        return new ChatConversation({
+            id: props.id,
+            workspaceId: props.workspaceId,
+            userId: props.userId,
+            title: chatTitleOf(props.title),
+            workerId: props.workerId,
+            costUsd: 0,
+            createdAt: props.now,
+            updatedAt: props.now,
+            kind: ChatKind.Conductor,
+            agentChat: null,
         });
     }
 

@@ -3,6 +3,7 @@ import type { RunScope, RunTransaction } from '../../domain/ports/run-transactio
 import type { Library } from '../../domain/ports/library';
 import type { RunDatabase } from './database';
 import { DrizzleChatRepository } from './drizzle-chat.repository';
+import { DrizzleConductorRepository } from './drizzle-conductor.repository';
 import { DrizzleInboxRepository } from './drizzle-inbox.repository';
 import { DrizzleJobRepository } from './drizzle-job.repository';
 import { DrizzleTestRunRepository } from './drizzle-test-run.repository';
@@ -36,6 +37,7 @@ export class DrizzleRunTransaction implements RunTransaction {
                 chats: new DrizzleChatRepository(tx),
                 usage: new DrizzleUsageRepository(tx),
                 worktrees: new DrizzleTicketWorktreeRepository(tx),
+                conductor: new DrizzleConductorRepository(tx),
                 ...(this.library === undefined ? {} : { library: this.library }),
             });
         });

@@ -11,6 +11,7 @@ import {
     Query,
 } from '@nestjs/common';
 import {
+    ConductorUseCases,
     ActOnTicket,
     CreateTicket,
     DeleteDraft,
@@ -57,6 +58,7 @@ export class TicketsController {
         private readonly setPinAgents: SetPinAgents,
         private readonly rerunStep: RerunStep,
         private readonly signals: RunLogSignals,
+        private readonly conductor: ConductorUseCases,
     ) {}
 
     /** The project's tickets, newest first; `?status=`, `?type=` and `?label=` filter them. */
@@ -77,13 +79,43 @@ export class TicketsController {
      */
     @Post()
     @HttpCode(HttpStatus.CREATED)
-    create(
+    async create(
         @SignedIn() { userId }: SignedInSession,
         @Param('workspaceId') workspaceId: string,
         @Param('projectId') projectId: string,
         @Body(new ZodValidationPipe(CreateTicketInput)) ticket: CreateTicketInput,
     ): Promise<TicketDetail> {
-        return this.createTicket.execute({ userId, workspaceId, projectId, ticket });
+        // A ticket of a "Dynamic (Conductor)" type goes through the Planner: it is made as a
+        // draft, and its Conductor session plans it (viewable in Conductor).
+        const dynamic =
+            ticket.start && ticket.chatId === null
+                ? await this.conductor.dynamicTypeOf(
+                      { userId, workspaceId },
+                      projectId,
+                      ticket.type,
+                  )
+                : null;
+        if (dynamic === null) {
+            return this.createTicket.execute({ userId, workspaceId, projectId, ticket });
+        }
+        const draft = await this.createTicket.execute({
+            userId,
+            workspaceId,
+            projectId,
+            ticket: { ...ticket, start: false },
+        });
+        await this.conductor.startForTicket({
+            userId,
+            workspaceId,
+            projectId,
+            number: draft.number,
+        });
+        return this.getTicket.execute({
+            userId,
+            workspaceId,
+            projectId,
+            number: String(draft.number),
+        });
     }
 
     /** One ticket by its number, with its timeline; 404 `TicketNotFound` otherwise. */
@@ -238,12 +270,27 @@ export class TicketsController {
     /** Starts a draft at Start with the pipeline as it is now; `409` `TicketNotDraft` otherwise. */
     @Post(':number/start')
     @HttpCode(HttpStatus.OK)
-    start(
+    async start(
         @SignedIn() { userId }: SignedInSession,
         @Param('workspaceId') workspaceId: string,
         @Param('projectId') projectId: string,
         @Param('number') number: string,
     ): Promise<TicketDetail> {
+        const found = await this.getTicket.execute({ userId, workspaceId, projectId, number });
+        const dynamic = await this.conductor.dynamicTypeOf(
+            { userId, workspaceId },
+            projectId,
+            found.type,
+        );
+        if (dynamic !== null) {
+            await this.conductor.startForTicket({
+                userId,
+                workspaceId,
+                projectId,
+                number: found.number,
+            });
+            return this.getTicket.execute({ userId, workspaceId, projectId, number });
+        }
         return this.startTicket.execute({
             userId,
             workspaceId,

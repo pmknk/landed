@@ -64,8 +64,8 @@ export interface TicketSnapshot {
     readonly repositories: readonly TicketRepository[];
     /** The project's default repositories, by key, the primary one first. */
     readonly defaultRepos: readonly string[];
-    /** The project's pipeline it runs, and its name then. */
-    readonly pipelineId: string;
+    /** The project's pipeline it runs, and its name then; null for a Conductor plan. */
+    readonly pipelineId: string | null;
     readonly pipelineName: string;
     readonly pipelineVersion: number;
     readonly graph: PipelineGraph;
@@ -567,6 +567,31 @@ export class Ticket {
             startedAt: now,
             runStartedBy: startedBy,
             finishedAt: null,
+        };
+    }
+
+    /**
+     * A Conductor replan: the ticket runs a new version of its plan from now on. The map and the
+     * library copy are replaced; its runs so far are kept (a run from a changed step follows).
+     */
+    replacePlan(
+        plan: {
+            graph: PipelineGraph;
+            library: TicketLibrary;
+            name: string;
+            budgetUsd: number | null;
+        },
+        now: Date,
+    ): void {
+        this.props = {
+            ...this.props,
+            graph: plan.graph,
+            library: plan.library,
+            pipelineName: plan.name,
+            pipelineVersion: this.props.pipelineVersion + 1,
+            budgetUsd: plan.budgetUsd,
+            version: this.props.version + 1,
+            updatedAt: now,
         };
     }
 

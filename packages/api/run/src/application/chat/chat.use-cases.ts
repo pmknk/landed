@@ -259,6 +259,7 @@ export class ChatUseCases {
                     limits: settings,
                     editCode: false,
                     mcpServers: [],
+                    conductor: null,
                 },
             };
             const job = Job.queue({
@@ -451,7 +452,7 @@ export class ChatUseCases {
         const conversation = await chats.getConversation(input.conversationId);
         if (
             conversation === null ||
-            conversation.kind !== ChatKind.AskAi ||
+            conversation.kind === ChatKind.Agent ||
             !conversation.isOf(input.userId, input.workspaceId)
         ) {
             throw new ChatConversationNotFound();

@@ -156,3 +156,12 @@ export {
 export { ReadRunLog, ReportRunLog, cursorOf } from './application/run-log/run-log.use-cases';
 export type { RunLogRepository } from './domain/ports/run-log.repository';
 export { DrizzleRunLogRepository } from './infrastructure/db/drizzle-run-log.repository';
+export {
+    ConductorUseCases,
+    currentPlanOf,
+    type ConductorDeps,
+} from './application/conductor/conductor.use-cases';
+export { ConductorSession } from './domain/conductor/conductor-session';
+export type { ConductorRepository } from './domain/ports/conductor.repository';
+export { DrizzleConductorRepository } from './infrastructure/db/drizzle-conductor.repository';
+export { ConductorNotFound, ConductorRefused } from './domain/run.errors';

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+    ConductorToolAnswer,
     ChatSuggestionCheck,
     ProposalCheck,
     ChildRunStarted,
@@ -301,6 +302,17 @@ export class WorkerApiClient {
     ): Promise<TestToolAnswer> {
         const body = await this.post(`/worker-api/jobs/${jobId}/tests/${tool}`, args, signal);
         return this.parse(TestToolAnswer, body, 'the test tool');
+    }
+
+    /** A Conductor tool of a running Planner turn (`chat` job with `conductor`). */
+    async conductorTool(
+        jobId: string,
+        tool: string,
+        args: unknown,
+        signal: AbortSignal,
+    ): Promise<ConductorToolAnswer> {
+        const body = await this.post(`/worker-api/jobs/${jobId}/conductor/${tool}`, args, signal);
+        return this.parse(ConductorToolAnswer, body, 'the Conductor tool');
     }
 
     /** This machine's tests (`~/.landed/tests`), as they are now. */
