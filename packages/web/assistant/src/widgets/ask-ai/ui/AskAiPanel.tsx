@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
     CHAT_POLL_MS,
     ChatContext,
+    type ChatMessage,
     ChatModel,
     isChatMessageOver,
     MAX_CHAT_MESSAGE_LENGTH,
@@ -88,6 +89,9 @@ function requestContextOf(request: AskAiRequest): ChatContext | null {
 /** Contexts that name a project, whose code Claude may read. */
 const CODE_CONTEXTS: readonly ChatContext['kind'][] = ['pipeline', 'ticket', 'project'];
 
+
+/** One empty list, so the memoised messages do not render again for each keystroke. */
+const NO_MESSAGES: readonly ChatMessage[] = [];
 export interface AskAiPanelProps {
     readonly workspaceId: string;
     readonly role: Role | undefined;
@@ -146,7 +150,7 @@ export function AskAiPanel({
         },
     });
     const shown = conversationId === null ? undefined : conversation.data;
-    const messages = shown?.messages ?? [];
+    const messages = shown?.messages ?? NO_MESSAGES;
     const last = messages.at(-1);
     const running = last !== undefined && !isChatMessageOver(last.state);
 

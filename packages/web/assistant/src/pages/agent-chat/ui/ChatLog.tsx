@@ -18,7 +18,7 @@ import {
     Wrench,
     type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clockTime } from '../../../entities/agent-chat';
 import { formatCost } from '../../../entities/chat';
@@ -28,6 +28,13 @@ import { QuestionCard } from './QuestionCard';
 
 /** How close to the end of the list counts as "reading the latest", in CSS px. */
 const NEAR_END = 80;
+
+/**
+ * The latest messages always lay out; older ones skip layout and paint while off screen
+ * (`content-visibility: auto`), so a long chat stays light to type in.
+ */
+const ALWAYS_LAID_OUT = 4;
+const OFFSCREEN_SKIP = '[content-visibility:auto] [contain-intrinsic-size:auto_320px]';
 
 const STEP_ICON: Record<StepGroup['kind'], LucideIcon> = {
     read: FileText,
@@ -64,6 +71,26 @@ export interface ChatLogProps extends AnswerActions {
  */
 export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: ChatLogProps) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
+    // The page passes new callbacks on every render (each poll, each keystroke): stable ones
+    // here keep the messages that did not change from rendering (and parsing Markdown) again.
+    const latest = useRef({ onAnswer, onOther, ...actions });
+    latest.current = { onAnswer, onOther, ...actions };
+    const stableAnswer = useCallback(
+        (questionId: string, text: string) => latest.current.onAnswer(questionId, text),
+        [],
+    );
+    const stableOther = useCallback(() => latest.current.onOther(), []);
+    const stableSave = useCallback(
+        (message: ChatMessage) => latest.current.onSaveAsMemory?.(message),
+        [],
+    );
+    const stableTicket = useCallback(
+        (message: ChatMessage) => latest.current.onTurnIntoTicket?.(message),
+        [],
+    );
+    const waiting = chat.status === 'waiting';
+    const agentName = chat.agent.name;
+    const firstLaidOut = chat.messages.length - ALWAYS_LAID_OUT;
     const list = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
     const running = chat.status === 'answering';
@@ -98,18 +125,25 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
             className="relative min-h-0 flex-1 overflow-y-auto px-6 py-6 lg:px-8"
         >
             <div className="flex flex-col gap-6">
-                {chat.messages.map((message) =>
+                {chat.messages.map((message, index) =>
                     message.role === 'user' ? (
-                        <PersonMessage key={message.id} message={message} />
+                        <PersonMessage
+                            key={message.id}
+                            message={message}
+                            skipOffscreen={index < firstLaidOut}
+                        />
                     ) : (
                         <AgentAnswer
                             key={message.id}
-                            chat={chat}
+                            agent={agentName}
+                            waiting={waiting}
                             message={message}
-                            onAnswer={onAnswer}
+                            onAnswer={stableAnswer}
                             answering={answering}
-                            onOther={onOther}
-                            {...actions}
+                            onOther={stableOther}
+                            onSaveAsMemory={actions.onSaveAsMemory ? stableSave : undefined}
+                            onTurnIntoTicket={actions.onTurnIntoTicket ? stableTicket : undefined}
+                            skipOffscreen={index < firstLaidOut}
                         />
                     ),
                 )}
@@ -118,10 +152,18 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
     );
 }
 
-function PersonMessage({ message }: { readonly message: ChatMessage }) {
+const PersonMessage = memo(function PersonMessage({
+    message,
+    skipOffscreen,
+}: {
+    readonly message: ChatMessage;
+    readonly skipOffscreen: boolean;
+}) {
     const { t, i18n } = useTranslation(ASSISTANT_NAMESPACE);
     return (
-        <div className="ms-12 grid justify-items-end gap-1">
+        <div
+            className={`ms-12 grid justify-items-end gap-1 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}
+        >
             <h3 className="sr-only">{t('chats.chat.you')}</h3>
             <p className="max-w-[40rem] rounded-panel bg-muted-bg px-3.5 py-2.5 text-body whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {message.text}
@@ -131,10 +173,12 @@ function PersonMessage({ message }: { readonly message: ChatMessage }) {
             </p>
         </div>
     );
-}
+});
 
-function AgentAnswer({
-    chat,
+const AgentAnswer = memo(function AgentAnswer({
+    agent,
+    waiting,
+    skipOffscreen,
     message,
     onAnswer,
     answering,
@@ -142,7 +186,9 @@ function AgentAnswer({
     onSaveAsMemory,
     onTurnIntoTicket,
 }: AnswerActions & {
-    readonly chat: AgentChat;
+    readonly agent: string;
+    readonly waiting: boolean;
+    readonly skipOffscreen: boolean;
     readonly message: ChatMessage;
     readonly onAnswer: (questionId: string, text: string) => void;
     readonly answering: boolean;
@@ -150,13 +196,14 @@ function AgentAnswer({
 }) {
     const { t, i18n } = useTranslation(ASSISTANT_NAMESPACE);
     const over = isChatMessageOver(message.state);
-    const agent = chat.agent.name;
     const saved = message.steps.filter((step) => step.kind === 'memorySave');
     const warnings = message.steps.filter((step) => step.kind === 'warning');
     const question = message.question;
-    const open = question !== null && question.answer === null && chat.status === 'waiting';
+    const open = question !== null && question.answer === null && waiting;
     return (
-        <article className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-2">
+        <article
+            className={`grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-2 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}
+        >
             <span
                 aria-hidden="true"
                 className="grid size-7 place-items-center rounded-ctl bg-info-bg text-info-text"
@@ -306,7 +353,7 @@ function AgentAnswer({
             </div>
         </article>
     );
-}
+});
 
 /** "3 steps · 48 s", then a row per run of steps of one kind, each unfolding to its items. */
 function StepsBlock({ message }: { readonly message: ChatMessage }) {

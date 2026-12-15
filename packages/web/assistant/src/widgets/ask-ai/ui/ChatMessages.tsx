@@ -3,7 +3,7 @@ import { Spinner } from '@landed/design-system';
 import { TranslatedMarkdown } from '@landed/web-shell';
 import { Link } from '@tanstack/react-router';
 import { AtSign, RotateCcw, ScrollText, Sparkles } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatCost } from '../../../entities/chat';
 import { ChangeSet } from '../../../features/apply-suggestion';
@@ -42,11 +42,25 @@ export interface ChatMessagesProps {
 const NEAR_END = 80;
 
 /**
+ * The latest messages always lay out; older ones skip layout and paint while off screen
+ * (`content-visibility: auto`), so a long conversation stays light to type in.
+ */
+const ALWAYS_LAID_OUT = 4;
+const OFFSCREEN_SKIP = '[content-visibility:auto] [contain-intrinsic-size:auto_240px]';
+
+/**
  * The conversation: the person's messages and Claude's answers, the answer being written
  * growing as it streams. It is a log: a screen reader reads each answer once it is complete
  * (busy while it streams). It keeps to the latest message while the person reads there.
  */
-export function ChatMessages({ workspaceId, conversationId, messages, role }: ChatMessagesProps) {
+// Memoised: the panel keeps the draft, so each keystroke renders the panel; the messages (and
+// their Markdown) render again only when they change.
+export const ChatMessages = memo(function ChatMessages({
+    workspaceId,
+    conversationId,
+    messages,
+    role,
+}: ChatMessagesProps) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const list = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
@@ -71,9 +85,13 @@ export function ChatMessages({ workspaceId, conversationId, messages, role }: Ch
             }}
             className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
         >
-            {messages.map((message) =>
+            {messages.map((message, index) =>
                 message.role === 'user' ? (
-                    <PersonMessage key={message.id} message={message} />
+                    <PersonMessage
+                        key={message.id}
+                        message={message}
+                        skipOffscreen={index < messages.length - ALWAYS_LAID_OUT}
+                    />
                 ) : (
                     <AnswerMessage
                         key={message.id}
@@ -81,17 +99,24 @@ export function ChatMessages({ workspaceId, conversationId, messages, role }: Ch
                         conversationId={conversationId}
                         message={message}
                         role={role}
+                        skipOffscreen={index < messages.length - ALWAYS_LAID_OUT}
                     />
                 ),
             )}
         </div>
     );
-}
+});
 
-function PersonMessage({ message }: { readonly message: ChatMessage }) {
+const PersonMessage = memo(function PersonMessage({
+    message,
+    skipOffscreen,
+}: {
+    readonly message: ChatMessage;
+    readonly skipOffscreen: boolean;
+}) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     return (
-        <div className="ms-8 grid justify-items-end gap-1">
+        <div className={`ms-8 grid justify-items-end gap-1 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}>
             <h3 className="sr-only">{t('message.you')}</h3>
             <p className="max-w-full rounded-ctl bg-active-bg px-3 py-2 text-body whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {message.text}
@@ -112,14 +137,16 @@ function PersonMessage({ message }: { readonly message: ChatMessage }) {
             )}
         </div>
     );
-}
+});
 
-function AnswerMessage({
+const AnswerMessage = memo(function AnswerMessage({
     workspaceId,
     conversationId,
     message,
     role,
+    skipOffscreen,
 }: {
+    readonly skipOffscreen: boolean;
     readonly workspaceId: string;
     readonly conversationId: string;
     readonly message: ChatMessage;
@@ -128,7 +155,7 @@ function AnswerMessage({
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const over = isChatMessageOver(message.state);
     return (
-        <div className="grid min-w-0 gap-2">
+        <div className={`grid min-w-0 gap-2 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}>
             <h3 className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-muted-foreground">
                 <Sparkles aria-hidden="true" className="size-3.5 text-link" />
                 {t('message.claude')}
@@ -184,4 +211,4 @@ function AnswerMessage({
             )}
         </div>
     );
-}
+});
