@@ -113,16 +113,12 @@ export function ProjectPage({
                         key={`${project.data.id}:${loadCount}`}
                         workspaceId={workspaceId}
                         project={project.data}
+                        moreSettings={moreSettings}
                         onReload={() => {
                             void project.refetch().then(() => setLoadCount((count) => count + 1));
                         }}
                     />
                 )}
-                {section === ProjectSection.Settings && moreSettings !== undefined ? (
-                    <div className="flex max-w-[48rem] flex-col gap-5">
-                        {moreSettings(project.data)}
-                    </div>
-                ) : null}
             </div>
         );
     }
@@ -226,10 +222,12 @@ function SettingsSectionView({
     workspaceId,
     project,
     onReload,
+    moreSettings,
 }: {
     readonly workspaceId: string;
     readonly project: Project;
     readonly onReload: () => void;
+    readonly moreSettings: ((project: Project) => ReactNode) | undefined;
 }) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const navigate = useNavigate();
@@ -248,6 +246,7 @@ function SettingsSectionView({
                 canEdit={canEdit}
                 onReload={onReload}
             />
+            {moreSettings?.(project)}
             {canEdit && (
                 <SettingsSection
                     title={t('settings.danger')}
