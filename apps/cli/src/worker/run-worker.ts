@@ -213,7 +213,7 @@ async function work(api: WorkerApiClient, token: string): Promise<void> {
                 if (!held) await sleep(JOB_POLL_SECONDS);
                 continue;
             }
-            if (held && LIGHT_JOB_KINDS.includes(job.kind)) {
+            if (held && (LIGHT_JOB_KINDS.includes(job.kind) || job.chat?.conductor != null)) {
                 runLight(job);
                 await lightSlot();
                 continue;

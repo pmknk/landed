@@ -43,6 +43,8 @@ export interface ProjectPageProps {
     readonly tickets?: ReactNode;
     /** The Tests page's content, the library package's tests of the project; the app composes it. */
     readonly tests?: ReactNode;
+    /** More settings sections another package draws ("Dynamic (Conductor)"); the app composes it. */
+    readonly moreSettings?: (project: Project) => ReactNode;
 }
 
 /**
@@ -60,6 +62,7 @@ export function ProjectPage({
     pipeline,
     tickets,
     tests,
+    moreSettings,
 }: ProjectPageProps) {
     const { t } = useTranslation(PROJECTS_NAMESPACE);
     const { t: tCommon } = useTranslation(COMMON_NAMESPACE);
@@ -115,6 +118,11 @@ export function ProjectPage({
                         }}
                     />
                 )}
+                {section === ProjectSection.Settings && moreSettings !== undefined ? (
+                    <div className="flex max-w-[48rem] flex-col gap-5">
+                        {moreSettings(project.data)}
+                    </div>
+                ) : null}
             </div>
         );
     }

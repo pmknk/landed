@@ -20,3 +20,15 @@ export {
     type AgentChatStatusBadgeProps,
 } from './entities/agent-chat';
 export { ASSISTANT_NAMESPACE, assistantMessages } from './shared/i18n/assistant-messages';
+export { ConductorStartPage, type ConductorStartPageProps } from './pages/conductor-start';
+export { ConductorSessionPage, type ConductorSessionPageProps } from './pages/conductor-session';
+export {
+    conductorHref,
+    conductorQueries,
+    openConductor,
+    OpenInConductorButton,
+    useConductorBadge,
+    useSaveConductorTypes,
+    type OpenInConductorButtonProps,
+} from './entities/conductor';
+export { ConductorTypesSection, type ConductorTypesSectionProps } from './features/conductor-types';

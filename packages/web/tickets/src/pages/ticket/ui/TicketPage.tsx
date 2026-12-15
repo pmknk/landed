@@ -88,6 +88,8 @@ export interface TicketPageProps {
      * on its tab, which the library package draws (composed by the app); no tab without it.
      */
     readonly renderTests?: TicketTestsSlot;
+    /** More header actions another package draws ("Open in Conductor"), composed by the app. */
+    readonly renderHeaderActions?: (ticket: TicketDetail) => ReactNode;
     /** The tab open: the ticket's overview, or its Run tab (`?tab=run`). */
     readonly tab?: TicketTab;
     /** The Run tab's step (`?step=`): a run's id, or `all`. */
@@ -123,6 +125,7 @@ export function TicketPage({
     ticketNumber,
     renderMap,
     renderTests,
+    renderHeaderActions,
     tab = 'overview',
     step,
     entry,
@@ -164,6 +167,7 @@ export function TicketPage({
                 project={project.data}
                 renderMap={renderMap}
                 renderTests={renderTests}
+                renderHeaderActions={renderHeaderActions}
                 tab={tab}
                 step={step}
                 entry={entry}
@@ -199,12 +203,14 @@ function TicketView({
     project,
     renderMap,
     renderTests,
+    renderHeaderActions,
     tab,
     step,
     entry,
     onTab,
     onStep,
 }: {
+    readonly renderHeaderActions: ((ticket: TicketDetail) => ReactNode) | undefined;
     readonly workspaceId: string;
     readonly ticket: TicketDetail;
     readonly project: Project | undefined;
@@ -387,6 +393,7 @@ function TicketView({
                         // The Run tab's strip has these.
                         <TicketActions workspaceId={workspaceId} ticket={ticket} />
                     )}
+                    {ticket.kind === 'pipeline' ? renderHeaderActions?.(ticket) : null}
                     {!draft && <TicketMoreActions workspaceId={workspaceId} ticket={ticket} />}
                 </div>
             </header>

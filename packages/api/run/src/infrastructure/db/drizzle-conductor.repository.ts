@@ -1,6 +1,6 @@
 import { ConductorState, ConductorTypeSettings } from '@landed/contracts';
 import { z } from 'zod';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { ConductorSession } from '../../domain/conductor/conductor-session';
 import type { ConductorRepository } from '../../domain/ports/conductor.repository';
 import type { RunDatabase } from './database';
@@ -87,7 +87,13 @@ export class DrizzleConductorRepository implements ConductorRepository {
         const rows = await this.db
             .select()
             .from(conductorSessions)
-            .where(and(inArray(conductorSessions.status, ACTIVE)));
+            .where(
+                or(
+                    inArray(conductorSessions.status, ACTIVE),
+                    // A session that ended while its Planner still writes (the Done turn).
+                    sql`${conductorSessions.state}->>'plannerMessageId' is not null`,
+                ),
+            );
         return rows.map(sessionOf);
     }
 

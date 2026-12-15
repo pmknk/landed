@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
-import { useAskAiDock, useChatsBadge } from '@landed/web-assistant';
+import { useAskAiDock, useChatsBadge, useConductorBadge } from '@landed/web-assistant';
 import {
     sessionQueries,
     SignOutButton,
@@ -64,6 +64,7 @@ function WorkspaceLayout() {
     });
     const inbox = useInboxBadge(workspaceId);
     const chats = useChatsBadge(workspaceId);
+    const conductor = useConductorBadge(workspaceId);
     const askAi = useAskAiDock(workspaceId, workspace.role);
     return (
         <PageContextProvider>
@@ -75,6 +76,7 @@ function WorkspaceLayout() {
                 pageBadges={{
                     ...(inbox ? { '/inbox': inbox } : {}),
                     ...(chats ? { '/chats': chats } : {}),
+                    ...(conductor ? { '/conductor/new': conductor } : {}),
                 }}
                 dock={askAi}
             >

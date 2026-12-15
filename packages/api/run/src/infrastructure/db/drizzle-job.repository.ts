@@ -137,7 +137,12 @@ export class DrizzleJobRepository implements JobRepository {
                     ticketId === undefined ? undefined : eq(jobs.ticketId, ticketId),
                     kinds === undefined
                         ? undefined
-                        : inArray(sql`${jobs.payload} ->> 'kind'`, [...kinds]),
+                        : or(
+                              inArray(sql`${jobs.payload} ->> 'kind'`, [...kinds]),
+                              // A Conductor Planner turn runs beside the worker's one job, so a
+                              // steer is answered while a step runs (it works in no ticket folder).
+                              sql`${jobs.payload} -> 'chat' ->> 'conductor' is not null`,
+                          ),
                     or(
                         eq(jobs.workerId, worker.workerId),
                         and(

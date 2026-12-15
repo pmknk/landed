@@ -13,10 +13,13 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as AuthenticatedWorkspaceRouteImport } from './routes/_authenticated/_workspace'
+import { Route as AuthenticatedConductorRouteImport } from './routes/_authenticated/conductor'
 import { Route as AuthenticatedWorkspaceIndexRouteImport } from './routes/_authenticated/_workspace/index'
 import { Route as AuthenticatedWorkspaceInboxRouteImport } from './routes/_authenticated/_workspace/inbox'
 import { Route as AuthenticatedWorkspaceSettingsRouteImport } from './routes/_authenticated/_workspace/settings'
 import { Route as AuthenticatedWorkspaceUsageRouteImport } from './routes/_authenticated/_workspace/usage'
+import { Route as AuthenticatedConductorKeyRouteImport } from './routes/_authenticated/conductor.$key'
+import { Route as AuthenticatedConductorNewRouteImport } from './routes/_authenticated/conductor.new'
 import { Route as AuthenticatedOnboardingWorkspaceRouteImport } from './routes/_authenticated/onboarding/workspace'
 import { Route as AuthenticatedWorkspaceAgentsIndexRouteImport } from './routes/_authenticated/_workspace/agents.index'
 import { Route as AuthenticatedWorkspaceAgentsAgentIdRouteImport } from './routes/_authenticated/_workspace/agents.$agentId'
@@ -81,6 +84,11 @@ const AuthenticatedWorkspaceRoute = AuthenticatedWorkspaceRouteImport.update({
   id: '/_workspace',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedConductorRoute = AuthenticatedConductorRouteImport.update({
+  id: '/conductor',
+  path: '/conductor',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedWorkspaceIndexRoute =
   AuthenticatedWorkspaceIndexRouteImport.update({
     id: '/',
@@ -104,6 +112,18 @@ const AuthenticatedWorkspaceUsageRoute =
     id: '/usage',
     path: '/usage',
     getParentRoute: () => AuthenticatedWorkspaceRoute,
+  } as any)
+const AuthenticatedConductorKeyRoute =
+  AuthenticatedConductorKeyRouteImport.update({
+    id: '/$key',
+    path: '/$key',
+    getParentRoute: () => AuthenticatedConductorRoute,
+  } as any)
+const AuthenticatedConductorNewRoute =
+  AuthenticatedConductorNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => AuthenticatedConductorRoute,
   } as any)
 const AuthenticatedOnboardingWorkspaceRoute =
   AuthenticatedOnboardingWorkspaceRouteImport.update({
@@ -380,9 +400,12 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedWorkspaceIndexRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/conductor': typeof AuthenticatedConductorRouteWithChildren
   '/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/usage': typeof AuthenticatedWorkspaceUsageRoute
+  '/conductor/$key': typeof AuthenticatedConductorKeyRoute
+  '/conductor/new': typeof AuthenticatedConductorNewRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
@@ -433,9 +456,12 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedWorkspaceIndexRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/conductor': typeof AuthenticatedConductorRouteWithChildren
   '/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/usage': typeof AuthenticatedWorkspaceUsageRoute
+  '/conductor/$key': typeof AuthenticatedConductorKeyRoute
+  '/conductor/new': typeof AuthenticatedConductorNewRoute
   '/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
   '/blocks/$blockId': typeof AuthenticatedWorkspaceBlocksBlockIdRoute
@@ -488,9 +514,12 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/_authenticated/_workspace': typeof AuthenticatedWorkspaceRouteWithChildren
+  '/_authenticated/conductor': typeof AuthenticatedConductorRouteWithChildren
   '/_authenticated/_workspace/inbox': typeof AuthenticatedWorkspaceInboxRoute
   '/_authenticated/_workspace/settings': typeof AuthenticatedWorkspaceSettingsRoute
   '/_authenticated/_workspace/usage': typeof AuthenticatedWorkspaceUsageRoute
+  '/_authenticated/conductor/$key': typeof AuthenticatedConductorKeyRoute
+  '/_authenticated/conductor/new': typeof AuthenticatedConductorNewRoute
   '/_authenticated/onboarding/workspace': typeof AuthenticatedOnboardingWorkspaceRoute
   '/_authenticated/_workspace/': typeof AuthenticatedWorkspaceIndexRoute
   '/_authenticated/_workspace/agents/$agentId': typeof AuthenticatedWorkspaceAgentsAgentIdRoute
@@ -544,9 +573,12 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/sign-up'
+    | '/conductor'
     | '/inbox'
     | '/settings'
     | '/usage'
+    | '/conductor/$key'
+    | '/conductor/new'
     | '/onboarding/workspace'
     | '/agents/$agentId'
     | '/blocks/$blockId'
@@ -597,9 +629,12 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/sign-up'
+    | '/conductor'
     | '/inbox'
     | '/settings'
     | '/usage'
+    | '/conductor/$key'
+    | '/conductor/new'
     | '/onboarding/workspace'
     | '/agents/$agentId'
     | '/blocks/$blockId'
@@ -651,9 +686,12 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/_authenticated/_workspace'
+    | '/_authenticated/conductor'
     | '/_authenticated/_workspace/inbox'
     | '/_authenticated/_workspace/settings'
     | '/_authenticated/_workspace/usage'
+    | '/_authenticated/conductor/$key'
+    | '/_authenticated/conductor/new'
     | '/_authenticated/onboarding/workspace'
     | '/_authenticated/_workspace/'
     | '/_authenticated/_workspace/agents/$agentId'
@@ -738,6 +776,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspaceRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/conductor': {
+      id: '/_authenticated/conductor'
+      path: '/conductor'
+      fullPath: '/conductor'
+      preLoaderRoute: typeof AuthenticatedConductorRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/_workspace/': {
       id: '/_authenticated/_workspace/'
       path: '/'
@@ -765,6 +810,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/usage'
       preLoaderRoute: typeof AuthenticatedWorkspaceUsageRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRoute
+    }
+    '/_authenticated/conductor/$key': {
+      id: '/_authenticated/conductor/$key'
+      path: '/$key'
+      fullPath: '/conductor/$key'
+      preLoaderRoute: typeof AuthenticatedConductorKeyRouteImport
+      parentRoute: typeof AuthenticatedConductorRoute
+    }
+    '/_authenticated/conductor/new': {
+      id: '/_authenticated/conductor/new'
+      path: '/new'
+      fullPath: '/conductor/new'
+      preLoaderRoute: typeof AuthenticatedConductorNewRouteImport
+      parentRoute: typeof AuthenticatedConductorRoute
     }
     '/_authenticated/onboarding/workspace': {
       id: '/_authenticated/onboarding/workspace'
@@ -1232,14 +1291,32 @@ const AuthenticatedWorkspaceRouteWithChildren =
     AuthenticatedWorkspaceRouteChildren,
   )
 
+interface AuthenticatedConductorRouteChildren {
+  AuthenticatedConductorKeyRoute: typeof AuthenticatedConductorKeyRoute
+  AuthenticatedConductorNewRoute: typeof AuthenticatedConductorNewRoute
+}
+
+const AuthenticatedConductorRouteChildren: AuthenticatedConductorRouteChildren =
+  {
+    AuthenticatedConductorKeyRoute: AuthenticatedConductorKeyRoute,
+    AuthenticatedConductorNewRoute: AuthenticatedConductorNewRoute,
+  }
+
+const AuthenticatedConductorRouteWithChildren =
+  AuthenticatedConductorRoute._addFileChildren(
+    AuthenticatedConductorRouteChildren,
+  )
+
 interface AuthenticatedRouteChildren {
   AuthenticatedWorkspaceRoute: typeof AuthenticatedWorkspaceRouteWithChildren
+  AuthenticatedConductorRoute: typeof AuthenticatedConductorRouteWithChildren
   AuthenticatedOnboardingWorkspaceRoute: typeof AuthenticatedOnboardingWorkspaceRoute
   AuthenticatedTerminalWorkerIdSessionIdRoute: typeof AuthenticatedTerminalWorkerIdSessionIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedWorkspaceRoute: AuthenticatedWorkspaceRouteWithChildren,
+  AuthenticatedConductorRoute: AuthenticatedConductorRouteWithChildren,
   AuthenticatedOnboardingWorkspaceRoute: AuthenticatedOnboardingWorkspaceRoute,
   AuthenticatedTerminalWorkerIdSessionIdRoute:
     AuthenticatedTerminalWorkerIdSessionIdRoute,

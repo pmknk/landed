@@ -123,6 +123,12 @@ const step = {
             description:
                 'A loop back, e.g. {"output":"failed","back":"write-code","max":2} on Run tests.',
         },
+        memoryIds: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+                "Memories (ids from list_memories) the step's agent should read in full every time it runs.",
+        },
         estimateMinutes: { type: ['number', 'null'] },
         estimateUsd: { type: ['number', 'null'] },
     },
@@ -155,6 +161,20 @@ const TOOLS: Readonly<
                     },
                 },
                 inventory: { type: 'string' },
+                memories: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            id: { type: 'string' },
+                            name: { type: 'string' },
+                            why: { type: 'string' },
+                        },
+                        required: ['name'],
+                    },
+                    description:
+                        'The memories (list_memories / get_memory) that shaped what you understood and will plan: id, name, why.',
+                },
             },
             required: ['summary'],
         },
@@ -314,6 +334,7 @@ export function conductorSystemPrompt(readCode: boolean): string {
         '',
         'How a session goes:',
         "0. Pipelines first: read the project's pipelines (list_pipelines, get_pipeline) and the Library flows (list_flows, get_flow). If one pipeline fits this ticket well, still propose your plan, and name that pipeline in propose_plan's existingPipeline with why: the person may run it as is. A flow that does a part of the work can be a step (kind flow, flow {blockId}, its outputs).",
+        'Memory: before you plan, look up the memories relevant to the ticket (list_memories, then get_memory): conventions, past decisions, gotchas. Name the ones that shape the plan in report_understanding (memories) and say in the plan summary which ones; give a step the memories its agent needs (memoryIds). To remember something new (a decision from an answered question, a policy the ticket settles, or when the person asks you to remember something, in any language — "remember…", "запомни…"), propose it with suggest_change (createMemory or updateMemory): it is saved only when the person applies it.',
         '1. Understand: read the ticket and the code (read only), take the inventory (list_agents, list_skills, list_mcp_servers, list_tests, list_environments), then call report_understanding.',
         '2. Questions: ask ONE question at a time with ask_question, only for what you cannot decide from the context; then END your turn. Skip questions when nothing is open.',
         '3. Plan: propose_plan. Steps are Landed blocks: an agent step runs an agent from list_agents by its `use` (Landed, a repository agent, or a machine agent that runs on its worker); writeTests and runTests are the Write tests / Run tests blocks (a QA agent; give the environment and test ids); push is Push & PR (no agent) and goes last when code changed. Reuse the person\'s agents first. Only when none fits, create_draft_agent and use {"draft": name}. Give every step an instruction, why, skills/MCP it relies on, and an estimate (minutes, USD). A Run tests step may loop back to the code step ({"output":"failed","back":<id>,"max":2}). Stay within the max steps.',

@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router';
 import { TicketMap } from '@landed/web-pipeline';
 import { TicketTestsBadge, TicketTestsPanel } from '@landed/web-library';
 import { TicketPage } from '@landed/web-tickets';
+import { OpenInConductorButton } from '@landed/web-assistant';
 
 /** A ticket number: 1, 2, 3… */
 const TICKET_NUMBER = /^[1-9]\d{0,8}$/;
@@ -63,6 +64,7 @@ function TicketRoute() {
             onTab={(next) =>
                 void navigate({ search: next === 'overview' ? {} : { tab: next }, replace: true })
             }
+            renderHeaderActions={(ticket) => <OpenInConductorButton ticketKey={ticket.key} />}
             renderTests={{
                 panel: (ticket) => (
                     <TicketTestsPanel workspaceId={workspace.workspace.id} ticketId={ticket.id} />

@@ -123,7 +123,7 @@ function agentBlock(
             step.repos !== null && step.repos.length > 0
                 ? { source: 'specific', keys: step.repos, ref: '' }
                 : { source: 'ticket', keys: [], ref: '' },
-        memories: [],
+        memories: [...step.memoryIds],
         canSaveMemories: false,
         maySplit: false,
         mayUpdateTicket: false,

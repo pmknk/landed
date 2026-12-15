@@ -296,3 +296,22 @@ export function askChangesText(header: string, plan: ConductorPlan, note: string
         'Call propose_plan with the changed plan.',
     ].join('\n');
 }
+
+export function doneText(header: string, pullRequests: number, state: ConductorState): string {
+    const answers = state.questions
+        .filter(({ answer }) => answer !== null)
+        .map(
+            ({ question, choices, answer }) =>
+                `- ${question} → ${answer?.skipped ? 'decided by you' : answer?.choice !== null && answer?.choice !== undefined ? (choices[answer.choice]?.label ?? '') : (answer?.text ?? '')}`,
+        );
+    return [
+        header,
+        '',
+        `The plan finished: every step is done (${pullRequests} pull request(s)).`,
+        answers.length > 0 ? `Decisions the person made:\n${answers.join('\n')}` : '',
+        '',
+        'Call report_done with one or two sentences on what was achieved. Then propose, with suggest_change (createMemory), at most two memories worth keeping for later tickets (a policy or a decision this ticket settled), unless a memory already says it (list_memories). They are saved only if the person applies them.',
+    ]
+        .filter((line) => line !== '')
+        .join('\n');
+}

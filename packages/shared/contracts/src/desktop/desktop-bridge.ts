@@ -165,6 +165,12 @@ export interface LandedDesktopBridge {
     openFolder(kind: 'data' | 'logs'): Promise<void>;
     /** Opens the setup checks window. */
     openSetupChecks(): Promise<void>;
+    /**
+     * Opens Conductor in a window of its own on `path` (`/conductor/FCA-12`), or brings the one
+     * already showing it forward; closing the window does not stop the run. Absent on older
+     * versions of Landed Desktop.
+     */
+    openConductorWindow?(path: string): Promise<void>;
     setupChecks(): Promise<readonly SetupCheck[]>;
     /** The native folder dialog on this computer; null when cancelled. */
     chooseFolder(options?: { readonly title?: string }): Promise<string | null>;

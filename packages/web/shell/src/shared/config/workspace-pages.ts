@@ -8,6 +8,8 @@ export const WorkspacePath = {
     Inbox: '/inbox',
     // Conversations with an agent: questions, research and code reading outside a ticket.
     Chats: '/chats',
+    // Conductor: a Planner drives a ticket with a dynamic plan (its own full-screen view).
+    Conductor: '/conductor/new',
     Projects: '/projects',
     // The roles pipeline steps run, the know-how they pick up, and the pieces pipelines and
     // agents call.
@@ -55,6 +57,11 @@ export const WORKSPACE_PAGES = [
     { path: WorkspacePath.Home, label: 'workspaceNav.home', group: NavigationGroup.Main },
     { path: WorkspacePath.Inbox, label: 'workspaceNav.inbox', group: NavigationGroup.Main },
     { path: WorkspacePath.Chats, label: 'workspaceNav.chats', group: NavigationGroup.Main },
+    {
+        path: WorkspacePath.Conductor,
+        label: 'workspaceNav.conductor',
+        group: NavigationGroup.Main,
+    },
     { path: WorkspacePath.Agents, label: 'workspaceNav.agents', group: NavigationGroup.Library },
     { path: WorkspacePath.Skills, label: 'workspaceNav.skills', group: NavigationGroup.Library },
     {

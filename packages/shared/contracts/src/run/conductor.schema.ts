@@ -110,6 +110,8 @@ export const ConductorStepInput = z.object({
     mcp: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
     /** The repositories it works in, by key; null for the ticket's. */
     repos: z.array(RepositoryKey).max(20).nullable().default(null),
+    /** Memories the step's agent reads in full every time it runs ("Always reads"), by id. */
+    memoryIds: z.array(z.uuid()).max(10).default([]),
     /** Write tests / Run tests: the environment (a test-environment skill) and the tests. */
     tests: z
         .object({
@@ -184,6 +186,17 @@ export const ConductorUnderstanding = z.object({
     /** What the Planner read: a source per line ("Jira FCA-22816", "6 acceptance criteria"). */
     read: z
         .array(z.object({ label: z.string().max(120), detail: z.string().max(300).default('') }))
+        .max(20)
+        .default([]),
+    /** The memories that shaped the understanding and the plan (list_memories / get_memory). */
+    memories: z
+        .array(
+            z.object({
+                id: z.string().max(100).default(''),
+                name: z.string().max(120),
+                why: z.string().max(300).default(''),
+            }),
+        )
         .max(20)
         .default([]),
     /** Counts of what it found ("8 agents · 9 skills · 4 MCP · 4 tests"). */
@@ -559,6 +572,7 @@ export const ConductorActionInput = z.object({
         'raiseLimit',
         'revertStep',
         'usePipeline',
+        'setMode',
     ]),
     note: z.string().trim().max(MAX_CONDUCTOR_TEXT).default(''),
     step: ConductorStepId.optional(),

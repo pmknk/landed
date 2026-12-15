@@ -73,6 +73,7 @@ import { recordPartialUsage } from '../usage/record-usage';
 import { jobOfWorker, type CallingWorker } from '../worker-jobs/worker-job-access';
 import {
     answerText,
+    doneText,
     askChangesText,
     planLine,
     replanText,
@@ -759,6 +760,10 @@ export class ConductorUseCases {
                     }
                     return { ...next, seenTicketVersion: ticket.version };
                 }
+                case 'setMode': {
+                    if (request.mode === undefined) throw new ConductorRefused('Name the mode.');
+                    return { ...state, mode: request.mode };
+                }
                 case 'usePipeline': {
                     const existing = plan?.existingPipeline ?? null;
                     if (plan === null || existing === null) {
@@ -1338,6 +1343,12 @@ export class ConductorUseCases {
             const summary =
                 next.doneSummary ??
                 `${plan === null ? '' : `${plan.steps.length} steps`} in ${minutes} min for $${total.toFixed(2)}; ${ticket.run.pullRequests.length} pull request(s).`;
+            const header = await this.headerOf(session, ticket, next);
+            next = await this.queueTurn(scope, session, next, {
+                kind: 'followUp',
+                ref: null,
+                text: doneText(header, ticket.run.pullRequests.length, next),
+            });
             return withMoment(
                 {
                     ...next,
@@ -1794,6 +1805,7 @@ export class ConductorUseCases {
                         mcp: [],
                         repos: null,
                         tests: null,
+                        memoryIds: node.kind === 'agent' ? node.memories.slice(0, 10) : [],
                         outputs: [],
                         next: [],
                         loop: null,
