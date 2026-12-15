@@ -1424,6 +1424,13 @@
         "prBody": "Changes to `{{path}}`, made in Landed."
     },
     "liveFile": {
+        "mcpNeeds": {
+            "title": "MCP servers it needs",
+            "only": "only {{tools}}",
+            "onWorker": "on {{worker}}",
+            "missing": "not on this worker",
+            "note": "A pipeline step attaches these from the worker's own Claude Code; one the worker does not have is named in the step's log."
+        },
         "title": "{{name}} · {{kind}}",
         "eyebrowRepo": {
             "agent": "Agent · in a repository",

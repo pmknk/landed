@@ -47,6 +47,7 @@ import { Code } from '../../../shared/ui/Code';
 import { ItemActionsMenu, type ItemAction } from '../../../shared/ui/ItemActionsMenu';
 import { LocationBadge } from '../../../shared/ui/LocationBadge';
 import { RailCard } from '../../../shared/ui/RailCard';
+import { McpNeedsCard } from './McpNeedsCard';
 
 /** A Repo or Global agent or instruction file. */
 export type FileItemTarget =
@@ -403,6 +404,13 @@ export function LiveFileItemPage({ workspaceId, target }: LiveFileItemPageProps)
                         <dd>{row ? new Date(row.scannedAt).toLocaleString() : '—'}</dd>
                     </dl>
                 </RailCard>
+                {target.kind === 'agent' && text !== null && (
+                    <McpNeedsCard
+                        workspaceId={workspaceId}
+                        text={text}
+                        workerId={target.location === 'global' ? target.workerId : null}
+                    />
+                )}
                 <RailCard
                     title={t(
                         target.location === 'repo' ? 'liveFile.runsTitle' : 'live.globalTitle',

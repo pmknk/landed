@@ -15,6 +15,7 @@ export * from './library/library.errors';
 export * from './library/skill.schema';
 export * from './library/skill-markdown';
 export * from './library/repo-agent';
+export * from './library/mcp-needs';
 export * from './library/skill-location.schema';
 export * from './library/item-location.schema';
 export * from './library/instruction.schema';

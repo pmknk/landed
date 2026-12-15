@@ -35,6 +35,8 @@ export interface LoadedRepoAgent {
      * Admin turned on "Use the repository's .mcp.json"; else none.
      */
     readonly mcpServers: readonly ClaudeMcpServer[];
+    /** The agent file's text (its frontmatter may name MCP servers it needs). */
+    readonly fileText: string;
 }
 
 /** A parsed agent file as the job's agent (Landed's defaults for what it leaves out). */
@@ -91,7 +93,8 @@ export async function loadRepoAgent(
     if (target.size > MAX_AGENT_FILE_BYTES) {
         return { error: `${shown} is larger than ${MAX_AGENT_FILE_BYTES / 1024} KB.` };
     }
-    const file = parseAgentFile(await readFile(real, 'utf8'));
+    const fileText = await readFile(real, 'utf8');
+    const file = parseAgentFile(fileText);
     const { agent, model, tools, name } = mapAgentFile(spec, file, ref.name);
     // The repository's `.mcp.json` servers, only when its settings allow them: a file without
     // `tools` may use every one of them, else the `mcp__<server>…` tools it lists.
@@ -142,5 +145,6 @@ export async function loadRepoAgent(
         summary,
         notes,
         mcpServers,
+        fileText,
     };
 }

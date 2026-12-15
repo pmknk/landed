@@ -48,6 +48,9 @@ import {
     type MemoryHandlers,
     type ToolAnswer,
 } from '../agent/tools-endpoint';
+import { hostname } from 'node:os';
+import { workerNameOr } from '../../shared/worker-identity';
+import { skillNeedSources, withNeededMcpServers } from '../agent/mcp-needs';
 import { ChatStream } from './chat-stream';
 
 // One message of a chat with an agent (the Chats page): the agent as a pipeline step would run
@@ -311,7 +314,15 @@ export async function runAgentChatJob(
         folder,
     }));
     // Servers from workers: this worker's own tool lists (its definitions may differ).
-    const spec = await withThisWorkersMcpTools(jobSpec, mcpRepositories, (line) =>
+    // The servers its skills say they need (`mcp_servers:` / `mcp__<server>…` in SKILL.md).
+    const needing = await withNeededMcpServers(jobSpec, await skillNeedSources(jobSpec, [], []), {
+        repositories: mcpRepositories,
+        present: [],
+        workerName: workerNameOr(hostname()),
+        log: (line) => context.reporter.log(line),
+        warn: (line) => context.reporter.log(`! ${line}`),
+    });
+    const spec = await withThisWorkersMcpTools(needing, mcpRepositories, (line) =>
         context.reporter.log(line),
     );
     /** Sentences for the prompt about servers from workers that are not connected here. */

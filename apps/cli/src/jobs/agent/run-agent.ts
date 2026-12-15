@@ -59,6 +59,7 @@ import {
 } from './run-folder';
 import type { ClaudeMcpServer } from '../../mcp/claude-mcp-config';
 import { loadRepoAgent } from './repo-agent';
+import { skillNeedSources, withNeededMcpServers, type McpNeedSource } from './mcp-needs';
 import { copyMachineSkills, loadMachineAgent, type LoadedMachineAgent } from './machine-agent';
 import { hostname } from 'node:os';
 import { workerNameOr } from '../../shared/worker-identity';
@@ -328,12 +329,15 @@ export async function runAgentJob(
     let allowedTools: readonly string[] | undefined;
     /** A repository agent's `.mcp.json` servers, when its repository allows them. */
     let repoMcp: readonly ClaudeMcpServer[] = [];
+    /** The loaded agent file, for the MCP servers it says it needs. */
+    let agentNeeds: McpNeedSource | null = null;
     if (jobSpec.repoAgent !== null) {
         const loaded = await loadRepoAgent(jobSpec, repos);
         if ('error' in loaded) return { kind: 'fail', failure: { error: loaded.error } };
         spec = loaded.spec;
         allowedTools = loaded.allowedTools;
         repoMcp = loaded.mcpServers;
+        agentNeeds = { label: `agent ${jobSpec.repoAgent.name}`, text: loaded.fileText };
         loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
@@ -345,6 +349,7 @@ export async function runAgentJob(
         spec = loaded.spec;
         allowedTools = loaded.allowedTools;
         machineSkills = loaded.skills;
+        agentNeeds = { label: `agent ${jobSpec.machineAgent.name}`, text: loaded.fileText };
         loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
@@ -352,6 +357,26 @@ export async function runAgentJob(
         key: repository.key,
         folder: repository.folder,
     }));
+    // The MCP servers the agent file and its skills say they need, from this worker's Claude Code.
+    const withNeeds = async (from: AgentJobSpec): Promise<AgentJobSpec> =>
+        withNeededMcpServers(
+            from,
+            [
+                ...(agentNeeds === null ? [] : [agentNeeds]),
+                ...(await skillNeedSources(from, repos, machineSkills)),
+            ],
+            {
+                repositories: jobRepositories,
+                present: repoMcp.map(({ name }) => name),
+                workerName: workerNameOr(hostname()),
+                log: (line) => reporter.log(line),
+                warn: (line) => {
+                    reporter.log(`! ${line}`);
+                    reporter.note('warn', line);
+                },
+            },
+        );
+    spec = await withNeeds(spec);
     // Servers from workers: this worker's own tool lists (its definitions may differ).
     spec = await withThisWorkersMcpTools(spec, jobRepositories, (line) => {
         reporter.log(line);
@@ -891,7 +916,14 @@ export async function runAgentJob(
                     disallowedTools: [...mcpAccess.denied, ...deniedTestToolNames(testAccess)],
                     resumeSessionId,
                     addDirs,
-                    ...(runAllowedTools === undefined ? {} : { allowedTools: runAllowedTools }),
+                    // A repository or machine agent's own list, with its MCP servers' tools.
+                    ...(runAllowedTools === undefined
+                        ? {}
+                        : {
+                              allowedTools: [
+                                  ...new Set([...runAllowedTools, ...mcpAccess.allowed]),
+                              ],
+                          }),
                 },
             );
             reporter.log(shownCommand(args, prompt));
@@ -966,8 +998,10 @@ export async function runAgentJob(
                     turns = (turns ?? 0) + (run.result.turns ?? 0);
                 }
                 const { update, answer } = updated;
-                spec = await withThisWorkersMcpTools(update.spec, jobRepositories, (line) =>
-                    reporter.log(line),
+                spec = await withThisWorkersMcpTools(
+                    await withNeeds(update.spec),
+                    jobRepositories,
+                    (line) => reporter.log(line),
                 );
                 clock.setLimit(spec.limits.maxMinutes);
                 endpoint.replace(

@@ -169,6 +169,18 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   a fresh `scanGlobal` of the machine, recorded at once (`FinishJob` `machineScanned`, opted-in
   workers only). Agent chats cannot change skills or agents (their skills are a throwaway copy,
   `~/.claude` is outside their folders): their prompt says so and where it is done instead.
+- MCP servers an agent file or a skill needs (contracts `library/mcp-needs.ts`, worker
+  `jobs/agent/mcp-needs.ts`): frontmatter `mcp_servers` / `mcpServers` / `mcp-servers` / `mcp`
+  (one name, comma-separated, `[a, b]` or a YAML list) and `mcp__<server>__*` (whole server) or
+  `mcp__<server>__<tool>` entries in `tools` / `allowed-tools`. A step's machine or repository
+  agent file and every skill it gets (Landed, repository, machine) are read; each server the
+  step does not have yet is attached as a server from workers, copied from THIS worker's Claude
+  Code config (same name, type, URL and headers, same HOME: Claude Code keys its stored OAuth
+  tokens `<name>|sha256({type,url,headers})` in its config folder, so a signed-in server stays
+  signed in), and `mcp__<server>` goes into `--allowedTools` (also for a machine/repository
+  agent's own tool list). A server the worker lacks logs "skill X needs MCP server Y, not
+  available on worker Z" (and a warning). Agent chats do the same for their skills. A machine
+  or repository agent's page shows the servers it needs and whether its worker has them.
 - Agents and instruction files outside Landed are indexed like skills: `scanRepo` reads
   `.claude/agents/*.md`, the root `CLAUDE.md`, nested `CLAUDE.md` files (named by path,
   `e2e/CLAUDE.md`; not in hidden folders or `node_modules`, at most 50) and

@@ -70,7 +70,8 @@ export async function loadMachineAgent(
             error: `${shown} on ${workerName} is larger than ${MAX_AGENT_FILE_BYTES / 1024} KB.`,
         };
     }
-    const file = parseAgentFile(await readFile(path, 'utf8'));
+    const fileText = await readFile(path, 'utf8');
+    const file = parseAgentFile(fileText);
     const { agent, model, tools, name } = mapAgentFile(spec, file, ref.name);
     const skills: { folder: string; path: string }[] = [];
     const missing: string[] = [];
@@ -102,6 +103,7 @@ export async function loadMachineAgent(
         summary,
         notes,
         mcpServers: [],
+        fileText,
         skills,
     };
 }
