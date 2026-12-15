@@ -143,7 +143,10 @@ export async function git(
     options: { readonly timeoutMs?: number } = {},
 ): Promise<string> {
     try {
-        const { stdout } = await run('git', [...args], {
+        // Windows: paths past 260 characters (a deep repository in `<landed home>/tickets/…`)
+        // fail with "Filename too long" unless git uses long paths.
+        const longPaths = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
+        const { stdout } = await run('git', [...longPaths, ...args], {
             cwd,
             env: childEnv({ GIT_TERMINAL_PROMPT: '0' }),
             maxBuffer: 64 * 1024 * 1024,

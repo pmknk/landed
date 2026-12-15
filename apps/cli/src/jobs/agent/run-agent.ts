@@ -59,6 +59,7 @@ import {
 } from './run-folder';
 import type { ClaudeMcpServer } from '../../mcp/claude-mcp-config';
 import { loadRepoAgent } from './repo-agent';
+import { withToolListsInFile } from './long-args';
 import { skillNeedSources, withNeededMcpServers, type McpNeedSource } from './mcp-needs';
 import { copyMachineSkills, loadMachineAgent, type LoadedMachineAgent } from './machine-agent';
 import { hostname } from 'node:os';
@@ -77,8 +78,6 @@ import {
 // Its max time is kept here: the clock stops while it waits for a person's answer, and when it
 // runs out the `claude` process group is stopped and the job fails.
 
-/** A prompt longer than this goes on stdin: one argument may hold at most 128 KiB. */
-const MAX_PROMPT_ARGUMENT_BYTES = 100_000;
 /** How often the job's state is read while a person is asked, in milliseconds. */
 const ANSWER_POLL_MS = 5_000;
 /** How often a child run is looked at while the agent waits for it, in milliseconds. */
@@ -223,14 +222,17 @@ async function isFile(path: string): Promise<boolean> {
     return info?.isFile() ?? false;
 }
 
-/** The command line as the log shows it: the prompt and the schema by their size only. */
+/**
+ * The command line as the log shows it: the schema by name, and the prompt, which always goes on
+ * stdin (a handoff's prompt carries the previous step's output: as an argument it would pass
+ * Windows' 32,767-character command line), by its size.
+ */
 function shownCommand(args: readonly string[], prompt: string): string {
     const shown = args.map((arg, index) => {
-        if (arg === prompt) return `<prompt, ${prompt.length} characters>`;
         if (args[index - 1] === '--json-schema') return '<outputs schema>';
         return /^[\w./:@=+,-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
     });
-    return `$ claude ${shown.join(' ')}`;
+    return `$ claude ${shown.join(' ')} < <prompt, ${prompt.length} characters>`;
 }
 
 /** The answer the agent gave, read against the block's outputs. */
@@ -897,34 +899,37 @@ export async function runAgentJob(
             context.usage.startRun(resumeSessionId !== null);
             stream = newStream(context);
             relaunch = new AbortController();
-            const onStdin = Buffer.byteLength(prompt) > MAX_PROMPT_ARGUMENT_BYTES;
             // After an update, what is left of the new version's spend limit.
             const maxSpendUsd =
                 spec.limits.maxSpendUsd === null || costUsd === null
                     ? spec.limits.maxSpendUsd
                     : Math.max(0.01, Math.round((spec.limits.maxSpendUsd - costUsd) * 100) / 100);
             const mcpAccess = runMcpAccessOf(spec);
-            const args = claudeCommandArgs(
-                { ...spec.agent, ...spec.limits, maxSpendUsd },
-                onStdin ? null : prompt,
-                [...agentToolNamesOf(spec, memoryToolNames), ...mcpAccess.allowed],
-                {
-                    pluginDir: folder.pluginDir,
-                    mcpConfig: folder.mcpConfig,
-                    jsonSchema,
-                    // The test tools its permission does not give are refused outright.
-                    disallowedTools: [...mcpAccess.denied, ...deniedTestToolNames(testAccess)],
-                    resumeSessionId,
-                    addDirs,
-                    // A repository or machine agent's own list, with its MCP servers' tools.
-                    ...(runAllowedTools === undefined
-                        ? {}
-                        : {
-                              allowedTools: [
-                                  ...new Set([...runAllowedTools, ...mcpAccess.allowed]),
-                              ],
-                          }),
-                },
+            const args = await withToolListsInFile(
+                claudeCommandArgs(
+                    { ...spec.agent, ...spec.limits, maxSpendUsd },
+                    // The prompt goes on stdin, whatever its length.
+                    null,
+                    [...agentToolNamesOf(spec, memoryToolNames), ...mcpAccess.allowed],
+                    {
+                        pluginDir: folder.pluginDir,
+                        mcpConfig: folder.mcpConfig,
+                        jsonSchema,
+                        // The test tools its permission does not give are refused outright.
+                        disallowedTools: [...mcpAccess.denied, ...deniedTestToolNames(testAccess)],
+                        resumeSessionId,
+                        addDirs,
+                        // A repository or machine agent's own list, with its MCP servers' tools.
+                        ...(runAllowedTools === undefined
+                            ? {}
+                            : {
+                                  allowedTools: [
+                                      ...new Set([...runAllowedTools, ...mcpAccess.allowed]),
+                                  ],
+                              }),
+                    },
+                ),
+                folder.path,
             );
             reporter.log(shownCommand(args, prompt));
             reporter.record({
@@ -953,7 +958,7 @@ export async function runAgentJob(
                     CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: '0',
                 }),
                 signal: AbortSignal.any([runSignal, relaunch.signal]),
-                stdin: onStdin ? prompt : '',
+                stdin: prompt,
                 onStdoutLine: (line) => stream.line(line),
                 onStderrLine: (line) => {
                     stderr.push(line);

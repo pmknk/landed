@@ -33,11 +33,10 @@ export function callsSkill(input: unknown, folderName: string): boolean {
     return bare === folderName || bare.endsWith(`:${folderName}`);
 }
 
-/** The arguments of one pick test: the task, the plugin, Skill only, small limits. */
-export function skillPickArgs(task: string, pluginDir: string): string[] {
+/** The arguments of one pick test (its task goes on stdin): the plugin, Skill only, small limits. */
+export function skillPickArgs(pluginDir: string): string[] {
     return [
         '-p',
-        task,
         '--plugin-dir',
         pluginDir,
         '--model',
@@ -101,10 +100,11 @@ export async function runSkillPick(context: JobContext, job: WorkerJob): Promise
                 },
                 message: (message) => context.usage.message(message),
             });
-            const exit = await runChild('claude', skillPickArgs(task, pluginDir), {
+            const exit = await runChild('claude', skillPickArgs(pluginDir), {
                 cwd: context.workspace.cwd,
                 env: childEnv(),
                 signal,
+                stdin: task,
                 onStdoutLine: (line) => stream.line(line),
                 onStderrLine: (line) => reporter.log(`  ${line}`),
             });

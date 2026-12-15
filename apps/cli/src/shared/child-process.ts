@@ -1,8 +1,13 @@
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { checkCommandLine, windowsLaunch, type ChildLaunch } from './command-line';
 
 // Child processes of jobs: started without a shell (an argument array), in their own process
-// group so a stop reaches everything they started, and read line by line.
+// group so a stop reaches everything they started, and read line by line. Before a start the
+// command line is measured (`command-line.ts`): one that the system would refuse (Windows:
+// 32,767 characters, 8,191 through cmd.exe; elsewhere 128 KiB per argument and ARG_MAX) fails
+// with a sentence that names the argument, never a bare ENAMETOOLONG. On Windows an npm `.cmd`
+// shim starts its real entry (node with the script, or its .exe), not cmd.exe.
 
 /** How long a stopped child gets to exit after SIGTERM before it is killed. */
 const KILL_AFTER_MS = 5_000;
@@ -178,6 +183,28 @@ export interface RunChildOptions {
     readonly windowsHide?: boolean;
 }
 
+/** How `command args` starts here: as it is, or (Windows) an npm shim's real entry. */
+export function launchOf(
+    command: string,
+    args: readonly string[],
+    env: NodeJS.ProcessEnv,
+    cwd: string,
+): ChildLaunch {
+    return process.platform === 'win32'
+        ? windowsLaunch(command, args, env, cwd)
+        : { file: command, args, verbatim: false, viaCmd: false };
+}
+
+/** A start error said plainly: a too-long command line names the system's limit. */
+function startErrorOf(error: NodeJS.ErrnoException, command: string): NodeJS.ErrnoException {
+    if (error.code !== 'ENAMETOOLONG' && error.code !== 'E2BIG') return error;
+    const plain = new Error(
+        `The command line of ${command} is too long for this system (${error.code}). Long text must go on stdin or in a file.`,
+    ) as NodeJS.ErrnoException;
+    plain.code = error.code;
+    return plain;
+}
+
 /** Runs `command args` with no shell and resolves once it has exited and its output is read. */
 export function runChild(
     command: string,
@@ -185,6 +212,14 @@ export function runChild(
     options: RunChildOptions,
 ): Promise<ChildExit> {
     return new Promise((resolve) => {
+        const notStarted = (startError: NodeJS.ErrnoException) =>
+            resolve({ code: null, signal: null, stopped: false, timedOut: false, startError });
+        const launch = launchOf(command, args, options.env, options.cwd);
+        const tooLong = checkCommandLine(command, args, launch, options.env);
+        if (tooLong !== null) {
+            notStarted(tooLong);
+            return;
+        }
         const spawnOptions: SpawnOptions = {
             cwd: options.cwd,
             env: options.env,
@@ -192,18 +227,13 @@ export function runChild(
             detached: process.platform !== 'win32',
             stdio: ['pipe', 'pipe', 'pipe'],
             windowsHide: options.windowsHide ?? true,
+            windowsVerbatimArguments: launch.verbatim,
         };
         let child: ChildProcess;
         try {
-            child = spawn(command, [...args], spawnOptions);
+            child = spawn(launch.file, [...launch.args], spawnOptions);
         } catch (error) {
-            resolve({
-                code: null,
-                signal: null,
-                stopped: false,
-                timedOut: false,
-                startError: error as NodeJS.ErrnoException,
-            });
+            notStarted(startErrorOf(error as NodeJS.ErrnoException, command));
             return;
         }
         let stopped = false;
@@ -242,7 +272,7 @@ export function runChild(
         child.stdin?.end(options.stdin ?? '');
 
         child.on('error', (error: NodeJS.ErrnoException) => {
-            startError = error;
+            startError = startErrorOf(error, command);
             if (child.pid !== undefined) return;
             // It never started: there is no exit to wait for.
             if (timer !== undefined) clearTimeout(timer);

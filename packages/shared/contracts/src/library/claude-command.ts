@@ -215,7 +215,7 @@ export interface ClaudeRunFiles {
 
 /**
  * The arguments of `claude` for one job of this agent, in order, with no shell in between:
- * print mode with the prompt (null when it goes on stdin), the agent from the run plugin, the
+ * print mode with the prompt (null when it goes on stdin, as a worker always gives it), the agent from the run plugin, the
  * model, `--permission-mode dontAsk` (anything not allowed is refused, never asked), the MCP
  * config of the tools server and no other MCP server, the allowed tools, the guard rails
  * (`--disallowedTools`, except with "All commands"), the limits (a limit
@@ -268,10 +268,12 @@ export function claudeCommandArgs(
 const shown = (arg: string): string => (/^[\w./:@=+-]+$/.test(arg) ? arg : `"${arg}"`);
 
 /**
- * The command line a worker runs for one job of this agent, as it is shown: one flag and its
- * value per line, each but the last ending in ` \`, with the run folder's files as
- * `.landed/run-<job>/…` and the answer's schema as `<outputs>`; then, with a max time, a
- * comment that the worker stops it after that many minutes.
+ * The command line a worker runs for one job of this agent, as it is shown: the task piped in
+ * (a worker always gives the prompt on stdin: a handoff's prompt carries the previous step's
+ * output, too long for a command line on Windows), then one flag and its value per line, each
+ * but the last ending in ` \`, with the run folder's files as `.landed/run-<job>/…` and the
+ * answer's schema as `<outputs>`; then, with a max time, a comment that the worker stops it
+ * after that many minutes.
  */
 export function claudeCommandLines(
     agent: AgentCommandSettings,
@@ -280,7 +282,7 @@ export function claudeCommandLines(
     /** The tools an MCP server filter excludes (`--disallowedTools`). */
     deniedTools: readonly string[] = [],
 ): string[] {
-    const args = claudeCommandArgs(agent, task, toolNames, {
+    const args = claudeCommandArgs(agent, null, toolNames, {
         pluginDir: `${RUN_FOLDER_PREVIEW}/plugin`,
         mcpConfig: TOOLS_MCP_CONFIG,
         jsonSchema: '<outputs>',
@@ -289,7 +291,7 @@ export function claudeCommandLines(
     const lines: string[] = [];
     for (const [index, arg] of args.entries()) {
         const isFlag = arg.startsWith('-');
-        if (index === 0) lines.push(`claude ${arg}`);
+        if (index === 0) lines.push(`echo ${shown(task)} | claude ${arg}`);
         else if (isFlag) lines.push(arg);
         else lines[lines.length - 1] += ` ${shown(arg)}`;
     }

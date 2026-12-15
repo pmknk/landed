@@ -42,6 +42,7 @@ import {
     runMcpServersOf,
     writeRunFolder,
 } from '../agent/run-folder';
+import { withToolListsInFile } from '../agent/long-args';
 import {
     ToolsEndpoint,
     type AskPersonInput,
@@ -586,19 +587,22 @@ export async function runAgentChatJob(
                 message: (message) => context.usage.message(message),
             });
             stream = current;
-            const args = claudeCommandArgs(
-                { ...spec.agent, ...spec.limits },
-                null,
-                [...agentToolNamesOf(spec, memoryToolNames), ...mcpAccess.allowed],
-                {
-                    pluginDir: folder.pluginDir,
-                    mcpConfig: folder.mcpConfig,
-                    jsonSchema: null,
-                    disallowedTools: [...mcpAccess.denied, ...deniedTestToolNames(testAccess)],
-                    partialMessages: true,
-                    resumeSessionId,
-                    addDirs: folders.addDirs,
-                },
+            const args = await withToolListsInFile(
+                claudeCommandArgs(
+                    { ...spec.agent, ...spec.limits },
+                    null,
+                    [...agentToolNamesOf(spec, memoryToolNames), ...mcpAccess.allowed],
+                    {
+                        pluginDir: folder.pluginDir,
+                        mcpConfig: folder.mcpConfig,
+                        jsonSchema: null,
+                        disallowedTools: [...mcpAccess.denied, ...deniedTestToolNames(testAccess)],
+                        partialMessages: true,
+                        resumeSessionId,
+                        addDirs: folders.addDirs,
+                    },
+                ),
+                folder.path,
             );
             reporter.log(`$ claude ${args.join(' ')} < <prompt>`);
             reporter.status(

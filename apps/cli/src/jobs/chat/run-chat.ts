@@ -139,7 +139,12 @@ export function chatRestartPrompt(chat: ChatJobSpec): string {
 /** The arguments of one message's `claude` run. */
 export function chatArgs(
     chat: ChatJobSpec,
-    files: { readonly mcpConfig: string; readonly addDirs: readonly string[] },
+    files: {
+        readonly mcpConfig: string;
+        /** The system prompt, in a file: as an argument it is long text on the command line. */
+        readonly systemPromptFile: string;
+        readonly addDirs: readonly string[];
+    },
     resumeSessionId: string | null,
 ): string[] {
     const code = chat.readCode ? [...CHAT_CODE_TOOLS] : [];
@@ -148,8 +153,8 @@ export function chatArgs(
         ...(resumeSessionId === null ? [] : ['--resume', resumeSessionId]),
         '--model',
         chat.model,
-        '--system-prompt',
-        chatSystemPrompt(chat),
+        '--system-prompt-file',
+        files.systemPromptFile,
         '--permission-mode',
         'dontAsk',
         '--mcp-config',
@@ -171,10 +176,9 @@ export function chatArgs(
     ];
 }
 
-/** The command line as the log shows it: the system prompt by name only. */
+/** The command line as the log shows it. */
 function shownCommand(args: readonly string[]): string {
-    const shown = args.map((arg, index) => {
-        if (args[index - 1] === '--system-prompt') return '<system prompt>';
+    const shown = args.map((arg) => {
         return /^[\w./:@=+,-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
     });
     return `$ claude ${shown.join(' ')} < <prompt>`;
@@ -325,6 +329,8 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
         const endpoint = await tools.start();
         const config = await writeMcpConfig(job.id, endpoint);
         configFolder = config.folder;
+        const systemPromptFile = join(config.folder, 'system-prompt.md');
+        await writeFile(systemPromptFile, chatSystemPrompt(chat), { mode: 0o600 });
         const { cwd, addDirs } = await chatFolders(job, chat);
 
         const runClaude = async (prompt: string, resumeSessionId: string | null) => {
@@ -343,7 +349,11 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
                 log: (line) => reporter.log(line),
                 message: (message) => context.usage.message(message),
             });
-            const args = chatArgs(chat, { mcpConfig: config.mcpConfig, addDirs }, resumeSessionId);
+            const args = chatArgs(
+                chat,
+                { mcpConfig: config.mcpConfig, systemPromptFile, addDirs },
+                resumeSessionId,
+            );
             reporter.log(shownCommand(args));
             reporter.status(
                 resumeSessionId === null ? 'Starting a session' : 'Resuming the session',

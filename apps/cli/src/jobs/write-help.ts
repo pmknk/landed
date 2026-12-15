@@ -11,7 +11,10 @@ import {
     type WriteFieldKind,
     type WriteIntent,
 } from '@landed/contracts';
-import { childEnv, runChild } from '../shared/child-process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { childEnv, runChild, type ChildExit } from '../shared/child-process';
 import type { JobContext, JobOutcome } from './job-context';
 
 // "Help me write": one `claude -p` that writes or rewrites a text field, with no tools (or,
@@ -97,14 +100,14 @@ export function writePrompt(write: JobWrite): string {
 }
 
 /** The arguments of one help: the model, no tools or read-only ones, small limits, JSON out. */
-export function writeArgs(write: JobWrite): string[] {
+export function writeArgs(write: JobWrite, systemPromptFile: string): string[] {
     const tools = write.readCode ? WRITE_CODE_TOOLS.join(',') : '';
     return [
         '-p',
         '--model',
         write.model,
-        '--system-prompt',
-        writeSystemPrompt(write),
+        '--system-prompt-file',
+        systemPromptFile,
         '--permission-mode',
         'dontAsk',
         '--strict-mcp-config',
@@ -126,7 +129,6 @@ export function writeArgs(write: JobWrite): string[] {
 /** The command line as the log shows it: the system prompt and the schema by name only. */
 function shownCommand(args: readonly string[]): string {
     const shown = args.map((arg, index) => {
-        if (args[index - 1] === '--system-prompt') return '<system prompt>';
         if (args[index - 1] === '--json-schema') return '<{ text, note } schema>';
         return /^[\w./:@=+,-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
     });
@@ -157,18 +159,27 @@ export async function runWriteHelp(context: JobContext, job: WorkerJob): Promise
     const write = job.testRun?.write ?? null;
     if (write === null) throw new Error('The job has nothing to write.');
     const { reporter, signal } = context;
-    const args = writeArgs(write);
-    reporter.status('Claude is writing');
-    reporter.log(shownCommand(args));
+    // The system prompt goes in a private temporary file, not on the command line.
+    const folder = await mkdtemp(join(tmpdir(), 'landed-write-'));
     const stdout: string[] = [];
-    const exit = await runChild('claude', args, {
-        cwd: context.workspace.cwd,
-        env: childEnv(),
-        signal,
-        stdin: writePrompt(write),
-        onStdoutLine: (line) => stdout.push(line),
-        onStderrLine: (line) => reporter.log(`  ${line}`),
-    });
+    let exit: ChildExit;
+    try {
+        const systemPromptFile = join(folder, 'system-prompt.md');
+        await writeFile(systemPromptFile, writeSystemPrompt(write), { mode: 0o600 });
+        const args = writeArgs(write, systemPromptFile);
+        reporter.status('Claude is writing');
+        reporter.log(shownCommand(args));
+        exit = await runChild('claude', args, {
+            cwd: context.workspace.cwd,
+            env: childEnv(),
+            signal,
+            stdin: writePrompt(write),
+            onStdoutLine: (line) => stdout.push(line),
+            onStderrLine: (line) => reporter.log(`  ${line}`),
+        });
+    } finally {
+        await rm(folder, { recursive: true, force: true });
+    }
     if (exit.startError !== null) {
         return {
             kind: 'fail',
