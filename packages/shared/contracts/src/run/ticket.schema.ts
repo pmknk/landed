@@ -135,8 +135,10 @@ const eventText = z.string().max(MAX_RUN_EVENT_TEXT_LENGTH);
 export const RunEvent = z.discriminatedUnion('type', [
     z.object({
         /**
-         * The skills a run had: each Landed skill, and each Repo skill copied from a
-         * repository's worktree (its branch), or not found there.
+         * The skills a run had: each Landed skill, each Repo skill copied from a repository's
+         * worktree (its branch), or not found there, and each skill a machine or repository
+         * agent's file names (`skills:`): a machine skill from `~/.claude/skills` of the worker
+         * (`worker`), a repository agent's from its repository's worktree.
          */
         type: z.literal('skills'),
         at: z.iso.datetime(),
@@ -144,11 +146,13 @@ export const RunEvent = z.discriminatedUnion('type', [
             .array(
                 z.object({
                     name: eventText,
-                    /** Null for a Landed skill. */
+                    /** Null for a Landed skill or a machine's. */
                     repositoryKey: z.string().max(100).nullable(),
                     /** The branch a Repo skill was read from. */
                     branch: z.string().max(200).nullable(),
-                    /** A Repo skill its repository's branch does not have. */
+                    /** A machine skill: the worker whose `~/.claude/skills` it came from. */
+                    worker: z.string().max(100).nullable().default(null),
+                    /** A Repo or machine skill that is not there. */
                     missing: z.boolean().default(false),
                 }),
             )

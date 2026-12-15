@@ -11,6 +11,7 @@ import type {
     StartTrigger,
 } from '@landed/contracts';
 import { createContext, useContext } from 'react';
+import type { FileAgentSkillsOf } from './useFileAgentSkills';
 
 /** A flow as an opened flow block draws it: its map and its outputs' labels. */
 export interface MapFlow {
@@ -50,6 +51,11 @@ export interface MapContextValue {
     readonly onBendWire?: (edgeId: string, bend: PipelinePosition | null) => void;
     /** A ticket's way through the map, on the ticket page. */
     readonly trail?: MapTrail;
+    /**
+     * The skills a machine or repository agent block uses, from its file's `skills:` (shown
+     * until a run of the block reports the skills it was given).
+     */
+    readonly fileAgentSkills?: FileAgentSkillsOf;
     /** Blocks and wires an Ask AI change added or changed, not saved yet, by id. */
     readonly changeMarks?: {
         readonly nodes: Readonly<Record<string, ChangeMark>>;

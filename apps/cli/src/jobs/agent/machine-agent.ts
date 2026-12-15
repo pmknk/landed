@@ -5,11 +5,15 @@ import {
     MachineAgentRef,
     parseAgentFile,
     REPO_AGENT_READ_ONLY_TOOLS,
-    SKILL_FILE_NAME,
     type AgentJobSpec,
 } from '@landed/contracts';
 import { copySkillFolder } from '../skill-folders';
-import { mapAgentFile, type LoadedRepoAgent } from './repo-agent';
+import {
+    isPlainSkillFolder,
+    isSkillFolder,
+    mapAgentFile,
+    type LoadedRepoAgent,
+} from './repo-agent';
 
 // A machine's agent as a pipeline step: `~/.claude/agents/<name>.md` on the worker that runs
 // the step (`$CLAUDE_CONFIG_DIR/agents` when that variable is set; on Windows `~` is the
@@ -31,15 +35,6 @@ export function claudeConfigDir(): string {
 export interface LoadedMachineAgent extends LoadedRepoAgent {
     /** Skill folders to copy into the run's plugin, by folder name and path. */
     readonly skills: readonly { readonly folder: string; readonly path: string }[];
-}
-
-/** Whether `path` is a plain folder (not a link) with a SKILL.md file. */
-async function isSkillFolder(path: string): Promise<boolean> {
-    const [folder, file] = await Promise.all([
-        lstat(path).catch(() => null),
-        lstat(join(path, SKILL_FILE_NAME)).catch(() => null),
-    ]);
-    return folder !== null && folder.isDirectory() && file !== null && file.isFile();
 }
 
 /**
@@ -77,7 +72,7 @@ export async function loadMachineAgent(
     const missing: string[] = [];
     for (const folder of file.skills) {
         const from = join(config, 'skills', folder);
-        if (/[\\/]|^\.\.?$/.test(folder) || !(await isSkillFolder(from))) missing.push(folder);
+        if (!isPlainSkillFolder(folder) || !(await isSkillFolder(from))) missing.push(folder);
         else skills.push({ folder, path: from });
     }
     const builtIn = tools.allowed.filter((tool) => !tool.startsWith('mcp__') && tool !== 'Skill');
@@ -105,6 +100,10 @@ export async function loadMachineAgent(
         mcpServers: [],
         fileText,
         skills,
+        fileSkills: file.skills.map((folder) => ({
+            folder,
+            path: skills.find((one) => one.folder === folder)?.path ?? null,
+        })),
     };
 }
 

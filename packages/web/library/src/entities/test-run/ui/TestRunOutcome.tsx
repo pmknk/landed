@@ -87,19 +87,32 @@ export function TestRunOutcome({ run, outputLabel, showData = true }: TestRunOut
                                           list:
                                               event.skills
                                                   .map(
-                                                      ({ name, repositoryKey, branch, missing }) =>
-                                                          repositoryKey === null
-                                                              ? t('testRun.skillLanded', { name })
-                                                              : t(
+                                                      ({
+                                                          name,
+                                                          repositoryKey,
+                                                          branch,
+                                                          worker,
+                                                          missing,
+                                                      }) =>
+                                                          worker !== null
+                                                              ? t(
                                                                     missing
-                                                                        ? 'testRun.skillMissing'
-                                                                        : 'testRun.skillRepo',
-                                                                    {
-                                                                        name,
-                                                                        repository: repositoryKey,
-                                                                        branch: branch ?? '',
-                                                                    },
-                                                                ),
+                                                                        ? 'testRun.skillMachineMissing'
+                                                                        : 'testRun.skillMachine',
+                                                                    { name, worker },
+                                                                )
+                                                              : repositoryKey === null
+                                                                ? t('testRun.skillLanded', { name })
+                                                                : t(
+                                                                      missing
+                                                                          ? 'testRun.skillMissing'
+                                                                          : 'testRun.skillRepo',
+                                                                      {
+                                                                          name,
+                                                                          repository: repositoryKey,
+                                                                          branch: branch ?? '',
+                                                                      },
+                                                                  ),
                                                   )
                                                   .join(', ') || t('testRun.skillsNone'),
                                       })}${event.repositorySkills ? ` ${t('testRun.repositorySkills')}` : ''}`

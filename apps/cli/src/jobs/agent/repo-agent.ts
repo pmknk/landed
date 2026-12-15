@@ -8,6 +8,8 @@ import {
     repoAgentModelOf,
     repoPathOf,
     REPO_AGENT_READ_ONLY_TOOLS,
+    REPO_SKILLS_DIR,
+    SKILL_FILE_NAME,
     type AgentJobSpec,
     type RepoAgentFile,
 } from '@landed/contracts';
@@ -37,7 +39,26 @@ export interface LoadedRepoAgent {
     readonly mcpServers: readonly ClaudeMcpServer[];
     /** The agent file's text (its frontmatter may name MCP servers it needs). */
     readonly fileText: string;
+    /**
+     * The skills its file names (`skills:`), each with the folder it is read from, or null when
+     * it is not there: a repository agent's in its repository's worktree (`.claude/skills`, which
+     * Claude Code loads itself), a machine agent's in `~/.claude/skills` (copied into the run).
+     */
+    readonly fileSkills: readonly { readonly folder: string; readonly path: string | null }[];
 }
+
+/** Whether `path` is a plain folder (not a link) with a SKILL.md file. */
+export async function isSkillFolder(path: string): Promise<boolean> {
+    const [folder, file] = await Promise.all([
+        lstat(path).catch(() => null),
+        lstat(join(path, SKILL_FILE_NAME)).catch(() => null),
+    ]);
+    return folder !== null && folder.isDirectory() && file !== null && file.isFile();
+}
+
+/** A skill folder name from an agent file that is safe to look up (no path, no `..`). */
+export const isPlainSkillFolder = (folder: string): boolean =>
+    folder !== '' && !/[\\/]|^\.\.?$/.test(folder);
 
 /** A parsed agent file as the job's agent (Landed's defaults for what it leaves out). */
 export function mapAgentFile(spec: AgentJobSpec, file: RepoAgentFile, fileName: string) {
@@ -146,5 +167,12 @@ export async function loadRepoAgent(
         notes,
         mcpServers,
         fileText,
+        fileSkills: await Promise.all(
+            file.skills.map(async (folder) => {
+                const path = join(repo.cwd, REPO_SKILLS_DIR, folder);
+                const found = isPlainSkillFolder(folder) && (await isSkillFolder(path));
+                return { folder, path: found ? path : null };
+            }),
+        ),
     };
 }

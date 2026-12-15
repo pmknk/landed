@@ -69,6 +69,7 @@ export {
 } from './entities/block';
 export {
     SkillIcon,
+    skillIndexQueries,
     skillQueries,
     skillsPath,
     useFileItemCatalog,

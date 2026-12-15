@@ -235,6 +235,8 @@
             "skillLanded": "{{name}} (Landed)",
             "skillRepo": "{{name}} ({{repository}} @ {{branch}})",
             "skillMissing": "{{name}} ({{repository}} @ {{branch}}, not found)",
+            "skillMachine": "{{name}} (machine · {{worker}})",
+            "skillMachineMissing": "{{name}} (machine · {{worker}}, not found)",
             "repositorySkills": "— and every skill of the step's repositories",
             "instructions": "Instructions: {{list}}",
             "instructionLanded": "{{name}} (Landed)",

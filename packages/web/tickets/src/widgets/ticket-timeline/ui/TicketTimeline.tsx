@@ -655,14 +655,19 @@ function eventText(event: RunEvent, t: TFunction<typeof TICKETS_NAMESPACE>): str
             return t('run.event.resumeFallback', { message: event.message });
         case 'skills': {
             const list = event.skills
-                .map(({ name, repositoryKey, branch, missing }) =>
-                    repositoryKey === null
-                        ? t('run.event.skillLanded', { name })
-                        : t(missing ? 'run.event.skillMissing' : 'run.event.skillRepo', {
+                .map(({ name, repositoryKey, branch, worker, missing }) =>
+                    worker !== null
+                        ? t(missing ? 'run.event.skillMachineMissing' : 'run.event.skillMachine', {
                               name,
-                              repository: repositoryKey,
-                              branch: branch ?? '',
-                          }),
+                              worker,
+                          })
+                        : repositoryKey === null
+                          ? t('run.event.skillLanded', { name })
+                          : t(missing ? 'run.event.skillMissing' : 'run.event.skillRepo', {
+                                name,
+                                repository: repositoryKey,
+                                branch: branch ?? '',
+                            }),
                 )
                 .join(', ');
             const text = t('run.event.skills', { list: list || t('run.event.skillsNone') });

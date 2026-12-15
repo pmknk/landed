@@ -34,6 +34,7 @@ import {
     type MapTrail,
     type TrailSubTicket,
 } from '../model/map-context';
+import { useFileAgentSkills } from '../model/useFileAgentSkills';
 import { MapCanvas } from './MapCanvas';
 import { type MapWire } from './MapEdge';
 import { cardWidth, openWidthOf } from './MapNode';
@@ -172,6 +173,7 @@ function LoadedTicketMap({
         [open, openWidth, graph, state.flow],
     );
 
+    const fileAgentSkills = useFileAgentSkills(workspaceId);
     const mapContext = useMemo<MapContextValue>(
         () => ({
             graph,
@@ -183,6 +185,7 @@ function LoadedTicketMap({
             outputsOf,
             readOnly: true,
             trail,
+            fileAgentSkills,
             flowOf,
             openId: open?.id ?? null,
             onToggleOpen: (id: string) => {
@@ -191,7 +194,18 @@ function LoadedTicketMap({
                 if (node?.kind === PipelineNodeKind.enum.block) toggleOpen(id);
             },
         }),
-        [graph, catalog, agents, loops, outputsOf, trail, flowOf, open, toggleOpen],
+        [
+            graph,
+            catalog,
+            agents,
+            loops,
+            outputsOf,
+            trail,
+            fileAgentSkills,
+            flowOf,
+            open,
+            toggleOpen,
+        ],
     );
     const nodes = useMemo(
         () =>

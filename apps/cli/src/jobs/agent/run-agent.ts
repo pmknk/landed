@@ -58,7 +58,7 @@ import {
     type RunFolder,
 } from './run-folder';
 import type { ClaudeMcpServer } from '../../mcp/claude-mcp-config';
-import { loadRepoAgent } from './repo-agent';
+import { loadRepoAgent, type LoadedRepoAgent } from './repo-agent';
 import { withToolListsInFile } from './long-args';
 import { skillNeedSources, withNeededMcpServers, type McpNeedSource } from './mcp-needs';
 import { copyMachineSkills, loadMachineAgent, type LoadedMachineAgent } from './machine-agent';
@@ -89,6 +89,33 @@ const sleep = (ms: number, signal: AbortSignal) =>
         signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
     });
 
+/** One skill as the run's skills event and log line show it. */
+interface SkillShown {
+    name: string;
+    repositoryKey: string | null;
+    branch: string | null;
+    /** A machine skill: the worker it came from. */
+    worker: string | null;
+    missing: boolean;
+}
+
+/** The skills a machine or repository agent's file names, as they were found. */
+type FileAgentSkills = { readonly skills: LoadedRepoAgent['fileSkills'] } & (
+    | { readonly kind: 'machine'; readonly worker: string }
+    | { readonly kind: 'repo'; readonly repositoryKey: string; readonly branch: string }
+);
+
+/** `review (Landed)`, `jira (machine · box)`, `lint (web @ landed/WEB-1) — not found`. */
+const skillShownText = ({ name, repositoryKey, branch, worker, missing }: SkillShown): string => {
+    const where =
+        worker !== null
+            ? `machine · ${worker}`
+            : repositoryKey !== null
+              ? `${repositoryKey} @ ${branch ?? ''}`
+              : 'Landed';
+    return `${name} (${where})${missing ? ' — not found' : ''}`;
+};
+
 /**
  * Copies the agent's Repo skills into the run's plugin from the ticket's worktree of their
  * repository, and logs which skills the run has. A Repo skill whose repository the step does
@@ -101,19 +128,37 @@ async function addRepoSkills(
     spec: AgentJobSpec,
     repos: readonly RepoWorktree[],
     skillsDir: string,
+    fileAgent: FileAgentSkills | null,
 ): Promise<void> {
     const { reporter } = context;
-    const shown: {
-        name: string;
-        repositoryKey: string | null;
-        branch: string | null;
-        missing: boolean;
-    }[] = spec.skills.map((skill) => ({
+    const shown: SkillShown[] = spec.skills.map((skill) => ({
         name: skill.folderName,
         repositoryKey: null,
         branch: null,
+        worker: null,
         missing: false,
     }));
+    // A machine or repository agent's own skills (its file's `skills:`), as they were found.
+    for (const { folder, path } of fileAgent?.skills ?? []) {
+        if (shown.some(({ name }) => name === folder)) continue;
+        shown.push(
+            fileAgent?.kind === 'machine'
+                ? {
+                      name: folder,
+                      repositoryKey: null,
+                      branch: null,
+                      worker: fileAgent.worker,
+                      missing: path === null,
+                  }
+                : {
+                      name: folder,
+                      repositoryKey: fileAgent?.repositoryKey ?? null,
+                      branch: fileAgent?.branch ?? null,
+                      worker: null,
+                      missing: path === null,
+                  },
+        );
+    }
     const repositorySkills = spec.agent.useRepositorySkills && repos.length > 0;
     const landedFolders = new Set(spec.skills.map((skill) => skill.folderName));
     for (const { repositoryKey, folder } of spec.repoSkills) {
@@ -127,10 +172,24 @@ async function addRepoSkills(
         const from = join(repo.cwd, REPO_SKILLS_DIR, folder);
         if (!(await isFolder(from)) || !(await isFile(join(from, SKILL_FILE_NAME)))) {
             reporter.log(`Skill ${folder} not found in ${repositoryKey} at ${repo.branch}`);
-            shown.push({ name: folder, repositoryKey, branch: repo.branch, missing: true });
+            shown.push({
+                name: folder,
+                repositoryKey,
+                branch: repo.branch,
+                worker: null,
+                missing: true,
+            });
             continue;
         }
-        shown.push({ name: folder, repositoryKey, branch: repo.branch, missing: false });
+        if (!shown.some((one) => one.name === folder && one.repositoryKey === repositoryKey)) {
+            shown.push({
+                name: folder,
+                repositoryKey,
+                branch: repo.branch,
+                worker: null,
+                missing: false,
+            });
+        }
         if (repositorySkills) continue;
         if (landedFolders.has(folder)) {
             reporter.log(
@@ -142,13 +201,7 @@ async function addRepoSkills(
         landedFolders.add(folder);
     }
     if (shown.length > 0 || repositorySkills) {
-        const text = shown
-            .map(({ name, repositoryKey, branch, missing }) =>
-                repositoryKey === null
-                    ? `${name} (Landed)`
-                    : `${name} (${repositoryKey} @ ${branch ?? ''})${missing ? ' — not found' : ''}`,
-            )
-            .join(', ');
+        const text = shown.map(skillShownText).join(', ');
         reporter.log(
             `Skills: ${text || 'none'}${repositorySkills ? " — and every skill of the step's repositories" : ''}`,
         );
@@ -333,6 +386,8 @@ export async function runAgentJob(
     let repoMcp: readonly ClaudeMcpServer[] = [];
     /** The loaded agent file, for the MCP servers it says it needs. */
     let agentNeeds: McpNeedSource | null = null;
+    /** A machine or repository agent's own skills (`skills:` in its file), for the run's log. */
+    let fileAgent: FileAgentSkills | null = null;
     if (jobSpec.repoAgent !== null) {
         const loaded = await loadRepoAgent(jobSpec, repos);
         if ('error' in loaded) return { kind: 'fail', failure: { error: loaded.error } };
@@ -340,6 +395,13 @@ export async function runAgentJob(
         allowedTools = loaded.allowedTools;
         repoMcp = loaded.mcpServers;
         agentNeeds = { label: `agent ${jobSpec.repoAgent.name}`, text: loaded.fileText };
+        const repoKey = jobSpec.repoAgent.repositoryKey;
+        fileAgent = {
+            kind: 'repo',
+            repositoryKey: repoKey,
+            branch: repos.find(({ repository }) => repository.key === repoKey)?.branch ?? '',
+            skills: loaded.fileSkills,
+        };
         loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
@@ -352,6 +414,11 @@ export async function runAgentJob(
         allowedTools = loaded.allowedTools;
         machineSkills = loaded.skills;
         agentNeeds = { label: `agent ${jobSpec.machineAgent.name}`, text: loaded.fileText };
+        fileAgent = {
+            kind: 'machine',
+            worker: workerNameOr(hostname()),
+            skills: loaded.fileSkills,
+        };
         loaded.notes.forEach((note) => reporter.log(note));
         reporter.log(loaded.summary);
     }
@@ -365,7 +432,15 @@ export async function runAgentJob(
             from,
             [
                 ...(agentNeeds === null ? [] : [agentNeeds]),
-                ...(await skillNeedSources(from, repos, machineSkills)),
+                ...(await skillNeedSources(from, repos, [
+                    ...machineSkills,
+                    // A repository agent's own skills, from its worktree.
+                    ...(fileAgent?.kind === 'repo'
+                        ? fileAgent.skills.flatMap(({ folder, path }) =>
+                              path === null ? [] : [{ folder, path }],
+                          )
+                        : []),
+                ])),
             ],
             {
                 repositories: jobRepositories,
@@ -877,7 +952,7 @@ export async function runAgentJob(
                 memoryToolNames,
                 runMcpAccessOf(spec).agentTools,
             );
-            await addRepoSkills(context, spec, repos, join(written.pluginDir, 'skills'));
+            await addRepoSkills(context, spec, repos, join(written.pluginDir, 'skills'), fileAgent);
             await copyMachineSkills(
                 machineSkills,
                 join(written.pluginDir, 'skills'),

@@ -118,6 +118,7 @@ import {
 } from '../model/editor-state';
 import { fieldOfProblem, type InspectorProblem } from '../model/problem-fields';
 import { MapContext, mapFlowsOf, type MapContextValue } from '../model/map-context';
+import { useFileAgentSkills } from '../model/useFileAgentSkills';
 import { useNodeLabel } from '../model/useNodeLabel';
 import { sidePanelMax, useElementWidth, useSidePanelWidth } from '../model/side-panel-width';
 import { AddToolbar, type AddChoice } from './AddToolbar';
@@ -738,6 +739,10 @@ export function MapEditor({
             change((current) => setWireBend(current, edgeId, bend)),
         [change],
     );
+    // Machine and repository agents' skills, from the library's index (both editors set it).
+    const fileAgentSkills = useFileAgentSkills(
+        repoAgentPlace?.workspaceId ?? writeHelp?.workspaceId ?? '',
+    );
     const mapContext = useMemo<MapContextValue>(
         () => ({
             graph,
@@ -753,6 +758,7 @@ export function MapEditor({
             flowOf,
             onAddRule: addRule,
             subOutputLabels: outputLabels,
+            fileAgentSkills,
             ...(readOnly ? {} : { onStartTrigger: setStartTrigger, onBendWire: bendWire }),
             ...(ai === null ? {} : { changeMarks: ai.result.marks }),
         }),
@@ -772,6 +778,7 @@ export function MapEditor({
             toggleOpen,
             flowOf,
             addRule,
+            fileAgentSkills,
         ],
     );
 

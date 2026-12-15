@@ -25,10 +25,12 @@ import {
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { BookOpen, CircleAlert, Maximize2, TerminalSquare } from 'lucide-react';
 import { memo, useEffect, useId, type CSSProperties, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { NODE_LOOK, type NodeLook } from '../../../shared/config/node-look';
 import { PIPELINE_NAMESPACE } from '../../../shared/i18n/pipeline-messages';
 import { useMap, type MapContextValue } from '../model/map-context';
+import type { MapSkill } from '../model/useFileAgentSkills';
 import type { MapFlowNode } from '../model/editor-state';
 import { MapAgentOpen, OPEN_AGENT_WIDTH, openPortLeft } from './MapAgentOpen';
 import { MapFlowOpen, flowOpenWidth } from './MapFlowOpen';
@@ -770,26 +772,41 @@ function Calls({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' 
     );
 }
 
+/** One skill as the map's tooltip names it: where it comes from, and whether it is there. */
+function skillText(t: TFunction, skill: MapSkill): string {
+    const { name, repositoryKey, branch, worker, missing } = skill;
+    if (worker !== null) {
+        return t(missing ? 'map.skillMachineMissing' : 'map.skillMachine', { name, worker });
+    }
+    if (repositoryKey === null) return t('map.skillLanded', { name });
+    if (branch === null) {
+        return t(missing ? 'map.skillRepoMainMissing' : 'map.skillRepoMain', {
+            name,
+            repository: repositoryKey,
+        });
+    }
+    return t(missing ? 'map.skillMissing' : 'map.skillRepo', {
+        name,
+        repository: repositoryKey,
+        branch,
+    });
+}
+
 /**
- * On the ticket map: "5 skills", with the list ("Skills: release-notes (Landed), review
- * (hortus @ landed/THR-12)") as its tooltip.
+ * "5 skills", with the list ("Skills: release-notes (Landed), review (hortus @ landed/THR-12),
+ * jira-integration (machine · box)") as its tooltip. On the ticket map: the skills the block's
+ * last run was given, as its worker reported them. Before a run (and in the editor): the skills
+ * a machine or repository agent's file names, as the library's index has them.
  */
-function RunSkills({ nodeId }: { readonly nodeId: string }) {
+function RunSkills({ node }: { readonly node: Extract<PipelineNode, { kind: 'agent' }> }) {
     const { t } = useTranslation(PIPELINE_NAMESPACE);
-    const event = useMap().trail?.skills?.get(nodeId);
-    if (event === undefined) return null;
-    const list = event.skills
-        .map(({ name, repositoryKey, branch, missing }) =>
-            repositoryKey === null
-                ? t('map.skillLanded', { name })
-                : t(missing ? 'map.skillMissing' : 'map.skillRepo', {
-                      name,
-                      repository: repositoryKey,
-                      branch: branch ?? '',
-                  }),
-        )
-        .join(', ');
+    const map = useMap();
+    const event = map.trail?.skills?.get(node.id);
+    const skills = event?.skills ?? map.fileAgentSkills?.(node);
+    if (skills === undefined || (event === undefined && skills.length === 0)) return null;
+    const list = skills.map((skill) => skillText(t, skill)).join(', ');
     const text = t('map.skills', { list: list || t('map.skillsNone') });
+    const missing = skills.some(({ missing: gone }) => gone);
     // One short line, so the card keeps the height the map was laid out with; the list is
     // its tooltip and its words for screen readers.
     return (
@@ -797,8 +814,12 @@ function RunSkills({ nodeId }: { readonly nodeId: string }) {
             title={text}
             className="inline-flex flex-none items-center gap-1 text-[0.6875rem] text-text-2"
         >
-            <BookOpen aria-hidden="true" className="size-3 text-warn-text" strokeWidth={2} />
-            <span aria-hidden="true">{t('map.skillsCount', { count: event.skills.length })}</span>
+            <BookOpen
+                aria-hidden="true"
+                className={`size-3 ${missing ? 'text-err-text' : 'text-warn-text'}`}
+                strokeWidth={2}
+            />
+            <span aria-hidden="true">{t('map.skillsCount', { count: skills.length })}</span>
             <span className="sr-only">{text}</span>
         </span>
     );
@@ -829,7 +850,7 @@ function AgentSummary({ node }: { readonly node: Extract<PipelineNode, { kind: '
                     {t('map.allCommands')}
                 </span>
             )}
-            <RunSkills nodeId={node.id} />
+            <RunSkills node={node} />
             {map.onToggleOpen && map.trail === undefined && (
                 <button
                     type="button"
