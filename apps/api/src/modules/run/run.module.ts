@@ -933,6 +933,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 RUN_SKILL_INDEX,
                 RefreshSkillIndex,
                 RUN_MCP_SERVER_TESTS,
+                RUN_WORKERS,
             ],
             useFactory: (
                 transaction: RunTransaction,
@@ -942,6 +943,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                 skillIndex: SkillIndexSink,
                 refresh: RefreshSkillIndex,
                 mcpServerTests: McpServerTests,
+                workers: Workers,
             ) =>
                 new FinishJob({
                     ...engineOf(transaction, clock, ids),
@@ -955,6 +957,14 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
                         },
                         rescanWorker: async (workspaceId, workerId) => {
                             await refresh.execute({ userId: null, workspaceId, workerId });
+                        },
+                        machineScanned: async (workspaceId, workerId, scan) => {
+                            const worker = (await workers.list(workspaceId)).find(
+                                ({ id }) => id === workerId,
+                            );
+                            if (worker?.showGlobalSkills === true) {
+                                await skillIndex.recordGlobalScan(workspaceId, workerId, scan);
+                            }
                         },
                     }),
                 }),
@@ -1116,6 +1126,7 @@ const engineOf = (...[transaction, clock, ids]: EngineArgs) => ({ transaction, c
         TEST_RUN_REPOSITORY,
         CHAT_REPOSITORY,
         CreateTestRun,
+        GetTestRun,
     ],
 })
 export class RunModule implements NestModule, OnModuleInit {

@@ -34,6 +34,8 @@ export interface MadeRef {
 
 export interface ProposalContext extends Person {
     readonly refs: ReadonlyMap<string, MadeRef>;
+    /** `updateMachineItem` checked on the worker that has the file: its text there now. */
+    readonly liveText?: string | null;
 }
 
 export type ProposalOf<K extends ChatSuggestion['kind']> = Extract<ChatSuggestion, { kind: K }>;

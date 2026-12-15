@@ -160,6 +160,15 @@ The repo is an Nx monorepo (npm) and currently only a skeleton.
   and Landed `claude` match) get a badge, a filter and a merge view (`/skills/merge/$folder`,
   `/agents/merge/$name`, `/instructions/merge/$name`): every copy read live, a per-file choice,
   a target, optional removal of the other copies.
+- Changing an existing machine skill or agent file: Ask AI's `updateMachineItem` proposal
+  (`apps/api/src/modules/assistant/proposals/machine-proposals.ts`; the card diffs against the
+  file read live when Ask AI runs on that worker, else the scanned agent text) is applied as a
+  `writeGlobal` with `keepOtherFiles` (only that file is replaced, atomically, in place; a
+  skill's other files stay; the item must exist); Apply waits up to a minute for the job and
+  reports the worker's error, never success without a write. Every `writeGlobal` finishes with
+  a fresh `scanGlobal` of the machine, recorded at once (`FinishJob` `machineScanned`, opted-in
+  workers only). Agent chats cannot change skills or agents (their skills are a throwaway copy,
+  `~/.claude` is outside their folders): their prompt says so and where it is done instead.
 - Agents and instruction files outside Landed are indexed like skills: `scanRepo` reads
   `.claude/agents/*.md`, the root `CLAUDE.md`, nested `CLAUDE.md` files (named by path,
   `e2e/CLAUDE.md`; not in hidden folders or `node_modules`, at most 50) and

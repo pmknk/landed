@@ -48,6 +48,11 @@ type Deps = EngineDeps & { transaction: RunTransaction; jobs: JobRepository };
 export interface IndexFollowUps {
     rescanRepository(workspaceId: string, repositoryId: string): Promise<void>;
     rescanWorker(workspaceId: string, workerId: string): Promise<void>;
+    /**
+     * A machine's `~/.claude` as the worker read it right after writing it: kept as its index
+     * at once (only for a worker that shows its machine's items).
+     */
+    machineScanned?(workspaceId: string, workerId: string, scan: GlobalScan): Promise<void>;
 }
 
 /**
@@ -318,7 +323,13 @@ export class FinishJob {
             }
         }
         if (request.kind === TestRunKind.enum.writeGlobal) {
-            await this.deps.followUps?.().rescanWorker(testRun.workspaceId, request.workerId);
+            const followUps = this.deps.followUps?.();
+            const scan = GlobalScan.safeParse(finish.data[GLOBAL_SCAN_DATA]);
+            if (scan.success && followUps?.machineScanned !== undefined) {
+                await followUps.machineScanned(testRun.workspaceId, request.workerId, scan.data);
+            } else {
+                await followUps?.rescanWorker(testRun.workspaceId, request.workerId);
+            }
         }
         if (request.kind === TestRunKind.enum.prStatus) {
             const result = PrStatusResult.safeParse(finish.data[PR_STATUS_DATA]);

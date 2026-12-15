@@ -336,8 +336,9 @@ const SUGGEST_DESCRIPTION = [
     '- createPage: pageTitle, html (index.html), pageJson? (page.json text: title, description, icon, permissions), projectIds? (a new page waits for approval)',
     '- updateAgent: agentId, changes (only what changes: description, model, instructions, filesAccess "read"|"edit", commands [patterns], commandsMode "listed"|"all", internet "off"|"any"|"sites", sites, subAgents, tools [block ids], skills [{kind:"landed",skillId}|{kind:"repo",repositoryId,folder}], useRepositorySkills, instructionRefs [{kind:"landed",instructionId}|…], mcpServers [{serverId (from list_mcp_servers), mode "all"|"only"|"exclude", tools [tool names]}] (the whole list; prefer "only" with read-only tools), maxTurns, maxSpendUsd, maxMinutes, checkTries)',
     '- createMcpServer: template {templateId (from list_mcp_templates; prefer one when it fits), values {field key: text, or "on"/"off" for a toggle}, secretNames? {secret key: worker secret NAME}, name?, description?} OR settings {name (lower-case, not "landed"), description, transport "stdio"|"http", command, args, url, env [{name, value: text | {secret:"NAME", prefix:""}}], headers [{name, value}], readOnlyTools [tool names]} (Owner/Admin; secrets by name only), ref?',
-    '- agentInstructions: agentId, newText (full new instructions) · skillBody: skillId, newText · addSkillToAgent: agentId, skillId',
-    '- createSkill: name (folder name), description, body, place ("landed" default; "repository"|"machine" ONLY when the person asked for that place), repoKey, workerId, ref? · createAgent: name, description, model, skills (ids, folder names or refs), instructions, place (as createSkill), repoKey, workerId, ref?. Never propose one that already exists (list_agents / list_skills show every place): reuse it. A repository or machine file that is there already is replaced only after a confirm.',
+    '- agentInstructions: agentId, newText (full new instructions) · skillBody: skillId, newText (a LANDED skill only) · addSkillToAgent: agentId, skillId',
+    '- updateMachineItem: itemKind ("skill" default | "agent"), name (the skill\'s folder or the agent file\'s name, as list_skills / list_agents show it with place "machine:<worker>"), workerId (that worker, from list_workers), text (the WHOLE new SKILL.md with its frontmatter, or the whole agent file). This is THE way to change an existing skill or agent file on a machine (~/.claude); only that one file is written, a skill\'s other files stay. Read it first with get_skill / get_agent and its place.',
+    '- createSkill: name (folder name), description, body, place ("landed" default; "repository"|"machine" ONLY when the person asked for that place), repoKey, workerId, ref? · createAgent: name, description, model, skills (ids, folder names or refs), instructions, place (as createSkill), repoKey, workerId, ref?. NEW items only: never use them to change one that exists (list_agents / list_skills show every place): reuse it, or change it with skillBody / agentInstructions (Landed) or updateMachineItem (a machine). A repository\'s skill or agent changes through a pull request from its page in Library (Edit), not through you.',
     'TICKETS',
     '- createTicket: projectId, ticketTitle, description?, type?, labels?, priority? ("low"|"medium"|"high"|"urgent"), repos? (keys), pipelineId?, memoryIds?, parentNumber? (sub-ticket of that ticket number), start (false: a draft; true: starts at once and costs money), pinAgents?, ref?',
     '- startTicket: ticketId (a draft, or a done/stopped ticket again) · stopTicket: ticketId',
@@ -714,6 +715,31 @@ export class ChatToolServer extends LocalToolServer {
         return this.options.api.chatRead(this.options.jobId, path, this.options.signal);
     }
 
+    /**
+     * A machine's skill or agent file as it is now, read live when it is on THIS worker (for the
+     * card's diff); null when it is on another worker or cannot be read.
+     */
+    private async liveTextOf(
+        input: Extract<ChatSuggestionCheckInput['suggestion'], { kind: 'updateMachineItem' }>,
+    ): Promise<string | null> {
+        const workers = z
+            .looseObject({ workers: z.array(z.looseObject({ id: z.string(), name: z.string() })) })
+            .safeParse(await this.read('workers').catch(() => null));
+        const worker = workers.success
+            ? workers.data.workers.find(({ id }) => id === input.workerId)
+            : undefined;
+        if (worker === undefined) return null;
+        const isAgent = input.itemKind === 'agent';
+        const path = `${isAgent ? 'agents' : 'skills'}/${enc(input.name)}?place=${enc(`machine:${worker.name}`)}`;
+        const answer = await withLiveMachineText(await this.read(path).catch(() => null));
+        const item = z
+            .looseObject({ text: z.string(), live: z.literal(true) })
+            .safeParse(
+                (answer as Record<string, unknown> | null)?.[isAgent ? 'agent' : 'skill'] ?? null,
+            );
+        return item.success ? item.data.text : null;
+    }
+
     /** Checks a suggestion against the workspace, names its item, and records it. */
     private async suggest(args: Record<string, unknown>): Promise<ToolAnswer> {
         if (this.recorded.length >= MAX_CHAT_SUGGESTIONS) {
@@ -757,6 +783,7 @@ export class ChatToolServer extends LocalToolServer {
             canUndo: false,
         };
         let known: Partial<ChatSuggestion> = {};
+        let liveText: string | null = null;
         let warnings: readonly string[] = [];
         switch (input.kind) {
             case 'skillBody': {
@@ -791,6 +818,10 @@ export class ChatToolServer extends LocalToolServer {
                 } as Partial<ChatSuggestion>;
                 break;
             }
+            case 'updateMachineItem': {
+                liveText = await this.liveTextOf(input);
+                break;
+            }
             case 'createSkill':
             case 'createAgent': {
                 // Repositories and machines are checked by the original check.
@@ -808,7 +839,7 @@ export class ChatToolServer extends LocalToolServer {
         }
         const check = await this.options.api.chatProposalCheck(
             this.options.jobId,
-            { suggestion: input, refs: this.refs() },
+            { suggestion: input, refs: this.refs(), liveText },
             this.options.signal,
         );
         if (!check.ok) return { text: check.error, isError: true };

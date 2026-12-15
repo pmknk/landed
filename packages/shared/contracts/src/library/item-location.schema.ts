@@ -161,6 +161,12 @@ export const WriteItemSpec = z.object({
         .min(1)
         .max(MAX_SKILL_FILES + 1)
         .nullable(),
+    /**
+     * `writeGlobal` only: write just these files of an item that is already there and keep
+     * its other files (a skill's SKILL.md changed, its scripts kept). Off, the whole item is
+     * replaced.
+     */
+    keepOtherFiles: z.boolean().optional(),
 });
 export type WriteItemSpec = z.infer<typeof WriteItemSpec>;
 
@@ -272,6 +278,16 @@ export const GlobalWriteResult = z.object({
     /** Where, as a person reads it: `~/.claude/skills/review`. */
     path: z.string(),
     removed: z.boolean(),
+    /** Each file written, as `~/.claude/…`, with its size before (null: new) and after. */
+    files: z
+        .array(
+            z.object({
+                path: z.string(),
+                beforeBytes: z.number().int().min(0).nullable(),
+                afterBytes: z.number().int().min(0),
+            }),
+        )
+        .default([]),
 });
 export type GlobalWriteResult = z.infer<typeof GlobalWriteResult>;
 

@@ -52,6 +52,8 @@ import type {
     TicketRepository,
     UpdateTicketByPerson,
     Workers,
+    CreateTestRun,
+    GetTestRun,
 } from '@landed/run';
 import type { AddPage, UpdatePageContent } from '@landed/worker';
 
@@ -111,6 +113,9 @@ export interface ProposalDeps {
     readonly updateTicketByPerson: UpdateTicketByPerson;
     /** The workspace's workers (which machines show their agents and skills). */
     readonly workers: Workers;
+    /** Machine writes (`writeGlobal`), as the person, and their outcome. */
+    readonly createTestRun: CreateTestRun;
+    readonly getTestRun: GetTestRun;
     /** Tells the Run tab's live log that a ticket moved. */
     readonly notifyTicket: (ticketId: string) => void;
 }

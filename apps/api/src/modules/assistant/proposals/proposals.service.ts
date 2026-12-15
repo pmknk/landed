@@ -11,6 +11,7 @@ import { DomainError } from '@landed/kernel';
 import type { ChatUseCases, ProposalOutcome } from '@landed/run';
 import { LEGACY_KINDS, LegacyProposals } from './legacy-proposals';
 import { LIBRARY_KINDS, LibraryProposals } from './library-proposals';
+import { MACHINE_KINDS, MachineProposals } from './machine-proposals';
 import type { ProposalDeps } from './proposal-deps';
 import {
     errorText,
@@ -71,6 +72,8 @@ export class ProposalsService {
         for (const kind of TICKET_KINDS) map.set(kind, tickets);
         for (const kind of PROJECT_KINDS) map.set(kind, project);
         for (const kind of LEGACY_KINDS) map.set(kind, legacy);
+        const machine = new MachineProposals(deps);
+        for (const kind of MACHINE_KINDS) map.set(kind, machine);
         this.handlers = map;
     }
 
@@ -112,7 +115,7 @@ export class ProposalsService {
         const suggestion = { ...stub(input), ...input } as ChatSuggestion;
         try {
             const inspected = await this.handler(input.kind).inspect(
-                { ...person, refs },
+                { ...person, refs, liveText: parsed.data.liveText ?? null },
                 suggestion,
             );
             return {

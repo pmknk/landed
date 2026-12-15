@@ -582,6 +582,11 @@ export const ChatSuggestionCheckInput = z.object({
         )
         .max(MAX_CHAT_SUGGESTIONS)
         .default([]),
+    /**
+     * `updateMachineItem` on the worker that runs Ask AI: the file's text as it is there now,
+     * read live by the worker (not by Claude), for the card's diff. Null otherwise.
+     */
+    liveText: z.string().max(MAX_SKILL_TEXT_LENGTH).nullable().optional(),
 });
 export type ChatSuggestionCheckInput = z.infer<typeof ChatSuggestionCheckInput>;
 

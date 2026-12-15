@@ -209,6 +209,12 @@ export function chatToolsSection(chat: Pick<ChatJobSpec, 'mcpServers'>): string 
         '',
         "When a tool or an MCP server you need is not available here, do not look for MCP configuration, tokens or credentials on disk (no ~/.claude.json, .mcp.json or env files) and do not start a server yourself. Say which one is missing and ask the person to attach it in the chat's Tools panel (Context › Tools › Add MCP server); it is available from their next message.",
     );
+    lines.push(
+        '',
+        '## Skills and agents',
+        '',
+        "You cannot change the person's skills or agents from this chat: not Landed's, not a machine's (~/.claude/skills, ~/.claude/agents) and not a repository's. Your skills are a temporary copy that is thrown away after the message, and ~/.claude is outside what you may write. Never edit or write those files, never write a copy of one into your folder as if it were the real one, and never say one was updated. When the person asks to change one, give the new text and say where it is changed: a Landed skill on its page in Library › Skills (Edit); a machine's skill or agent through Ask AI (a proposal applied on that worker); a repository's through a pull request from its page in Library (Edit).",
+    );
     return lines.join('\n');
 }
 

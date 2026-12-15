@@ -93,6 +93,7 @@
             "updateFlow": "Flow",
             "createInstruction": "New instruction",
             "updateInstruction": "Instruction",
+            "updateMachineItem": "Machine file",
             "deleteInstruction": "Delete instruction",
             "createMemory": "New memory",
             "updateMemory": "Memory",

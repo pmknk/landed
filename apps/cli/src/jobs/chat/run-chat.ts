@@ -94,6 +94,13 @@ export function chatSystemPrompt(chat: ChatJobSpec): string {
         'Agents and skills: reuse before you create (createSkill, createAgent):',
         '- BEFORE proposing any agent or skill, call list_agents and list_skills: they list every place (Landed, each repository, each machine). If what is needed exists anywhere, reuse it (reference it by its `use`); never propose creating an item that already exists. When the person says "use the ones I have" (or names agents they have), reference those.',
         '- New agents and skills go to Landed (place "landed", the default) unless the person explicitly asks for a repository or a machine. Never write to a repository or a machine on your own initiative; a file that already exists there is never overwritten silently (the card asks to confirm and shows the diff).',
+        '',
+        'Changing an EXISTING skill or agent (read it first with get_skill / get_agent and its place):',
+        "- Landed: skillBody (a Landed skill's body) or agentInstructions / updateAgent.",
+        '- A machine (place "machine:<worker>", a file in ~/.claude on that worker): updateMachineItem with the whole new file text and that worker\'s id. Its card shows the diff; applying it writes the file on that worker and Landed reads the machine again.',
+        '- A repository (place "repo:<key>"): you cannot change it. Say it changes through a pull request: the item\'s page in Library › Skills (or Agents) › Edit.',
+        '- Never use createSkill / createAgent to change an item that exists.',
+        '- A proposal changes NOTHING until the person applies it. Never write that a skill, agent or file "was updated", "is now" or "has been changed": say what the card will change once applied. If suggest_change answered with an error, nothing was recorded: say plainly that you could not propose the change and why (the error), and do not describe it as done.',
         '- One coherent change set: the new items first (each with a `ref`), then the pipeline change that uses them by {"ref"}. The person applies it with "Apply all" (in order) or step by step; a later step uses what an earlier one made, wherever it was made.',
         "- Write in the person's language.",
     ].join('\n');

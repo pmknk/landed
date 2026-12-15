@@ -39,6 +39,8 @@ import {
     ActOnTicket,
     AnswerInboxItem,
     ChatUseCases,
+    CreateTestRun,
+    GetTestRun,
     CreateTicket,
     DeleteDraft,
     EditDraft,
@@ -124,6 +126,8 @@ const INJECT = [
     CreateMcpServer,
     DeleteMcpServer,
     RUN_WORKERS,
+    CreateTestRun,
+    GetTestRun,
     RunLogSignals,
     ChatUseCases,
 ] as const;
@@ -182,6 +186,8 @@ const KEYS = [
     'createMcpServer',
     'deleteMcpServer',
     'workers',
+    'createTestRun',
+    'getTestRun',
 ] as const;
 
 /**

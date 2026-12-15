@@ -318,11 +318,9 @@ function skippedText(skipped: readonly SkippedFile[]): string {
 /** The worker machine's own skills folder: `~/.claude/skills`. */
 const globalSkillsDir = (): string => join(homedir(), GLOBAL_SKILLS_DIR);
 
-/** `scanGlobal`: the index of the skill folders in `~/.claude/skills` on this machine. */
-export async function runScanGlobal(context: JobContext): Promise<JobOutcome> {
-    const { reporter } = context;
+/** What `~/.claude` on this machine has now: its skill folders, agent files and `CLAUDE.md`. */
+export async function scanGlobalItems(log: (line: string) => void): Promise<GlobalScan> {
     const root = globalSkillsDir();
-    reporter.status("Reading this machine's skills");
     const skills: ScannedSkill[] = [];
     if (await isFolder(root)) {
         for (const folder of (await readdir(root)).sort()) {
@@ -333,18 +331,25 @@ export async function runScanGlobal(context: JobContext): Promise<JobOutcome> {
             const scanned = scannedSkillOf(folder, `~/${GLOBAL_SKILLS_DIR}/${folder}`, collected);
             if (scanned === undefined) continue;
             skills.push(scanned);
-            reporter.log(
+            log(
                 `Skill ${folder}: ${scanned.files.length} files${scanned.skipped.length > 0 ? `, ${scanned.skipped.length} left out (${skippedText(scanned.skipped)})` : ''}`,
             );
         }
     } else {
-        reporter.log(`~/${GLOBAL_SKILLS_DIR} does not exist on this machine`);
+        log(`~/${GLOBAL_SKILLS_DIR} does not exist on this machine`);
     }
     const { agents, instructions } = await globalItems();
-    reporter.log(
+    log(
         `Found ${skills.length} skills in ~/${GLOBAL_SKILLS_DIR}, ${agents.length} agents and ${instructions.length} instruction files in ~/.claude`,
     );
-    const scan: GlobalScan = { skills, agents, instructions };
+    return { skills, agents, instructions };
+}
+
+/** `scanGlobal`: the index of the skill folders in `~/.claude/skills` on this machine. */
+export async function runScanGlobal(context: JobContext): Promise<JobOutcome> {
+    const { reporter } = context;
+    reporter.status("Reading this machine's skills");
+    const scan = await scanGlobalItems((line) => reporter.log(line));
     return {
         kind: 'finish',
         finish: { output: REPO_JOB_DONE_OUTPUT, data: { [GLOBAL_SCAN_DATA]: scan } },

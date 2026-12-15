@@ -37,7 +37,9 @@ import {
     TicketTypeName,
 } from '../project/project.schema';
 import { RepositoryKey } from '../project/repository.schema';
+import { MAX_SKILL_TEXT_LENGTH } from '../library/skill.schema';
 import { MAX_PAGE_BYTES } from '../worker/page.schema';
+import { WorkerId } from '../worker/worker.schema';
 import { ActOnInboxItemInput, AnswerInboxItemInput } from './inbox.schema';
 import {
     ChatItemRef,
@@ -134,6 +136,7 @@ export const ProposalKind = z.enum([
     'createPage',
     'updateAgent',
     'createMcpServer',
+    'updateMachineItem',
     // Tickets
     'createTicket',
     'startTicket',
@@ -251,6 +254,21 @@ export const PROPOSAL_INPUTS = [
         pageJson: z.string().max(20_000).default(''),
         /** Projects whose navigation shows it. */
         projectIds: z.array(ProjectId).max(20).default([]),
+        reason,
+    }),
+    z.object({
+        /**
+         * An existing skill's SKILL.md or agent file in `~/.claude` on a worker's machine,
+         * replaced by `text` (the whole new file). Applied by a `writeGlobal` job on that worker
+         * that writes only this file (a skill's other files stay); the card shows the diff.
+         */
+        kind: z.literal(K.updateMachineItem),
+        itemKind: z.enum(['skill', 'agent']).default('skill'),
+        /** The skill's folder or the agent file's name (without `.md`), as list_* shows it. */
+        name: z.string().trim().min(1).max(100),
+        workerId: WorkerId,
+        /** The whole new file: SKILL.md with its frontmatter, or the agent file. */
+        text: z.string().min(1).max(MAX_SKILL_TEXT_LENGTH),
         reason,
     }),
     z.object({
