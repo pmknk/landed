@@ -59,6 +59,8 @@ export interface ChangeSetProps {
     readonly role: Role | undefined;
     /** The answer is over: auto-apply may run. */
     readonly over: boolean;
+    /** Whether the person's "apply small safe changes" may apply them; Conductor never does. */
+    readonly autoApply?: boolean;
 }
 
 /**
@@ -76,6 +78,7 @@ export function ChangeSet({
     suggestions,
     role,
     over,
+    autoApply = true,
 }: ChangeSetProps) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const announce = useAnnounce();
@@ -291,14 +294,14 @@ export function ChangeSet({
     const applyRef = useRef(apply);
     applyRef.current = apply;
     useEffect(() => {
-        if (!over || !autoOn || autoKey === '') return;
+        if (!over || !autoApply || !autoOn || autoKey === '') return;
         const ids = autoKey.split(',');
         ids.forEach(markAutoTried);
         void applyRef.current
             .mutateAsync({ suggestionIds: ids, auto: true })
             .then(() => announce(t('changeSet.autoAnnounce', { count: ids.length })))
             .catch(() => undefined);
-    }, [over, autoOn, autoKey, announce, t]);
+    }, [over, autoApply, autoOn, autoKey, announce, t]);
 
     const cards = suggestions.map((suggestion) => (
         <SuggestionCard

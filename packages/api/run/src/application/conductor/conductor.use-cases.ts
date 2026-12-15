@@ -1537,6 +1537,7 @@ export class ConductorUseCases {
         );
         return {
             ...used,
+            draftAgentIds: drafts.map(({ id }) => id),
             agents: [
                 ...used.agents.filter(({ id }) => !drafts.some((one) => one.id === id)),
                 ...drafts,

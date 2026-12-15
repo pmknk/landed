@@ -380,7 +380,7 @@ export type WaitState = z.infer<typeof WaitState>;
  * `removed` that copy, because the agent was deleted from the library meanwhile; `copy` that
  * copy, because the library could not be read for the ticket.
  */
-export const AgentSource = z.enum(['live', 'pinned', 'removed', 'copy']);
+export const AgentSource = z.enum(['live', 'pinned', 'removed', 'copy', 'draft']);
 export type AgentSource = z.infer<typeof AgentSource>;
 
 /**
@@ -503,6 +503,8 @@ export const TicketLibrary = z.object({
      * repository by id, a job's repositories go by key.
      */
     repoKeys: z.record(z.string(), z.string()).default({}),
+    /** A Conductor plan's draft agents (in `agents`, never in the workspace's library), by id. */
+    draftAgentIds: z.array(z.string()).optional(),
 });
 export type TicketLibrary = z.infer<typeof TicketLibrary>;
 

@@ -131,6 +131,11 @@ export function StepPanel({ workspaceId, ticket, step, entries, workerName }: St
                             {t('runTab.agent.removed')}
                         </span>
                     )}
+                    {agent?.draft && (
+                        <span className="ms-2 inline-flex items-center rounded-full bg-tile-4 px-1.5 py-0.5 text-caption whitespace-nowrap text-tile-4-text">
+                            {t('runTab.agent.draft')}
+                        </span>
+                    )}
                     {mcpServers.map((server) => (
                         <span
                             key={server.name}

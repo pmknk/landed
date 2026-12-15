@@ -307,6 +307,7 @@ function RunItem({
             ? t('runTab.agent.updated', { from: agent.updatedFrom, to: agent.version })
             : null,
         agent?.removed ? t('runTab.agent.removed') : null,
+        agent?.draft ? t('runTab.agent.draft') : null,
     ].filter((part): part is string => part !== null);
 
     return (

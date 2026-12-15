@@ -215,7 +215,7 @@ export function StepList({ workspaceId, ticket, steps, selected, onSelect }: Ste
                                         {sub}
                                     </span>
                                 )}
-                                {(agent?.updatedFrom != null || agent?.removed) && (
+                                {(agent?.updatedFrom != null || agent?.removed || agent?.draft) && (
                                     <span
                                         title={t('runTab.agent.updatedTitle')}
                                         className="truncate text-[0.75rem] text-info-text"
@@ -225,7 +225,9 @@ export function StepList({ workspaceId, ticket, steps, selected, onSelect }: Ste
                                                   from: agent.updatedFrom,
                                                   to: agent.version,
                                               })
-                                            : t('runTab.agent.removed')}
+                                            : agent.draft
+                                              ? t('runTab.agent.draft')
+                                              : t('runTab.agent.removed')}
                                     </span>
                                 )}
                                 {step.choices !== undefined && (

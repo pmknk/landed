@@ -69,7 +69,14 @@ export function agentForJob(
         if (current !== undefined) return { agent: current, items: live.library, source: 'live' };
         return copy === undefined
             ? null
-            : { agent: copy, items: ticket.library, source: 'removed' };
+            : {
+                  agent: copy,
+                  items: ticket.library,
+                  // A Conductor draft agent lives only in the ticket's copy: not "removed".
+                  source: (ticket.library.draftAgentIds ?? []).includes(agentId)
+                      ? 'draft'
+                      : 'removed',
+              };
     }
     return copy === undefined ? null : { agent: copy, items: ticket.library, source: live.source };
 }

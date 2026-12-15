@@ -796,7 +796,8 @@
         "agent": {
             "updated": "v{{from}} → v{{to}} · updated during the run",
             "updatedTitle": "The agent was saved again in the library during this run; this step ran with the newer version.",
-            "removed": "agent removed; used the copy from the start"
+            "removed": "agent removed; used the copy from the start",
+            "draft": "draft agent (this ticket)"
         },
         "panel": {
             "label": "About {{step}}",

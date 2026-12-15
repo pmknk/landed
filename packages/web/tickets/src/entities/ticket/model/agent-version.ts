@@ -14,6 +14,8 @@ export interface RunAgent {
     readonly commandsMode: TicketNode['agentCommandsMode'];
     /** The agent was deleted from the library, so the step used the copy from the start. */
     readonly removed: boolean;
+    /** A Conductor draft agent: it lives only in this ticket. */
+    readonly draft: boolean;
 }
 
 /**
@@ -41,5 +43,6 @@ export function runAgentOf(
         updatedFrom: first !== null && version !== null && first !== version ? first : null,
         commandsMode: run.agentCommandsMode ?? node?.agentCommandsMode ?? null,
         removed: run.agentSource === 'removed',
+        draft: run.agentSource === 'draft',
     };
 }

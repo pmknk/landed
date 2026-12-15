@@ -158,10 +158,24 @@ export function SessionView({
         const target = document.querySelector('[data-focus="true"]');
         const scroller = document.querySelector('[data-flow-scroll]');
         if (!(target instanceof HTMLElement) || !(scroller instanceof HTMLElement)) return;
-        const offset = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-        const centre =
-            state.status === 'running' ? scroller.clientHeight / 2 - target.clientHeight / 2 : 24;
-        scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + offset - centre) });
+        const box = scroller.getBoundingClientRect();
+        const offset = target.getBoundingClientRect().top - box.top;
+        let top = scroller.scrollTop + offset - 24;
+        if (state.status === 'running') {
+            // The running step sits mid-view, but never so low that its section's header
+            // ("Plan v1 · approved", Timeline | Map) leaves the top while the step still fits.
+            const centred =
+                scroller.scrollTop + offset - (box.height / 2 - target.clientHeight / 2);
+            const section = target.closest('[data-moment]');
+            const header =
+                section instanceof HTMLElement
+                    ? scroller.scrollTop + section.getBoundingClientRect().top - box.top - 24
+                    : centred;
+            const fits =
+                offset + target.clientHeight - (header - scroller.scrollTop) < box.height - 48;
+            top = fits ? Math.min(centred, header) : centred;
+        }
+        scroller.scrollTo({ top: Math.max(0, top) });
     }, [focusKey, state.status]);
 
     const overlay = !wide;
@@ -357,7 +371,7 @@ export function SessionView({
                 <div data-flow-scroll className="min-h-0 flex-1 overflow-y-auto">
                     <div
                         className={cx(
-                            'mx-auto flex w-full flex-col gap-8 px-6 pt-8 pb-10',
+                            'mx-auto flex w-full flex-col gap-8 px-6 pt-8 pb-16 [&>*]:scroll-mt-6',
                             view === 'map' && running ? 'max-w-[64rem]' : 'max-w-[50rem]',
                         )}
                     >
@@ -478,6 +492,7 @@ export function SessionView({
                                     suggestions={message.suggestions}
                                     role={role}
                                     over={message.state !== 'running' && message.state !== 'queued'}
+                                    autoApply={false}
                                 />
                             </section>
                         ))}
@@ -531,7 +546,12 @@ export function SessionView({
                         ) : null}
                     </div>
                 </div>
-                <div className={cx('mx-auto w-full px-6 pb-4', 'max-w-[50rem]')}>
+                <div className="relative mx-auto w-full max-w-[50rem] px-6 pt-2 pb-4">
+                    {/* A soft fade above the composer: the flow scrolls out under it, never behind it. */}
+                    <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 -top-10 h-10 bg-gradient-to-t from-surface to-transparent"
+                    />
                     <Composer
                         {...composer}
                         busy={busy}

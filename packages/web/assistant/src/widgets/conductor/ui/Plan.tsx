@@ -549,7 +549,7 @@ export function RunMoment({
     const fold = collapsedDone && firstOpen > 1;
     const over = session.state.status === 'done' || session.state.status === 'stopped';
     return (
-        <section className="flex flex-col gap-4">
+        <section data-moment="run" className="flex flex-col gap-4">
             <MomentLabel at={plan.approvedAt} right={<ViewSwitch view={view} onView={onView} />}>
                 Plan v{plan.version} · {over ? 'ran' : 'approved'}
                 {plan.approvedAt ? ` ${clock(plan.approvedAt)}` : ''}
