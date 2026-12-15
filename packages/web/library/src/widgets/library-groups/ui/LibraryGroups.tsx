@@ -1,5 +1,5 @@
 import { Button, Input } from '@landed/design-system';
-import { COMMON_NAMESPACE } from '@landed/web-shell';
+import { COMMON_NAMESPACE, useStepwiseCount } from '@landed/web-shell';
 import {
     BookOpen,
     ChevronDown,
@@ -92,6 +92,8 @@ export function LibraryGroups({
     const headingRefs = useRef<Partial<Record<LibrarySection, HTMLHeadingElement | null>>>({});
 
     const landedShown = (landed ?? []).filter((row) => rowMatches(row, needle));
+    // A long library opens with its first rows and draws the rest just after.
+    const landedDrawn = useStepwiseCount(landedShown.length);
     const groupsShown = (groups: readonly LibraryGroup[] | undefined) =>
         (groups ?? [])
             .map((group) => ({
@@ -127,7 +129,7 @@ export function LibraryGroups({
                     aria-labelledby={headingId(section)}
                     className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-background"
                 >
-                    {landedShown.map((row) => (
+                    {landedShown.slice(0, landedDrawn).map((row) => (
                         <LibraryRowItem key={row.key} row={row} needle={needle} />
                     ))}
                 </ul>

@@ -6,6 +6,7 @@ export { useAnnounce, type Announce, type AnnounceOptions } from './shared/lib/a
 export { useArrivalAnnouncement } from './shared/lib/a11y/useArrivalAnnouncement';
 export { useDocumentTitle } from './shared/lib/a11y/useDocumentTitle';
 export { useFocusAfterRender } from './shared/lib/a11y/useFocusAfterRender';
+export { useStepwiseCount } from './shared/lib/render/useStepwiseCount';
 export {
     AiChangeStatus,
     handAiPipelineChange,

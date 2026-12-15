@@ -25,9 +25,9 @@ import {
     TableRowLink,
 } from '@landed/design-system';
 import { projectQueries } from '@landed/web-projects';
-import { COMMON_NAMESPACE, LoadFailed, useApiClient } from '@landed/web-shell';
+import { COMMON_NAMESPACE, LoadFailed, useApiClient, useStepwiseCount } from '@landed/web-shell';
 import { CornerDownRight, ListTree, Plus, Ticket } from 'lucide-react';
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     PRIORITY_ORDER,
@@ -259,8 +259,10 @@ function TicketTable({
     readonly tickets: readonly TicketSummary[];
     readonly types: readonly TicketType[];
 }) {
-    const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
+    const { t } = useTranslation(TICKETS_NAMESPACE);
     const now = useNow();
+    // A long list opens with its first rows and draws the rest just after.
+    const drawn = useStepwiseCount(tickets.length);
     return (
         <Table>
             <TableCaption hidden>{t('list.caption')}</TableCaption>
@@ -273,100 +275,111 @@ function TicketTable({
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {tickets.map((ticket) => (
-                    <TableRow key={ticket.id}>
-                        <TableCell>
-                            <span className="flex min-w-0 items-baseline gap-3">
-                                <span
-                                    aria-hidden="true"
-                                    className="shrink-0 font-mono text-mono-sm text-muted-foreground"
-                                >
-                                    {ticket.key}
-                                </span>
-                                <TableRowLink asChild>
-                                    <Link to={ticketPagePath(ticket.projectId, ticket.number)}>
-                                        <span className="sr-only">{ticket.key} </span>
-                                        {ticket.title}
-                                    </Link>
-                                </TableRowLink>
-                                {ticket.kind === 'task' && (
-                                    <Badge className="shrink-0">{t('list.task')}</Badge>
-                                )}
-                                {ticket.parentKey !== null && (
-                                    <span className="inline-flex shrink-0 items-center gap-1 self-center text-small text-muted-foreground">
-                                        <CornerDownRight aria-hidden="true" className="size-3.5" />
-                                        <span className="sr-only">
-                                            {t('list.subTicketOf', { key: ticket.parentKey })}
-                                        </span>
-                                        <span aria-hidden="true" className="font-mono text-mono-sm">
-                                            {ticket.parentKey}
-                                        </span>
-                                    </span>
-                                )}
-                                {ticket.subTicketCount > 0 && (
-                                    <span className="inline-flex shrink-0 items-center gap-1 self-center rounded-full border border-line px-1.5 text-small text-text-2">
-                                        <ListTree aria-hidden="true" className="size-3.5" />
-                                        <span className="sr-only">
-                                            {t('list.subTickets', {
-                                                done: ticket.subTicketsDone,
-                                                count: ticket.subTicketCount,
-                                            })}
-                                        </span>
-                                        <span aria-hidden="true">
-                                            {ticket.subTicketsDone}/{ticket.subTicketCount}
-                                        </span>
-                                    </span>
-                                )}
-                                {ticket.runNumber > 1 && (
-                                    <span className="shrink-0 text-small text-muted-foreground">
-                                        {t('list.run', { number: ticket.runNumber })}
-                                    </span>
-                                )}
-                            </span>
-                            {(ticket.type !== null ||
-                                ticket.labels.length > 0 ||
-                                ticket.priority !== null) && (
-                                <span className="mt-1 flex flex-wrap items-center gap-1">
-                                    <PriorityChip priority={ticket.priority} />
-                                    <TicketTags
-                                        type={ticket.type}
-                                        labels={ticket.labels}
-                                        types={types}
-                                    />
-                                </span>
-                            )}
-                        </TableCell>
-                        <TableCell label={t('list.at')}>
-                            {ticket.status === 'draft' ? (
-                                <StartTicketButton
-                                    workspaceId={workspaceId}
-                                    projectId={ticket.projectId}
-                                    number={ticket.number}
-                                    ticketKey={ticket.key}
-                                    size="sm"
-                                    variant="secondary"
-                                    named
-                                />
-                            ) : (
-                                (ticket.currentNodeTitle ?? (
-                                    <span className="text-muted-foreground">—</span>
-                                ))
-                            )}
-                        </TableCell>
-                        <TableCell label={t('list.status')}>
-                            <TicketStatusBadge
-                                status={ticket.status}
-                                waitingOn={ticket.waitingOn}
-                            />
-                        </TableCell>
-                        <TableCell label={t('list.started')}>
-                            <time dateTime={ticket.createdAt} className="text-text-2">
-                                {relativeTime(ticket.createdAt, now, i18n.language)}
-                            </time>
-                        </TableCell>
-                    </TableRow>
+                {tickets.slice(0, drawn).map((ticket) => (
+                    <TicketRow
+                        key={ticket.id}
+                        workspaceId={workspaceId}
+                        ticket={ticket}
+                        types={types}
+                        now={now}
+                    />
                 ))}
             </TableBody>
         </Table>
     );
 }
+
+/** One ticket's row; memoised, so a poll draws again only the tickets that changed. */
+const TicketRow = memo(function TicketRow({
+    workspaceId,
+    ticket,
+    types,
+    now,
+}: {
+    readonly workspaceId: string;
+    readonly ticket: TicketSummary;
+    readonly types: readonly TicketType[];
+    readonly now: number;
+}) {
+    const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
+    return (
+        <TableRow>
+            <TableCell>
+                <span className="flex min-w-0 items-baseline gap-3">
+                    <span
+                        aria-hidden="true"
+                        className="shrink-0 font-mono text-mono-sm text-muted-foreground"
+                    >
+                        {ticket.key}
+                    </span>
+                    <TableRowLink asChild>
+                        <Link to={ticketPagePath(ticket.projectId, ticket.number)}>
+                            <span className="sr-only">{ticket.key} </span>
+                            {ticket.title}
+                        </Link>
+                    </TableRowLink>
+                    {ticket.kind === 'task' && <Badge className="shrink-0">{t('list.task')}</Badge>}
+                    {ticket.parentKey !== null && (
+                        <span className="inline-flex shrink-0 items-center gap-1 self-center text-small text-muted-foreground">
+                            <CornerDownRight aria-hidden="true" className="size-3.5" />
+                            <span className="sr-only">
+                                {t('list.subTicketOf', { key: ticket.parentKey })}
+                            </span>
+                            <span aria-hidden="true" className="font-mono text-mono-sm">
+                                {ticket.parentKey}
+                            </span>
+                        </span>
+                    )}
+                    {ticket.subTicketCount > 0 && (
+                        <span className="inline-flex shrink-0 items-center gap-1 self-center rounded-full border border-line px-1.5 text-small text-text-2">
+                            <ListTree aria-hidden="true" className="size-3.5" />
+                            <span className="sr-only">
+                                {t('list.subTickets', {
+                                    done: ticket.subTicketsDone,
+                                    count: ticket.subTicketCount,
+                                })}
+                            </span>
+                            <span aria-hidden="true">
+                                {ticket.subTicketsDone}/{ticket.subTicketCount}
+                            </span>
+                        </span>
+                    )}
+                    {ticket.runNumber > 1 && (
+                        <span className="shrink-0 text-small text-muted-foreground">
+                            {t('list.run', { number: ticket.runNumber })}
+                        </span>
+                    )}
+                </span>
+                {(ticket.type !== null || ticket.labels.length > 0 || ticket.priority !== null) && (
+                    <span className="mt-1 flex flex-wrap items-center gap-1">
+                        <PriorityChip priority={ticket.priority} />
+                        <TicketTags type={ticket.type} labels={ticket.labels} types={types} />
+                    </span>
+                )}
+            </TableCell>
+            <TableCell label={t('list.at')}>
+                {ticket.status === 'draft' ? (
+                    <StartTicketButton
+                        workspaceId={workspaceId}
+                        projectId={ticket.projectId}
+                        number={ticket.number}
+                        ticketKey={ticket.key}
+                        size="sm"
+                        variant="secondary"
+                        named
+                    />
+                ) : (
+                    (ticket.currentNodeTitle ?? <span className="text-muted-foreground">—</span>)
+                )}
+            </TableCell>
+            <TableCell label={t('list.status')}>
+                <TicketStatusBadge status={ticket.status} waitingOn={ticket.waitingOn} />
+            </TableCell>
+            <TableCell label={t('list.started')}>
+                <time dateTime={ticket.createdAt} className="text-text-2">
+                    {relativeTime(ticket.createdAt, now, i18n.language)}
+                </time>
+            </TableCell>
+        </TableRow>
+    );
+});

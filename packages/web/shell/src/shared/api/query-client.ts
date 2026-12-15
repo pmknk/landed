@@ -20,9 +20,17 @@ function retryQuery(failureCount: number, error: unknown): boolean {
     return failureCount < MAX_RETRIES && mayPassNextTime(error);
 }
 
+/**
+ * How long an answer counts as fresh. Every page reads its data again when it opens; within
+ * this time a page opened again (back and forth in the navigation) shows what it read without
+ * sending and parsing every request once more. Polls (`refetchInterval`) and invalidation after
+ * a change read again whatever this says.
+ */
+const FRESH_MS = 10_000;
+
 export function createQueryClient(): QueryClient {
     return new QueryClient({
         // Mutations keep TanStack Query's default: never tried again (one sign-in, one request).
-        defaultOptions: { queries: { retry: retryQuery } },
+        defaultOptions: { queries: { retry: retryQuery, staleTime: FRESH_MS } },
     });
 }
