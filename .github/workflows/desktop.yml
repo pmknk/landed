@@ -1,4 +1,5 @@
-# Landed Desktop: builds the installers on Windows, macOS (Apple silicon and Intel) and Linux
+# Landed Desktop: builds the installers for Windows x64 and macOS Apple silicon (the default set);
+# macOS Intel and Linux are built only on request (Run workflow → platform)
 # and publishes them as a GitHub Release `desktop-v<version>`.
 #   - Release: `apps/desktop/package.json` on main gets a version with no `desktop-v<version>`
 #     tag yet (bump the version and push), or a `desktop-v*` tag is pushed. The release is
@@ -59,7 +60,8 @@ jobs:
                   set -euo pipefail
                   all='[{"id":"windows-x64","name":"Windows x64","os":"windows-latest"},{"id":"mac-arm64","name":"macOS arm64","os":"macos-latest"},{"id":"mac-x64","name":"macOS x64","os":"macos-15-intel"},{"id":"linux-x64","name":"Linux x64","os":"ubuntu-latest"}]'
                   platform="${INPUT_PLATFORM:-all}"
-                  if [ "$platform" = "all" ]; then matrix="$all"; else matrix=$(echo "$all" | jq -c --arg p "$platform" '[.[] | select(.id == $p)]'); fi
+                  # "all" is the default set: Windows x64 and macOS arm64. Intel and Linux only by name.
+                  if [ "$platform" = "all" ]; then matrix=$(echo "$all" | jq -c '[.[] | select(.id == "windows-x64" or .id == "mac-arm64")]'); else matrix=$(echo "$all" | jq -c --arg p "$platform" '[.[] | select(.id == $p)]'); fi
                   echo "matrix={\"include\":$matrix}" >> "$GITHUB_OUTPUT"
                   sha="$GITHUB_SHA"
                   if [[ "$REF" == refs/tags/desktop-v* ]]; then
@@ -191,8 +193,6 @@ jobs:
                   missing=""
                   ls release/*win-x64* > /dev/null 2>&1 || missing="$missing Windows x64,"
                   ls release/*mac-arm64* > /dev/null 2>&1 || missing="$missing macOS arm64,"
-                  ls release/*mac-x64* > /dev/null 2>&1 || missing="$missing macOS x64,"
-                  ls release/*linux* > /dev/null 2>&1 || missing="$missing Linux x64,"
                   echo "missing=${missing%,}" >> "$GITHUB_OUTPUT"
 
             # Published at once (the app's updater only sees published releases). On a version
