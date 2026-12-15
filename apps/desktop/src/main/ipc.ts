@@ -18,7 +18,12 @@ import { dataDir, logsDir } from './paths.js';
 import { settings, updateSettings } from './store.js';
 import { RELEASES_URL, selfUpdating, updates } from './updates.js';
 import * as check from './validate.js';
-import { closeChecksWindow, currentMainWindow, showChecksWindow } from './windows.js';
+import {
+    closeChecksWindow,
+    currentMainWindow,
+    openConductorWindow,
+    showChecksWindow,
+} from './windows.js';
 import { listWorkerSecrets, setWorkerSecret, unsetWorkerSecret } from './worker-secrets.js';
 import { workers } from './workers.js';
 
@@ -198,6 +203,9 @@ export function registerIpc(): void {
         await shell.openPath(kind === 'data' ? dataDir() : logsDir());
     });
     appHandle('openSetupChecks', (event) => showChecksWindow(windowOf(event)));
+    appHandle('openConductorWindow', (_event, path) => {
+        if (typeof path === 'string') openConductorWindow(path);
+    });
     appHandle('setupChecks', () => runSetupChecks());
     appHandle('chooseFolder', (event, options) => {
         const title =

@@ -237,3 +237,58 @@ export function lockPermissions(origin: () => string): void {
         return requestingOrigin === origin() && permission === 'clipboard-sanitized-write';
     });
 }
+
+/** Conductor windows by their path (`/conductor/FCA-12`): one window per session. */
+const conductorWindows = new Map<string, BrowserWindow>();
+
+/**
+ * "Open in Conductor" (⌘J): Conductor in a window of its own on `path`, on the main window's
+ * origin with the same bridge and navigation rules, or the window already showing it brought
+ * forward. Closing it only closes the view: the session and its run go on.
+ */
+export function openConductorWindow(path: string): void {
+    if (!/^\/conductor\/[A-Za-z0-9_-]{1,64}$/.test(path)) return;
+    const main = currentMainWindow();
+    if (main === null) return;
+    const origin = new URL(main.webContents.getURL()).origin;
+    const existing = conductorWindows.get(path);
+    if (existing !== undefined && !existing.isDestroyed()) {
+        existing.show();
+        existing.focus();
+        return;
+    }
+    const window = new BrowserWindow({
+        width: 1440,
+        height: 900,
+        minWidth: 760,
+        minHeight: 520,
+        title: `Conductor — ${decodeURIComponent(path.slice('/conductor/'.length))}`,
+        show: false,
+        icon: iconFile(),
+        backgroundColor: background(),
+        autoHideMenuBar: true,
+        webPreferences: secure({
+            preload: preloadFile('app-preload.cjs'),
+            additionalArguments: [
+                `--landed-desktop-version=${app.getVersion()}`,
+                `--landed-desktop-platform=${process.platform}`,
+            ],
+        }),
+    });
+    conductorWindows.set(path, window);
+    window.webContents.on('will-navigate', (event, url) => {
+        if (new URL(url).origin === origin) return;
+        event.preventDefault();
+        openOutside(url);
+    });
+    window.webContents.setWindowOpenHandler(({ url }) => {
+        openOutside(url);
+        return { action: 'deny' };
+    });
+    // The page names the session in its title; the window keeps "Conductor — KEY".
+    window.on('page-title-updated', (event) => event.preventDefault());
+    window.on('closed', () => conductorWindows.delete(path));
+    window.once('ready-to-show', () => window.show());
+    void window.loadURL(`${origin}${path}`);
+    log(`Opened Conductor on ${path}.`);
+}

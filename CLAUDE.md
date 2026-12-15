@@ -614,6 +614,35 @@ ProposalNeedsConfirmation` when a warning was not confirmed) and `…/undo` (sna
   tokens, members/roles, workspace deletion, billing. New read tools: `list_instructions`,
   `get_instruction`, `list_pages`, `get_project_settings`. The project page registers a `project` context (Ask AI's chip; code readable there). Person ticket edits use run's
   `UpdateTicketByPerson` (same rules as `update_ticket`).
+- **Conductor** (dynamic pipelines; contracts `run/conductor.schema.ts`, `run/conductor-plan.ts`;
+  run `domain/conductor`, `application/conductor/{conductor.use-cases,conductor-text}.ts`, table
+  `conductor_sessions` (+ `conductor_project_settings`), run migration 0021; API
+  `modules/conductor` (controllers, `ConductorScheduler` every 2 s); worker
+  `jobs/chat/conductor-tools.ts`; web-assistant `pages/conductor-{start,session}`,
+  `widgets/conductor`, `entities/conductor`, `features/conductor-types`; routes
+  `/conductor/new`, `/conductor/$key` outside the workspace frame). A session drives one ticket.
+  Its Planner is a `chat` job of a conversation of kind `conductor` (`ChatJobSpec.conductor`
+  {sessionId, turn}), so Ask AI's read tools, memory reads and `suggest_change` change sets
+  (applied/undone with the proposals machinery by the session's person) come for free; the worker
+  adds the Conductor tools (`report_understanding`, `ask_question`, `propose_plan`,
+  `propose_replan`, `create_draft_agent`, `acknowledge_steer`, `report_done`, `get_session`), each
+  `POST worker-api/jobs/:jobId/conductor/:tool`. Planner turns run one at a time (`pending`) and
+  beside the worker's one job (claimed like light jobs). The API checks every plan (agents by
+  `use`, drafts by name, `planToGraph` + `pipelineProblems`) and the limits: max steps refuses a
+  plan, max replans / budget / minutes make the session wait (`waitingOn: limit`) in every mode.
+  Running: the plan becomes the ticket's pipeline copy (`Ticket.begin` with `pipelineId` null,
+  draft agents added to its library copy, read as "removed → copy"); a replan swaps the copy
+  (`Ticket.replacePlan`) and sends the engine's `rerun` with `replan: true` (a new step may run
+  without having run before). The scheduler (`ConductorUseCases.tick`) notes ended Planner
+  turns, ends the session when the ticket is done (a follow-up turn writes the summary and may
+  propose memories), and asks for a replan when the ticket is stuck or stopped on an unwired
+  output. Steers are stored and acknowledged; their rules are appended to steps not yet run.
+  Save as pipeline (Owner/Admin) leaves out steps of unsaved draft agents; Save to library makes
+  a Landed agent. A ticket type set to Dynamic (`PUT …/conductor/projects/:id/types`) created
+  or started from the normal UI starts a session instead of its pipeline. Deferred: Jira through
+  the worker's MCP servers in the Planner itself (a machine agent step reads Jira), questions in
+  the Inbox, editing the plan on the map. A step with `split` runs the existing sub-tickets
+  mechanism (`maySplit` and a Wait on its sub-tickets after it, added by `planToGraph`).
 - **Chats** (contracts `run/agent-chat.schema.ts`, `packages/api/run/src/application/chat/
 agent-chat.use-cases.ts`, `apps/api/src/modules/run/http/agent-chat.controller.ts`,
   `apps/cli/src/jobs/chat/run-agent-chat.ts`, web-assistant `pages/{chats,new-chat,agent-chat}`,

@@ -119,6 +119,22 @@ publishes a release `desktop-v<version>`. To release, bump `version` in
 `apps/desktop/package.json` and push to main: the tag and the release are made for you (a
 pushed `desktop-v*` tag works too). "Run workflow" by hand only builds.
 
+## Conductor (dynamic pipelines)
+
+Conductor lets a Planner agent drive one ticket instead of a fixed pipeline. Open it from the
+sidebar (**Conductor**), from a ticket (**Open in Conductor**, ⌘J opens a window of its own in
+Landed Desktop, ⌥⌘J opens it in place) or at `/conductor/new`. Describe the outcome; the Planner
+reads the ticket, the code (read only), your memories and what you have (agents in Landed,
+repositories and machines, skills, MCP servers, tests and test environments), asks what it
+cannot decide, and proposes a plan built from Landed blocks: agent steps, Write tests / Run
+tests, Push & PR, flows, loops and "then one of" branches, a draft agent for this ticket when
+nothing fits. In **Approve plan** mode (the default) you edit step instructions, ask for
+changes or press **Run plan**; **Auto** runs at once; **Auto + confirm new agents** waits only
+for draft agents. The approved plan runs on the normal run engine. When a step fails the
+Planner proposes a replan as a diff; steers you type become rules on the steps. Limits (steps,
+replans, budget, minutes) always stop for a person. At Done it can save the plan as a pipeline
+and propose memories. A project can make a ticket type **Dynamic (Conductor)** in its settings.
+
 ## Requirements
 
 On the machine that runs the API and the web app:

@@ -110,6 +110,11 @@ export const ConductorStepInput = z.object({
     mcp: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
     /** The repositories it works in, by key; null for the ticket's. */
     repos: z.array(RepositoryKey).max(20).nullable().default(null),
+    /**
+     * Agent steps: "May split into sub-tickets" — the agent may make sub-tickets that run in
+     * parallel; the map waits for them (a Wait on sub-tickets after the step) and merges them.
+     */
+    split: z.boolean().default(false),
     /** Memories the step's agent reads in full every time it runs ("Always reads"), by id. */
     memoryIds: z.array(z.uuid()).max(10).default([]),
     /** Write tests / Run tests: the environment (a test-environment skill) and the tests. */

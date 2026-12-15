@@ -123,6 +123,11 @@ const step = {
             description:
                 'A loop back, e.g. {"output":"failed","back":"write-code","max":2} on Run tests.',
         },
+        split: {
+            type: 'boolean',
+            description:
+                'Agent steps: may split the work into parallel sub-tickets (each a ticket of its own); the run waits for them and merges their branches before the next step.',
+        },
         memoryIds: {
             type: 'array',
             items: { type: 'string' },

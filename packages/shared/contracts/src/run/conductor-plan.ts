@@ -8,7 +8,9 @@ import {
     PUSH_OUTPUT_NOTHING,
     PUSH_OUTPUT_PUSHED,
     START_OUTPUT_KEY,
+    WAIT_OUTPUT_DONE,
     newPushNode,
+    newWaitNode,
 } from '../pipeline/pipeline-rules';
 import {
     PipelineNodeKind,
@@ -125,7 +127,7 @@ function agentBlock(
                 : { source: 'ticket', keys: [], ref: '' },
         memories: [...step.memoryIds],
         canSaveMemories: false,
-        maySplit: false,
+        maySplit: step.split && step.kind === 'agent',
         mayUpdateTicket: false,
         tests:
             base?.tests === undefined
@@ -219,6 +221,22 @@ export function planToGraph(plan: ConductorPlan, drafts: readonly ConductorDraft
             wired.add(step.loop.output);
         }
         const main = mainOutput(step);
+        if (!wired.has(main) && step.split && step.kind === 'agent') {
+            // A splitting step waits for its sub-tickets (and merges them) before going on.
+            const waitId = `${step.id}-subs`.slice(0, 40);
+            nodes.push({
+                ...newWaitNode(
+                    waitId,
+                    { x: 260, y: (index + 1) * ROW + 85 },
+                    `Sub-tickets of ${step.title}`.slice(0, 60),
+                ),
+                mode: 'subTickets',
+                subTicketsFrom: step.id,
+            });
+            edge(step.id, main, waitId, null);
+            edge(waitId, WAIT_OUTPUT_DONE, following, null);
+            wired.add(main);
+        }
         if (!wired.has(main)) {
             edge(step.id, main, following, null);
             wired.add(main);

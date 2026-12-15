@@ -1806,6 +1806,7 @@ export class ConductorUseCases {
                         repos: null,
                         tests: null,
                         memoryIds: node.kind === 'agent' ? node.memories.slice(0, 10) : [],
+                        split: node.kind === 'agent' && node.maySplit,
                         outputs: [],
                         next: [],
                         loop: null,

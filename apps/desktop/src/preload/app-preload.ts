@@ -24,6 +24,7 @@ const bridge: LandedDesktopBridge = {
     setLanAccess: call('setLanAccess'),
     openFolder: call('openFolder'),
     openSetupChecks: call('openSetupChecks'),
+    openConductorWindow: call('openConductorWindow'),
     setupChecks: call('setupChecks'),
     chooseFolder: call('chooseFolder'),
     pickRepositoryFolder: call('pickRepositoryFolder'),
