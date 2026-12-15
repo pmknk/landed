@@ -428,7 +428,10 @@ function Meters({
                         className="h-1 flex-1 overflow-hidden rounded-full bg-line"
                     >
                         <span
-                            className={cx('block h-full rounded-full', row.tone)}
+                            className={cx(
+                                'block h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]',
+                                row.tone,
+                            )}
                             style={{ width: `${Math.min(100, row.share * 100)}%` }}
                         />
                     </span>

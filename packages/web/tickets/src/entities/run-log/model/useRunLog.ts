@@ -105,7 +105,9 @@ export function useRunLog(
                 // Polling or the stream reads it again.
             }
             if (stopped) return;
-            setLoaded(true);
+            // A transition too, so "loaded" is drawn with the pages read before it (React draws
+            // pending transitions together): the rows the log opened with count as old, not new.
+            startTransition(() => setLoaded(true));
             if (live) stream();
             else setLink('idle');
         })();

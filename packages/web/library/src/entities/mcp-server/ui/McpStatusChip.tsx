@@ -1,6 +1,6 @@
 import type { McpServerItem, WorkerMcpOverallStatus } from '@landed/contracts';
-import { Badge } from '@landed/design-system';
-import { CircleCheck, CircleX, Loader, LockKeyhole, CircleDashed } from 'lucide-react';
+import { Badge, Spinner } from '@landed/design-system';
+import { CircleCheck, CircleX, LockKeyhole, CircleDashed } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LIBRARY_NAMESPACE } from '../../../shared/i18n/library-messages';
 
@@ -87,11 +87,7 @@ export function McpStatusChip({
             );
         case 'checking':
             return (
-                <Badge
-                    variant="info"
-                    className={small}
-                    icon={<Loader aria-hidden="true" className="motion-safe:animate-spin" />}
-                >
+                <Badge variant="info" className={small} icon={<Spinner />}>
                     {t('mcpStatus.checking')}
                 </Badge>
             );

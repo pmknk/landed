@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { RunEvent, RunLogEntry, TicketNodeOutput } from '@landed/contracts';
-import { CodeLanguage, CopyButton, Spinner } from '@landed/design-system';
+import { CodeLanguage, CopyButton, Spinner, enter } from '@landed/design-system';
 import { TranslatedCodeEditor, TranslatedMarkdown } from '@landed/web-shell';
 import type { TFunction } from 'i18next';
 import {
@@ -110,6 +110,7 @@ export function Row({
     children,
     entryId,
     marked = false,
+    entering = false,
 }: {
     readonly time: string;
     readonly children: ReactNode;
@@ -117,10 +118,13 @@ export function Row({
     readonly entryId?: number;
     /** Marked: the entry a link opened. */
     readonly marked?: boolean;
+    /** It arrived while the log was open: it slides in. */
+    readonly entering?: boolean;
 }) {
     return (
         <li
             data-entry={entryId}
+            {...enter(entering)}
             aria-current={marked ? 'true' : undefined}
             className={`flex min-w-0 scroll-mt-16 gap-3 ${marked ? '-mx-2 rounded-ctl bg-info-bg/60 px-2 py-1 ring-2 ring-info-line' : ''}`}
         >

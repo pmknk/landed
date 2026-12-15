@@ -119,6 +119,7 @@ export function RunTab({ workspaceId, ticket, step, entry, onStep }: RunTabProps
                     steps={steps}
                     selected={open}
                     items={log.items}
+                    loaded={log.loaded}
                     workerName={worker?.name ?? null}
                     live={live}
                     entry={entry}

@@ -98,9 +98,17 @@
          * Spinners keep turning, slowly: one that stands still reads as stuck. Small, steady and
          * essential to say "still working", so not the motion reduced motion is about.
          */
-        [data-slot='spinner'] {
-            animation-duration: 2.4s !important;
+        [data-slot='spinner'],
+        .m-spin {
+            animation-duration: 2s !important;
             animation-iteration-count: infinite !important;
+        }
+
+        /* Arrivals (motion.css `data-enter`) only fade, quickly: no rise, no scale. */
+        [data-enter]:not([data-slot='spinner'], .m-spin) {
+            animation-name: landed-fade !important;
+            animation-duration: 120ms !important;
+            animation-timing-function: linear !important;
         }
     }
 

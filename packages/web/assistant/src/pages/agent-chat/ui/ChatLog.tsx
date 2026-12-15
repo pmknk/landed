@@ -1,5 +1,13 @@
 import { isChatMessageOver, type AgentChat, type ChatMessage } from '@landed/contracts';
-import { Badge, CopyButton, Spinner } from '@landed/design-system';
+import {
+    Badge,
+    CopyButton,
+    Spinner,
+    enter,
+    useAppeared,
+    useArrivals,
+    useReducedMotion,
+} from '@landed/design-system';
 import { TranslatedMarkdown } from '@landed/web-shell';
 import { Link } from '@tanstack/react-router';
 import {
@@ -101,7 +109,17 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
     const firstLaidOut = chat.messages.length - ALWAYS_LAID_OUT;
     const list = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
+    const lastTop = useRef(0);
     const running = chat.status === 'answering';
+    // Messages that arrive while the chat is open slide in; the ones it opened with, and the
+    // older ones drawn in steps above them, do not.
+    const isNew = useArrivals(
+        chat.messages.map(({ id }) => id),
+        { scope: chat.id },
+    );
+    const reducedMotion = useReducedMotion();
+    const smooth = useRef(!reducedMotion);
+    smooth.current = !reducedMotion;
     // The index of the first message drawn; the ones before it are added step by step.
     const [drawnFrom, setDrawnFrom] = useState(() =>
         Math.max(0, chat.messages.length - FIRST_DRAWN),
@@ -120,10 +138,21 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
         const element = list.current;
         const content = element?.firstElementChild;
         if (!element || !content) return;
+        // The first time, and when the end is far (older messages drawn in), it jumps; a
+        // message or a few lines of an answer arriving glide into view.
+        let first = true;
         const follow = () => {
-            if (atEnd.current) element.scrollTop = element.scrollHeight;
+            if (!atEnd.current) return;
+            const gap = element.scrollHeight - element.clientHeight - element.scrollTop;
+            if (gap <= 1) return;
+            if (first || !smooth.current || gap > element.clientHeight) {
+                element.scrollTop = element.scrollHeight;
+            } else {
+                element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+            }
         };
         follow();
+        first = false;
         const observer = new ResizeObserver(follow);
         observer.observe(content);
         observer.observe(element);
@@ -139,8 +168,12 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
             aria-busy={running || drawnFrom > 0}
             onScroll={(event) => {
                 const element = event.currentTarget;
-                atEnd.current =
+                const near =
                     element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_END;
+                // Moving down (a glide to the end included) never stops the following; the
+                // reader scrolling up away from the end does.
+                if (near || element.scrollTop < lastTop.current) atEnd.current = near;
+                lastTop.current = element.scrollTop;
             }}
             className="relative min-h-0 flex-1 overflow-y-auto px-6 py-6 lg:px-8"
         >
@@ -151,6 +184,7 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
                             key={message.id}
                             message={message}
                             skipOffscreen={index < firstLaidOut}
+                            entering={isNew(message.id)}
                         />
                     ) : (
                         <AgentAnswer
@@ -164,6 +198,7 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
                             onSaveAsMemory={actions.onSaveAsMemory ? stableSave : undefined}
                             onTurnIntoTicket={actions.onTurnIntoTicket ? stableTicket : undefined}
                             skipOffscreen={index < firstLaidOut}
+                            entering={isNew(message.id)}
                         />
                     ),
                 )}
@@ -175,13 +210,16 @@ export function ChatLog({ chat, onAnswer, answering, onOther, ...actions }: Chat
 const PersonMessage = memo(function PersonMessage({
     message,
     skipOffscreen,
+    entering,
 }: {
     readonly message: ChatMessage;
     readonly skipOffscreen: boolean;
+    readonly entering: boolean;
 }) {
     const { t, i18n } = useTranslation(ASSISTANT_NAMESPACE);
     return (
         <div
+            {...enter(entering && !skipOffscreen)}
             className={`ms-12 grid justify-items-end gap-1 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}
         >
             <h3 className="sr-only">{t('chats.chat.you')}</h3>
@@ -199,6 +237,7 @@ const AgentAnswer = memo(function AgentAnswer({
     agent,
     waiting,
     skipOffscreen,
+    entering,
     message,
     onAnswer,
     answering,
@@ -209,6 +248,7 @@ const AgentAnswer = memo(function AgentAnswer({
     readonly agent: string;
     readonly waiting: boolean;
     readonly skipOffscreen: boolean;
+    readonly entering: boolean;
     readonly message: ChatMessage;
     readonly onAnswer: (questionId: string, text: string) => void;
     readonly answering: boolean;
@@ -220,8 +260,14 @@ const AgentAnswer = memo(function AgentAnswer({
     const warnings = message.steps.filter((step) => step.kind === 'warning');
     const question = message.question;
     const open = question !== null && question.answer === null && waiting;
+    // What appears inside an answer already on screen fades in: its first words, the question
+    // it asks, its actions once it is over.
+    const textAppeared = useAppeared(message.text !== '');
+    const openAppeared = useAppeared(open);
+    const actionsAppeared = useAppeared(over && message.text !== '');
     return (
         <article
+            {...enter(entering && !skipOffscreen)}
             className={`grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-2 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}
         >
             <span
@@ -267,18 +313,22 @@ const AgentAnswer = memo(function AgentAnswer({
                     </p>
                 )}
                 {message.text !== '' && (
-                    <TranslatedMarkdown className="min-w-0 text-body">
-                        {message.text}
-                    </TranslatedMarkdown>
+                    <div className="min-w-0" {...enter(textAppeared)}>
+                        <TranslatedMarkdown className="min-w-0 text-body">
+                            {message.text}
+                        </TranslatedMarkdown>
+                    </div>
                 )}
                 {open && (
-                    <QuestionCard
-                        agent={agent}
-                        question={question}
-                        pending={answering}
-                        onAnswer={(text) => onAnswer(question.id, text)}
-                        onOther={onOther}
-                    />
+                    <div className="min-w-0" {...enter(openAppeared)}>
+                        <QuestionCard
+                            agent={agent}
+                            question={question}
+                            pending={answering}
+                            onAnswer={(text) => onAnswer(question.id, text)}
+                            onOther={onOther}
+                        />
+                    </div>
                 )}
                 {!over && !open && (
                     <p className="flex items-center gap-2 text-small text-muted-foreground">
@@ -327,7 +377,7 @@ const AgentAnswer = memo(function AgentAnswer({
                     </p>
                 )}
                 {over && message.state !== 'failed' && message.text !== '' && (
-                    <div className="flex flex-wrap items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1" {...enter(actionsAppeared)}>
                         <CopyButton
                             text={message.text}
                             label={t('chats.chat.copy')}
@@ -379,24 +429,34 @@ const AgentAnswer = memo(function AgentAnswer({
 function StepsBlock({ message }: { readonly message: ChatMessage }) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const groups = stepGroupsOf(message.steps);
+    // A step taken while the answer is on screen slides in under the ones before it.
+    const isNew = useArrivals(groups.map((group, index) => `${group.kind}-${index}`));
+    const appeared = useAppeared(groups.length > 0);
     if (groups.length === 0) return null;
     const seconds = secondsOf(message.createdAt, message.finishedAt);
     return (
-        <div className="overflow-hidden rounded-panel border border-line-2 text-small">
+        <div
+            className="overflow-hidden rounded-panel border border-line-2 text-small"
+            {...enter(appeared)}
+        >
             <p className="border-b border-line bg-muted-bg/60 px-3 py-1.5 text-muted-foreground">
                 {t('chats.chat.steps', { count: groups.length })}
                 {seconds !== null && ` · ${t('chats.chat.seconds', { count: seconds })}`}
             </p>
             <ul className="divide-y divide-line">
                 {groups.map((group, index) => (
-                    <StepRow key={`${group.kind}-${index}`} group={group} />
+                    <StepRow
+                        key={`${group.kind}-${index}`}
+                        group={group}
+                        entering={isNew(`${group.kind}-${index}`)}
+                    />
                 ))}
             </ul>
         </div>
     );
 }
 
-function StepRow({ group }: { readonly group: StepGroup }) {
+function StepRow({ group, entering }: { readonly group: StepGroup; readonly entering: boolean }) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const [open, setOpen] = useState(false);
     const listId = useId();
@@ -426,7 +486,7 @@ function StepRow({ group }: { readonly group: StepGroup }) {
         </>
     );
     return (
-        <li>
+        <li {...enter(entering)}>
             {foldable ? (
                 <button
                     type="button"

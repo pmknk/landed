@@ -1,5 +1,5 @@
 import { isChatMessageOver, type ChatMessage, type Role } from '@landed/contracts';
-import { Spinner } from '@landed/design-system';
+import { Spinner, enter, useAppeared, useArrivals, useReducedMotion } from '@landed/design-system';
 import { TranslatedMarkdown } from '@landed/web-shell';
 import { Link } from '@tanstack/react-router';
 import { AtSign, RotateCcw, ScrollText, Sparkles } from 'lucide-react';
@@ -64,13 +64,39 @@ export const ChatMessages = memo(function ChatMessages({
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const list = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
+    const lastTop = useRef(0);
+    const drawn = useRef(false);
+    const reducedMotion = useReducedMotion();
     const last = messages.at(-1);
     const running = last !== undefined && !isChatMessageOver(last.state);
+    // Messages that arrive while the conversation is open slide in; the ones it opened with
+    // (from the cache too) do not.
+    const isNew = useArrivals(
+        messages.map(({ id }) => id),
+        { scope: conversationId },
+    );
 
+    // Another conversation opens at its end, without a glide.
+    useEffect(() => {
+        drawn.current = false;
+        atEnd.current = true;
+    }, [conversationId]);
+    // Keeps to the latest message while the person reads there: it jumps there when the
+    // conversation opens (or the end is far), and glides when a message or a few lines arrive.
     useEffect(() => {
         const element = list.current;
-        if (element !== null && atEnd.current) element.scrollTop = element.scrollHeight;
-    }, [messages]);
+        if (element === null || !atEnd.current) return;
+        const gap = element.scrollHeight - element.clientHeight - element.scrollTop;
+        if (gap <= 1) return;
+        if (!drawn.current || reducedMotion || gap > element.clientHeight) {
+            element.scrollTop = element.scrollHeight;
+        } else {
+            element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+        }
+    }, [messages, reducedMotion]);
+    useEffect(() => {
+        drawn.current = true;
+    }, [conversationId]);
 
     return (
         <div
@@ -80,8 +106,12 @@ export const ChatMessages = memo(function ChatMessages({
             aria-busy={running}
             onScroll={(event) => {
                 const element = event.currentTarget;
-                atEnd.current =
+                const near =
                     element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_END;
+                // Moving down (a glide to the end included) never stops the following; the
+                // reader scrolling up away from the end does.
+                if (near || element.scrollTop < lastTop.current) atEnd.current = near;
+                lastTop.current = element.scrollTop;
             }}
             className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
         >
@@ -91,6 +121,7 @@ export const ChatMessages = memo(function ChatMessages({
                         key={message.id}
                         message={message}
                         skipOffscreen={index < messages.length - ALWAYS_LAID_OUT}
+                        entering={isNew(message.id)}
                     />
                 ) : (
                     <AnswerMessage
@@ -100,6 +131,7 @@ export const ChatMessages = memo(function ChatMessages({
                         message={message}
                         role={role}
                         skipOffscreen={index < messages.length - ALWAYS_LAID_OUT}
+                        entering={isNew(message.id)}
                     />
                 ),
             )}
@@ -110,13 +142,18 @@ export const ChatMessages = memo(function ChatMessages({
 const PersonMessage = memo(function PersonMessage({
     message,
     skipOffscreen,
+    entering,
 }: {
     readonly message: ChatMessage;
     readonly skipOffscreen: boolean;
+    readonly entering: boolean;
 }) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     return (
-        <div className={`ms-8 grid justify-items-end gap-1 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}>
+        <div
+            {...enter(entering && !skipOffscreen)}
+            className={`ms-8 grid justify-items-end gap-1 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}
+        >
             <h3 className="sr-only">{t('message.you')}</h3>
             <p className="max-w-full rounded-ctl bg-active-bg px-3 py-2 text-body whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {message.text}
@@ -145,8 +182,10 @@ const AnswerMessage = memo(function AnswerMessage({
     message,
     role,
     skipOffscreen,
+    entering,
 }: {
     readonly skipOffscreen: boolean;
+    readonly entering: boolean;
     readonly workspaceId: string;
     readonly conversationId: string;
     readonly message: ChatMessage;
@@ -154,8 +193,14 @@ const AnswerMessage = memo(function AnswerMessage({
 }) {
     const { t } = useTranslation(ASSISTANT_NAMESPACE);
     const over = isChatMessageOver(message.state);
+    // What appears inside an answer already on screen fades in: its first words, its changes.
+    const textAppeared = useAppeared(message.text !== '');
+    const changesAppeared = useAppeared(message.suggestions.length > 0);
     return (
-        <div className={`grid min-w-0 gap-2 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}>
+        <div
+            {...enter(entering && !skipOffscreen)}
+            className={`grid min-w-0 gap-2 ${skipOffscreen ? OFFSCREEN_SKIP : ''}`}
+        >
             <h3 className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-muted-foreground">
                 <Sparkles aria-hidden="true" className="size-3.5 text-link" />
                 {t('message.claude')}
@@ -167,13 +212,15 @@ const AnswerMessage = memo(function AnswerMessage({
                 </p>
             )}
             {message.text !== '' && (
-                <TranslatedMarkdown
-                    compact
-                    className="min-w-0 text-body"
-                    renderLink={renderRunLink}
-                >
-                    {message.text}
-                </TranslatedMarkdown>
+                <div className="min-w-0" {...enter(textAppeared)}>
+                    <TranslatedMarkdown
+                        compact
+                        className="min-w-0 text-body"
+                        renderLink={renderRunLink}
+                    >
+                        {message.text}
+                    </TranslatedMarkdown>
+                </div>
             )}
             {!over && (
                 <p className="flex items-center gap-2 text-small text-muted-foreground">
@@ -192,14 +239,16 @@ const AnswerMessage = memo(function AnswerMessage({
                 <p className="text-small text-muted-foreground italic">{t('message.stopped')}</p>
             )}
             {message.suggestions.length > 0 && (
-                <ChangeSet
-                    workspaceId={workspaceId}
-                    conversationId={conversationId}
-                    messageId={message.id}
-                    suggestions={message.suggestions}
-                    role={role}
-                    over={over}
-                />
+                <div className="min-w-0" {...enter(changesAppeared)}>
+                    <ChangeSet
+                        workspaceId={workspaceId}
+                        conversationId={conversationId}
+                        messageId={message.id}
+                        suggestions={message.suggestions}
+                        role={role}
+                        over={over}
+                    />
+                </div>
             )}
             {over && message.costUsd !== null && (
                 <p className="text-[0.6875rem] text-faint">

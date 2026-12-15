@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { planToGraph, type ConductorSessionView, type Role } from '@landed/contracts';
-import { Button } from '@landed/design-system';
+import { Button, Spinner, enter, useArrivals } from '@landed/design-system';
 import { PipelineMiniMap } from '@landed/web-pipeline';
 import { useApiClient, useDocumentTitle } from '@landed/web-shell';
-import { Compass, Loader2, X } from 'lucide-react';
+import { Compass, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DOT_CLASS, useConductorActions } from '../../../entities/conductor';
 import { chatQueries } from '../../../entities/chat';
@@ -321,6 +321,30 @@ export function SessionView({
     const changeSetMessages = (conversation.data?.messages ?? []).filter(
         (message) => message.suggestions.length > 0,
     );
+    // The moments that arrive while the flow is open (a question, the plan, a steer, a replan,
+    // the Planner at work) fade in; the ones the session opened with do not.
+    const plannerKey = session.plannerBusy
+        ? 'planner'
+        : state.waitingOn === 'planner'
+          ? 'planner-stopped'
+          : null;
+    const limited = state.status === 'waiting' && state.waitingOn === 'limit';
+    const isNew = useArrivals(
+        [
+            plan === null ? 'goal' : '',
+            ...(plan === null
+                ? questions.map(({ id, answer }) => `q:${id}:${answer === null ? 'open' : 'done'}`)
+                : []),
+            ...steersBeforeRun.map(({ id }) => `steer:${id}`),
+            done && plan !== null ? 'done' : '',
+            plan !== null && !running ? `plan:${plan.version}` : '',
+            plan !== null && running ? 'run' : '',
+            ...state.replans.map(({ id, status }) => `replan:${id}:${status}`),
+            limited ? 'limit' : '',
+            plannerKey ?? '',
+        ].filter((key) => key !== ''),
+        { scope: session.id },
+    );
 
     return (
         <ConductorChrome
@@ -388,6 +412,7 @@ export function SessionView({
                                           key={question.id}
                                           data-focus="true"
                                           className="scroll-mt-6"
+                                          {...enter(isNew(`q:${question.id}:open`))}
                                       >
                                           <OpenQuestion
                                               key={question.id}
@@ -404,31 +429,41 @@ export function SessionView({
                                           />
                                       </div>
                                   ) : (
-                                      <AnsweredQuestion
+                                      <div
                                           key={question.id}
-                                          question={question}
-                                          index={index}
-                                          total={questions.length}
-                                      />
+                                          {...enter(isNew(`q:${question.id}:done`))}
+                                      >
+                                          <AnsweredQuestion
+                                              question={question}
+                                              index={index}
+                                              total={questions.length}
+                                          />
+                                      </div>
                                   ),
                               )
                             : null}
                         {steersBeforeRun.map((steer) => (
-                            <SteerNote key={steer.id} steer={steer} by={session.createdByName} />
+                            <div key={steer.id} {...enter(isNew(`steer:${steer.id}`))}>
+                                <SteerNote steer={steer} by={session.createdByName} />
+                            </div>
                         ))}
                         {done && plan !== null ? (
-                            <DoneMoment
-                                session={session}
-                                plan={plan}
-                                busy={busy}
-                                onSavePipeline={(name) => actions.savePipeline.mutate({ name })}
-                                onSaveDraft={(name) => actions.saveDraft.mutate({ name })}
-                            />
+                            <div {...enter(isNew('done'))}>
+                                <DoneMoment
+                                    session={session}
+                                    plan={plan}
+                                    busy={busy}
+                                    onSavePipeline={(name) => actions.savePipeline.mutate({ name })}
+                                    onSaveDraft={(name) => actions.saveDraft.mutate({ name })}
+                                />
+                            </div>
                         ) : null}
                         {plan !== null && !running ? (
                             <div
+                                key={`plan:${plan.version}`}
                                 data-focus={state.waitingOn === 'plan' ? 'true' : undefined}
                                 className="scroll-mt-6"
+                                {...enter(isNew(`plan:${plan.version}`))}
                             >
                                 <PlanMoment
                                     session={session}
@@ -450,7 +485,10 @@ export function SessionView({
                             </div>
                         ) : null}
                         {plan !== null && running ? (
-                            <div className={done ? 'border-t border-line pt-6' : undefined}>
+                            <div
+                                className={done ? 'border-t border-line pt-6' : undefined}
+                                {...enter(isNew('run'))}
+                            >
                                 <RunMoment
                                     session={session}
                                     plan={plan}
@@ -465,7 +503,12 @@ export function SessionView({
                         {state.replans
                             .filter((replan) => replan.status === 'proposed')
                             .map((replan) => (
-                                <div key={replan.id} data-focus="true" className="scroll-mt-6">
+                                <div
+                                    key={replan.id}
+                                    data-focus="true"
+                                    className="scroll-mt-6"
+                                    {...enter(isNew(`replan:${replan.id}:${replan.status}`))}
+                                >
                                     <ReplanCard
                                         session={session}
                                         replan={replan}
@@ -496,24 +539,26 @@ export function SessionView({
                                 />
                             </section>
                         ))}
-                        {state.status === 'waiting' && state.waitingOn === 'limit' ? (
-                            <LimitCard
-                                session={session}
-                                busy={busy}
-                                onAllowReplan={() => actions.act.mutate({ action: 'allowReplan' })}
-                                onRaise={() => actions.act.mutate({ action: 'raiseLimit' })}
-                                onStop={() => actions.act.mutate({ action: 'stop' })}
-                            />
+                        {limited ? (
+                            <div {...enter(isNew('limit'))}>
+                                <LimitCard
+                                    session={session}
+                                    busy={busy}
+                                    onAllowReplan={() =>
+                                        actions.act.mutate({ action: 'allowReplan' })
+                                    }
+                                    onRaise={() => actions.act.mutate({ action: 'raiseLimit' })}
+                                    onStop={() => actions.act.mutate({ action: 'stop' })}
+                                />
+                            </div>
                         ) : null}
                         {session.plannerBusy ? (
                             <p
+                                {...enter(isNew('planner'))}
                                 role="status"
                                 className="flex items-start gap-2 text-body-lg text-muted-foreground"
                             >
-                                <Loader2
-                                    aria-hidden="true"
-                                    className="mt-1 size-4 shrink-0 text-tile-4-text motion-safe:animate-spin"
-                                />
+                                <Spinner className="mt-1 size-4 shrink-0 text-tile-4-text" />
                                 <span>
                                     <span className="font-medium text-tile-4-text">Planner</span>{' '}
                                     {session.plannerStatusLine ?? 'is thinking'}
@@ -525,7 +570,10 @@ export function SessionView({
                                 </span>
                             </p>
                         ) : state.waitingOn === 'planner' ? (
-                            <p className="flex items-center gap-2 rounded-[10px] bg-warn-bg px-4 py-3 text-body-lg text-warn-text">
+                            <p
+                                {...enter(isNew('planner-stopped'))}
+                                className="flex items-center gap-2 rounded-[10px] bg-warn-bg px-4 py-3 text-body-lg text-warn-text"
+                            >
                                 <Compass aria-hidden="true" className="size-4" />
                                 {state.plannerError ??
                                     state.plannerNote ??

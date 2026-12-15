@@ -1,5 +1,5 @@
 import type { UsageLive, UsageRunningRun } from '@landed/contracts';
-import { Badge, Spinner } from '@landed/design-system';
+import { Badge, Spinner, enter, useArrivals } from '@landed/design-system';
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -70,6 +70,11 @@ export function RunningNow({ live }: RunningNowProps) {
     // What the runs' finished `claude` invocations cost; unknown until one has finished.
     const known = running.filter((run) => run.costUsd !== null);
     const soFar = known.reduce((sum, run) => sum + (run.costUsd ?? 0), 0);
+    // A run that starts while the page is open slides in; the ones it opened with do not.
+    const isNew = useArrivals(
+        running.map(({ jobId }) => jobId),
+        { ready: live !== undefined },
+    );
     return (
         <Panel
             heading={t('running.heading')}
@@ -141,6 +146,7 @@ export function RunningNow({ live }: RunningNowProps) {
                     {running.map((run) => (
                         <li
                             key={run.jobId}
+                            {...enter(isNew(run.jobId))}
                             className="flex items-center gap-3 border-t border-line py-2.5"
                         >
                             <span

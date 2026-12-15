@@ -2,7 +2,8 @@
  * Landed motion: keyframes and the classes pages put on their
  * blocks. Entrances rise, fade, scale or pop with a stagger read from `--d` (style="--d: 3");
  * data grows (bars, columns, drawn strokes); live work pulses, breathes, spins or streams.
- * Every animation stops under reduced motion (base.css). Colours come from the tokens.
+ * Under reduced motion every animation stops (base.css) but spinners, which turn slowly, and
+ * arrivals, which only fade. Colours come from the tokens.
  */
 @layer components {
     @keyframes landed-rise {
@@ -89,6 +90,32 @@
         to {
             background-position: 24px 0;
         }
+    }
+
+    /*
+     * Something new arriving in a list already on screen (a message, a step, a log line, a
+     * toast): a fade with a 6px rise, 200ms. Set from script (`data-enter`, useArrivals) only
+     * on items that arrive after the list was first drawn; under reduced motion it is a 120ms
+     * fade (base.css).
+     */
+    @keyframes landed-enter {
+        from {
+            opacity: 0;
+            transform: translateY(6px);
+        }
+    }
+    [data-enter] {
+        animation: landed-enter 200ms var(--ease-out) both;
+    }
+    /* A status mark replaced by the next one (running → done): it fades and settles in. */
+    @keyframes landed-mark {
+        from {
+            opacity: 0;
+            transform: scale(0.6);
+        }
+    }
+    [data-enter='mark'] {
+        animation: landed-mark 220ms var(--ease-out) both;
     }
 
     .m-rise {

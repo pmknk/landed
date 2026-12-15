@@ -9,6 +9,7 @@ import {
     type TicketDetail,
     type WaitState,
 } from '@landed/contracts';
+import { enter, useArrivals, useChanged } from '@landed/design-system';
 import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import {
     BookOpen,
@@ -141,6 +142,11 @@ function EntryList({
     readonly ticket: TicketDetail;
     readonly entries: readonly Entry[];
 }) {
+    // A run that starts while the ticket is open slides in; the ones it opened with do not.
+    const isNew = useArrivals(
+        entries.map(({ run }) => run.id),
+        { scope: ticket.id },
+    );
     return (
         <ol aria-label={label} className="flex flex-col gap-3">
             {entries.map((entry, index) =>
@@ -155,6 +161,7 @@ function EntryList({
                             ticket={ticket}
                             run={entry.run}
                             last={index === entries.length - 1}
+                            entering={isNew(entry.run.id)}
                         />,
                     ]
                 ) : (
@@ -164,6 +171,7 @@ function EntryList({
                         ticket={ticket}
                         run={entry.run}
                         entries={entry.entries}
+                        entering={isNew(entry.run.id)}
                     />
                 ),
             )}
@@ -198,11 +206,13 @@ function FlowItem({
     ticket,
     run,
     entries,
+    entering,
 }: {
     readonly workspaceId: string;
     readonly ticket: TicketDetail;
     readonly run: NodeRunView;
     readonly entries: readonly Entry[];
+    readonly entering: boolean;
 }) {
     const { t } = useTranslation(TICKETS_NAMESPACE);
     const look = LOOK[run.status];
@@ -211,6 +221,7 @@ function FlowItem({
     return (
         <li
             data-node-id={run.nodeId}
+            {...enter(entering)}
             className="scroll-mt-20 rounded-box border border-dashed border-line-3 bg-surface/60 transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)]"
         >
             <details open className="group">
@@ -256,11 +267,13 @@ function RunItem({
     ticket,
     run,
     last,
+    entering,
 }: {
     readonly workspaceId: string;
     readonly ticket: TicketDetail;
     readonly run: NodeRunView;
     readonly last: boolean;
+    readonly entering: boolean;
 }) {
     const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
     const now = useNow(1_000);
@@ -268,6 +281,7 @@ function RunItem({
     const look = LOOK[run.status];
     const waiting = run.kind === 'wait' && run.status === 'waiting' ? run.wait : null;
     const Mark = waiting !== null ? Hourglass : look.icon;
+    const statusChanged = useChanged(run.status);
     const output = node?.outputs.find(({ key }) => key === run.output);
     const openItemId =
         run.inboxItemId !== null && ticket.openInboxItemIds.includes(run.inboxItemId)
@@ -314,6 +328,7 @@ function RunItem({
         <li
             id={`run-item-${run.id}`}
             data-node-id={run.nodeId}
+            {...enter(entering)}
             className={`relative flex scroll-mt-20 gap-3.5 rounded-box transition-[box-shadow] duration-300 data-[flash=true]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_25%,transparent)] ${run.superseded ? 'opacity-55' : ''}`}
         >
             {!last && (
@@ -326,9 +341,11 @@ function RunItem({
                 <NodeKindIcon kind={run.kind} blockKind={node?.blockKind ?? null} />
                 <span
                     aria-hidden="true"
-                    className={`absolute -right-1.5 -bottom-1.5 flex size-4.5 items-center justify-center rounded-full border-2 border-background text-background ${look.mark}`}
+                    className={`absolute -right-1.5 -bottom-1.5 flex size-4.5 items-center justify-center rounded-full border-2 border-background text-background transition-colors duration-300 ${look.mark}`}
                 >
                     <Mark
+                        key={run.status}
+                        {...enter(statusChanged && run.status !== 'running', 'mark')}
                         {...(run.status === 'running' ? { 'data-slot': 'spinner' } : {})}
                         className={`size-2.5 ${run.status === 'running' ? 'animate-[landed-spin_1s_linear_infinite]' : ''}`}
                         strokeWidth={3}

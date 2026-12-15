@@ -58,8 +58,12 @@ function BudgetRing({ spent, budget }: { readonly spent: number; readonly budget
                 fill="none"
                 strokeWidth="2.5"
                 strokeLinecap="round"
-                strokeDasharray={`${share * length} ${length}`}
-                className={share >= 0.9 ? 'stroke-warn' : 'stroke-primary'}
+                // A style, not the attribute, so a change animates (300ms).
+                style={{ strokeDasharray: `${share * length} ${length}` }}
+                className={cx(
+                    'transition-[stroke-dasharray,stroke] duration-300 ease-[var(--ease-out)]',
+                    share >= 0.9 ? 'stroke-warn' : 'stroke-primary',
+                )}
             />
         </svg>
     );

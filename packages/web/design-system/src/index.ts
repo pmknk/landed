@@ -12,6 +12,7 @@ export {
 } from './theme/ThemeProvider';
 export type { ThemeOptions } from './theme/theme-preference';
 export { useReducedMotion } from './theme/useReducedMotion';
+export { enter, useAppeared, useArrivals, useChanged } from './lib/arrivals';
 export { THEME_SCRIPT_CSP_HASH, createThemeScript, themeScript } from './theme/theme-script';
 export {
     ThemeToggle,

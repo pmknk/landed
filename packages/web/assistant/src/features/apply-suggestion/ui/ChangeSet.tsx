@@ -18,6 +18,8 @@ import {
     Button,
     Progress,
     Spinner,
+    enter,
+    useArrivals,
 } from '@landed/design-system';
 import { repositoryQueries } from '@landed/web-projects';
 import { useAnnounce, useApiClient } from '@landed/web-shell';
@@ -313,6 +315,9 @@ export function ChangeSet({
             step={chain.steps.get(suggestion.id)}
         />
     ));
+    // A card proposed while the answer is on screen slides in; the ones the panel opened with
+    // do not.
+    const isNew = useArrivals(suggestions.map(({ id }) => id));
     const appliedCount = suggestions.filter((one) => one.applied && !one.undone).length;
     const several = suggestions.length > 1;
 
@@ -375,11 +380,19 @@ export function ChangeSet({
                 {several ? (
                     <ol className="grid gap-2">
                         {cards.map((card) => (
-                            <li key={card.key}>{card}</li>
+                            <li key={card.key} {...enter(isNew(String(card.key)))}>
+                                {card}
+                            </li>
                         ))}
                     </ol>
                 ) : (
-                    <div className="grid gap-2">{cards}</div>
+                    <div className="grid gap-2">
+                        {cards.map((card) => (
+                            <div key={card.key} {...enter(isNew(String(card.key)))}>
+                                {card}
+                            </div>
+                        ))}
+                    </div>
                 )}
             </section>
             <AlertDialog

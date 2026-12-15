@@ -2,7 +2,6 @@ import { cva } from 'class-variance-authority';
 import { CircleAlert, CircleCheck, Info, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { cn } from '../../lib/cn';
-import { useReducedMotion } from '../../theme/useReducedMotion';
 
 /** How a snackbar reads: a done action, a failed one, or plain news. */
 export type SnackbarVariant = 'ok' | 'err' | 'info';
@@ -60,7 +59,6 @@ export function Snackbar({
     className,
     ...props
 }: SnackbarProps) {
-    const reducedMotion = useReducedMotion();
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
     const dismiss = useRef(onDismiss);
@@ -80,11 +78,9 @@ export function Snackbar({
         <div
             data-slot="snackbar"
             data-variant={variant}
-            className={cn(
-                snackbarVariants({ variant }),
-                !reducedMotion && 'animate-[landed-toast_480ms_var(--spring)]',
-                className,
-            )}
+            // Arrives as every new item does (motion.css): a short rise, a fade under reduced motion.
+            data-enter=""
+            className={cn(snackbarVariants({ variant }), className)}
             onPointerEnter={() => setHovered(true)}
             onPointerLeave={() => setHovered(false)}
             onFocus={() => setFocused(true)}

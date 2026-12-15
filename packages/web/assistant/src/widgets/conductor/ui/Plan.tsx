@@ -1,11 +1,10 @@
 import type { ConductorPlan, ConductorSessionView, ConductorStep } from '@landed/contracts';
-import { Button, Input } from '@landed/design-system';
+import { Button, Input, Spinner, enter, useArrivals, useChanged } from '@landed/design-system';
 import {
     Check,
     CheckCircle2,
     GitPullRequest,
     Info,
-    Loader2,
     Map as MapIcon,
     Play,
     ShieldCheck,
@@ -290,7 +289,7 @@ export function PlanMoment({
 
 const STATE_MARK: Record<StepView['state'], ReactNode> = {
     done: <Check className="size-3.5 text-ok" />,
-    running: <Loader2 className="size-3.5 text-primary motion-safe:animate-spin" />,
+    running: <Spinner className="size-3.5 text-primary" />,
     failed: <X className="size-3.5 text-err" />,
     waiting: <span className="size-2 rounded-full bg-warn" />,
     pending: null,
@@ -298,11 +297,13 @@ const STATE_MARK: Record<StepView['state'], ReactNode> = {
 };
 
 function Mark({ state }: { readonly state: StepView['state'] }) {
+    // Keyed by the state, so a step that finishes swaps its spinner for a check that fades in.
+    const changed = useChanged(state);
     return (
         <span
             aria-hidden="true"
             className={cx(
-                'relative z-[1] inline-flex size-6 shrink-0 items-center justify-center rounded-full',
+                'relative z-[1] inline-flex size-6 shrink-0 items-center justify-center rounded-full transition-colors duration-300',
                 state === 'done' && 'bg-ok-bg',
                 state === 'failed' && 'bg-err-bg',
                 state === 'pending' && 'border border-line-3 bg-background',
@@ -310,7 +311,9 @@ function Mark({ state }: { readonly state: StepView['state'] }) {
                     'border border-line-2 bg-background',
             )}
         >
-            {STATE_MARK[state]}
+            <span key={state} className="inline-flex" {...enter(changed, 'mark')}>
+                {STATE_MARK[state]}
+            </span>
         </span>
     );
 }
@@ -347,11 +350,22 @@ function testChips(view: StepView, indent = true): ReactNode {
     );
 }
 
-function DoneRow({ view, faded }: { readonly view: StepView; readonly faded?: boolean }) {
+function DoneRow({
+    view,
+    faded,
+    entering = false,
+}: {
+    readonly view: StepView;
+    readonly faded?: boolean;
+    readonly entering?: boolean;
+}) {
     const run = view.run;
     const failedTests = view.step.kind === 'runTests' && view.state === 'failed';
     return (
-        <li className={cx('flex flex-col gap-2 py-1.5', faded && 'opacity-45')}>
+        <li
+            {...enter(entering)}
+            className={cx('flex flex-col gap-2 py-1.5', faded && 'opacity-45')}
+        >
             <div className="flex items-center gap-3">
                 <Mark state={view.state} />
                 <span className="w-4 text-end text-body-lg text-faint tabular-nums">
@@ -393,12 +407,14 @@ function DoneRow({ view, faded }: { readonly view: StepView; readonly faded?: bo
 function PendingRow({
     view,
     workerName,
+    entering = false,
 }: {
     readonly view: StepView;
     readonly workerName: string;
+    readonly entering?: boolean;
 }) {
     return (
-        <li className="flex items-center gap-3 py-1.5 opacity-60">
+        <li {...enter(entering)} className="flex items-center gap-3 py-1.5 opacity-60">
             <Mark state="pending" />
             <span className="w-4 text-end text-body-lg text-faint tabular-nums">
                 {view.index + 1}
@@ -422,15 +438,18 @@ function CurrentCard({
     session,
     statusLine,
     onOpen,
+    entering = false,
 }: {
     readonly view: StepView;
     readonly session: ConductorSessionView;
     readonly statusLine: string | null;
     readonly onOpen: () => void;
+    readonly entering?: boolean;
 }) {
     const run = view.run;
     return (
         <li
+            {...enter(entering)}
             data-focus="true"
             className="relative -mx-4 my-1.5 flex gap-4 rounded-[14px] border border-line bg-background px-4 py-4 shadow-[0_8px_24px_-16px_rgba(0,0,0,0.25)]"
         >
@@ -468,10 +487,7 @@ function CurrentCard({
                         <span className="text-warn-text">Waiting for an answer in the Inbox</span>
                     ) : (
                         <>
-                            <Loader2
-                                aria-hidden="true"
-                                className="size-4 text-primary motion-safe:animate-spin"
-                            />
+                            <Spinner className="size-4 text-primary" />
                             {statusLine ?? 'Working'}
                         </>
                     )}
@@ -548,6 +564,21 @@ export function RunMoment({
     const firstOpen = views.findIndex(({ state }) => state !== 'done');
     const fold = collapsedDone && firstOpen > 1;
     const over = session.state.status === 'done' || session.state.status === 'stopped';
+    const rowOf = (one: StepView) =>
+        one.state === 'running' || one.state === 'waiting'
+            ? 'current'
+            : one.state === 'pending'
+              ? 'pending'
+              : 'done';
+    // A step whose row changes (pending → working → done) and a steer that comes in while the
+    // flow is open fade in; the rows the flow opened with do not.
+    const isNew = useArrivals(
+        [
+            ...views.map((one) => `${one.step.id}:${rowOf(one)}`),
+            ...steers.map(({ id }) => `steer:${id}`),
+        ],
+        { scope: session.id },
+    );
     return (
         <section data-moment="run" className="flex flex-col gap-4">
             <MomentLabel at={plan.approvedAt} right={<ViewSwitch view={view} onView={onView} />}>
@@ -591,16 +622,25 @@ export function RunMoment({
                                     session={session}
                                     statusLine={null}
                                     onOpen={() => onOpenStep(one.step.id)}
+                                    entering={isNew(`${one.step.id}:current`)}
                                 />
                             ) : one.state === 'pending' ? (
-                                <PendingRow view={one} workerName={session.workerName} />
+                                <PendingRow
+                                    view={one}
+                                    workerName={session.workerName}
+                                    entering={isNew(`${one.step.id}:pending`)}
+                                />
                             ) : (
-                                <DoneRow view={one} />
+                                <DoneRow view={one} entering={isNew(`${one.step.id}:done`)} />
                             )}
                             {fold && index < firstOpen - 1
                                 ? null
                                 : steerAfter(index).map((steer) => (
-                                      <li key={steer.id} className="my-2 ms-12">
+                                      <li
+                                          key={steer.id}
+                                          className="my-2 ms-12"
+                                          {...enter(isNew(`steer:${steer.id}`))}
+                                      >
                                           <SteerNote steer={steer} by={session.createdByName} />
                                       </li>
                                   ))}

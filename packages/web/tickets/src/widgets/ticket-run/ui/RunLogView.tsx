@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { RunLogItem, TicketDetail, TicketNodeOutput } from '@landed/contracts';
-import { Button, Input, Spinner } from '@landed/design-system';
+import { Button, Input, Spinner, useArrivals } from '@landed/design-system';
 import { TranslatedMarkdown, useApiClient } from '@landed/web-shell';
 import { ArrowDown, Lock, Pause, Repeat, Search, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -39,6 +39,8 @@ export interface RunLogViewProps {
     /** A step's key, or `ALL_STEPS`. */
     readonly selected: string;
     readonly items: readonly RunLogItem[];
+    /** Whether the log was read to its end once: the rows after that slide in as they come. */
+    readonly loaded?: boolean;
     readonly workerName: string | null;
     /** Whether new entries may still come (the ticket runs). */
     readonly live: boolean;
@@ -58,6 +60,7 @@ export function RunLogView({
     steps,
     selected,
     items,
+    loaded = true,
     workerName,
     live,
     entry,
@@ -269,6 +272,7 @@ export function RunLogView({
                         ticket={ticket}
                         step={one}
                         rows={rowsByStep.get(one.key) ?? []}
+                        loaded={loaded}
                         all={all}
                         narrowed={narrowed}
                         visible={visible}
@@ -380,6 +384,7 @@ function StepLog({
     ticket,
     step,
     rows,
+    loaded,
     all,
     narrowed,
     visible,
@@ -392,6 +397,7 @@ function StepLog({
     readonly ticket: TicketDetail;
     readonly step: RunStep;
     readonly rows: readonly LogRow[];
+    readonly loaded: boolean;
     readonly entry: number | undefined;
     readonly all: boolean;
     readonly narrowed: boolean;
@@ -402,6 +408,10 @@ function StepLog({
 }) {
     const { t, i18n } = useTranslation(TICKETS_NAMESPACE);
     const [expanded, setExpanded] = useState(false);
+    const isNew = useArrivals(
+        rows.map(({ id }) => String(id)),
+        { ready: loaded, scope: step.key },
+    );
     const run = step.run;
     if (run === null) return null;
     const runningHere = run.status === 'running' || run.status === 'queued';
@@ -478,6 +488,7 @@ function StepLog({
                     <LogEntry
                         key={row.id}
                         row={row}
+                        entering={isNew(String(row.id))}
                         marked={entry !== undefined && rowHasEntry(row, entry)}
                         running={runningHere}
                         agentName={step.node?.agentName ?? step.title}
@@ -547,6 +558,7 @@ function StepLog({
  */
 const LogEntry = memo(function LogEntry({
     row,
+    entering,
     marked,
     running,
     agentName,
@@ -555,6 +567,7 @@ const LogEntry = memo(function LogEntry({
     outputs,
 }: {
     readonly row: LogRow;
+    readonly entering: boolean;
     readonly marked: boolean;
     readonly running: boolean;
     readonly agentName: string;
@@ -569,6 +582,7 @@ const LogEntry = memo(function LogEntry({
             time={row.type === 'start' ? '' : clockOf(atOf(row), i18n.language)}
             entryId={row.id}
             marked={marked}
+            entering={entering}
         >
             <LogRowView
                 row={row}
