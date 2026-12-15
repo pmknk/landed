@@ -11,7 +11,13 @@ import { chatQueries } from '../../../entities/chat';
 import { ChangeSet } from '../../../features/apply-suggestion';
 import { cx } from '../../../shared/lib/cx';
 import { currentPlanOf, PHASES, phaseOf, stepViews } from '../model/session';
-import type { SheetName } from '../model/sheets';
+import {
+    ConductorLogsContext,
+    plannerTurnAt,
+    type ConductorLogSlots,
+    type ConductorLogs,
+} from '../model/logs';
+import type { SheetName, StepTab } from '../model/sheets';
 import { ConductorChrome } from './ConductorChrome';
 import { Composer } from './Composer';
 import {
@@ -24,6 +30,7 @@ import {
     UnderstoodMoment,
 } from './Moments';
 import { Palette, type PaletteCommand } from './Palette';
+import { PlannerLog } from './PlannerLog';
 import { DoneMoment, PlanMoment, RunMoment } from './Plan';
 import { ContextSheet, PlanSheet, TestsSheet } from './Sheets';
 import { TopBar } from './TopBar';
@@ -36,6 +43,8 @@ export interface SessionViewProps {
     readonly renderRunMap: () => ReactNode;
     /** The ticket's test drafts and results (Accept / Reject). */
     readonly renderTicketTests: () => ReactNode;
+    /** The steps' live logs (the ticket's run log), from the route. */
+    readonly logs?: ConductorLogSlots;
 }
 
 /** Whether the window is at least this wide. */
@@ -65,6 +74,7 @@ export function SessionView({
     role,
     renderRunMap,
     renderTicketTests,
+    logs,
 }: SessionViewProps) {
     useDocumentTitle(`Conductor — ${session.ticket.key}`);
     const api = useApiClient();
@@ -75,6 +85,7 @@ export function SessionView({
     const medium = useWide(900);
     const [open, setOpen] = useState<ReadonlySet<SheetName>>(new Set());
     const [stepId, setStepId] = useState<string | null>(null);
+    const [stepTab, setStepTab] = useState<StepTab>('details');
     const [view, setView] = useState<'timeline' | 'map'>('timeline');
     const [palette, setPalette] = useState(false);
     const plan = currentPlanOf(session);
@@ -93,14 +104,26 @@ export function SessionView({
             return next;
         });
     }, []);
-    const openStep = useCallback((id: string) => {
+    const openStep = useCallback((id: string, tab: StepTab = 'details') => {
         setStepId(id);
+        setStepTab(tab);
         setOpen((now) => new Set([...[...now].filter((one) => one !== 'tests'), 'plan' as const]));
     }, []);
     const conversation = useQuery({
         ...chatQueries.detail(api, workspaceId, session.conversationId),
-        enabled: session.mine && session.changeSets.length > 0,
+        // Its messages are the Planner's turns: their change sets, and the Planner's log.
+        enabled: session.mine,
+        refetchInterval: session.plannerBusy ? 2_000 : false,
     });
+    const messages = conversation.data?.messages;
+    const logContext = useMemo<ConductorLogs>(
+        () => ({
+            slots: logs ?? null,
+            plannerTurnAt: (at) => (messages ? plannerTurnAt(messages, at) : null),
+            plannerTurn: (id) => messages?.find((message) => message.id === id) ?? null,
+        }),
+        [logs, messages],
+    );
 
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
@@ -347,291 +370,309 @@ export function SessionView({
     );
 
     return (
-        <ConductorChrome
-            bar={
-                <TopBar
-                    session={session}
-                    open={open}
-                    onToggle={toggle}
-                    compact={!medium}
-                    onMode={(mode) => actions.act.mutate({ action: 'setMode', mode })}
-                    onPause={() => actions.act.mutate({ action: 'pause' })}
-                    onResume={() => actions.act.mutate({ action: 'resume' })}
-                    onStop={() => actions.act.mutate({ action: 'stop' })}
-                />
-            }
-            close={
-                <Button variant="ghost" size="icon" aria-label="Back to the ticket" asChild>
-                    <Link
-                        to="/projects/$projectId/tickets/$ticketNumber"
-                        params={{
-                            projectId: session.projectId,
-                            ticketNumber: String(session.ticket.number),
-                        }}
-                    >
-                        <X aria-hidden="true" />
-                    </Link>
-                </Button>
-            }
-        >
-            {open.has('context') ? (
-                <ContextSheet
-                    session={session}
-                    plan={plan}
-                    overlay={overlay}
-                    onClose={() => toggle('context')}
-                />
-            ) : null}
-            {overlay && open.size > 0 ? (
-                <button
-                    type="button"
-                    aria-label="Close the sheets"
-                    className="absolute inset-0 z-10 bg-overlay/40"
-                    onClick={() => setOpen(new Set())}
-                />
-            ) : null}
-            <Rail session={session} onStep={openStep} />
-            <main className="flex min-w-0 flex-1 flex-col">
-                <div data-flow-scroll className="min-h-0 flex-1 overflow-y-auto">
-                    <div
-                        className={cx(
-                            'mx-auto flex w-full flex-col gap-8 px-6 pt-8 pb-16 [&>*]:scroll-mt-6',
-                            view === 'map' && running ? 'max-w-[64rem]' : 'max-w-[50rem]',
-                        )}
-                    >
-                        {plan === null ? <GoalMoment session={session} /> : null}
-                        <UnderstoodMoment
-                            session={session}
-                            collapsed={plan !== null}
-                            onContext={() => toggle('context')}
-                        />
-                        {plan === null
-                            ? questions.map((question, index) =>
-                                  question.answer === null ? (
-                                      <div
-                                          key={question.id}
-                                          data-focus="true"
-                                          className="scroll-mt-6"
-                                          {...enter(isNew(`q:${question.id}:open`))}
-                                      >
-                                          <OpenQuestion
+        <ConductorLogsContext.Provider value={logContext}>
+            <ConductorChrome
+                bar={
+                    <TopBar
+                        session={session}
+                        open={open}
+                        onToggle={toggle}
+                        compact={!medium}
+                        onMode={(mode) => actions.act.mutate({ action: 'setMode', mode })}
+                        onPause={() => actions.act.mutate({ action: 'pause' })}
+                        onResume={() => actions.act.mutate({ action: 'resume' })}
+                        onStop={() => actions.act.mutate({ action: 'stop' })}
+                    />
+                }
+                close={
+                    <Button variant="ghost" size="icon" aria-label="Back to the ticket" asChild>
+                        <Link
+                            to="/projects/$projectId/tickets/$ticketNumber"
+                            params={{
+                                projectId: session.projectId,
+                                ticketNumber: String(session.ticket.number),
+                            }}
+                        >
+                            <X aria-hidden="true" />
+                        </Link>
+                    </Button>
+                }
+            >
+                {open.has('context') ? (
+                    <ContextSheet
+                        session={session}
+                        plan={plan}
+                        overlay={overlay}
+                        onClose={() => toggle('context')}
+                    />
+                ) : null}
+                {overlay && open.size > 0 ? (
+                    <button
+                        type="button"
+                        aria-label="Close the sheets"
+                        className="absolute inset-0 z-10 bg-overlay/40"
+                        onClick={() => setOpen(new Set())}
+                    />
+                ) : null}
+                <Rail session={session} onStep={openStep} />
+                <main className="flex min-w-0 flex-1 flex-col">
+                    <div data-flow-scroll className="min-h-0 flex-1 overflow-y-auto">
+                        <div
+                            className={cx(
+                                'mx-auto flex w-full flex-col gap-8 px-6 pt-8 pb-16 [&>*]:scroll-mt-6',
+                                view === 'map' && running ? 'max-w-[64rem]' : 'max-w-[50rem]',
+                            )}
+                        >
+                            {plan === null ? <GoalMoment session={session} /> : null}
+                            <UnderstoodMoment
+                                session={session}
+                                collapsed={plan !== null}
+                                onContext={() => toggle('context')}
+                            />
+                            {plan === null
+                                ? questions.map((question, index) =>
+                                      question.answer === null ? (
+                                          <div
                                               key={question.id}
-                                              question={question}
-                                              index={index}
-                                              total={questions.length}
-                                              busy={busy}
-                                              onAnswer={(answer) =>
-                                                  actions.answer.mutate({
-                                                      questionId: question.id,
-                                                      ...answer,
-                                                  })
-                                              }
-                                          />
-                                      </div>
-                                  ) : (
-                                      <div
-                                          key={question.id}
-                                          {...enter(isNew(`q:${question.id}:done`))}
-                                      >
-                                          <AnsweredQuestion
-                                              question={question}
-                                              index={index}
-                                              total={questions.length}
-                                          />
-                                      </div>
-                                  ),
-                              )
-                            : null}
-                        {steersBeforeRun.map((steer) => (
-                            <div key={steer.id} {...enter(isNew(`steer:${steer.id}`))}>
-                                <SteerNote steer={steer} by={session.createdByName} />
-                            </div>
-                        ))}
-                        {done && plan !== null ? (
-                            <div {...enter(isNew('done'))}>
-                                <DoneMoment
-                                    session={session}
-                                    plan={plan}
-                                    busy={busy}
-                                    onSavePipeline={(name) => actions.savePipeline.mutate({ name })}
-                                    onSaveDraft={(name) => actions.saveDraft.mutate({ name })}
-                                />
-                            </div>
-                        ) : null}
-                        {plan !== null && !running ? (
-                            <div
-                                key={`plan:${plan.version}`}
-                                data-focus={state.waitingOn === 'plan' ? 'true' : undefined}
-                                className="scroll-mt-6"
-                                {...enter(isNew(`plan:${plan.version}`))}
-                            >
-                                <PlanMoment
-                                    session={session}
-                                    plan={plan}
-                                    selected={open.has('plan') ? stepId : null}
-                                    busy={busy}
-                                    view={view}
-                                    onView={setView}
-                                    map={planMap}
-                                    onSelect={openStep}
-                                    onRun={() => actions.act.mutate({ action: 'runPlan' })}
-                                    onAskChanges={(note) =>
-                                        actions.act.mutate({ action: 'askChanges', note })
-                                    }
-                                    onUsePipeline={() =>
-                                        actions.act.mutate({ action: 'usePipeline' })
-                                    }
-                                />
-                            </div>
-                        ) : null}
-                        {plan !== null && running ? (
-                            <div
-                                className={done ? 'border-t border-line pt-6' : undefined}
-                                {...enter(isNew('run'))}
-                            >
-                                <RunMoment
-                                    session={session}
-                                    plan={plan}
-                                    view={view}
-                                    onView={setView}
-                                    map={planMap}
-                                    onOpenStep={openStep}
-                                    collapsedDone={proposed !== null}
-                                />
-                            </div>
-                        ) : null}
-                        {state.replans
-                            .filter((replan) => replan.status === 'proposed')
-                            .map((replan) => (
-                                <div
-                                    key={replan.id}
-                                    data-focus="true"
-                                    className="scroll-mt-6"
-                                    {...enter(isNew(`replan:${replan.id}:${replan.status}`))}
-                                >
-                                    <ReplanCard
-                                        session={session}
-                                        replan={replan}
-                                        busy={busy}
-                                        onApprove={() =>
-                                            actions.act.mutate({ action: 'approveReplan' })
-                                        }
-                                        onReject={() =>
-                                            actions.act.mutate({ action: 'rejectReplan' })
-                                        }
-                                        onEdit={() => openStep(replan.fromStep)}
-                                    />
+                                              data-focus="true"
+                                              className="scroll-mt-6"
+                                              {...enter(isNew(`q:${question.id}:open`))}
+                                          >
+                                              <OpenQuestion
+                                                  key={question.id}
+                                                  question={question}
+                                                  index={index}
+                                                  total={questions.length}
+                                                  busy={busy}
+                                                  onAnswer={(answer) =>
+                                                      actions.answer.mutate({
+                                                          questionId: question.id,
+                                                          ...answer,
+                                                      })
+                                                  }
+                                              />
+                                          </div>
+                                      ) : (
+                                          <div
+                                              key={question.id}
+                                              {...enter(isNew(`q:${question.id}:done`))}
+                                          >
+                                              <AnsweredQuestion
+                                                  question={question}
+                                                  index={index}
+                                                  total={questions.length}
+                                              />
+                                          </div>
+                                      ),
+                                  )
+                                : null}
+                            {steersBeforeRun.map((steer) => (
+                                <div key={steer.id} {...enter(isNew(`steer:${steer.id}`))}>
+                                    <SteerNote steer={steer} by={session.createdByName} />
                                 </div>
                             ))}
-                        {changeSetMessages.map((message) => (
-                            <section key={message.id} className="flex flex-col gap-3">
-                                <h2 className="text-caption font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-                                    Library change set
-                                </h2>
-                                <ChangeSet
-                                    workspaceId={workspaceId}
-                                    conversationId={session.conversationId}
-                                    messageId={message.id}
-                                    suggestions={message.suggestions}
-                                    role={role}
-                                    over={message.state !== 'running' && message.state !== 'queued'}
-                                    autoApply={false}
-                                />
-                            </section>
-                        ))}
-                        {limited ? (
-                            <div {...enter(isNew('limit'))}>
-                                <LimitCard
-                                    session={session}
-                                    busy={busy}
-                                    onAllowReplan={() =>
-                                        actions.act.mutate({ action: 'allowReplan' })
-                                    }
-                                    onRaise={() => actions.act.mutate({ action: 'raiseLimit' })}
-                                    onStop={() => actions.act.mutate({ action: 'stop' })}
-                                />
-                            </div>
-                        ) : null}
-                        {session.plannerBusy ? (
-                            <p
-                                {...enter(isNew('planner'))}
-                                role="status"
-                                className="flex items-start gap-2 text-body-lg text-muted-foreground"
-                            >
-                                <Spinner className="mt-1 size-4 shrink-0 text-tile-4-text" />
-                                <span>
-                                    <span className="font-medium text-tile-4-text">Planner</span>{' '}
-                                    {session.plannerStatusLine ?? 'is thinking'}
-                                    {session.plannerText ? (
-                                        <span className="block text-text-2">
-                                            {session.plannerText}
+                            {done && plan !== null ? (
+                                <div {...enter(isNew('done'))}>
+                                    <DoneMoment
+                                        session={session}
+                                        plan={plan}
+                                        busy={busy}
+                                        onSavePipeline={(name) =>
+                                            actions.savePipeline.mutate({ name })
+                                        }
+                                        onSaveDraft={(name) => actions.saveDraft.mutate({ name })}
+                                    />
+                                </div>
+                            ) : null}
+                            {plan !== null && !running ? (
+                                <div
+                                    key={`plan:${plan.version}`}
+                                    data-focus={state.waitingOn === 'plan' ? 'true' : undefined}
+                                    className="scroll-mt-6"
+                                    {...enter(isNew(`plan:${plan.version}`))}
+                                >
+                                    <PlanMoment
+                                        session={session}
+                                        plan={plan}
+                                        selected={open.has('plan') ? stepId : null}
+                                        busy={busy}
+                                        view={view}
+                                        onView={setView}
+                                        map={planMap}
+                                        onSelect={openStep}
+                                        onRun={() => actions.act.mutate({ action: 'runPlan' })}
+                                        onAskChanges={(note) =>
+                                            actions.act.mutate({ action: 'askChanges', note })
+                                        }
+                                        onUsePipeline={() =>
+                                            actions.act.mutate({ action: 'usePipeline' })
+                                        }
+                                    />
+                                </div>
+                            ) : null}
+                            {plan !== null && running ? (
+                                <div
+                                    className={done ? 'border-t border-line pt-6' : undefined}
+                                    {...enter(isNew('run'))}
+                                >
+                                    <RunMoment
+                                        session={session}
+                                        plan={plan}
+                                        view={view}
+                                        onView={setView}
+                                        map={planMap}
+                                        onOpenStep={openStep}
+                                        collapsedDone={proposed !== null}
+                                    />
+                                </div>
+                            ) : null}
+                            {state.replans
+                                .filter((replan) => replan.status === 'proposed')
+                                .map((replan) => (
+                                    <div
+                                        key={replan.id}
+                                        data-focus="true"
+                                        className="scroll-mt-6"
+                                        {...enter(isNew(`replan:${replan.id}:${replan.status}`))}
+                                    >
+                                        <ReplanCard
+                                            session={session}
+                                            replan={replan}
+                                            busy={busy}
+                                            onApprove={() =>
+                                                actions.act.mutate({ action: 'approveReplan' })
+                                            }
+                                            onReject={() =>
+                                                actions.act.mutate({ action: 'rejectReplan' })
+                                            }
+                                            onEdit={() => openStep(replan.fromStep)}
+                                        />
+                                    </div>
+                                ))}
+                            {changeSetMessages.map((message) => (
+                                <section key={message.id} className="flex flex-col gap-3">
+                                    <h2 className="text-caption font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                                        Library change set
+                                    </h2>
+                                    <ChangeSet
+                                        workspaceId={workspaceId}
+                                        conversationId={session.conversationId}
+                                        messageId={message.id}
+                                        suggestions={message.suggestions}
+                                        role={role}
+                                        over={
+                                            message.state !== 'running' &&
+                                            message.state !== 'queued'
+                                        }
+                                        autoApply={false}
+                                    />
+                                </section>
+                            ))}
+                            {limited ? (
+                                <div {...enter(isNew('limit'))}>
+                                    <LimitCard
+                                        session={session}
+                                        busy={busy}
+                                        onAllowReplan={() =>
+                                            actions.act.mutate({ action: 'allowReplan' })
+                                        }
+                                        onRaise={() => actions.act.mutate({ action: 'raiseLimit' })}
+                                        onStop={() => actions.act.mutate({ action: 'stop' })}
+                                    />
+                                </div>
+                            ) : null}
+                            {session.plannerBusy ? (
+                                <p
+                                    {...enter(isNew('planner'))}
+                                    role="status"
+                                    className="flex items-start gap-2 text-body-lg text-muted-foreground"
+                                >
+                                    <Spinner className="mt-1 size-4 shrink-0 text-tile-4-text" />
+                                    <span className="flex min-w-0 flex-col gap-1">
+                                        <span>
+                                            <span className="font-medium text-tile-4-text">
+                                                Planner
+                                            </span>{' '}
+                                            {session.plannerStatusLine ?? 'is thinking'}
                                         </span>
-                                    ) : null}
-                                </span>
-                            </p>
-                        ) : state.waitingOn === 'planner' ? (
-                            <p
-                                {...enter(isNew('planner-stopped'))}
-                                className="flex items-center gap-2 rounded-[10px] bg-warn-bg px-4 py-3 text-body-lg text-warn-text"
-                            >
-                                <Compass aria-hidden="true" className="size-4" />
-                                {state.plannerError ??
-                                    state.plannerNote ??
-                                    'The Planner stopped without a plan.'}{' '}
-                                Write to it below to go on.
-                            </p>
-                        ) : null}
-                        {actions.act.isError || actions.answer.isError || actions.steer.isError ? (
-                            <p role="alert" className="text-body text-err-text">
-                                {
-                                    (
-                                        actions.act.error ??
-                                        actions.answer.error ??
-                                        actions.steer.error
-                                    )?.message
-                                }
-                            </p>
-                        ) : null}
+                                        {session.plannerText ? (
+                                            <span className="block text-text-2">
+                                                {session.plannerText}
+                                            </span>
+                                        ) : null}
+                                        <PlannerLog messageId={state.plannerMessageId} />
+                                    </span>
+                                </p>
+                            ) : state.waitingOn === 'planner' ? (
+                                <p
+                                    {...enter(isNew('planner-stopped'))}
+                                    className="flex items-center gap-2 rounded-[10px] bg-warn-bg px-4 py-3 text-body-lg text-warn-text"
+                                >
+                                    <Compass aria-hidden="true" className="size-4" />
+                                    {state.plannerError ??
+                                        state.plannerNote ??
+                                        'The Planner stopped without a plan.'}{' '}
+                                    Write to it below to go on.
+                                </p>
+                            ) : null}
+                            {actions.act.isError ||
+                            actions.answer.isError ||
+                            actions.steer.isError ? (
+                                <p role="alert" className="text-body text-err-text">
+                                    {
+                                        (
+                                            actions.act.error ??
+                                            actions.answer.error ??
+                                            actions.steer.error
+                                        )?.message
+                                    }
+                                </p>
+                            ) : null}
+                        </div>
                     </div>
-                </div>
-                <div className="relative mx-auto w-full max-w-[50rem] px-6 pt-2 pb-4">
-                    {/* A soft fade above the composer: the flow scrolls out under it, never behind it. */}
-                    <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 -top-10 h-10 bg-gradient-to-t from-surface to-transparent"
-                    />
-                    <Composer
-                        {...composer}
+                    <div className="relative mx-auto w-full max-w-[50rem] px-6 pt-2 pb-4">
+                        {/* A soft fade above the composer: the flow scrolls out under it, never behind it. */}
+                        <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 -top-10 h-10 bg-gradient-to-t from-surface to-transparent"
+                        />
+                        <Composer
+                            {...composer}
+                            busy={busy}
+                            onSend={(text) => actions.steer.mutate({ text })}
+                        />
+                    </div>
+                </main>
+                {open.has('plan') && plan !== null ? (
+                    <PlanSheet
+                        session={session}
+                        plan={proposed?.plan ?? plan}
+                        stepId={stepId ?? plan.steps[0]?.id ?? null}
+                        overlay={overlay}
                         busy={busy}
-                        onSend={(text) => actions.steer.mutate({ text })}
+                        onStep={setStepId}
+                        tab={stepTab}
+                        onTab={setStepTab}
+                        onClose={() => toggle('plan')}
+                        onSave={(step, instruction) =>
+                            actions.editStep.mutate({ step, instruction })
+                        }
+                        onRevert={(step) => actions.act.mutate({ action: 'revertStep', step })}
+                        onSaveDraft={(name) => actions.saveDraft.mutate({ name })}
                     />
-                </div>
-            </main>
-            {open.has('plan') && plan !== null ? (
-                <PlanSheet
-                    session={session}
-                    plan={proposed?.plan ?? plan}
-                    stepId={stepId ?? plan.steps[0]?.id ?? null}
-                    overlay={overlay}
-                    busy={busy}
-                    onStep={setStepId}
-                    onClose={() => toggle('plan')}
-                    onSave={(step, instruction) => actions.editStep.mutate({ step, instruction })}
-                    onRevert={(step) => actions.act.mutate({ action: 'revertStep', step })}
-                    onSaveDraft={(name) => actions.saveDraft.mutate({ name })}
-                />
-            ) : null}
-            {open.has('tests') ? (
-                <TestsSheet
-                    session={session}
-                    plan={plan}
-                    overlay={overlay}
-                    onClose={() => toggle('tests')}
-                    ticketTests={renderTicketTests()}
-                />
-            ) : null}
-            <Palette open={palette} onOpenChange={setPalette} commands={commands} />
-        </ConductorChrome>
+                ) : null}
+                {open.has('tests') ? (
+                    <TestsSheet
+                        session={session}
+                        plan={plan}
+                        overlay={overlay}
+                        onClose={() => toggle('tests')}
+                        ticketTests={renderTicketTests()}
+                    />
+                ) : null}
+                <Palette open={palette} onOpenChange={setPalette} commands={commands} />
+            </ConductorChrome>
+        </ConductorLogsContext.Provider>
     );
 }
 

@@ -22,6 +22,7 @@ export {
 export { ASSISTANT_NAMESPACE, assistantMessages } from './shared/i18n/assistant-messages';
 export { ConductorStartPage, type ConductorStartPageProps } from './pages/conductor-start';
 export { ConductorSessionPage, type ConductorSessionPageProps } from './pages/conductor-session';
+export type { ConductorLogSlots } from './widgets/conductor';
 export {
     conductorHref,
     conductorQueries,

@@ -15,6 +15,8 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { clock, estimate, usd } from '../../../entities/conductor';
 import { cx } from '../../../shared/lib/cx';
+import { useConductorLogs } from '../model/logs';
+import type { StepTab } from '../model/sheets';
 import { Kbd } from './Kbd';
 import { EnvChip, PlaceChip, StepAvatar, repoOf } from './parts';
 
@@ -28,6 +30,7 @@ export function Sheet({
     footer,
     children,
     overlay,
+    wide = false,
 }: {
     readonly side: 'left' | 'right';
     readonly title: string;
@@ -37,12 +40,16 @@ export function Sheet({
     readonly footer?: ReactNode;
     readonly children: ReactNode;
     readonly overlay: boolean;
+    /** Wider, for a log. */
+    readonly wide?: boolean;
 }) {
     return (
         <aside
             aria-label={title}
             className={cx(
-                'z-20 flex w-[min(28rem,100vw)] shrink-0 flex-col rounded-[16px] border border-line bg-background shadow-[0_16px_40px_-20px_rgba(0,0,0,0.35)]',
+                'z-20 flex shrink-0 flex-col rounded-[16px] transition-[width] duration-300 ease-[var(--ease-out)]',
+                wide ? 'w-[min(46rem,calc(100vw-1.5rem))]' : 'w-[min(28rem,100vw)]',
+                'border border border-line bg-background shadow-[0_16px_40px_-20px_rgba(0,0,0,0.35)]',
                 overlay ? 'absolute top-3 bottom-3' : 'my-3',
                 side === 'left' ? (overlay ? 'start-3' : 'ms-3') : overlay ? 'end-3' : 'me-3',
             )}
@@ -295,10 +302,14 @@ export function PlanSheet({
     onSave,
     onRevert,
     onSaveDraft,
+    tab,
+    onTab,
 }: {
     readonly session: ConductorSessionView;
     readonly plan: ConductorPlan;
     readonly stepId: string | null;
+    readonly tab: StepTab;
+    readonly onTab: (tab: StepTab) => void;
     readonly overlay: boolean;
     readonly busy: boolean;
     readonly onStep: (step: string) => void;
@@ -312,6 +323,7 @@ export function PlanSheet({
         plan.steps.findIndex(({ id }) => id === stepId),
     );
     const step = plan.steps[index];
+    const logs = useConductorLogs();
     const [text, setText] = useState(step?.instruction ?? '');
     const [editing, setEditing] = useState(false);
     useEffect(() => {
@@ -336,6 +348,8 @@ export function PlanSheet({
             ? session.state.drafts.find(({ name }) => name === step.agentName)
             : undefined;
     const ran = session.runs.some((run) => run.step === step.id && !run.superseded);
+    const hasLog = logs.slots !== null && session.runs.some((run) => run.step === step.id);
+    const shown: StepTab = hasLog ? tab : 'details';
     const canEdit = !ran && session.state.status !== 'done' && session.state.status !== 'stopped';
     return (
         <Sheet
@@ -345,46 +359,51 @@ export function PlanSheet({
             keys="⌘2"
             onClose={onClose}
             overlay={overlay}
+            wide={shown === 'log'}
             footer={
-                <>
-                    {editing ? (
-                        <>
+                shown === 'log' ? null : (
+                    <>
+                        {editing ? (
+                            <>
+                                <Button
+                                    onClick={() => onSave(step.id, text)}
+                                    disabled={
+                                        busy || text.trim() === '' || text === step.instruction
+                                    }
+                                >
+                                    Save step
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    onClick={() => {
+                                        setText(step.instruction);
+                                        setEditing(false);
+                                    }}
+                                >
+                                    Cancel
+                                </Button>
+                            </>
+                        ) : (
                             <Button
-                                onClick={() => onSave(step.id, text)}
-                                disabled={busy || text.trim() === '' || text === step.instruction}
+                                variant="secondary"
+                                onClick={() => setEditing(true)}
+                                disabled={!canEdit}
                             >
-                                Save step
+                                <Pencil aria-hidden="true" />
+                                Edit instruction
                             </Button>
-                            <Button
-                                variant="ghost"
-                                onClick={() => {
-                                    setText(step.instruction);
-                                    setEditing(false);
-                                }}
-                            >
-                                Cancel
-                            </Button>
-                        </>
-                    ) : (
-                        <Button
-                            variant="secondary"
-                            onClick={() => setEditing(true)}
-                            disabled={!canEdit}
-                        >
-                            <Pencil aria-hidden="true" />
-                            Edit instruction
-                        </Button>
-                    )}
-                    <span className="ms-auto flex items-center gap-1 text-small text-faint">
-                        <Kbd>
-                            <ArrowUp className="size-3" />
-                        </Kbd>
-                        <Kbd>
-                            <ArrowDown className="size-3" />
-                        </Kbd>
-                        step
-                    </span>
-                </>
+                        )}
+                        <span className="ms-auto flex items-center gap-1 text-small text-faint">
+                            <Kbd>
+                                <ArrowUp className="size-3" />
+                            </Kbd>
+                            <Kbd>
+                                <ArrowDown className="size-3" />
+                            </Kbd>
+                            step
+                        </span>
+                    </>
+                )
             }
         >
             <div className="flex items-start gap-3">
@@ -406,168 +425,217 @@ export function PlanSheet({
                     {step.estimateUsd !== null ? `~${usd(step.estimateUsd)}` : ''}
                 </p>
             </div>
-            <Label
-                right={
-                    step.original !== null ? (
-                        <span className="rounded-[5px] bg-info-bg px-1.5 text-caption font-semibold tracking-[0.08em] text-info-text">
-                            CHANGED
-                        </span>
-                    ) : null
-                }
-            >
-                Instruction
-            </Label>
-            {editing ? (
-                <Textarea
-                    value={text}
-                    onChange={(event) => setText(event.target.value)}
-                    rows={5}
-                    aria-label="Instruction"
-                    autoFocus
-                />
-            ) : step.original !== null ? (
-                <div className="flex flex-col overflow-hidden rounded-[10px] border border-line text-body-lg">
-                    <p className="flex gap-2 bg-err-bg px-3 py-2 text-err-text">
-                        <span aria-hidden="true">−</span>
-                        <s>{step.original}</s>
-                    </p>
-                    <p className="flex gap-2 bg-ok-bg px-3 py-2 text-ok-text">
-                        <span aria-hidden="true">+</span>
-                        <span className="text-foreground">{step.instruction}</span>
-                    </p>
+            {hasLog ? (
+                <div
+                    role="tablist"
+                    aria-label="Step"
+                    className="mt-4 mb-1 flex gap-0.5 rounded-[8px] bg-muted-bg p-0.5"
+                >
+                    {(
+                        [
+                            ['details', 'Details'],
+                            ['log', 'Log'],
+                        ] as const
+                    ).map(([key, label]) => (
+                        <button
+                            key={key}
+                            type="button"
+                            role="tab"
+                            aria-selected={shown === key}
+                            onClick={() => onTab(key)}
+                            className={cx(
+                                'h-7 flex-1 rounded-[6px] text-body transition-colors',
+                                shown === key
+                                    ? 'bg-background font-medium shadow-[0_0_0_1px_var(--line-2)]'
+                                    : 'text-text-2 hover:text-foreground',
+                            )}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            ) : null}
+            {shown === 'log' && logs.slots !== null ? (
+                <div key={`log:${step.id}`} className="mt-3" data-enter="">
+                    {logs.slots.full(step.id)}
+                    <a
+                        className="mt-3 inline-block text-small text-muted-foreground hover:text-link"
+                        href={`/projects/${session.projectId}/tickets/${session.ticket.number}?tab=run`}
+                    >
+                        Open in ticket ↗
+                    </a>
                 </div>
             ) : (
-                <p className="rounded-[10px] bg-muted-bg px-3 py-2 text-body-lg">
-                    {step.instruction}
-                </p>
-            )}
-            {step.original !== null && !editing ? (
-                <p className="mt-2 flex items-center text-body text-muted-foreground">
-                    <Pencil aria-hidden="true" className="me-1.5 size-3.5" />
-                    Edited by {step.editedBy === session.createdByName ? 'you' : step.editedBy}
-                    {step.editedAt ? ` · ${clock(step.editedAt)}` : ''}
-                    <button
-                        type="button"
-                        className="ms-auto text-text-2 hover:text-link"
-                        onClick={() => onRevert(step.id)}
-                        disabled={!canEdit}
+                <>
+                    <Label
+                        right={
+                            step.original !== null ? (
+                                <span className="rounded-[5px] bg-info-bg px-1.5 text-caption font-semibold tracking-[0.08em] text-info-text">
+                                    CHANGED
+                                </span>
+                            ) : null
+                        }
                     >
-                        Revert
-                    </button>
-                </p>
-            ) : null}
-            {step.rules.length > 0 ? (
-                <>
-                    <Label>Rules from steers</Label>
-                    <ul className="flex flex-col gap-1">
-                        {step.rules.map((rule) => (
-                            <li key={rule} className="text-body text-err-text">
-                                ⊘ {rule}
-                            </li>
-                        ))}
-                    </ul>
-                </>
-            ) : null}
-            {step.why ? (
-                <>
-                    <Label>Why this agent</Label>
-                    <p className="text-body-lg text-text-2">{step.why}</p>
-                </>
-            ) : null}
-            {draft !== undefined ? (
-                <p className="mt-2 flex gap-4 text-body">
-                    {draft.savedAgentId === null ? (
-                        <button
-                            type="button"
-                            className="text-link hover:underline"
-                            onClick={() => onSaveDraft(draft.name)}
-                            disabled={busy}
-                        >
-                            Save draft to library
-                        </button>
+                        Instruction
+                    </Label>
+                    {editing ? (
+                        <Textarea
+                            value={text}
+                            onChange={(event) => setText(event.target.value)}
+                            rows={5}
+                            aria-label="Instruction"
+                            autoFocus
+                        />
+                    ) : step.original !== null ? (
+                        <div className="flex flex-col overflow-hidden rounded-[10px] border border-line text-body-lg">
+                            <p className="flex gap-2 bg-err-bg px-3 py-2 text-err-text">
+                                <span aria-hidden="true">−</span>
+                                <s>{step.original}</s>
+                            </p>
+                            <p className="flex gap-2 bg-ok-bg px-3 py-2 text-ok-text">
+                                <span aria-hidden="true">+</span>
+                                <span className="text-foreground">{step.instruction}</span>
+                            </p>
+                        </div>
                     ) : (
-                        <span className="text-ok-text">Saved to the library</span>
+                        <p className="rounded-[10px] bg-muted-bg px-3 py-2 text-body-lg">
+                            {step.instruction}
+                        </p>
                     )}
-                </p>
-            ) : null}
-            {step.skills.length > 0 ? (
-                <>
-                    <Label>Skills</Label>
-                    <ul className="flex flex-col gap-1.5">
-                        {step.skills.map((skill) => (
-                            <li
-                                key={skill}
-                                className="flex items-center gap-2 rounded-[8px] bg-muted-bg px-3 py-2"
+                    {step.original !== null && !editing ? (
+                        <p className="mt-2 flex items-center text-body text-muted-foreground">
+                            <Pencil aria-hidden="true" className="me-1.5 size-3.5" />
+                            Edited by{' '}
+                            {step.editedBy === session.createdByName ? 'you' : step.editedBy}
+                            {step.editedAt ? ` · ${clock(step.editedAt)}` : ''}
+                            <button
+                                type="button"
+                                className="ms-auto text-text-2 hover:text-link"
+                                onClick={() => onRevert(step.id)}
+                                disabled={!canEdit}
                             >
-                                <BookOpen
-                                    aria-hidden="true"
-                                    className="size-4 text-muted-foreground"
-                                />
-                                <span className="font-mono text-mono">{skill}</span>
-                            </li>
-                        ))}
-                    </ul>
+                                Revert
+                            </button>
+                        </p>
+                    ) : null}
+                    {step.rules.length > 0 ? (
+                        <>
+                            <Label>Rules from steers</Label>
+                            <ul className="flex flex-col gap-1">
+                                {step.rules.map((rule) => (
+                                    <li key={rule} className="text-body text-err-text">
+                                        ⊘ {rule}
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : null}
+                    {step.why ? (
+                        <>
+                            <Label>Why this agent</Label>
+                            <p className="text-body-lg text-text-2">{step.why}</p>
+                        </>
+                    ) : null}
+                    {draft !== undefined ? (
+                        <p className="mt-2 flex gap-4 text-body">
+                            {draft.savedAgentId === null ? (
+                                <button
+                                    type="button"
+                                    className="text-link hover:underline"
+                                    onClick={() => onSaveDraft(draft.name)}
+                                    disabled={busy}
+                                >
+                                    Save draft to library
+                                </button>
+                            ) : (
+                                <span className="text-ok-text">Saved to the library</span>
+                            )}
+                        </p>
+                    ) : null}
+                    {step.skills.length > 0 ? (
+                        <>
+                            <Label>Skills</Label>
+                            <ul className="flex flex-col gap-1.5">
+                                {step.skills.map((skill) => (
+                                    <li
+                                        key={skill}
+                                        className="flex items-center gap-2 rounded-[8px] bg-muted-bg px-3 py-2"
+                                    >
+                                        <BookOpen
+                                            aria-hidden="true"
+                                            className="size-4 text-muted-foreground"
+                                        />
+                                        <span className="font-mono text-mono">{skill}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : null}
+                    {step.memoryIds.length > 0 ? (
+                        <>
+                            <Label>Memory</Label>
+                            <ul className="flex flex-col gap-1.5">
+                                {step.memoryIds.map((id) => (
+                                    <li
+                                        key={id}
+                                        className="flex items-center gap-2 rounded-[8px] bg-muted-bg px-3 py-2"
+                                    >
+                                        <Brain
+                                            aria-hidden="true"
+                                            className="size-4 text-muted-foreground"
+                                        />
+                                        {session.state.understanding?.memories.find(
+                                            (one) => one.id === id,
+                                        )?.name ?? id}
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : null}
+                    {step.mcp.length > 0 ? (
+                        <>
+                            <Label>MCP</Label>
+                            <ul className="flex flex-col gap-1.5">
+                                {step.mcp.map((server) => (
+                                    <li
+                                        key={server}
+                                        className="flex items-center gap-2 rounded-[8px] bg-muted-bg px-3 py-2"
+                                    >
+                                        <Plug
+                                            aria-hidden="true"
+                                            className="size-4 text-muted-foreground"
+                                        />
+                                        <span className="font-mono text-mono">{server}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : null}
+                    <Label>Can touch</Label>
+                    <div className="flex flex-wrap gap-1.5 text-body">
+                        {step.repos !== null && step.repos.length > 0 ? (
+                            step.repos.map((repo) => (
+                                <span
+                                    key={repo}
+                                    className="rounded-[6px] bg-ok-bg px-2 py-0.5 text-ok-text"
+                                >
+                                    {repo} · {step.kind === 'runTests' ? 'read' : 'write'}
+                                </span>
+                            ))
+                        ) : (
+                            <span className="rounded-[6px] bg-muted-bg px-2 py-0.5">
+                                the ticket’s repositories
+                            </span>
+                        )}
+                        {step.place === 'machine' ? (
+                            <span className="rounded-[6px] bg-muted-bg px-2 py-0.5">
+                                runs on {session.workerName}
+                            </span>
+                        ) : null}
+                        {step.tests?.environment ? <EnvChip name={step.tests.environment} /> : null}
+                    </div>
                 </>
-            ) : null}
-            {step.memoryIds.length > 0 ? (
-                <>
-                    <Label>Memory</Label>
-                    <ul className="flex flex-col gap-1.5">
-                        {step.memoryIds.map((id) => (
-                            <li
-                                key={id}
-                                className="flex items-center gap-2 rounded-[8px] bg-muted-bg px-3 py-2"
-                            >
-                                <Brain
-                                    aria-hidden="true"
-                                    className="size-4 text-muted-foreground"
-                                />
-                                {session.state.understanding?.memories.find((one) => one.id === id)
-                                    ?.name ?? id}
-                            </li>
-                        ))}
-                    </ul>
-                </>
-            ) : null}
-            {step.mcp.length > 0 ? (
-                <>
-                    <Label>MCP</Label>
-                    <ul className="flex flex-col gap-1.5">
-                        {step.mcp.map((server) => (
-                            <li
-                                key={server}
-                                className="flex items-center gap-2 rounded-[8px] bg-muted-bg px-3 py-2"
-                            >
-                                <Plug aria-hidden="true" className="size-4 text-muted-foreground" />
-                                <span className="font-mono text-mono">{server}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </>
-            ) : null}
-            <Label>Can touch</Label>
-            <div className="flex flex-wrap gap-1.5 text-body">
-                {step.repos !== null && step.repos.length > 0 ? (
-                    step.repos.map((repo) => (
-                        <span
-                            key={repo}
-                            className="rounded-[6px] bg-ok-bg px-2 py-0.5 text-ok-text"
-                        >
-                            {repo} · {step.kind === 'runTests' ? 'read' : 'write'}
-                        </span>
-                    ))
-                ) : (
-                    <span className="rounded-[6px] bg-muted-bg px-2 py-0.5">
-                        the ticket’s repositories
-                    </span>
-                )}
-                {step.place === 'machine' ? (
-                    <span className="rounded-[6px] bg-muted-bg px-2 py-0.5">
-                        runs on {session.workerName}
-                    </span>
-                ) : null}
-                {step.tests?.environment ? <EnvChip name={step.tests.environment} /> : null}
-            </div>
+            )}
         </Sheet>
     );
 }

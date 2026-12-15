@@ -20,6 +20,7 @@ import { useEffect, useId, useState } from 'react';
 import { clock, estimate, usd } from '../../../entities/conductor';
 import { cx } from '../../../shared/lib/cx';
 import { Kbd } from './Kbd';
+import { PlannerLog } from './PlannerLog';
 import { MomentLabel, PlaceChip, StepAvatar } from './parts';
 
 /** The person's initials, for the goal's avatar. */
@@ -182,6 +183,7 @@ export function UnderstoodMoment({
                             {understanding.inventory} <Kbd>⌘1</Kbd>
                         </button>
                     ) : null}
+                    <PlannerLog at={understanding.at} />
                 </>
             )}
         </section>
@@ -478,6 +480,7 @@ export function ReplanCard({
             </MomentLabel>
             <h3 className="text-[1.25rem] leading-7 font-semibold">{replan.title}</h3>
             <p className="text-body-lg text-text-2">{replan.reason}</p>
+            <PlannerLog at={replan.createdAt} />
             {replan.evidence ? (
                 <p className="border-s-2 border-err ps-3 text-body text-text-2">
                     {replan.evidence}

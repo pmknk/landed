@@ -738,7 +738,18 @@
             "working": "Working…",
             "needsDecision": "The ticket needs a decision",
             "waitsForYou": "waits for you",
-            "alsoInInbox": "Also in the Inbox. The step's clock stops while it waits."
+            "alsoInInbox": "Also in the Inbox. The step's clock stops while it waits.",
+            "reading": "Reading the log…",
+            "tail": "Latest log lines",
+            "tailStart": "{{agent}} started ({{session}})",
+            "tailNew": "new session",
+            "tailResumed": "resumed",
+            "tailExit": "exit {{code}}",
+            "tailNoExit": "did not exit",
+            "tailDone": "Done · {{output}}",
+            "tailFailed": "Failed",
+            "tailCut": "The log reached its limit; later lines are not kept",
+            "notRunYet": "This step has not run yet."
         },
         "event": {
             "instructions": "Instructions loaded · {{list}}",

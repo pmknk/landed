@@ -556,7 +556,7 @@ function StepLog({
  * One row of the log. Memoised: the log draws again every second (its clock) and on every
  * new entry, and a row that did not change (its Markdown above all) is not drawn again.
  */
-const LogEntry = memo(function LogEntry({
+export const LogEntry = memo(function LogEntry({
     row,
     entering,
     marked,

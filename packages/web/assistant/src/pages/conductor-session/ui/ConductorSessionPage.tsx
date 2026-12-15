@@ -6,7 +6,7 @@ import { LoadFailed, useApiClient } from '@landed/web-shell';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { conductorQueries } from '../../../entities/conductor';
-import { ConductorChrome, SessionView } from '../../../widgets/conductor';
+import { ConductorChrome, SessionView, type ConductorLogSlots } from '../../../widgets/conductor';
 
 export interface ConductorSessionPageProps {
     readonly workspaceId: string;
@@ -17,6 +17,8 @@ export interface ConductorSessionPageProps {
     readonly renderRunMap: (session: ConductorSessionView) => ReactNode;
     /** The ticket's test drafts and results: the route passes the library's tests panel. */
     readonly renderTicketTests: (session: ConductorSessionView) => ReactNode;
+    /** The steps' live logs: the route passes the tickets package's run log views. */
+    readonly logs?: ConductorLogSlots;
 }
 
 /** `/conductor/$key`: one session, full screen, outside the app layout. */
@@ -26,6 +28,7 @@ export function ConductorSessionPage({
     role,
     renderRunMap,
     renderTicketTests,
+    logs,
 }: ConductorSessionPageProps) {
     const api = useApiClient();
     const session = useQuery(conductorQueries.detail(api, workspaceId, idOrKey));
@@ -59,13 +62,16 @@ export function ConductorSessionPage({
         );
     }
     const data = session.data;
-    return (
+    const view = (
         <SessionView
             workspaceId={workspaceId}
             session={data}
             role={role}
             renderRunMap={() => renderRunMap(data)}
             renderTicketTests={() => renderTicketTests(data)}
+            logs={logs}
         />
     );
+    // The scope reads the ticket's run log once for every step log the session shows.
+    return logs === undefined ? view : logs.scope(data, view);
 }

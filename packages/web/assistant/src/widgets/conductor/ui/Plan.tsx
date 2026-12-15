@@ -3,19 +3,25 @@ import { Button, Input, Spinner, enter, useArrivals, useChanged } from '@landed/
 import {
     Check,
     CheckCircle2,
+    ChevronsDownUp,
+    ChevronsUpDown,
     GitPullRequest,
     Info,
     Map as MapIcon,
     Play,
+    ScrollText,
     ShieldCheck,
     Workflow,
     X,
 } from 'lucide-react';
-import { Fragment, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useId, useState, type JSX, type ReactNode } from 'react';
 import { clock, duration, estimate, usd } from '../../../entities/conductor';
 import { cx } from '../../../shared/lib/cx';
+import { useConductorLogs } from '../model/logs';
 import { runMs, stepViews, type StepView } from '../model/session';
+import type { StepTab } from '../model/sheets';
 import { Kbd } from './Kbd';
+import { PlannerLog } from './PlannerLog';
 import { SteerNote } from './Moments';
 import { EnvChip, MomentLabel, PlaceChip, StepAvatar, TestChip, repoOf } from './parts';
 import { MODE_LABEL } from './TopBar';
@@ -205,6 +211,7 @@ export function PlanMoment({
                 {usd(total.usd)}
             </h3>
             <Summary plan={plan} drafts={session.state.drafts.map(({ name }) => name)} />
+            <PlannerLog at={plan.createdAt} />
             {plan.existingPipeline !== null ? (
                 <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-info-line bg-info-bg/50 px-4 py-3">
                     <Workflow aria-hidden="true" className="size-4 text-info-text" />
@@ -354,10 +361,13 @@ function DoneRow({
     view,
     faded,
     entering = false,
+    onLog,
 }: {
     readonly view: StepView;
     readonly faded?: boolean;
     readonly entering?: boolean;
+    /** Opens the step's log in the inspector. */
+    readonly onLog?: () => void;
 }) {
     const run = view.run;
     const failedTests = view.step.kind === 'runTests' && view.state === 'failed';
@@ -385,6 +395,18 @@ function DoneRow({
                         {duration(runMs(run))}
                         {run.costUsd !== null ? ` · ${usd(run.costUsd)}` : ''}
                     </span>
+                ) : null}
+                {run !== null && onLog !== undefined ? (
+                    <button
+                        type="button"
+                        onClick={onLog}
+                        aria-label={`Log of step ${view.index + 1}: ${view.step.title}`}
+                        title="Open the step's log"
+                        className="inline-flex h-7 items-center gap-1 rounded-ctl px-1.5 text-small text-muted-foreground hover:bg-muted-bg hover:text-foreground"
+                    >
+                        <ScrollText aria-hidden="true" className="size-3.5" />
+                        Log
+                    </button>
                 ) : null}
             </div>
             {view.step.kind === 'writeTests' || view.step.kind === 'runTests'
@@ -443,10 +465,13 @@ function CurrentCard({
     readonly view: StepView;
     readonly session: ConductorSessionView;
     readonly statusLine: string | null;
-    readonly onOpen: () => void;
+    readonly onOpen: (tab: StepTab) => void;
     readonly entering?: boolean;
 }) {
     const run = view.run;
+    const logs = useConductorLogs();
+    const [expanded, setExpanded] = useState(false);
+    const logId = useId();
     return (
         <li
             {...enter(entering)}
@@ -498,15 +523,49 @@ function CurrentCard({
                 {view.step.kind === 'runTests' || view.step.kind === 'writeTests'
                     ? testChips(view, false)
                     : null}
-                <div className="flex gap-4 text-body text-text-2">
-                    <button type="button" onClick={onOpen} className="hover:text-link">
+                {run !== null && logs.slots !== null ? (
+                    <div id={logId} className="flex min-w-0 flex-col">
+                        {logs.slots.tail(run.runId, expanded)}
+                    </div>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-4 text-body text-text-2">
+                    {run !== null && logs.slots !== null ? (
+                        <button
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-controls={logId}
+                            onClick={() => setExpanded((now) => !now)}
+                            className="inline-flex items-center gap-1 hover:text-link"
+                        >
+                            {expanded ? (
+                                <ChevronsDownUp aria-hidden="true" className="size-3.5" />
+                            ) : (
+                                <ChevronsUpDown aria-hidden="true" className="size-3.5" />
+                            )}
+                            {expanded ? 'Collapse log' : 'Expand log'}
+                        </button>
+                    ) : null}
+                    <button
+                        type="button"
+                        onClick={() => onOpen('details')}
+                        className="hover:text-link"
+                    >
                         Inspect step
                     </button>
+                    {run !== null && logs.slots !== null ? (
+                        <button
+                            type="button"
+                            onClick={() => onOpen('log')}
+                            className="hover:text-link"
+                        >
+                            Full log <Kbd>⌘2</Kbd>
+                        </button>
+                    ) : null}
                     <a
-                        className="hover:text-link"
+                        className="ms-auto text-small text-muted-foreground hover:text-link"
                         href={`/projects/${session.projectId}/tickets/${session.ticket.number}?tab=run${run ? `&step=${run.runId}` : ''}`}
                     >
-                        Live log
+                        Open in ticket ↗
                     </a>
                 </div>
             </div>
@@ -529,11 +588,12 @@ export function RunMoment({
     readonly view: 'timeline' | 'map';
     readonly onView: (view: 'timeline' | 'map') => void;
     readonly map: ReactNode;
-    readonly onOpenStep: (step: string) => void;
+    readonly onOpenStep: (step: string, tab?: StepTab) => void;
     /** Done steps before the first that is not done fold into one line (a replan waits). */
     readonly collapsedDone: boolean;
 }) {
     const views = stepViews(session, plan);
+    const logs = useConductorLogs();
     const current = views.findIndex(({ state }) => state === 'running' || state === 'waiting');
     const done = views.filter(({ state }) => state === 'done').length;
     const spent = session.costUsd;
@@ -621,7 +681,7 @@ export function RunMoment({
                                     view={one}
                                     session={session}
                                     statusLine={null}
-                                    onOpen={() => onOpenStep(one.step.id)}
+                                    onOpen={(tab) => onOpenStep(one.step.id, tab)}
                                     entering={isNew(`${one.step.id}:current`)}
                                 />
                             ) : one.state === 'pending' ? (
@@ -631,7 +691,15 @@ export function RunMoment({
                                     entering={isNew(`${one.step.id}:pending`)}
                                 />
                             ) : (
-                                <DoneRow view={one} entering={isNew(`${one.step.id}:done`)} />
+                                <DoneRow
+                                    view={one}
+                                    entering={isNew(`${one.step.id}:done`)}
+                                    onLog={
+                                        logs.slots === null
+                                            ? undefined
+                                            : () => onOpenStep(one.step.id, 'log')
+                                    }
+                                />
                             )}
                             {fold && index < firstOpen - 1
                                 ? null

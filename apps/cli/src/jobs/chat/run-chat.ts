@@ -8,9 +8,11 @@ import {
     CHAT_TOOL_NAMES,
     ChatContextKind,
     MAX_CHAT_ANSWER_LENGTH,
+    MAX_CHAT_STEPS,
     TOOLS_SERVER,
     type ChatFinish,
     type ChatJobSpec,
+    type ChatStep,
     type ChatSuggestion,
     type WorkerJob,
 } from '@landed/contracts';
@@ -18,7 +20,7 @@ import { childEnv, runChild } from '../../shared/child-process';
 import type { JobContext, JobOutcome } from '../job-context';
 import { landedHome } from '../workspace';
 import { ChatStream } from './chat-stream';
-import { runAgentChatJob } from './run-agent-chat';
+import { runAgentChatJob, stepOf } from './run-agent-chat';
 import { ChatToolServer } from './chat-tools';
 import {
     CONDUCTOR_TOOL_NAMES,
@@ -277,6 +279,9 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
     const { reporter, signal } = context;
     let text = '';
     let suggestions: readonly ChatSuggestion[] = [];
+    // A Conductor Planner's turn keeps its tool calls (what it read, listed and proposed), so the
+    // session can show the Planner's log; Ask AI answers keep none.
+    let steps: ChatStep[] = [];
     let statusLine: string | null = 'Claude is thinking';
 
     // The answer so far goes to Landed as progress, one report at a time, the latest state.
@@ -290,6 +295,7 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
                 suggestions: JSON.parse(
                     context.mask(JSON.stringify(suggestions)),
                 ) as ChatSuggestion[],
+                steps: JSON.parse(context.mask(JSON.stringify(steps))) as ChatStep[],
             };
             await context.api
                 .jobProgress(
@@ -361,7 +367,14 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
                     statusLine = 'Claude is writing';
                     changed();
                 },
-                onTool: (name) => {
+                onTool: (name, input) => {
+                    if (chat.conductor !== null) {
+                        const step = stepOf(name, input, cwd);
+                        if (step !== null) {
+                            steps = [...steps, step].slice(-MAX_CHAT_STEPS);
+                            changed();
+                        }
+                    }
                     if (name.startsWith('mcp__')) return;
                     statusLine = `Reading the code · ${name}`;
                     changed();
@@ -443,7 +456,12 @@ export async function runChatJob(context: JobContext, job: WorkerJob): Promise<J
                     : failureOf(chat, run.stream);
             return { kind: 'fail', failure: { error, costUsd, turns, sessionId } };
         }
-        const finish: ChatFinish = { text, suggestions: [...suggestions], steps: [], newSession };
+        const finish: ChatFinish = {
+            text,
+            suggestions: [...suggestions],
+            steps: JSON.parse(context.mask(JSON.stringify(steps))) as ChatStep[],
+            newSession,
+        };
         return {
             kind: 'finish',
             finish: { output: CHAT_DONE_OUTPUT, data: finish, costUsd, turns, sessionId },
